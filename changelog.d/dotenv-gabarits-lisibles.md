@@ -1,0 +1,1 @@
+- fix(hosts): les gabarits `.env.example`, `.env.sample`, `.env.template`, `.env.dist` et `.env.defaults` ne sont plus classés secrets (règle `dotenv-variant` et globs de la table déclarative) : un agent peut lire les noms de variables attendus. Les vrais fichiers (`.env.local`, `.env.production`…) et les noms ambigus (`.env.example.local`) restent refusés
