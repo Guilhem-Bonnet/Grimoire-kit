@@ -46,7 +46,9 @@ def _sample(glob: str) -> str:
 
 
 #: Un nom de secret par glob de famille, dérivé des familles : il suit leur liste.
-SECRET_SAMPLES: tuple[str, ...] = tuple(dict.fromkeys(_sample(g) for rule in SECRET_RULES for g in rule.globs))
+SECRET_SAMPLES: tuple[str, ...] = tuple(
+    dict.fromkeys(name for rule in SECRET_RULES for name in (rule.samples or tuple(_sample(g) for g in rule.globs)))
+)
 
 #: Fichiers ordinaires d'un projet. Un motif qui en attrape un est un motif large.
 NEUTRAL_SAMPLES: tuple[str, ...] = (
