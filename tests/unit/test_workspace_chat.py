@@ -134,9 +134,10 @@ def test_the_cockpit_sends_the_human_text_verbatim_and_writes_no_ledger(root: Pa
         feed.close()
     prompts = [m for m in _received(agent_log) if m.get("method") == "session/prompt"]
     assert prompts[0]["params"]["prompt"] == [{"type": "text", "text": "crée la tâche X"}]
-    # ADR-007 : le chat relaie un tour humain, le cockpit n'écrit que l'identifiant de session.
+    # ADR-007 : le chat relaie un tour humain ; le cockpit n'écrit que la reprise et le journal de la conversation.
     written = sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and ".git" not in p.parts)
-    assert written == ["_grimoire-runtime-output/cockpit/chat-session.json"]
+    cockpit = "_grimoire-runtime-output/cockpit"
+    assert written == [f"{cockpit}/chat-session.json", f"{cockpit}/chat/.gitignore", f"{cockpit}/chat/conversation.jsonl"]
 
 
 def test_tool_calls_plans_and_diffs_reach_the_page_as_they_are(root: Path) -> None:
@@ -297,31 +298,57 @@ def test_stop_without_a_running_turn_is_a_no_op(root: Path) -> None:
 # ── Reprise ─────────────────────────────────────────────────────────────────
 
 
-def test_reopening_resumes_the_conversation_with_session_load(root: Path, agent_log: Path) -> None:
-    feed = Feed(root)
+def _talk(root: Path, text: str) -> list[dict[str, Any]]:
+    """Un message, sa réponse, puis la page se ferme ; rend les événements vus."""
+    feed = Feed(root, "resume=1")
     try:
-        workspace_chat.chat_send(root, {"text": "bonjour"})
-        feed.until(_is("turn_ended"))
+        workspace_chat.chat_send(root, {"text": text})
+        feed.until(lambda e: e["type"] == "turn_ended" and e["seq"] > feed.events[0]["state"]["seq"])
     finally:
         feed.close()
+    return feed.events
+
+
+def _wait_stopped(root: Path) -> None:
     deadline = time.monotonic() + 10  # délai de grâce nul : l'agent s'arrête dès que la page est partie
     while workspace_chat.chat_state(root, {})["running"] and time.monotonic() < deadline:
         time.sleep(0.05)
     assert not workspace_chat.chat_state(root, {})["running"]
 
+
+def test_reopening_shows_the_conversation_without_starting_any_agent(root: Path, agent_log: Path) -> None:
+    _talk(root, "bonjour")
+    _wait_stopped(root)
+    workspace_chat.shutdown_all()  # le cockpit redémarre : il ne reste que ce qui est écrit
+    launched = len(_received(agent_log))
+
     reopened = Feed(root, "resume=1")
     try:
-        ready = reopened.until(_is("ready"))
-        history = reopened.until(
-            lambda e: e["type"] == "update" and e["update"]["sessionUpdate"] == "user_message_chunk"
-        )
+        reopened.until(_is("turn_ended"))
     finally:
         reopened.close()
+    assert [e["text"] for e in reopened.events if e["type"] == "user"] == ["bonjour"]
+    assert _agent_text(reopened).startswith("Bonjour, je suis **l'orchestrateur**")
+    assert len(_received(agent_log)) == launched and workspace_chat.chat_state(root, {})["running"] is False
+
+
+def test_the_next_message_resumes_the_session_and_its_replay_is_not_shown_twice(root: Path, agent_log: Path) -> None:
+    _talk(root, "bonjour")
+    _wait_stopped(root)
+    events = _talk(root, "encore")
+    ready = next(e for e in reversed(events) if e["type"] == "ready")
     assert ready["resumed"] is True and ready["session_id"] == "chat-sess-1"
-    assert history["update"]["content"]["text"].startswith("Avant la fermeture")
+    assert "Historique rejoué" not in json.dumps(events, ensure_ascii=False), "le fil montre déjà la conversation"
     loads = [m for m in _received(agent_log) if m.get("method") == "session/load"]
     assert [m["params"]["sessionId"] for m in loads] == ["chat-sess-1"]
     assert len([m for m in _received(agent_log) if m.get("method") == "session/new"]) == 1
+
+
+def test_an_older_session_without_a_journal_is_replayed_by_the_agent(root: Path) -> None:
+    """Conversation commencée avant le journal : l'historique que l'agent rejoue est la seule trace, on la montre."""
+    workspace_chat._conversation(root)._store_session("chat-sess-1")
+    events = _talk(root, "bonjour")
+    assert "Historique rejoué par l'agent." in json.dumps(events, ensure_ascii=False)
 
 
 def test_without_load_session_a_new_conversation_starts(
@@ -329,14 +356,19 @@ def test_without_load_session_a_new_conversation_starts(
 ) -> None:
     monkeypatch.setenv("FAKE_NO_LOAD", "1")
     workspace_chat._conversation(root)._store_session("ancienne-session")
-    feed = Feed(root, "resume=1")
-    try:
-        ready = feed.until(_is("ready"))
-    finally:
-        feed.close()
-    assert ready["resumed"] is False
+    events = _talk(root, "bonjour")
+    assert next(e for e in events if e["type"] == "ready")["resumed"] is False
     methods = [m.get("method") for m in _received(agent_log)]
     assert "session/load" not in methods and "session/new" in methods
+
+
+def test_a_new_conversation_forgets_the_previous_one(root: Path, agent_log: Path) -> None:
+    _talk(root, "bonjour")
+    assert workspace_chat.chat_stop(root, {}) == {"ok": True}
+    assert workspace_chat.chat_state(root, {})["stored_session"] is None
+    events = _talk(root, "autre sujet")
+    assert [e["text"] for e in events if e["type"] == "user"] == ["autre sujet"]
+    assert not [m for m in _received(agent_log) if m.get("method") == "session/load"]
 
 
 def test_a_missing_agent_is_reported_in_the_stream_not_as_a_crash(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:

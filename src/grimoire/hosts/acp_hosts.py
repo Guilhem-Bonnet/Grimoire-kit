@@ -2,7 +2,8 @@
 
 Trois modes, un seul choix par projet :
 
-* ``acp`` — l'agent de l'hôte tourne en sous-processus et parle ACP (:mod:`grimoire.acp`) ;
+* ``acp`` — l'agent de l'hôte tourne en sous-processus et répond en direct (:mod:`grimoire.acp` :
+  protocole ACP, ou flux JSON de Claude Code sans rien installer de plus) ;
 * ``kanban`` — repli pour un hôte sans interface externe (Copilot dans VS Code) : le chat
   écrit une consigne sur une tâche, les sessions y répondent par leurs notes. En différé,
   mais disponible partout.
@@ -23,11 +24,14 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from grimoire.bridges.schemas import HostId
 from grimoire.hosts.capabilities import HostProfile, all_profiles, profile_for, resolve_host
 from grimoire.hosts.detection import alias_for_host, resolve_enabled_hosts
+
+if TYPE_CHECKING:
+    from grimoire.acp import AgentOffer
 
 __all__ = [
     "HOST_ENV",
@@ -35,14 +39,18 @@ __all__ = [
     "AcpHostChoice",
     "acp_availability",
     "acp_usable",
+    "chat_command",
     "chosen_alias",
+    "chosen_model",
     "clear_probe_cache",
     "default_alias",
     "host_choices",
     "install_hint",
     "no_host_reason",
+    "offer_of",
     "other_usable_hosts",
     "set_chosen_alias",
+    "set_chosen_model",
     "start_failure_remedy",
     "usable_map",
 ]
@@ -84,14 +92,23 @@ class AcpHostChoice:
         }
 
 
+def chat_command(profile: HostProfile) -> tuple[str, ...]:
+    """Ce que le chat lance pour cet hôte : son programme direct s'il est installé, sinon son adaptateur ACP."""
+    for command in (profile.direct_command, profile.acp_command):
+        if command and shutil.which(command[0]) is not None:
+            return command
+    return profile.direct_command or profile.acp_command
+
+
 def acp_availability(profile: HostProfile) -> tuple[bool, str]:
-    """``(disponible, raison)`` : l'hôte déclare-t-il un mode ACP et est-il installé ?
+    """``(disponible, raison)`` : l'hôte sait-il parler au chat et est-il installé ?
 
     Ne lance rien : une recherche dans le ``PATH``, sans coût.
     """
-    if not profile.acp_command:
+    command = chat_command(profile)
+    if not command:
         return False, f"{profile.display_name} n'a pas de mode ACP connu — repli par le kanban"
-    launcher = profile.acp_command[0]
+    launcher = command[0]
     if shutil.which(launcher) is None:
         return False, f"« {launcher} » est introuvable dans le PATH — hôte non installé"
     binary = profile.acp_binary
@@ -102,10 +119,10 @@ def acp_availability(profile: HostProfile) -> tuple[bool, str]:
 
 #: Ce qu'il faut lancer pour installer l'hôte (clé : l'exécutable que le chat cherche dans le PATH). Une commande n'entre
 #: ici que si le paquet npm existe au registre public ET que son champ ``bin`` déclare cet exécutable (`npm view <paquet>
-#: bin`, lu le 2026-11-26) ; sinon l'hôte n'a pas de commande et le cockpit dit « voir sa documentation », sans inventer.
+#: bin`, lu le 2026-11-26, `claude` le 2026-12-24) ; sinon l'hôte n'a pas de commande et le cockpit dit « voir sa documentation », sans inventer.
 #: Cursor (``agent``) et Kimi (``kimi``) ne sont pas des paquets npm vérifiables ici : ils n'ont pas de commande.
 INSTALL_HINTS: dict[str, str] = {
-    "claude-agent-acp": "npm install -g @agentclientprotocol/claude-agent-acp",
+    "claude": "npm install -g @anthropic-ai/claude-code",
     "copilot": "npm install -g @github/copilot",
     "codex": "npm install -g @openai/codex",
     "gemini": "npm install -g @google/gemini-cli",
@@ -125,6 +142,8 @@ Probe = Callable[[tuple[str, ...], Path], None]
 # ``(commande, exécutable résolu, date de l'exécutable) -> (instant, utilisable, raison)`` : un exécutable remplacé ou
 # réinstallé change la clé, donc la sonde est refaite. Gardé en mémoire du processus : jamais écrit sur disque.
 _PROBES: dict[tuple[object, ...], tuple[float, bool, str]] = {}
+#: Ce que l'agent a annoncé (modèles, paiement) à sa dernière sonde réussie, par commande.
+_OFFERS: dict[tuple[str, ...], AgentOffer] = {}
 _PROBES_LOCK = threading.Lock()
 
 
@@ -132,19 +151,21 @@ def clear_probe_cache() -> None:
     """Oublie les sondes gardées (tests, et « Réessayer » du cockpit)."""
     with _PROBES_LOCK:
         _PROBES.clear()
+        _OFFERS.clear()
 
 
 def install_hint(profile: HostProfile) -> str:
     """La commande d'installation de l'hôte, ou ``""`` si on n'en connaît pas."""
-    key = profile.acp_binary or (profile.acp_command[0] if profile.acp_command else "")
-    return INSTALL_HINTS.get(key, "")
+    command = profile.direct_command or profile.acp_command
+    return INSTALL_HINTS.get(profile.acp_binary or (command[0] if command else ""), "")
 
 
 def _probe_initialize(command: tuple[str, ...], cwd: Path) -> None:
-    from grimoire.acp import AcpClient
+    from grimoire.acp import probe_agent
 
-    with AcpClient(command, cwd, request_timeout=PROBE_TIMEOUT_SECONDS):
-        pass
+    offer = probe_agent(command, cwd, PROBE_TIMEOUT_SECONDS)
+    with _PROBES_LOCK:
+        _OFFERS[command] = offer
 
 
 def _short(exc: BaseException) -> str:
@@ -166,14 +187,15 @@ def acp_usable(
     available, reason = acp_availability(profile)
     if not available:
         return False, _with_hint(profile, reason)
-    if profile.acp_command[0] == "npx":
+    command = chat_command(profile)
+    if command[0] == "npx":
         return True, ""
-    launcher = shutil.which(profile.acp_command[0]) or profile.acp_command[0]
+    launcher = shutil.which(command[0]) or command[0]
     try:
         stamp = Path(launcher).stat().st_mtime_ns
     except OSError:
         stamp = 0
-    key = (profile.acp_command, launcher, stamp)
+    key = (command, launcher, stamp)
     now = clock()
     with _PROBES_LOCK:
         hit = _PROBES.get(key)
@@ -182,10 +204,10 @@ def acp_usable(
     from grimoire.acp import AcpError
 
     try:
-        (probe or _probe_initialize)(profile.acp_command, root)
+        (probe or _probe_initialize)(command, root)
         verdict = (True, "")
     except (AcpError, OSError) as exc:
-        verdict = (False, _with_hint(profile, f"le mode ACP ne répond pas à initialize — {_short(exc)}"))
+        verdict = (False, _with_hint(profile, f"« {command[0]} » ne répond pas à initialize — {_short(exc)}"))
     with _PROBES_LOCK:
         _PROBES[key] = (now, *verdict)
     return verdict
@@ -209,13 +231,51 @@ def usable_map(
     return {p.host_id: r for p, r in zip(profiles, results, strict=True)}
 
 
-def _stored_alias(root: Path) -> str | None:
+def _settings(root: Path) -> dict[str, Any]:
     try:
         data = json.loads((root / SETTING_RELPATH).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return None
-    value = data.get("host") if isinstance(data, dict) else None
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _save_settings(root: Path, settings: dict[str, Any]) -> None:
+    path = root / SETTING_RELPATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(settings, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def _stored_alias(root: Path) -> str | None:
+    value = _settings(root).get("host")
     return value if isinstance(value, str) and _valid(value) else None
+
+
+def offer_of(alias: str) -> AgentOffer:
+    """Les modèles et le paiement annoncés par l'agent de *alias* à sa dernière sonde ; vide s'il ne les dit pas."""
+    from grimoire.acp import AgentOffer
+
+    host_id = resolve_host(alias) if alias else None
+    if host_id is None:
+        return AgentOffer()
+    with _PROBES_LOCK:
+        return _OFFERS.get(chat_command(profile_for(host_id)), AgentOffer())
+
+
+def chosen_model(root: Path) -> tuple[str, str]:
+    """``(modèle, effort)`` choisis pour le chat de ce projet ; vide : le défaut de l'agent."""
+    settings = _settings(root)
+    return str(settings.get("model") or ""), str(settings.get("effort") or "")
+
+
+def set_chosen_model(root: Path, model: str, effort: str = "") -> None:
+    """Retient le modèle du chat ; seuls ceux que l'agent annonce sont acceptés, avec un effort qu'ils connaissent."""
+    choice = next((m for m in offer_of(chosen_alias(root)).models if m.id == model), None)
+    if model and choice is None:
+        raise ValueError(f"modèle inconnu de cet agent : {model!r}")
+    if effort and (choice is None or effort not in choice.efforts):
+        raise ValueError(f"effort inconnu pour ce modèle : {effort!r}")
+    settings = {k: v for k, v in _settings(root).items() if k not in ("model", "effort")}
+    _save_settings(root, settings | {k: v for k, v in (("model", model), ("effort", effort)) if v})
 
 
 def _valid(alias: str) -> bool:
@@ -304,16 +364,14 @@ def chosen_alias(root: Path) -> str:
 def set_chosen_alias(root: Path, alias: str) -> str:
     """Pose l'hôte du chat ; ``""`` revient à l'hôte détecté. Rend l'alias canonique en vigueur."""
     value = alias.strip().lower()
-    path = root / SETTING_RELPATH
     if not value:
-        path.unlink(missing_ok=True)
+        (root / SETTING_RELPATH).unlink(missing_ok=True)
         return _detected_alias(root)
     if not _valid(value):
         raise ValueError(f"hôte inconnu : {alias!r}")
     host_id = resolve_host(value)
     canonical = KANBAN if value == KANBAN else alias_for_host(host_id)  # type: ignore[arg-type]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"host": canonical}, ensure_ascii=False) + "\n", encoding="utf-8")
+    _save_settings(root, {"host": canonical})  # un autre agent, d'autres modèles : le modèle choisi repart au défaut
     return canonical
 
 
@@ -336,7 +394,7 @@ def host_choices(root: Path) -> list[AcpHostChoice]:
                 mode="acp",
                 available=available,
                 reason=reason,
-                command=profile.acp_command,
+                command=chat_command(profile),
                 preview=profile.acp_preview,
                 note=profile.acp_note,
                 selected=current_id == profile.host_id,

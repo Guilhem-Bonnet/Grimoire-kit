@@ -1,9 +1,9 @@
 """Client ACP : lance l'agent de l'hôte en sous-processus et parle JSON-RPC sur stdio.
 
 Chaque hôte reste son propre harness (boucle d'outils, modèle, permissions,
-authentification) ; le kit n'en est que le client. Ce module gère le processus —
-lignes lues et écrites, threads, arrêt propre — et délègue toute la validation
-à :mod:`grimoire.acp.machine`.
+authentification) ; le kit n'en est que le client. Le processus (lignes lues et
+écrites, threads, arrêt propre) est celui de :mod:`grimoire.acp.process`, toute la
+validation celle de :mod:`grimoire.acp.machine`.
 
 Les capacités ``fs/*`` et ``terminal/*`` ne sont pas annoncées : l'agent agit
 lui-même dans le dossier du projet. Si un agent les demande quand même, il
@@ -12,28 +12,19 @@ reçoit une erreur JSON-RPC ``-32601``.
 
 from __future__ import annotations
 
-import json
-import queue
-import shutil
-import subprocess
 import threading
-from collections import deque
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Self
 
 from grimoire.acp.machine import Event, Machine, new_machine
+from grimoire.acp.process import AcpError, JsonLineProcess
 
 __all__ = ["AcpClient", "AcpError", "PermissionHandler", "PermissionRequest"]
 
 PROTOCOL_VERSION = 1
-_EOF = object()
 _METHOD_NOT_FOUND = -32601
-
-
-class AcpError(RuntimeError):
-    """L'échange ACP a échoué (agent absent, mort, erreur JSON-RPC, message refusé)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,11 +82,7 @@ class AcpClient:
         self._machine: Machine = new_machine(backend)
         self._lock = threading.Lock()
         self._next_id = 0
-        self._proc: subprocess.Popen[str] | None = None
-        self._inbox: queue.Queue[Any] = queue.Queue()
-        self._stderr_tail: deque[str] = deque(maxlen=40)
-        self._threads: list[threading.Thread] = []
-        self._eof = False
+        self._process: JsonLineProcess | None = None
         self.session_id: str | None = None
         self.agent_events: list[Event] = []
 
@@ -116,35 +103,11 @@ class AcpClient:
     def supports_load_session(self) -> bool:
         return bool(self._machine.snapshot()["load_session"])
 
-    @property
-    def stderr_tail(self) -> str:
-        return "".join(self._stderr_tail)
-
     def start(self) -> None:
         """Lance l'agent dans le dossier du projet et négocie ``initialize``."""
-        if self._proc is not None:
+        if self._process is not None:
             raise AcpError("le client est déjà démarré")
-        exe = shutil.which(self.command[0])
-        if exe is None:
-            raise AcpError(f"commande ACP introuvable : {self.command[0]!r} (est-elle installée et dans le PATH ?)")
-        try:
-            self._proc = subprocess.Popen(
-                [exe, *self.command[1:]],
-                cwd=self.cwd,
-                env=self._env,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                bufsize=1,
-            )
-        except OSError as exc:
-            raise AcpError(f"impossible de lancer {self.command[0]!r} : {exc}") from exc
-        for target, name in ((self._read_stdout, "acp-stdout"), (self._read_stderr, "acp-stderr")):
-            t = threading.Thread(target=target, name=name, daemon=True)
-            t.start()
-            self._threads.append(t)
+        self._process = JsonLineProcess(self.command, self.cwd, env=self._env)
         try:
             self._call(
                 "initialize",
@@ -161,70 +124,22 @@ class AcpClient:
             raise
 
     def close(self) -> None:
-        """Arrêt propre : ferme stdin, laisse l'agent finir, puis termine, puis tue."""
-        proc, self._proc = self._proc, None
+        """Arrêt propre du processus ; sans effet s'il ne tourne pas."""
+        process, self._process = self._process, None
         with self._lock:
             self._machine.close()
-        if proc is None:
-            return
-        try:
-            if proc.stdin is not None:
-                proc.stdin.close()
-        except (BrokenPipeError, OSError, ValueError):
-            pass
-        try:
-            proc.wait(timeout=3)
-        except subprocess.TimeoutExpired:
-            proc.terminate()
-            try:
-                proc.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
-        for t in self._threads:
-            t.join(timeout=2)
-        self._threads.clear()
-        for stream in (proc.stdout, proc.stderr):
-            if stream is not None:
-                stream.close()
-
-    # ── threads de lecture ───────────────────────────────────────────────
-
-    def _read_stdout(self) -> None:
-        assert self._proc is not None and self._proc.stdout is not None
-        try:
-            for line in self._proc.stdout:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    self._inbox.put(json.loads(line))
-                except json.JSONDecodeError:
-                    self._inbox.put(line)  # la machine le refuse comme `invalid_message`
-        except (OSError, ValueError):
-            pass
-        finally:
-            self._inbox.put(_EOF)
-
-    def _read_stderr(self) -> None:
-        assert self._proc is not None and self._proc.stderr is not None
-        try:
-            for line in self._proc.stderr:
-                self._stderr_tail.append(line)
-        except (OSError, ValueError):
-            pass
+        if process is not None:
+            process.close()
 
     # ── envoi ────────────────────────────────────────────────────────────
 
-    def _write(self, msg: dict[str, Any]) -> None:
-        proc = self._proc
-        if proc is None or proc.stdin is None:
+    def _running(self) -> JsonLineProcess:
+        if self._process is None:
             raise AcpError("l'agent n'est pas démarré")
-        try:
-            proc.stdin.write(json.dumps(msg, ensure_ascii=False) + "\n")
-            proc.stdin.flush()
-        except (OSError, ValueError) as exc:
-            raise AcpError(self._died(f"écriture impossible : {exc}")) from exc
+        return self._process
+
+    def _write(self, msg: dict[str, Any]) -> None:
+        self._running().write(msg)
 
     def _call(self, method: str, params: dict[str, Any]) -> list[Event]:
         """Requête + attente de sa réponse ; les notifications reçues entre-temps sont gardées."""
@@ -245,10 +160,6 @@ class AcpClient:
                     raise AcpError(self._describe(event))
         return collected
 
-    def _died(self, why: str) -> str:
-        tail = self.stderr_tail.strip()
-        return f"{why}" + (f"\n--- stderr de l'agent ---\n{tail}" if tail else "")
-
     @staticmethod
     def _describe(event: Event) -> str:
         if event["code"] == "agent_error":
@@ -257,15 +168,7 @@ class AcpClient:
 
     def _pump_one(self, timeout: float | None) -> list[Event]:
         """Lit un message de l'agent, le passe à la machine, répond aux requêtes non supportées."""
-        if self._eof:
-            raise AcpError(self._died("l'agent s'est arrêté avant la fin de l'échange"))
-        try:
-            msg = self._inbox.get(timeout=timeout)
-        except queue.Empty:
-            raise AcpError(f"l'agent ne répond plus depuis {timeout:g} s") from None
-        if msg is _EOF:
-            self._eof = True
-            raise AcpError(self._died("l'agent s'est arrêté avant la fin de l'échange"))
+        msg = self._running().read(timeout)  # une ligne hors JSON arrive en texte : la machine la refuse
         if self._observer is not None:
             self._observer(msg)
         with self._lock:
@@ -288,18 +191,19 @@ class AcpClient:
 
     # ── sessions ─────────────────────────────────────────────────────────
 
+    def _open(self, method: str, **params: Any) -> str:
+        events = self._call(method, {**params, "cwd": str(self.cwd), "mcpServers": []})
+        self.session_id = session_id = str(next(e["session_id"] for e in events if e["type"] == "session_opened"))
+        return session_id
+
     def new_session(self) -> str:
-        events = self._call("session/new", {"cwd": str(self.cwd), "mcpServers": []})
-        self.session_id = next(e["session_id"] for e in events if e["type"] == "session_opened")
-        return self.session_id
+        return self._open("session/new")
 
     def load_session(self, session_id: str) -> str:
         """Reprend une session (``session/load``) ; refuse proprement si l'agent n'annonce pas ``loadSession``."""
         if not self.supports_load_session:
             raise AcpError("cet agent n'annonce pas loadSession : la reprise de session est indisponible")
-        events = self._call("session/load", {"sessionId": session_id, "cwd": str(self.cwd), "mcpServers": []})
-        self.session_id = next(e["session_id"] for e in events if e["type"] == "session_opened")
-        return self.session_id
+        return self._open("session/load", sessionId=session_id)
 
     # ── tour ─────────────────────────────────────────────────────────────
 

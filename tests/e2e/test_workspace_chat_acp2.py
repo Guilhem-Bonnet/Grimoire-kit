@@ -81,7 +81,7 @@ def chat_url(chat_project: Path, agent_log: Path, tmp_path_factory: pytest.TempP
     env["GRIMOIRE_COCKPIT_HOME"] = str(tmp_path_factory.mktemp("cockpit-home-chat"))
     env["GRIMOIRE_CHAT_AGENT_COMMAND"] = f"{sys.executable} {AGENT} {agent_log}"
     env["GRIMOIRE_CHAT_GRACE_SECONDS"] = (
-        "0"  # la page partie, l'agent s'arrête : la réouverture reprend par session/load
+        "0"  # la page partie, l'agent s'arrête : le message suivant reprend par session/load
     )
     env["NO_COLOR"] = "1"
     process = subprocess.Popen(
@@ -285,7 +285,7 @@ def test_stop_envoie_session_cancel_a_l_agent(page: Page, agent_log: Path) -> No
 # ── Reprise ─────────────────────────────────────────────────────────────────
 
 
-def test_apres_rechargement_la_conversation_est_reprise_par_session_load(
+def test_apres_rechargement_le_fil_est_la_et_le_message_suivant_reprend_la_session(
     browser: Browser, chat_url: str, agent_log: Path
 ) -> None:
     first, context = _open(browser, chat_url)
@@ -309,9 +309,16 @@ def test_apres_rechargement_la_conversation_est_reprise_par_session_load(
         first.goto(f"{chat_url}/workspace/index.html", wait_until="domcontentloaded")
         first.wait_for_selector("body[data-ready='1']", timeout=30_000)
         _show_chat(first)
-        first.wait_for_function("() => document.body.innerText.includes('Conversation reprise.')", timeout=15_000)
-        assert "Avant la fermeture : bonjour" in first.locator(".chat-msg.is-user").first.inner_text()
-        assert "Historique rejoué par l'agent." in first.locator(".chat-log").inner_text()
+        # Le fil revient du journal, sans lancer d'agent : ouvrir une page ne dépense rien.
+        first.wait_for_function("() => [...document.querySelectorAll('.chat-msg.is-user')].some((n) => n.innerText.includes('bonjour'))")
+        loads = [m for m in _received(agent_log) if m.get("method") == "session/load"]
+        assert len(loads) == loads_before
+
+        said = first.locator(".chat-msg.is-user").count()
+        _say(first, "encore bonjour")
+        first.wait_for_function("(n) => document.querySelectorAll('.chat-msg.is-user').length === n", arg=said + 1)
+        first.wait_for_function("() => document.querySelector('.chat').getAttribute('aria-busy') === 'false'")
+        assert "Historique rejoué par l'agent." not in first.locator(".chat-log").inner_text(), "historique affiché deux fois"
     finally:
         context.close()  # type: ignore[attr-defined]
     loads = [m for m in _received(agent_log) if m.get("method") == "session/load"]

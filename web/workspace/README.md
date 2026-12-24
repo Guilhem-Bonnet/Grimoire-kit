@@ -377,7 +377,10 @@ livrés. Le basculement et les suppressions sont décrits dans l'ADR, section
 ## Chat de l'orchestrateur (ACP2)
 
 Le dock porte un onglet **Orchestrateur** (`chat.js`) : une conversation par projet avec l'agent de l'hôte,
-lancé par le serveur du cockpit en sous-processus ACP (`src/grimoire/tools/workspace_chat.py`). Le flux arrive
+lancé par le serveur du cockpit en sous-processus (`src/grimoire/tools/workspace_chat.py`). Claude Code répond
+directement par la commande `claude`, sans adaptateur à installer (`src/grimoire/acp/claude_cli.py`) ; les autres
+hôtes parlent ACP. Ouvrir la page montre la conversation gardée sur le poste (`src/grimoire/tools/chat_journal.py`)
+et ne lance aucun agent : c'est le message suivant qui reprend la session. Le flux arrive
 en SSE (`/api/workspace/chat/stream`), les messages partent en POST sous les gardes d'écriture. Un message est
 un tour humain : la coque n'écrit rien, c'est l'agent qui agit, avec ses permissions (boutons « Autoriser une
 fois », « Toujours », « Refuser » dans le fil). Preuves : `tests/e2e/test_workspace_chat_acp2.py` (faux agent

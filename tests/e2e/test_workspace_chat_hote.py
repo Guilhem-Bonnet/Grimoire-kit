@@ -207,7 +207,7 @@ def test_un_agent_seulement_installe_sur_la_machine_est_propose_jamais_pris_d_of
         banner = page.locator("[data-role='chat-no-agent']")
         expect(banner).to_be_visible(timeout=60_000)
         expect(banner).to_contain_text("Claude Code est l'hôte de ce projet")
-        expect(banner).to_contain_text("npm install -g @agentclientprotocol/claude-agent-acp")
+        expect(banner).to_contain_text("npm install -g @anthropic-ai/claude-code")
         offer = page.locator("[data-role='chat-offer']")
         expect(offer).to_contain_text("opencode est installé et répond")
         # Rien n'est pris d'office : Kanban sélectionné, saisie ouverte, opencode simplement choisissable.

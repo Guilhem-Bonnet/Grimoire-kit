@@ -1,7 +1,7 @@
-"""``grimoire chat`` — démonstration du pont ACP : un message à l'agent de l'hôte, le flux imprimé.
+"""``grimoire chat`` — un message à l'agent de l'hôte, sa réponse imprimée au fil de l'eau.
 
-L'agent de l'hôte tourne en sous-processus (``acp_command`` du profil d'hôte) dans le dossier du
-projet ; ses demandes de permission sont posées dans le terminal. Rien n'est accordé sans réponse.
+L'agent de l'hôte tourne en sous-processus dans le dossier du projet ; ses demandes de
+permission sont posées dans le terminal. Rien n'est accordé sans réponse.
 """
 
 from __future__ import annotations
@@ -13,8 +13,9 @@ from typing import Annotated
 import typer
 from rich.console import Console
 
-from grimoire.acp import AcpClient, AcpError, PermissionRequest
+from grimoire.acp import AcpError, AgentClient, PermissionRequest, open_client
 from grimoire.core.command_line import split_command
+from grimoire.hosts import acp_hosts
 from grimoire.hosts.capabilities import profile_for, resolve_host
 
 console = Console(stderr=True)
@@ -51,12 +52,12 @@ def chat_command(
         console.print(f"[red]Hôte inconnu :[/red] {host}")
         raise typer.Exit(2)
     profile = profile_for(host_id)
-    command = split_command(agent_command) if agent_command else profile.acp_command
+    command = split_command(agent_command) if agent_command else acp_hosts.chat_command(profile)
     if not command:
         console.print(f"[red]{profile.display_name} n'a pas de mode ACP connu.[/red]")
         raise typer.Exit(2)
     try:
-        with AcpClient(command, project_root) as acp:
+        with open_client(command, project_root) as acp:
             session = acp.load_session(resume) if resume else acp.new_session()
             console.print(f"[dim]session {session} · {profile.display_name} · {' '.join(command)}[/dim]")
             _stream(acp, message)
@@ -65,7 +66,7 @@ def chat_command(
         raise typer.Exit(1) from exc
 
 
-def _stream(acp: AcpClient, message: str) -> None:
+def _stream(acp: AgentClient, message: str) -> None:
     ended_with_newline = True
     try:
         for event in acp.prompt(message, on_permission=ask_in_terminal):

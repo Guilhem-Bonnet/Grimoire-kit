@@ -1,0 +1,4 @@
+- feat(chat): le chat du cockpit parle directement à Claude Code (`claude`), sans adaptateur à installer ; le modèle et l'effort se changent en cours de conversation, le coût du tour et l'état du quota arrivent dans le fil
+- feat(chat): rouvrir la page montre la conversation gardée sur le poste sans lancer d'agent ; au repos depuis dix minutes, l'agent s'arrête et le message suivant reprend la session
+- fix(chat): une clé `ANTHROPIC_API_KEY` présente dans l'environnement ne fait plus payer à l'usage une personne connectée avec son abonnement
+- fix(chat): un agent qui meurt au démarrage donne sa cause ; un message envoyé dès la fin d'un tour n'est plus refusé

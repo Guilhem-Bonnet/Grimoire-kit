@@ -1,0 +1,257 @@
+"""Le chat parle directement à ``claude`` : mêmes événements qu'ACP, rien d'accordé sans réponse, rien d'envoyé d'office."""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from grimoire.acp import AcpClient, AcpError, ClaudeCliClient, PermissionRequest, open_client, probe_agent
+from tests.unit._fake_claude import FakeClaude, install
+
+
+@pytest.fixture
+def claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeClaude:
+    return install(tmp_path, monkeypatch)
+
+
+@pytest.fixture
+def seen() -> list[dict[str, Any]]:
+    return []
+
+
+@pytest.fixture
+def client(claude: FakeClaude, tmp_path: Path, seen: list[dict[str, Any]]) -> Iterator[ClaudeCliClient]:
+    with ClaudeCliClient(("claude",), tmp_path, request_timeout=15, observer=seen.append) as agent:
+        agent.new_session()
+        yield agent
+
+
+def _updates(seen: list[dict[str, Any]], kind: str = "") -> list[dict[str, Any]]:
+    rows = [m["params"]["update"] for m in seen if m["method"] == "session/update"]
+    return [row for row in rows if not kind or row["sessionUpdate"] == kind]
+
+
+def _text(seen: list[dict[str, Any]]) -> str:
+    return "".join(row["content"]["text"] for row in _updates(seen, "agent_message_chunk"))
+
+
+# ── Ouvrir ne coûte rien ────────────────────────────────────────────────────
+
+
+def test_ouvrir_une_session_n_envoie_aucun_message(client: ClaudeCliClient, claude: FakeClaude) -> None:
+    assert client.state == "ready" and claude.prompts() == []
+    assert [entry.get("type") for entry in claude.received()] == [None, "control_request"]
+    assert claude.launches()[0][-2:] == ["--session-id", client.session_id]
+    assert [m.id for m in client.offer.models] == ["default", "petit", "grand"]
+    assert client.offer.models[2].to_dict() == {
+        "id": "grand", "name": "Grand", "description": "", "model": "claude-grand", "efforts": ["low", "high"],
+    }
+
+
+def test_la_sonde_ne_laisse_ni_session_ni_hook_ni_serveur_mcp(claude: FakeClaude, tmp_path: Path) -> None:
+    offer = probe_agent(("claude",), tmp_path, 15)
+    assert [m.id for m in offer.models] == ["default", "petit", "grand"] and offer.billing == "quota"
+    (argv,) = claude.launches()
+    assert "--no-session-persistence" in argv and "--strict-mcp-config" in argv
+    assert '{"disableAllHooks": true}' in argv and "--session-id" not in argv
+
+
+def test_le_programme_lance_fixe_le_client(tmp_path: Path) -> None:
+    assert isinstance(open_client(("claude",), tmp_path), ClaudeCliClient)
+    assert isinstance(open_client(("gemini", "--acp"), tmp_path), AcpClient)
+    with pytest.raises(AcpError, match="aucune commande"):
+        open_client((), tmp_path)
+
+
+def test_l_agent_du_chat_n_herite_pas_de_la_session_qui_a_lance_le_cockpit(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDECODE", "1")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "celle-du-terminal")
+    with ClaudeCliClient(("claude",), tmp_path, request_timeout=15) as agent:
+        agent.new_session()
+    env = claude.received()[0]["env"]
+    assert env["CLAUDECODE"] is None and env["CLAUDE_CODE_SESSION_ID"] is None
+    assert env["FAKE_CLAUDE_LOG"], "le reste de l'environnement passe"
+
+
+@pytest.mark.parametrize(("login", "billing", "launches"), [("claude.ai", "quota", 2), ("", "api", 1)])
+def test_une_cle_d_api_qui_traine_ne_fait_pas_payer_un_abonne(
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, login: str, billing: str, launches: int
+) -> None:
+    """La clé de l'environnement ne sert que sans abonnement ; dans les deux cas, on sait qui paie."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "cle-de-test")
+    monkeypatch.setenv("FAKE_CLAUDE_LOGIN", login)
+    with ClaudeCliClient(("claude",), tmp_path, request_timeout=15) as agent:
+        agent.new_session()
+        assert agent.offer.billing == billing and len(claude.launches()) == launches
+    assert claude.received()[-1].get("type") == "control_request"
+    keys = [entry["env"]["ANTHROPIC_API_KEY"] for entry in claude.received() if "env" in entry]
+    assert keys == ["cle-de-test", None][:launches]
+
+
+# ── Un tour ─────────────────────────────────────────────────────────────────
+
+
+def test_la_reponse_arrive_en_morceaux_sans_se_repeter(client: ClaudeCliClient, seen: list[dict[str, Any]]) -> None:
+    events = list(client.prompt("bonjour"))
+    assert _text(seen) == "Bonjour, je suis là."
+    assert "".join(e["text"] for e in events if e.get("kind") == "agent_message_chunk") == "Bonjour, je suis là."
+    assert events[-1] == {"type": "turn_ended", "stop_reason": "end_turn"}
+    assert _updates(seen, "current_model_update") == [{"sessionUpdate": "current_model_update", "model": "claude-grand"}]
+    assert _updates(seen, "limits_update")[0]["window"] == "five_hour"
+    assert client.state == "ready"
+
+
+def test_le_cout_montre_est_celui_du_tour_pas_le_cumul(client: ClaudeCliClient, seen: list[dict[str, Any]]) -> None:
+    list(client.prompt("bonjour"))
+    list(client.prompt("encore"))
+    costs = [row["cost"] for row in _updates(seen, "usage_update")]
+    assert costs == [{"amount": 0.01, "currency": "USD"}] * 2
+    assert _updates(seen, "usage_update")[0]["tokens"] == {"input": 10, "cache_write": 200, "cache_read": 3000, "output": 40}
+
+
+def test_les_outils_deviennent_des_appels_lisibles(client: ClaudeCliClient, seen: list[dict[str, Any]]) -> None:
+    list(client.prompt("outils"))
+    calls = {row["toolCallId"]: row for row in _updates(seen, "tool_call")}
+    assert {k: (c["kind"], c["status"]) for k, c in calls.items()} == {
+        "t1": ("read", "pending"), "t2": ("edit", "pending"), "t4": ("think", "pending"),
+    }
+    named = {row["toolCallId"]: row for row in _updates(seen, "tool_call_update") if "title" in row}
+    assert named["t1"]["title"] == "Lire README.md" and named["t1"]["locations"] == [{"path": "README.md"}]
+    assert named["t2"]["content"] == [{"type": "diff", "path": "README.md", "oldText": "ancien", "newText": "neuf"}]
+    assert named["t4"]["title"] == "Confier à un assistant : relire le code"
+    ended = {row["toolCallId"]: row for row in _updates(seen, "tool_call_update") if "title" not in row}
+    assert ended["t1"] == {"sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed", "rawOutput": "ancien titre"}
+    assert ended["t2"]["status"] == "failed" and "t3" not in ended, "la liste de tâches se montre en plan"
+    assert [e["content"] for e in _updates(seen, "plan")[0]["entries"]] == ["Lire", "Écrire"]
+    assert _text(seen) == "C'est fait.", "le texte d'un sous-agent n'est pas celui de l'interlocuteur"
+
+
+def test_une_tache_de_fond_ne_clot_pas_le_tour_de_la_personne(client: ClaudeCliClient, seen: list[dict[str, Any]]) -> None:
+    events = list(client.prompt("fond"))
+    assert _text(seen) == "Tâche de fond finie. Et voici ta réponse."
+    assert [e["type"] for e in events].count("turn_ended") == 1
+
+
+def test_un_claude_non_connecte_dit_quoi_faire(client: ClaudeCliClient) -> None:
+    *_, error, ended = list(client.prompt("connexion"))
+    assert error["type"] == "error" and "lance `claude`" in error["message"] and "/login" in error["message"]
+    assert ended == {"type": "turn_ended", "stop_reason": "error"}
+
+
+def test_un_agent_qui_meurt_en_plein_tour_le_dit_avec_sa_cause(client: ClaudeCliClient) -> None:
+    with pytest.raises(AcpError, match="plus de memoire"):
+        list(client.prompt("meurs"))
+    assert client.state == "closed"
+    with pytest.raises(AcpError):
+        list(client.prompt("encore là ?"))
+
+
+def test_un_seul_tour_a_la_fois_et_une_session_d_abord(client: ClaudeCliClient, tmp_path: Path) -> None:
+    turn = client.prompt("lent")
+    next(turn)
+    with pytest.raises(AcpError, match="déjà en cours"):
+        next(client.prompt("encore"))
+    client.cancel()
+    assert list(turn)[-1]["stop_reason"] == "cancelled"
+    with pytest.raises(AcpError, match="aucune session"):
+        next(ClaudeCliClient(("claude",), tmp_path).prompt("trop tôt"))
+
+
+# ── Permissions ─────────────────────────────────────────────────────────────
+
+
+def _choose(kind: str | None, asked: list[PermissionRequest]) -> Any:
+    def handler(request: PermissionRequest) -> str | None:
+        asked.append(request)
+        return request.option_of_kind(kind) if kind else None
+
+    return handler
+
+
+@pytest.mark.parametrize(
+    ("kind", "outcome", "behavior"),
+    [("allow_once", "granted", "allow"), ("allow_always", "granted", "allow"), ("reject_once", "denied", "deny")],
+)
+def test_la_reponse_de_la_personne_revient_telle_quelle(
+    client: ClaudeCliClient, claude: FakeClaude, seen: list[dict[str, Any]], kind: str, outcome: str, behavior: str
+) -> None:
+    asked: list[PermissionRequest] = []
+    events = list(client.prompt("permission", on_permission=_choose(kind, asked)))
+    assert [o["name"] for o in asked[0].options] == ["Autoriser une fois", "Toujours autoriser Write(notes.md)", "Refuser"]
+    (shown,) = [m for m in seen if m["method"] == "session/request_permission"]
+    assert shown["id"] == "perm-1" and shown["params"]["toolCall"]["title"] == "Écrire notes.md"
+    assert {"type": "permission_resolved", "outcome": outcome} in events
+    answer = claude.answers()[0]["response"]
+    assert answer["behavior"] == behavior and ("updatedPermissions" in answer) is (kind == "allow_always")
+    assert f"Permission reçue : {behavior}" in _text(seen)
+
+
+@pytest.mark.parametrize("handler", [None, lambda _request: None, lambda _request: "option-inventee"])
+def test_sans_reponse_valable_rien_n_est_accorde(client: ClaudeCliClient, claude: FakeClaude, handler: Any) -> None:
+    list(client.prompt("permission", on_permission=handler))
+    answer = claude.answers()[0]["response"]
+    assert answer["behavior"] == "deny" and answer["interrupt"] is True
+
+
+def test_une_demande_inconnue_est_refusee(client: ClaudeCliClient, claude: FakeClaude) -> None:
+    outcome = client._answer({"request_id": "h1", "request": {"subtype": "hook_callback"}}, None)
+    assert outcome == "denied"
+    assert claude.answers()[0] == {"request_id": "h1", "subtype": "error", "error": "hook_callback : non pris en charge par ce client"}
+
+
+# ── Arrêt, reprise, modèle ──────────────────────────────────────────────────
+
+
+def test_arreter_depuis_un_autre_fil_interrompt_le_tour(client: ClaudeCliClient, claude: FakeClaude) -> None:
+    client.cancel()  # rien en cours : sans effet
+    ended: list[dict[str, Any]] = []
+    speaking = threading.Event()
+
+    def turn() -> None:
+        for event in client.prompt("lent"):
+            if event.get("kind") == "agent_message_chunk":
+                speaking.set()
+            ended.append(event)
+
+    thread = threading.Thread(target=turn)
+    thread.start()
+    assert speaking.wait(10)
+    client.cancel()
+    client.cancel()
+    thread.join(10)
+    assert ended[-1] == {"type": "turn_ended", "stop_reason": "cancelled"}
+    assert len(claude.requests("interrupt")) == 1 and client.drain() == []
+
+
+def test_reprendre_une_session_et_dire_qu_elle_est_perdue(claude: FakeClaude, tmp_path: Path) -> None:
+    with ClaudeCliClient(("claude",), tmp_path, request_timeout=15) as agent:
+        assert agent.load_session("hier") == "hier"
+        assert claude.launches()[-1][-2:] == ["--resume", "hier"]
+        with pytest.raises(AcpError, match="No conversation found"):
+            agent.load_session("session-perdue")
+        assert agent.state == "closed"
+
+
+def test_le_modele_l_effort_et_la_consigne_passent_au_lancement(claude: FakeClaude, tmp_path: Path) -> None:
+    with ClaudeCliClient(("claude",), tmp_path, request_timeout=15, model="grand", effort="low", brief="Sois bref.") as agent:
+        agent.new_session()
+        argv = claude.launches()[0]
+        assert argv[argv.index("--model") + 1] == "grand" and argv[argv.index("--effort") + 1] == "low"
+        assert argv[argv.index("--append-system-prompt") + 1] == "Sois bref."
+        agent.set_model("petit")
+        agent.set_model("")
+        assert agent.choice == ("", "low")
+    assert [r["model"] for r in claude.requests("set_model")] == ["petit", None]
+    assert len(claude.launches()) == 1, "changer de modèle ne relance rien"
+
+
+def test_un_programme_absent_le_dit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(AcpError, match="introuvable"):
+        ClaudeCliClient(("claude",), tmp_path).new_session()

@@ -46,6 +46,13 @@ const STATUS_LABEL = {
   failed: 'échec',
 };
 
+const AGENT_STATE = {
+  starting: 'Démarrage de l’agent…',
+  resuming: 'Reprise de la conversation…',
+  asleep: 'Orchestrateur au repos : le prochain message le réveille.',
+  new: 'Nouvelle conversation : le premier message la commence.',
+};
+
 const STOP_LABEL = {
   end_turn: null,
   cancelled: 'Tour arrêté.',
@@ -126,6 +133,7 @@ export function createChat({ readOnly = () => false } = {}) {
 
   let stream = null;
   let lastSeq = 0;
+  let thread = null; // identité du fil côté serveur : une relance du cockpit renumérote les événements
   let replayUntil = 0; // dernier numéro de l'historique annoncé par `hello` : ce qui le précède est rejoué, pas vécu
   let busy = false;
   let opened = false;
@@ -498,6 +506,19 @@ export function createChat({ readOnly = () => false } = {}) {
   });
 
   // ── Le flux ─────────────────────────────────────────────────────────────
+  /** Vide le fil affiché : autre projet, serveur relancé, nouvelle conversation. */
+  function clearThread() {
+    log.replaceChildren();
+    lastSeq = 0;
+    replayUntil = 0;
+    current = null;
+    tools.clear();
+    permissions.clear();
+    questions.clear();
+    gestures.clear();
+    target = null;
+  }
+
   /** L'ouverture du pilote arrive hors journal (seq 0) : elle ne touche pas au compteur de rejeu. */
   function handle0(event) {
     if (event.type === 'pilot_summary') pilotSummary(event);
@@ -522,16 +543,21 @@ export function createChat({ readOnly = () => false } = {}) {
     if (event.seq) lastSeq = event.seq;
     switch (event.type) {
       case 'hello':
+        if (thread && event.state && event.state.thread !== thread) clearThread();
+        thread = (event.state && event.state.thread) || thread;
         replayUntil = Number((event.state && event.state.seq) || 0);
         setBusy(Boolean(event.state && event.state.busy));
         setStatus(event.state && event.state.running ? 'Orchestrateur connecté.' : 'Orchestrateur au repos : le premier message le lance.');
         break;
       case 'status':
-        setStatus(event.state === 'resuming' ? 'Reprise de la conversation…' : 'Démarrage de l’agent…');
+        if (event.state === 'new') {
+          clearThread();
+          lastSeq = event.seq;
+        }
+        setStatus(AGENT_STATE[event.state] || AGENT_STATE.starting);
         break;
       case 'ready':
         setStatus(event.resumed ? 'Conversation reprise.' : 'Nouvelle conversation.');
-        if (!event.resumed) note('Nouvelle conversation : la continuité passe par la mémoire du projet et le kanban, pas par le transcript.');
         break;
       case 'user':
         current = null;
@@ -705,15 +731,8 @@ export function createChat({ readOnly = () => false } = {}) {
     if (stream) stream.close();
     stream = null;
     setChatTarget(slug);
-    log.replaceChildren();
-    lastSeq = 0;
-    replayUntil = 0;
-    current = null;
-    tools.clear();
-    permissions.clear();
-    questions.clear();
-    gestures.clear();
-    target = null;
+    clearThread();
+    thread = null;
     setBusy(false);
     lockForTarget(slug);
     if (!slug) return;
