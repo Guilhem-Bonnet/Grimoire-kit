@@ -118,7 +118,7 @@ def test_piloter_kit_aligne_distinct_de_installe_ne_dit_pas_a_jour(browser: Brow
     # `/api/workspace/sheet`, plus jamais `/api/health` directement.
     page.route("**/api/workspace/sheet*", _divergent_kit)
     try:
-        page.goto(f"{served}/workspace/index.html", wait_until="domcontentloaded")
+        page.goto(f"{served}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
         _goto(page, "piloter")
         page.wait_for_selector(".pl-sheet")
@@ -166,7 +166,7 @@ def test_piloter_kit_exactement_synchronise_dit_a_jour(browser: Browser, served:
     # `/api/workspace/sheet`, plus jamais `/api/health` directement.
     page.route("**/api/workspace/sheet*", _synced_kit)
     try:
-        page.goto(f"{served}/workspace/index.html", wait_until="domcontentloaded")
+        page.goto(f"{served}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
         _goto(page, "piloter")
         page.wait_for_selector(".pl-sheet")
@@ -282,7 +282,7 @@ def test_executer_le_board_change_quand_on_change_de_projet(
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
     try:
-        page.goto(f"{served}/workspace/index.html?project={slug_a}", wait_until="domcontentloaded")
+        page.goto(f"{served}/workspace/index.html?project={slug_a}#a-traiter", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
         _goto(page, "executer")
         page.wait_for_selector(".ex-card, .empty")
@@ -290,7 +290,7 @@ def test_executer_le_board_change_quand_on_change_de_projet(
         assert "projet A" in board_a_text
         assert "projet B" not in board_a_text
 
-        page.goto(f"{served}/workspace/index.html?project={slug_b}", wait_until="domcontentloaded")
+        page.goto(f"{served}/workspace/index.html?project={slug_b}#a-traiter", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
         _goto(page, "executer")
         page.wait_for_selector(".ex-card, .empty")

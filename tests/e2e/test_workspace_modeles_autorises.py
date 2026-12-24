@@ -134,7 +134,7 @@ def models_page(browser: Browser, served_models: tuple[str, Path]) -> Iterator[P
     (root / "_grimoire" / "standard" / "llm-provider-registry.yaml").write_text(REGISTRY, encoding="utf-8")
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="dark")
     page = context.new_page()
-    page.goto(f"{url}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     page.evaluate("() => window.GrimoireWorkspace.goto('modeles')")
     page.wait_for_selector("[data-role='modeles-autorises']", timeout=30_000)
@@ -315,7 +315,7 @@ def test_la_page_tient_a_480_px_sans_defilement_horizontal(browser: Browser, ser
     context = browser.new_context(viewport={"width": 480, "height": 900}, reduced_motion="reduce", color_scheme="dark")
     page = context.new_page()
     try:
-        page.goto(f"{url}/workspace/index.html", wait_until="domcontentloaded")
+        page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
         page.evaluate("() => window.GrimoireWorkspace.goto('modeles')")
         page.wait_for_selector("[data-role='modeles-autorises']", timeout=30_000)
@@ -359,7 +359,7 @@ def test_captures_de_relecture(browser: Browser, served_models: tuple[str, Path]
                 context = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce", color_scheme=scheme)  # type: ignore[arg-type]
                 page = context.new_page()
                 try:
-                    page.goto(f"{url}/workspace/index.html", wait_until="domcontentloaded")
+                    page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
                     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
                     page.evaluate("() => window.GrimoireWorkspace.goto('modeles')")
                     page.wait_for_selector("[data-role='modeles-autorises']", timeout=30_000)

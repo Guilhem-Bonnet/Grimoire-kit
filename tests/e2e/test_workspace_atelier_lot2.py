@@ -82,7 +82,7 @@ def project_on(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, 
         yield url, roots[0]
 
 
-def _open(browser: Browser, url: str, hash_: str = "", viewport: tuple[int, int] = (1440, 900)) -> Iterator[Page]:
+def _open(browser: Browser, url: str, hash_: str = "#a-traiter", viewport: tuple[int, int] = (1440, 900)) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]}, reduced_motion="reduce")
     page = context.new_page()
     page.goto(f"{url}/workspace/index.html{hash_}", wait_until="domcontentloaded")

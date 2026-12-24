@@ -119,7 +119,7 @@ def _open_chat(browser: Browser, url: str) -> tuple[Page, object]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="dark")
     page = context.new_page()
     throttle_cpu(page)
-    page.goto(f"{url}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     page.evaluate("() => window.GrimoireWorkspace.setAtelier(true)")
     page.wait_for_function("() => document.documentElement.dataset.atelier === 'on'")
@@ -237,7 +237,7 @@ def test_en_vue_globale_les_hotes_ne_rouvrent_pas_la_saisie_tant_qu_aucun_projet
     chat_reads: list[str] = []
     page.on("request", lambda r: chat_reads.append(r.url) if "/chat/" in r.url else None)
     try:
-        page.goto(f"{url}/workspace/index.html?scope=all", wait_until="domcontentloaded")
+        page.goto(f"{url}/workspace/index.html?scope=all#a-traiter", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
         page.evaluate("() => window.GrimoireWorkspace.setAtelier(true)")
         page.wait_for_function("() => document.documentElement.dataset.atelier === 'on'")

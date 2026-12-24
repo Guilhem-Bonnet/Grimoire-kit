@@ -21,9 +21,10 @@ from playwright.sync_api import Page, Route, expect
 
 from .conftest import open_atelier, open_tree_space
 
-#: Les cinq espaces de la coque (P31), et chacune de leurs rubriques.
-SPACES = ["a-traiter", "travail", "flotte", "savoir", "configuration"]
+#: Les espaces de la coque (P31), et chacune de leurs rubriques.
+SPACES = ["assistant", "a-traiter", "travail", "flotte", "savoir", "configuration"]
 SECTIONS = {
+    "assistant": "assistant",
     "a-traiter": "a-traiter",
     "travail": "travail",
     "flotte": "flotte",
@@ -112,7 +113,7 @@ def _apply(page: Page, *, theme: str | None = None, density: str | None = None) 
     )
 
 
-# ── Critère 1 : chaque rubrique des cinq espaces s'ouvre sur un projet réel ─
+# ── Critère 1 : chaque rubrique des espaces s'ouvre sur un projet réel ─
 
 
 @pytest.mark.parametrize("section", list(SECTIONS))
@@ -133,9 +134,9 @@ def test_chaque_espace_s_ouvre_sur_un_projet_reel(workspace: Page, section: str)
     assert "démo" not in workspace.locator("#canvas").inner_text().lower()
 
 
-def test_la_coque_annonce_les_cinq_espaces_et_pas_un_de_plus(workspace: Page) -> None:
+def test_la_coque_annonce_ses_espaces_et_pas_un_de_plus(workspace: Page) -> None:
     assert workspace.evaluate("() => window.GrimoireWorkspace.spaces") == SPACES
-    assert workspace.locator("#spaces .tab").count() == 5
+    assert workspace.locator("#spaces .tab").count() == len(SPACES)
 
 
 def test_aucune_erreur_de_console_a_l_amorcage(browser, served: str) -> None:
@@ -149,7 +150,7 @@ def test_aucune_erreur_de_console_a_l_amorcage(browser, served: str) -> None:
     errors: list[str] = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
-    page.goto(f"{served}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{served}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     for space in SPACES:
         page.evaluate("(id) => window.GrimoireWorkspace.goto(id)", space)

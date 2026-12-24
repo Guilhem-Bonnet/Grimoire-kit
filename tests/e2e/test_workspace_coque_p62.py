@@ -33,7 +33,7 @@ from playwright.sync_api import Page
 
 from .conftest import open_atelier
 
-SPACES = ("a-traiter", "travail", "flotte", "savoir", "configuration")
+SPACES = ("assistant", "a-traiter", "travail", "flotte", "savoir", "configuration")
 ATELIER = ("#rail", "#panel-evidence", "#dock")
 
 
@@ -78,13 +78,13 @@ def test_chaque_espace_n_affiche_que_la_barre_le_contenu_et_le_detail(
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
 
-def test_la_barre_du_haut_porte_la_marque_la_portee_les_cinq_espaces_et_la_recherche(
+def test_la_barre_du_haut_porte_la_marque_la_portee_les_espaces_et_la_recherche(
     cockpit_workspace: Page,
 ) -> None:
     page = cockpit_workspace
     assert page.locator("#brand").inner_text().replace("\n", "").strip() == "›Grimoire"
     assert _visible(page, "#project-chip")
-    assert page.locator("#spaces [role='tab']").count() == 5
+    assert page.locator("#spaces [role='tab']").count() == len(SPACES)
     assert _visible(page, "#top-live")
     assert "Rechercher ou agir" in page.locator("#palette-open").inner_text()
 
@@ -217,7 +217,7 @@ def test_aucune_requete_tierce_pour_les_polices(cockpit_workspace: Page) -> None
     assert any(url.endswith("InstrumentSans-Variable.woff2") for url in seen), "la police vendorisée est chargée"
 
 
-def test_captures_des_cinq_espaces(cockpit_workspace: Page) -> None:
+def test_captures_des_espaces(cockpit_workspace: Page) -> None:
     """Preuve d'interface : clair, 1440x900, aucune assertion sans la variable."""
     if not os.environ.get("GRIMOIRE_E2E_CAPTURES"):
         return

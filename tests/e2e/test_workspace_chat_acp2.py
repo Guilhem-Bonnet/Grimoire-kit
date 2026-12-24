@@ -161,7 +161,7 @@ def _open(browser: Browser, url: str, *, scheme: str = "dark") -> tuple[Page, ob
     slow = float(os.environ.get("GRIMOIRE_E2E_CPU_THROTTLE", "1"))
     if slow > 1:  # processeur du navigateur ralenti (CDP) : reproduit un runner de CI chargé
         context.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": slow})
-    page.goto(f"{url}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     _show_chat(page)
     return page, context
@@ -311,7 +311,7 @@ def test_apres_rechargement_le_fil_est_la_et_le_message_suivant_reprend_la_sessi
             time.sleep(0.1)
         assert state["running"] is False
 
-        first.goto(f"{chat_url}/workspace/index.html", wait_until="domcontentloaded")
+        first.goto(f"{chat_url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
         first.wait_for_selector("body[data-ready='1']", timeout=30_000)
         _show_chat(first)
         # Le fil revient du journal, sans lancer d'agent : ouvrir une page ne dépense rien.
@@ -361,7 +361,7 @@ def test_le_rejeu_de_l_historique_n_allume_jamais_stop_ni_n_occupe_la_saisie(bro
         lambda route: route.fulfill(status=200, headers={"Content-Type": "text/event-stream"}, body=body),
     )
     try:
-        page.goto(f"{chat_url}/workspace/index.html", wait_until="domcontentloaded")
+        page.goto(f"{chat_url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
         page.evaluate("() => window.GrimoireWorkspace.setAtelier(true)")
         page.locator("[data-dock-tab='orchestrateur']").click()

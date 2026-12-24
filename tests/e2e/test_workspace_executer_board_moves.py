@@ -144,7 +144,7 @@ def served_board_moves(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str
 def board_page(browser: Browser, served_board_moves: str) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
-    page.goto(f"{served_board_moves}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{served_board_moves}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     page.evaluate("() => window.GrimoireWorkspace.goto('executer')")
     page.wait_for_function("() => window.GrimoireWorkspace.module === 'executer'")
