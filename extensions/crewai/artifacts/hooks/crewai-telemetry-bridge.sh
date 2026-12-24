@@ -11,7 +11,7 @@ INPUT="$(cat)"
 OUTPUT_DIR="${GRIMOIRE_PROJECT_ROOT:-.}/_grimoire-runtime-output/hook-runtime"
 OUTPUT_FILE="${OUTPUT_DIR}/crewai-traces.jsonl"
 
-if echo "$INPUT" | grep -q "crewai"; then
+if grep -q "crewai" <<<"$INPUT"; then
     mkdir -p "$OUTPUT_DIR"
     printf '{"source":"crewai-telemetry-bridge","at":"%s","event":%s}\n' \
         "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \

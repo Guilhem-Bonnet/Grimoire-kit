@@ -24,7 +24,7 @@ fi
 
 WATCHABLE="go|ts|tsx|py|tf|tfvars|sh|Dockerfile"
 STAGED=$(git diff --cached --name-only 2>/dev/null || true)
-if ! echo "$STAGED" | grep -qE "\.(${WATCHABLE})$|^Dockerfile[^/]*$"; then
+if ! grep -qE "\.(${WATCHABLE})$|^Dockerfile[^/]*$" <<<"$STAGED"; then
     exit 0  # Rien à vérifier (md, yaml config, images, etc.) — commit autorisé
 fi
 

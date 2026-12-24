@@ -174,7 +174,7 @@ cmd_doctor() {
 
         # Quick smoke test
         if command -v python3 &>/dev/null; then
-            if python3 -m pytest "${PROJECT_ROOT}/tests/" -q --tb=no --no-header 2>/dev/null | tail -1 | grep -q "passed"; then
+            if last=$(python3 -m pytest "${PROJECT_ROOT}/tests/" -q --tb=no --no-header 2>/dev/null | tail -1) && grep -q "passed" <<<"$last"; then
                 echo -e "     ${GREEN}✅${NC} Tests passent"
             else
                 echo -e "     ${YELLOW}⚠️${NC}  Certains tests échouent"

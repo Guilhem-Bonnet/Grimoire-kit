@@ -64,7 +64,7 @@ fi
 has_changed() {
   local pattern="$1"
   if $CHANGED_ONLY && [[ -n "$changed_files" ]]; then
-    echo "$changed_files" | grep -q "$pattern"
+    grep -q "$pattern" <<<"$changed_files"
   else
     # Sans --changed-only, toujours true si les fichiers existent dans le projet
     return 0

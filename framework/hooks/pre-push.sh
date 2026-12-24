@@ -34,7 +34,7 @@ echo "🚀 Grimoire pre-push checks..."
 if [[ -f "$INIT_SCRIPT" ]]; then
     # Vérifier si grimoire-init.sh est dans les commits à pousser
     MODIFIED=$(git diff --name-only origin/HEAD HEAD 2>/dev/null | grep -F "grimoire-init.sh" || true)
-    if [[ -n "$MODIFIED" ]] || git diff --cached --name-only 2>/dev/null | grep -qF "grimoire-init.sh"; then
+    if [[ -n "$MODIFIED" ]] || grep -qF "grimoire-init.sh" < <(git diff --cached --name-only 2>/dev/null); then
         if bash -n "$INIT_SCRIPT" 2>&1; then
             echo "   ✓ grimoire-init.sh — syntaxe bash OK"
         else
@@ -52,7 +52,7 @@ if [[ "$DNA_FILES" -gt 0 ]]; then
         echo "   ⚠ DNA validate sautée — grimoire-init.sh introuvable ($DNA_FILES fichiers non validés)"
     elif command -v python3 &>/dev/null; then
         VALIDATE_RESULT=$(bash "$INIT_SCRIPT" validate --all 2>&1 | tail -3) || VALIDATE_RC=$?  # le code retour fait foi (R41)
-        if [[ "$VALIDATE_RC" -ne 0 ]] || echo "$VALIDATE_RESULT" | grep -qi "erreur\|error\|invalid"; then
+        if [[ "$VALIDATE_RC" -ne 0 ]] || grep -qi "erreur\|error\|invalid" <<<"$VALIDATE_RESULT"; then
             echo "   ✗ DNA validate --all — échec (code retour $VALIDATE_RC) !"; echo "     $VALIDATE_RESULT"
             ERRORS=$((ERRORS + 1))
         else echo "   ✓ DNA validate — $DNA_FILES fichiers OK"; fi

@@ -290,16 +290,16 @@ class AcpClient:
 
     def new_session(self) -> str:
         events = self._call("session/new", {"cwd": str(self.cwd), "mcpServers": []})
-        self.session_id = next(e["session_id"] for e in events if e["type"] == "session_opened")
-        return self.session_id
+        self.session_id = opened = str(next(e["session_id"] for e in events if e["type"] == "session_opened"))
+        return opened
 
     def load_session(self, session_id: str) -> str:
         """Reprend une session (``session/load``) ; refuse proprement si l'agent n'annonce pas ``loadSession``."""
         if not self.supports_load_session:
             raise AcpError("cet agent n'annonce pas loadSession : la reprise de session est indisponible")
         events = self._call("session/load", {"sessionId": session_id, "cwd": str(self.cwd), "mcpServers": []})
-        self.session_id = next(e["session_id"] for e in events if e["type"] == "session_opened")
-        return self.session_id
+        self.session_id = opened = str(next(e["session_id"] for e in events if e["type"] == "session_opened"))
+        return opened
 
     # ── tour ─────────────────────────────────────────────────────────────
 

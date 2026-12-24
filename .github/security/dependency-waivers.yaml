@@ -34,6 +34,26 @@ metadata:
 # atteint (PIL est seulement importe par fastembed/common/types.py pour un
 # alias de type). Aucun fichier d'entree du kit n'est decode comme image.
 # Echeance 2027-01-31 ; levee des que fastembed accepte pillow>=13.
+# DEPAUDIT-2026-042 (pillow 13.0.0) et 043..046 (orjson 3.13.0) : ajoutes le
+# 2026-12-24. Aucune version corrigee n'existe (PyPI et OSV, lus ce jour). Pour
+# orjson, aucune version permise par chromadb n'echappe aux quatre failles :
+# 111182 touche tout depuis 2.0.10, 111189 tout depuis 3.5.0.
+# Exposition, relue dans le code des paquets installes par l'audit :
+#   - pillow : la faille est dans ImageMath ; fastembed 0.10.0 ne l'appelle
+#     nulle part, et le kit n'importe jamais PIL ;
+#   - orjson : le kit ne l'importe jamais. chromadb 0.6.3 ne s'en sert que dans
+#     son client et son serveur HTTP (api/fastapi.py, api/async_fastapi.py,
+#     api/base_http_client.py, server/fastapi). Le kit ouvre
+#     chromadb.PersistentClient, local par defaut : seul un reglage de la
+#     personne (CHROMA_API_IMPL, environnement ou .env) le passerait en HTTP.
+#     Cote developpement, certaines versions de mypy s'en servent aussi, sur
+#     leur propre cache.
+# Non couverts : les extras voice et voice-qwen, absents de all et de dev, donc
+# de l'audit.
+# Une version corrigee d'orjson peut ne jamais paraitre : faute d'accord avec le
+# mainteneur, Trail of Bits publie un fork corrige (meteorjson). Il n'enleve pas
+# orjson, que chromadb demande par son nom. Echeance courte (2027-01-31) : lever
+# des qu'une version corrigee parait, ou avec le retrait de chromadb.
 waivers:
   - waiver_id: "DEPAUDIT-2026-002"
     check_id: "pip-audit"
@@ -711,3 +731,72 @@ waivers:
       - "https://github.com/qdrant/fastembed/issues/829"
       - "https://github.com/qdrant/fastembed/pull/830"
       - "https://osv.dev/vulnerability/CVE-2026-114501"
+  - waiver_id: "DEPAUDIT-2026-042"
+    check_id: "pip-audit"
+    vulnerability_id: "CVE-2026-137940"
+    package: "pillow"
+    reason: >-
+      ImageMath : une division entiere de INT32_MIN par -1 arrete le
+      processus. Ni le kit ni fastembed n'appellent ImageMath, et le kit
+      n'importe pas PIL. Aucune version corrigee publiee.
+    approved_by: "claude-ops-guilhem, par delegation de Guilhem-Bonnet"
+    expires_at: "2027-01-31"
+    evidence_refs:
+      - "https://osv.dev/vulnerability/GHSA-rr9w-vmjp-9cg9"
+  - waiver_id: "DEPAUDIT-2026-043"
+    check_id: "pip-audit"
+    vulnerability_id: "CVE-2026-111182"
+    package: "orjson"
+    reason: >-
+      orjson.loads confond deux cles JSON de meme empreinte.
+      Le kit n'appelle pas orjson ; chromadb ne s'en sert que dans son
+      client et son serveur HTTP, que le kit n'ouvre pas
+      (PersistentClient, local par defaut). Aucune version corrigee
+      publiee.
+    approved_by: "claude-ops-guilhem, par delegation de Guilhem-Bonnet"
+    expires_at: "2027-01-31"
+    evidence_refs:
+      - "https://osv.dev/vulnerability/CVE-2026-111182"
+  - waiver_id: "DEPAUDIT-2026-044"
+    check_id: "pip-audit"
+    vulnerability_id: "CVE-2026-111186"
+    package: "orjson"
+    reason: >-
+      orjson.dumps ecrit hors du tampon sur une liste melant textes et
+      nombres.
+      Le kit n'appelle pas orjson ; chromadb ne s'en sert que dans son
+      client et son serveur HTTP, que le kit n'ouvre pas
+      (PersistentClient, local par defaut). Aucune version corrigee
+      publiee.
+    approved_by: "claude-ops-guilhem, par delegation de Guilhem-Bonnet"
+    expires_at: "2027-01-31"
+    evidence_refs:
+      - "https://osv.dev/vulnerability/CVE-2026-111186"
+  - waiver_id: "DEPAUDIT-2026-045"
+    check_id: "pip-audit"
+    vulnerability_id: "CVE-2026-111189"
+    package: "orjson"
+    reason: >-
+      orjson.loads lit une memoryview deja liberee.
+      Le kit n'appelle pas orjson ; chromadb ne s'en sert que dans son
+      client et son serveur HTTP, que le kit n'ouvre pas
+      (PersistentClient, local par defaut). Aucune version corrigee
+      publiee.
+    approved_by: "claude-ops-guilhem, par delegation de Guilhem-Bonnet"
+    expires_at: "2027-01-31"
+    evidence_refs:
+      - "https://osv.dev/vulnerability/CVE-2026-111189"
+  - waiver_id: "DEPAUDIT-2026-046"
+    check_id: "pip-audit"
+    vulnerability_id: "CVE-2026-120506"
+    package: "orjson"
+    reason: >-
+      orjson.dumps ecrit hors du tampon en fermant des listes imbriquees.
+      Le kit n'appelle pas orjson ; chromadb ne s'en sert que dans son
+      client et son serveur HTTP, que le kit n'ouvre pas
+      (PersistentClient, local par defaut). Aucune version corrigee
+      publiee.
+    approved_by: "claude-ops-guilhem, par delegation de Guilhem-Bonnet"
+    expires_at: "2027-01-31"
+    evidence_refs:
+      - "https://osv.dev/vulnerability/CVE-2026-120506"
