@@ -66,7 +66,7 @@ CC_TYPES="feat|fix|docs|style|refactor|perf|test|chore|ci|build|revert"
 CC_PATTERN="^(${CC_TYPES})(\([a-zA-Z0-9_-]+\))?(!)?: .{1,}"
 
 if [[ "$CONVENTION" == "conventional" ]] || [[ "${Grimoire_CC_STRICT:-0}" == "1" ]]; then
-    if ! echo "$MSG" | grep -qE "$CC_PATTERN"; then
+    if ! grep -qE "$CC_PATTERN" <<<"$MSG"; then
         echo ""
         echo "🚫 Grimoire commit-msg : format Conventional Commits requis"
         echo "   Message : \"$MSG\""
@@ -80,7 +80,7 @@ if [[ "$CONVENTION" == "conventional" ]] || [[ "${Grimoire_CC_STRICT:-0}" == "1"
     fi
 else
     # Mode souple : juste un avertissement
-    if ! echo "$MSG" | grep -qE "$CC_PATTERN"; then
+    if ! grep -qE "$CC_PATTERN" <<<"$MSG"; then
         echo "💡 Grimoire: message hors format CC — pensez à prefixer avec feat:/fix:/chore: etc."
     fi
 fi
