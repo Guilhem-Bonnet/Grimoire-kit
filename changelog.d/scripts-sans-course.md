@@ -1,0 +1,1 @@
+- fix(hooks): les scripts livrés (`commit-msg`, `pre-commit-cc`, `pre-push`, `cc-verify`, `grimoire.sh`, `grimoire-init.sh`) ne lisent plus une réponse à travers `… | grep -q` : sous `pipefail`, ce tube pouvait rendre un échec au hasard et faire rater une détection
