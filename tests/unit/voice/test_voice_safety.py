@@ -117,8 +117,9 @@ def test_safety_record_ceiling_fits_the_http_body_cap() -> None:
 # ── permission : jamais par la voix ───────────────────────────────────────────
 
 
-def _request(key: str = "7") -> PermissionRequest:
+def _request(key: str = "7", **call: Any) -> PermissionRequest:
     return PermissionRequest(
+        tool_call=call,
         request_id=key,
         session_id="s",
         tool_call_id="tc-1",
@@ -257,14 +258,9 @@ def voice_project(tmp_path: Path, isolated_registry: dict) -> Iterator[Path]:
 
 def test_safety_permission_is_announced_by_template_in_voice_mode(voice_project: Path) -> None:
     conv = workspace_chat.Conversation(voice_project)
-    conv._raw_permissions["9"] = {
-        "toolCallId": "tc",
-        "kind": "edit",
-        "title": INJECTED,
-        "locations": [{"path": "a/b.py"}],
-    }
+    request = _request("9", kind="edit", title=INJECTED, locations=[{"path": "a/b.py"}])
     outbox_service.record_reply(voice_project, "Réponse précédente, pas encore écoutée.")
-    agent = threading.Thread(target=conv._ask, args=(_request("9"),), daemon=True)
+    agent = threading.Thread(target=conv._ask, args=(request,), daemon=True)
     agent.start()
     deadline = time.monotonic() + 5
     while not any(e["type"] == "voice_message" for e in conv._log) and time.monotonic() < deadline:

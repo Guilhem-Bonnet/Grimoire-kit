@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import queue
 import shutil
 import subprocess
@@ -18,9 +19,11 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-__all__ = ["AcpError", "JsonLineProcess"]
+__all__ = ["STDERR_SHOWN", "AcpError", "JsonLineProcess"]
 
 _EOF = object()
+#: Ce qu'une erreur montre de la fin de stderr, en caractères : la cause y est, le reste n'est que du bruit gardé pour rien.
+STDERR_SHOWN = 1200
 #: Attente de la fin du processus à chaque étape de l'arrêt (stdin fermé, puis ``terminate``, puis ``kill``).
 _STOP_WAIT_SECONDS = 3.0
 
@@ -29,11 +32,19 @@ class AcpError(RuntimeError):
     """L'échange avec l'agent a échoué (agent absent, mort, muet, erreur du protocole, message refusé)."""
 
 
+def _find(program: str) -> str | None:
+    """Le programme *program* du ``PATH``, jamais du dossier courant : Windows y regarde d'abord, un dépôt y pose le sien."""
+    if Path(program).name != program:
+        return shutil.which(program)
+    folders = (Path(entry) for entry in os.environ.get("PATH", "").split(os.pathsep) if entry)
+    return next((exe for folder in folders if folder.is_absolute() and (exe := shutil.which(str(folder / program)))), None)
+
+
 class JsonLineProcess:
     """Un sous-processus et deux fils de lecture ; :meth:`read` rend les messages dans l'ordre d'arrivée."""
 
     def __init__(self, command: Sequence[str], cwd: Path, *, env: Mapping[str, str] | None = None) -> None:
-        exe = shutil.which(command[0])
+        exe = _find(command[0])
         if exe is None:
             raise AcpError(f"commande introuvable : {command[0]!r} (est-elle installée et dans le PATH ?)")
         try:
@@ -70,7 +81,7 @@ class JsonLineProcess:
 
     def explain(self, why: str) -> str:
         """*why*, suivi de la fin de stderr quand l'agent y a écrit quelque chose."""
-        tail = self.stderr_tail.strip()
+        tail = self.stderr_tail.strip()[-STDERR_SHOWN:]
         return f"{why}\n--- stderr de l'agent ---\n{tail}" if tail else why
 
     def _read_stdout(self) -> None:

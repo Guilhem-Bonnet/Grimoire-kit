@@ -12,29 +12,44 @@ reçoit une erreur JSON-RPC ``-32601``.
 
 from __future__ import annotations
 
+import re
 import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Self
 
 from grimoire.acp.machine import Event, Machine, new_machine
 from grimoire.acp.process import AcpError, JsonLineProcess
 
-__all__ = ["AcpClient", "AcpError", "PermissionHandler", "PermissionRequest"]
+__all__ = ["AcpClient", "AcpError", "PermissionHandler", "PermissionRequest", "in_plain_sight"]
 
 PROTOCOL_VERSION = 1
 _METHOD_NOT_FOUND = -32601
+#: Ce qui efface, cache ou réordonne un texte à l'écran : codes de contrôle, espaces invisibles, sens d'écriture forcé.
+_HIDDEN = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]|\r(?!\n)")
+
+
+def in_plain_sight(value: Any) -> Any:
+    """*value* où chaque caractère qui tromperait l'œil est remplacé par son code : on n'autorise que ce qu'on lit."""
+    if isinstance(value, str):
+        return _HIDDEN.sub(lambda found: f"\\u{ord(found[0]):04x}", value)
+    if isinstance(value, Mapping):
+        return {key: in_plain_sight(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [in_plain_sight(item) for item in value]
+    return value
 
 
 @dataclass(frozen=True, slots=True)
 class PermissionRequest:
-    """Une demande ``session/request_permission`` rendue à l'appelant."""
+    """Une demande ``session/request_permission`` rendue à l'appelant ; ``tool_call`` est l'action, prête à montrer."""
 
     request_id: str | int
     session_id: str
     tool_call_id: str
     options: tuple[dict[str, str], ...]
+    tool_call: Mapping[str, Any] = field(default_factory=dict)
 
     def option_of_kind(self, *kinds: str) -> str | None:
         """Premier ``optionId`` dont le ``kind`` figure dans *kinds* (``allow_once``, ``reject_once``…)."""
@@ -83,6 +98,7 @@ class AcpClient:
         self._lock = threading.Lock()
         self._next_id = 0
         self._process: JsonLineProcess | None = None
+        self._asked: Mapping[str, Any] = {}  # l'action de la dernière demande : la machine n'en garde que l'identifiant
         self.session_id: str | None = None
         self.agent_events: list[Event] = []
 
@@ -171,6 +187,8 @@ class AcpClient:
         msg = self._running().read(timeout)  # une ligne hors JSON arrive en texte : la machine la refuse
         if self._observer is not None:
             self._observer(msg)
+        if isinstance(msg, dict) and msg.get("method") == "session/request_permission":
+            self._asked = (msg.get("params") or {}).get("toolCall") or {}
         with self._lock:
             events = self._machine.on_incoming(msg)
         self.agent_events.extend(events)
@@ -260,6 +278,7 @@ class AcpClient:
             session_id=event["session_id"],
             tool_call_id=event["tool_call_id"],
             options=tuple(event["options"]),
+            tool_call=in_plain_sight(self._asked),
         )
         choice = None
         if handler is not None and self._machine.state == "prompting":

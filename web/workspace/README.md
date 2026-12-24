@@ -379,9 +379,11 @@ livrés. Le basculement et les suppressions sont décrits dans l'ADR, section
 Le dock porte un onglet **Orchestrateur** (`chat.js`) : une conversation par projet avec l'agent de l'hôte,
 lancé par le serveur du cockpit en sous-processus (`src/grimoire/tools/workspace_chat.py`). Claude Code répond
 directement par la commande `claude`, sans adaptateur à installer (`src/grimoire/acp/claude_cli.py`) ; les autres
-hôtes parlent ACP. Ouvrir la page montre la conversation gardée sur le poste (`src/grimoire/tools/chat_journal.py`)
-et ne lance aucun agent : c'est le message suivant qui reprend la session. Le flux arrive
-en SSE (`/api/workspace/chat/stream`), les messages partent en POST sous les gardes d'écriture. Un message est
-un tour humain : la coque n'écrit rien, c'est l'agent qui agit, avec ses permissions (boutons « Autoriser une
-fois », « Toujours », « Refuser » dans le fil). Preuves : `tests/e2e/test_workspace_chat_acp2.py` (faux agent
+hôtes parlent ACP. Ouvrir la page montre la conversation gardée sur le poste, hors du projet
+(`src/grimoire/tools/chat_journal.py`) et ne lance aucun agent : c'est le message suivant qui reprend la session,
+après la question de confiance si Claude Code ne connaît pas ce dossier (`src/grimoire/tools/folder_trust.py`).
+Le flux arrive en SSE (`/api/workspace/chat/stream`), les messages partent en POST sous les gardes d'écriture. Un
+message est un tour humain : la coque n'écrit rien, c'est l'agent qui agit, avec ses permissions. Une demande montre
+l'action exacte (commande, texte modifié, paramètres), et chaque bouton porte le libellé de l'option de l'agent : il
+dit ce qu'il accorde. Preuves : `tests/e2e/test_workspace_chat_acp2.py` (faux agent
 `tests/fixtures/acp/chat_agent.py`), captures dans `docs/captures/acp2-chat/`.

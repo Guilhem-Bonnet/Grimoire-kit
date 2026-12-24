@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import threading
 import time
@@ -27,6 +28,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from grimoire.bridges.schemas import HostId
+from grimoire.core.fsio import atomic_write
 from grimoire.hosts.capabilities import HostProfile, all_profiles, profile_for, resolve_host
 from grimoire.hosts.detection import alias_for_host, resolve_enabled_hosts
 
@@ -46,6 +48,7 @@ __all__ = [
     "default_alias",
     "host_choices",
     "install_hint",
+    "keep_model",
     "no_host_reason",
     "offer_of",
     "other_usable_hosts",
@@ -240,9 +243,7 @@ def _settings(root: Path) -> dict[str, Any]:
 
 
 def _save_settings(root: Path, settings: dict[str, Any]) -> None:
-    path = root / SETTING_RELPATH
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(settings, ensure_ascii=False) + "\n", encoding="utf-8")
+    atomic_write(root / SETTING_RELPATH, json.dumps(settings, ensure_ascii=False) + "\n")  # remplace un lien, ne le suit pas
 
 
 def _stored_alias(root: Path) -> str | None:
@@ -261,10 +262,21 @@ def offer_of(alias: str) -> AgentOffer:
         return _OFFERS.get(chat_command(profile_for(host_id)), AgentOffer())
 
 
+#: Un nom de modèle ou d'effort : jamais une option, jamais un caractère que ``cmd.exe`` interprète.
+_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,99}")
+
+
+def _name(value: Any) -> str:
+    return value if isinstance(value, str) and _NAME.fullmatch(value) else ""
+
+
 def chosen_model(root: Path) -> tuple[str, str]:
-    """``(modèle, effort)`` choisis pour le chat de ce projet ; vide : le défaut de l'agent."""
+    """``(modèle, effort)`` choisis pour le chat de ce projet ; vide : le défaut de l'agent.
+
+    Relus sur disque, où le dépôt a pu poser autre chose : ce qui n'est pas un nom ne va pas jusqu'à l'agent.
+    """
     settings = _settings(root)
-    return str(settings.get("model") or ""), str(settings.get("effort") or "")
+    return _name(settings.get("model")), _name(settings.get("effort"))
 
 
 def set_chosen_model(root: Path, model: str, effort: str = "") -> None:
@@ -274,6 +286,11 @@ def set_chosen_model(root: Path, model: str, effort: str = "") -> None:
         raise ValueError(f"modèle inconnu de cet agent : {model!r}")
     if effort and (choice is None or effort not in choice.efforts):
         raise ValueError(f"effort inconnu pour ce modèle : {effort!r}")
+    keep_model(root, model, effort)
+
+
+def keep_model(root: Path, model: str, effort: str) -> None:
+    """Écrit le choix tel quel : l'appelant l'a vérifié, ou l'agent s'en sert déjà."""
     settings = {k: v for k, v in _settings(root).items() if k not in ("model", "effort")}
     _save_settings(root, settings | {k: v for k, v in (("model", model), ("effort", effort)) if v})
 

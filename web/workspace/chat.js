@@ -7,12 +7,13 @@
 //
 // Gouvernance (ADR-007) : un message tapé ici est un tour humain. Rien dans ce fichier
 // n'écrit dans le projet — c'est l'agent qui agit, avec ses permissions, et chacune de ses
-// demandes s'affiche dans le fil en trois boutons : « Autoriser une fois », « Toujours »,
-// « Refuser ». Sans réponse, rien n'est accordé.
+// demandes s'affiche dans le fil avec l'action exacte et ses boutons : une fois, toujours
+// (en nommant ce qui le serait), refuser. Sans réponse, rien n'est accordé.
 //
 // Accessibilité : le fil est un `role="log"` (`aria-live="polite"`), la saisie est au
-// clavier — Entrée envoie, Maj+Entrée saute une ligne — et les boutons de permission
-// reçoivent le focus quand la demande apparaît.
+// clavier — Entrée envoie, Maj+Entrée saute une ligne. Une demande de permission prend le
+// focus sur sa carte, jamais sur un bouton ni pendant que la personne écrit : Entrée
+// n'accorde rien par accident.
 
 import { api, currentChatTarget, host, projectName, setChatTarget } from './api.js';
 import { renderMarkdown } from './markdown.js';
@@ -50,7 +51,6 @@ const AGENT_STATE = {
   starting: 'Démarrage de l’agent…',
   resuming: 'Reprise de la conversation…',
   asleep: 'Orchestrateur au repos : le prochain message le réveille.',
-  new: 'Nouvelle conversation : le premier message la commence.',
 };
 
 const STOP_LABEL = {
@@ -62,11 +62,8 @@ const STOP_LABEL = {
   error: 'Tour interrompu par une erreur.',
 };
 
-const DECISION_LABEL = {
-  allow_once: 'Autoriser une fois',
-  allow_always: 'Toujours',
-  reject: 'Refuser',
-};
+/** Décision envoyée au serveur, par nature d'option ACP ; le libellé du bouton est celui de l'option : il dit ce qu'elle accorde. */
+const DECISION_OF = { allow_once: 'allow_once', allow_always: 'allow_always', reject_once: 'reject', reject_always: 'reject' };
 
 /**
  * Monte le chat. `readOnly()` dit si l'hôte n'est qu'un témoin du projet (cockpit en
@@ -223,6 +220,18 @@ export function createChat({ readOnly = () => false } = {}) {
     return out;
   }
 
+  /** Ce que l'action fera, en entier : le texte modifié, la commande exacte, et tout autre paramètre. Rien n'est résumé. */
+  function callDetails(call) {
+    const given = { ...call.rawInput };
+    const shown = renderContent(call.content);
+    if (shown.length) for (const key of ['file_path', 'old_string', 'new_string', 'content']) delete given[key];
+    if (given.command) shown.push(mk('pre', { class: 'chat-tool-text', 'data-role': 'command', text: given.command }));
+    delete given.command;
+    if (given.description === call.title) delete given.description;
+    if (Object.keys(given).length) shown.push(mk('pre', { class: 'chat-tool-text', text: JSON.stringify(given, null, 2) }));
+    return shown;
+  }
+
   function toolCall(update) {
     current = null;
     let entry = tools.get(update.toolCallId);
@@ -242,10 +251,8 @@ export function createChat({ readOnly = () => false } = {}) {
       mk('span', { class: 'chat-tool-title', text: entry.title || update.toolCallId }),
       mk('span', { class: `chat-tool-status is-${entry.status || 'pending'}`, text: STATUS_LABEL[entry.status] || entry.status || '' }),
     );
-    if (update.content && update.content.length) entry.body.replaceChildren(...renderContent(update.content));
-    if (update.rawInput && !entry.body.childElementCount) {
-      entry.body.append(mk('pre', { class: 'chat-tool-text', text: JSON.stringify(update.rawInput, null, 2) }));
-    }
+    const details = callDetails({ ...update, title: entry.title });
+    if (details.length) entry.body.replaceChildren(...details);
   }
 
   let planBox = null;
@@ -279,14 +286,14 @@ export function createChat({ readOnly = () => false } = {}) {
   function permission(event) {
     current = null;
     const call = event.tool_call || {};
-    const kinds = new Set(event.options.map((o) => o.kind));
-    const decisions = [];
-    if (kinds.has('allow_once')) decisions.push('allow_once');
-    if (kinds.has('allow_always')) decisions.push('allow_always');
-    decisions.push('reject');
     const result = mk('div', { class: 'chat-perm-result', role: 'status' });
-    const buttons = decisions.map((decision) => {
-      const button = mk('button', { type: 'button', class: `btn chat-perm-btn${decision === 'reject' ? '' : ' pri'}`, 'data-decision': decision, text: DECISION_LABEL[decision] });
+    // Une seule option par décision : le serveur retient la première de sa nature, un second bouton mentirait.
+    const options = event.options.filter((option, rank, all) => DECISION_OF[option.kind]
+      && rank === all.findIndex((other) => DECISION_OF[other.kind] === DECISION_OF[option.kind]));
+    if (!options.some((option) => DECISION_OF[option.kind] === 'reject')) options.push({ kind: 'reject_once', name: 'Refuser' });
+    const buttons = options.map((option) => {
+      const decision = DECISION_OF[option.kind];
+      const button = mk('button', { type: 'button', class: `btn chat-perm-btn${decision === 'reject' ? '' : ' pri'}`, 'data-decision': decision, text: option.name });
       button.addEventListener('click', async () => {
         for (const b of buttons) b.disabled = true;
         try {
@@ -298,13 +305,14 @@ export function createChat({ readOnly = () => false } = {}) {
       });
       return button;
     });
-    const box = mk('section', { class: 'chat-perm', role: 'group', 'aria-label': 'Demande de permission', 'data-request': event.request_id },
+    const box = mk('section', { class: 'chat-perm', role: 'group', 'aria-label': 'Demande de permission', 'data-request': event.request_id, tabindex: '-1' },
       mk('div', { class: 'chat-who', text: 'Permission demandée' }),
       mk('div', { class: 'chat-perm-title', text: call.title || call.toolCallId || 'Action de l’agent' }),
+      ...callDetails(call),
       mk('div', { class: 'chat-perm-actions' }, ...buttons), result);
     permissions.set(String(event.request_id), { box, buttons, result });
     append(box);
-    buttons[0].focus({ preventScroll: true });
+    if (document.activeElement !== input) box.focus({ preventScroll: true });
     refreshWaiting();
   }
 
@@ -550,10 +558,6 @@ export function createChat({ readOnly = () => false } = {}) {
         setStatus(event.state && event.state.running ? 'Orchestrateur connecté.' : 'Orchestrateur au repos : le premier message le lance.');
         break;
       case 'status':
-        if (event.state === 'new') {
-          clearThread();
-          lastSeq = event.seq;
-        }
         setStatus(AGENT_STATE[event.state] || AGENT_STATE.starting);
         break;
       case 'ready':
@@ -623,6 +627,9 @@ export function createChat({ readOnly = () => false } = {}) {
         element.dispatchEvent(new CustomEvent('chat:turn-ended', { bubbles: true, detail: { stopReason: event.stop_reason } }));
         break;
       }
+      case 'notice':
+        note(event.text);
+        break;
       case 'error':
         note(event.message || 'Erreur de l’agent.', 'error');
         failed = true;

@@ -5,8 +5,9 @@ officiel). Ce client offre la même surface que :class:`grimoire.acp.client.AcpC
 événements : :mod:`grimoire.acp.claude_events` traduit ce que dit ``claude`` en mises à jour ACP.
 
 Rien ne part vers un modèle avant le premier message de la personne : ouvrir une session (``initialize``)
-ne coûte aucun jeton. Les réglages de permission restent ceux de la personne dans Claude Code ; ce qu'elle
-n'a pas déjà autorisé lui est demandé (``can_use_tool``), et sans réponse rien n'est accordé.
+ne coûte aucun jeton. Les réglages de permission restent ceux de la personne dans Claude Code ; ceux du dossier
+ne s'y ajoutent que si elle lui fait confiance (``trusted``). Ce qu'elle n'a pas déjà autorisé lui est demandé
+(``can_use_tool``), et sans réponse rien n'est accordé.
 """
 
 from __future__ import annotations
@@ -20,8 +21,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Self
 
-from grimoire.acp.claude_events import Translator, failure_text, permission_options
-from grimoire.acp.client import PermissionHandler, PermissionRequest
+from grimoire.acp.claude_events import Translator, failure_text, lasting_grants, permission_options
+from grimoire.acp.client import PermissionHandler, PermissionRequest, in_plain_sight
 from grimoire.acp.machine import Event
 from grimoire.acp.process import AcpError, JsonLineProcess
 
@@ -33,8 +34,10 @@ _STREAM_FLAGS = (
     # Ses questions à choix multiples demandent une carte que la page n'a pas encore : il les pose en texte.
     "--disallowedTools", "AskUserQuestion",
 )
-#: Une session d'essai : ni trace, ni serveur MCP, ni hook du projet.
-_PROBE_FLAGS = ("--no-session-persistence", "--strict-mcp-config", "--settings", '{"disableAllHooks": true}')
+#: Rien de ce que le dossier contient ne s'applique : ni hook, ni permission, ni serveur MCP, ni ``apiKeyHelper``.
+_UNTRUSTED_FLAGS = ("--setting-sources", "user", "--strict-mcp-config")
+#: Une session d'essai : ni trace, ni hook de la personne.
+_PROBE_FLAGS = ("--no-session-persistence", "--settings", '{"disableAllHooks": true}')
 _KEY_ENV = "ANTHROPIC_API_KEY"
 #: Marques d'une session Claude Code parente (cockpit lancé depuis un terminal de l'agent) : l'agent du chat est neuf.
 _PARENT_SESSION_ENV = frozenset({
@@ -100,6 +103,7 @@ class ClaudeCliClient:
         model: str = "",
         effort: str = "",
         brief: str = "",
+        trusted: bool = False,
     ) -> None:
         self.command = tuple(command)
         self.cwd = Path(cwd).resolve()
@@ -109,6 +113,7 @@ class ClaudeCliClient:
         self._timeout = request_timeout
         self._observer = observer
         self._model, self._effort, self._brief = model, effort, brief
+        self._trusted = trusted
         self._requests = itertools.count(1)
         self._translator = Translator(self.cwd)
         self._lock = threading.Lock()
@@ -142,7 +147,11 @@ class ClaudeCliClient:
 
     def load_session(self, session_id: str) -> str:
         """Reprend *session_id* avec tout son contexte ; Claude Code ne rejoue pas l'historique à l'écran."""
-        return self._open(session_id, "--resume", session_id)
+        try:
+            session = str(uuid.UUID(session_id))
+        except ValueError:  # `--resume` accepte aussi un titre ou un fichier : seul un identifiant est à nous
+            raise AcpError(f"identifiant de session inattendu : {session_id!r}") from None
+        return self._open(session, "--resume", session)
 
     def handshake(self) -> None:
         """``claude`` répond-il ? Session d'essai, sans trace ni jeton ; remplit :attr:`offer`."""
@@ -152,7 +161,8 @@ class ClaudeCliClient:
         self.close()
         options = {"--model": self._model, "--effort": self._effort, "--append-system-prompt": self._brief}
         chosen = [part for option, value in options.items() if value for part in (option, value)]
-        self._process = JsonLineProcess((*self.command, *_STREAM_FLAGS, *chosen, *flags), self.cwd, env=self._env)
+        limits = () if self._trusted else _UNTRUSTED_FLAGS
+        self._process = JsonLineProcess((*self.command, *_STREAM_FLAGS, *limits, *chosen, *flags), self.cwd, env=self._env)
         try:
             answer = self._control("initialize", hooks=None)
         except BaseException:
@@ -275,8 +285,8 @@ class ClaudeCliClient:
         if request.get("subtype") != "can_use_tool":
             self._reply(request_id, error=f"{request.get('subtype')} : non pris en charge par ce client")
             return "denied"
-        given, suggestions = dict(request.get("input") or {}), list(request.get("permission_suggestions") or ())
-        call_id, options = str(request.get("tool_use_id") or request_id), permission_options(suggestions)
+        given, grants = dict(request.get("input") or {}), lasting_grants(request.get("permission_suggestions") or ())
+        call_id, options = str(request.get("tool_use_id") or request_id), permission_options(grants)
         call = self._translator.tool_call(str(request.get("tool_name") or ""), given, call_id)
         if why := request.get("decision_reason"):
             call["reason"] = str(why)
@@ -290,12 +300,13 @@ class ClaudeCliClient:
             session_id=self.session_id or "",
             tool_call_id=call_id,
             options=tuple({"option_id": o["optionId"], "name": o["name"], "kind": o["kind"]} for o in options),
+            tool_call=in_plain_sight(call),
         )
         choice = handler(asked) if handler is not None and not self._cancelled else None
         if choice in {o["optionId"] for o in options} and choice != "reject_once":
             allowed: dict[str, Any] = {"behavior": "allow", "updatedInput": given}
             if choice == "allow_always":
-                allowed["updatedPermissions"] = suggestions
+                allowed["updatedPermissions"] = [suggestion for suggestion, _ in grants]
             self._reply(request_id, allowed)
             return "granted"
         if choice == "reject_once":

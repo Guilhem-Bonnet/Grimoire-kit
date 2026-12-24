@@ -5,7 +5,7 @@
 Code, sans adaptateur. ``agents`` choisit entre les deux.
 """
 
-from grimoire.acp.agents import AgentClient, open_client, probe_agent
+from grimoire.acp.agents import AgentClient, open_client, probe_agent, runs_claude
 from grimoire.acp.claude_cli import AgentOffer, ClaudeCliClient, ModelChoice
 from grimoire.acp.client import AcpClient, AcpError, PermissionHandler, PermissionRequest
 from grimoire.acp.machine import Machine, PyMachine, new_machine, replay, rust_backend_available
@@ -25,5 +25,6 @@ __all__ = [
     "open_client",
     "probe_agent",
     "replay",
+    "runs_claude",
     "rust_backend_available",
 ]

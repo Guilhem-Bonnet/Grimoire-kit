@@ -6,11 +6,11 @@ ceux du SDK officiel de Claude Code ; un message inconnu ne donne rien, il ne ca
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-__all__ = ["Translator", "failure_text", "permission_options"]
+__all__ = ["Grant", "Translator", "failure_text", "lasting_grants", "permission_options"]
 
 Update = dict[str, Any]
 
@@ -45,18 +45,46 @@ def failure_text(result: Mapping[str, Any], nature: str = "") -> str:
     return f"Claude Code s'est arrêté sur une erreur : {said or result.get('subtype') or 'sans détail'}"
 
 
-def permission_options(suggestions: list[Any]) -> list[dict[str, str]]:
-    """Les choix offerts à la personne ; « toujours » n'existe que si Claude Code propose une règle, et la nomme."""
+#: Un accord durable : ce que Claude Code propose de retenir, et la même chose dite à la personne.
+Grant = tuple[dict[str, Any], str]
+
+#: Jusqu'où vaut un accord durable, selon l'endroit où Claude Code le range.
+_SCOPES = {
+    "session": " (pendant cette conversation)",
+    "localSettings": " (dans ce projet)",
+    "projectSettings": " (dans ce projet, pour toute l'équipe)",
+    "userSettings": " (dans tous tes projets)",
+}
+
+
+def lasting_grants(suggestions: Sequence[Any]) -> list[Grant]:
+    """Les accords durables que l'on sait dire en clair ; un accord qu'on ne saurait pas nommer n'est jamais donné."""
+    named = [(s, _spelled_out(s)) for s in suggestions if isinstance(s, dict)]
+    return [(s, f"{text}{_SCOPES.get(str(s.get('destination')), '')}") for s, text in named if text]
+
+
+def _spelled_out(suggestion: Mapping[str, Any]) -> str:
+    match suggestion.get("type"):
+        case "addRules" if suggestion.get("behavior") == "allow":
+            rules = suggestion.get("rules") or ()
+            if rules and all(isinstance(rule, dict) and rule.get("toolName") for rule in rules):
+                return f"autoriser {', '.join(_rule(rule) for rule in rules)}"
+        case "addDirectories" if suggestion.get("directories"):
+            return f"donner accès à {', '.join(str(folder) for folder in suggestion['directories'])}"
+        case "setMode" if suggestion.get("mode") == "acceptEdits":
+            return "accepter les modifications de fichiers"
+    return ""
+
+
+def _rule(rule: Mapping[str, Any]) -> str:
+    return f"{rule['toolName']}({rule['ruleContent']})" if rule.get("ruleContent") else str(rule["toolName"])
+
+
+def permission_options(grants: Sequence[Grant]) -> list[dict[str, str]]:
+    """Les choix offerts à la personne ; « toujours » nomme exactement ce qu'il accorde, ou n'est pas proposé."""
     options = [{"optionId": "allow_once", "name": "Autoriser une fois", "kind": "allow_once"}]
-    if suggestions:
-        rules = [
-            f"{rule.get('toolName', '')}({rule['ruleContent']})" if rule.get("ruleContent") else str(rule.get("toolName", ""))
-            for suggestion in suggestions
-            if isinstance(suggestion, dict)
-            for rule in suggestion.get("rules") or ()
-            if isinstance(rule, dict)
-        ]
-        name = f"Toujours autoriser {', '.join(rules)}" if rules else "Toujours autoriser"
+    if grants:
+        name = f"Toujours {' ; '.join(text for _, text in grants)}"
         options.append({"optionId": "allow_always", "name": name, "kind": "allow_always"})
     options.append({"optionId": "reject_once", "name": "Refuser", "kind": "reject_once"})
     return options
@@ -137,8 +165,9 @@ class Translator:
             "title": self._title(name, given, self._relative(path)),
             "kind": _KINDS.get(name, "other"),
             "toolName": name,
-            "rawInput": dict(given),
         }
+        if given:
+            call["rawInput"] = dict(given)
         if path:
             call["locations"] = [{"path": self._relative(path)}]
         if name == "Edit" and "new_string" in given:

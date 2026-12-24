@@ -10,8 +10,8 @@ Gouvernance (ADR-007) : un message tapé dans le chat est un **tour humain** du 
 Le cockpit n'écrit rien lui-même — ni dans le ledger, ni dans le dépôt ; il relaie. C'est
 l'agent qui agit, avec ses permissions, et chaque ``session/request_permission`` est
 posée à la personne (Autoriser une fois, Toujours, Refuser) ; sans réponse, rien n'est
-accordé. Seuls fichiers écrits ici, tous deux sous ``_grimoire-runtime-output/cockpit/`` :
-l'identifiant de la dernière session (``chat-session.json``) et le journal de la conversation
+accordé. Dans un dossier inconnu, la première question est celle de la confiance
+(:mod:`grimoire.tools.folder_trust`). La conversation se garde sur le poste, hors du projet
 (:mod:`grimoire.tools.chat_journal`).
 
 Transport, côté serveur :
@@ -38,12 +38,13 @@ import shlex
 import threading
 import time
 import uuid
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Sequence
 from pathlib import Path
 from typing import Any
 
-from grimoire.acp import AcpError, AgentClient, ClaudeCliClient, PermissionRequest, open_client
+from grimoire.acp import AcpError, AgentClient, ClaudeCliClient, PermissionRequest, open_client, runs_claude
 from grimoire.hosts import acp_hosts
+from grimoire.tools import folder_trust
 from grimoire.tools.chat_journal import ChatJournal
 
 __all__ = [
@@ -79,7 +80,6 @@ ASSISTANT_BRIEF = (
     "demande. Commence par la réponse, ou par ce que tu vas faire. Pose une seule question à la fois, et seulement "
     "si la réponse change la suite. Pour un résultat long (rapport, plan), propose de l'écrire dans un fichier."
 )
-SESSION_RELPATH = Path("_grimoire-runtime-output") / "cockpit" / "chat-session.json"
 
 STREAM_HEADERS: tuple[tuple[str, str], ...] = (
     ("Content-Type", "text/event-stream; charset=utf-8"),
@@ -147,6 +147,11 @@ def agent_command(root: Path | None = None) -> tuple[str, ...]:
     return command
 
 
+def _cause(exc: AcpError) -> str:
+    """La première ligne d'une erreur, bornée : une cause qui se lit dans le fil, pas une trace."""
+    return next(iter(str(exc).splitlines()), "")[:200]
+
+
 def _clip(value: Any) -> Any:
     """Borne les textes d'un message d'agent : le navigateur n'a pas à avaler un fichier entier."""
     if isinstance(value, str):
@@ -158,29 +163,39 @@ def _clip(value: Any) -> Any:
     return value
 
 
-class Conversation:
-    """La conversation d'un projet : un agent, un journal d'événements, des permissions en attente."""
+class _StoppedError(Exception):
+    """La personne a arrêté le tour avant que son message ne parte."""
 
-    def __init__(self, root: Path) -> None:
+
+class Conversation:
+    """La conversation d'un projet : un agent, un journal d'événements, des permissions en attente.
+
+    « Nouvelle conversation » est un nouvel objet : l'ancien se retire (:meth:`retire`) avec tout son état, et ce que
+    son tour interrompu dirait encore ne peut pas atterrir dans le fil suivant.
+    """
+
+    def __init__(self, root: Path, *, after: Conversation | None = None) -> None:
         self.root = root
         self._cond = threading.Condition()
         self._journal = ChatJournal(root)
-        self._log = [{"seq": seq, **event} for seq, event in enumerate(self._journal.read()[-_LOG_MAX:], start=1)]
+        self._log = [{**event, "seq": seq} for seq, event in enumerate(self._journal.read()[-_LOG_MAX:], start=1)]
         self._seq = len(self._log)
-        #: Change à chaque relance du serveur, qui renumérote le fil : la page sait alors qu'elle doit le relire.
+        #: Change quand le fil repart de zéro (serveur relancé, nouvelle conversation) : la page sait qu'elle doit le relire.
         self.thread = uuid.uuid4().hex
+        self.retired = False
         self._muted = False  # l'agent rejoue un historique que le journal montre déjà
         self._subscribers = 0
         self._client: AgentClient | None = None
         self._busy = False
         self._starting = False
+        self._stop_asked = False  # le tour en cours est à arrêter, même si son message n'est pas encore parti
+        self._distrusted = False  # la personne a refusé les réglages de ce dossier, pour cette conversation
         self._closing_timer: threading.Timer | None = None
-        self._raw_permissions: dict[str, dict[str, Any]] = {}
         self._decisions: dict[str, str | None] = {}
         self._decision_ready: dict[str, threading.Event] = {}
         self.session_id: str | None = None
         self.resumed = False
-        self._kanban_seen: set[str] = set()
+        self._kanban_seen: set[str] = set(after._kanban_seen) if after else set()
         self._kanban_polled = float("-inf")
         self._pilot_open: dict[tuple[str, str], dict[str, Any]] = {}
         self._pilot_polled = float("-inf")
@@ -195,8 +210,10 @@ class Conversation:
     def _emit(self, event: dict[str, Any], *, keep: bool = True) -> None:
         """Publie *event* dans le fil ; ``keep=False`` : un autre registre le garde déjà (le ledger, en mode kanban)."""
         with self._cond:
+            if self.retired:
+                return
             self._seq += 1
-            self._log.append({"seq": self._seq, **event})
+            self._log.append({**event, "seq": self._seq})
             del self._log[:-_LOG_MAX]
             if keep:
                 self._journal.record(event)
@@ -214,31 +231,10 @@ class Conversation:
                 "session_id": self.session_id,
                 "resumed": self.resumed,
                 "subscribers": self._subscribers,
-                "stored_session": self._stored_session(),
+                "stored_session": self._journal.session,
                 "seq": self._seq,
                 "thread": self.thread,
             }
-
-    # ── session mémorisée ────────────────────────────────────────────────
-
-    def _session_file(self) -> Path:
-        return self.root / SESSION_RELPATH
-
-    def _stored_session(self) -> str | None:
-        try:
-            data = json.loads(self._session_file().read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
-        sid = data.get("session_id") if isinstance(data, dict) else None
-        return sid if isinstance(sid, str) and sid else None
-
-    def _store_session(self, session_id: str) -> None:
-        path = self._session_file()
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps({"session_id": session_id}), encoding="utf-8")
-        except OSError:
-            pass  # la reprise est un confort : sans elle, une conversation neuve démarre
 
     # ── abonnés ──────────────────────────────────────────────────────────
 
@@ -276,9 +272,9 @@ class Conversation:
             # Constat « personne, aucun tour » et détachement de l'agent dans la MÊME section : sinon un abonné
             # (ou un message) arrivé entre les deux trouvait l'agent en marche, puis le voyait disparaître.
             client = self._detach_locked()
+            if client is not None:
+                self._emit({"type": "status", "state": "asleep"})
         self._release(client)
-        if client is not None:
-            self._emit({"type": "status", "state": "asleep"})
 
     def close(self) -> None:
         """Arrête l'agent ; la conversation reste, le prochain message la reprend."""
@@ -286,15 +282,12 @@ class Conversation:
             client = self._detach_locked()
         self._release(client)
 
-    def forget(self) -> None:
-        """Nouvelle conversation : l'agent s'arrête, le fil et la session d'avant s'effacent."""
+    def retire(self) -> None:
+        """La personne en commence une autre : celle-ci se tait et s'efface du poste (:meth:`close` arrête son agent)."""
         with self._cond:
-            client = self._detach_locked()
-            self._log.clear()
+            self.retired = self._stop_asked = True
             self._journal.forget()
-            self._session_file().unlink(missing_ok=True)
-        self._release(client)
-        self._emit({"type": "status", "state": "new"})
+            self._cond.notify_all()
 
     def _detach_locked(self) -> AgentClient | None:
         """Sous `_cond` : retire l'agent et rend le client à arrêter ; le fil, lui, reste."""
@@ -313,36 +306,44 @@ class Conversation:
     # ── démarrage ────────────────────────────────────────────────────────
 
     def _observe(self, msg: Any) -> None:
-        """Garde le détail brut des messages de l'agent que la machine ne conserve pas."""
-        if not isinstance(msg, dict):
+        """Publie chaque mise à jour entière de l'agent : la machine n'en conserve que le texte et l'état."""
+        if self._muted or not isinstance(msg, dict) or msg.get("method") != "session/update":
             return
-        method, params = msg.get("method"), msg.get("params")
-        if not isinstance(params, dict):
+        update = (msg.get("params") or {}).get("update")
+        if not isinstance(update, dict):
             return
-        if method == "session/update" and isinstance(params.get("update"), dict):
-            if self._muted:
-                return
-            update = params["update"]
-            content = update.get("content")
-            if update.get("sessionUpdate") == "agent_message_chunk" and isinstance(content, dict):
-                self._turn_text.append(str(content.get("text") or ""))
-            self._emit({"type": "update", "update": _clip(update)})
-        elif method == "session/request_permission" and "id" in msg:
-            self._raw_permissions[str(msg["id"])] = _clip(params.get("toolCall") or {})
+        content = update.get("content")
+        if update.get("sessionUpdate") == "agent_message_chunk" and isinstance(content, dict):
+            self._turn_text.append(str(content.get("text") or ""))
+        self._emit({"type": "update", "update": _clip(update)})
 
-    def _use_chosen_model(self) -> None:
-        """Le modèle choisi depuis le dernier message s'applique au suivant, sans perdre la conversation."""
-        client, (model, effort) = self._client, acp_hosts.chosen_model(self.root)
-        if not isinstance(client, ClaudeCliClient) or client.choice == (model, effort):
+    def _refresh_agent(self) -> None:
+        """L'agent en marche sert-il encore au prochain message ? Mort depuis, il est relancé ; le modèle a pu changer."""
+        client = self._client
+        if client is None:
             return
-        if client.choice[1] == effort:
-            client.set_model(model)
-        else:
+        if client.state == "closed":
+            self.close()
+        elif isinstance(client, ClaudeCliClient):
+            self._use_chosen_model(client)
+
+    def _use_chosen_model(self, client: ClaudeCliClient) -> None:
+        """Le modèle choisi depuis le dernier message s'applique au suivant, sans perdre la conversation."""
+        model, effort = acp_hosts.chosen_model(self.root)
+        if client.choice == (model, effort):
+            return
+        if client.choice[1] != effort:
             self.close()  # l'effort se fixe au lancement : la session reprend aussitôt avec le nouveau
+            return
+        try:
+            client.set_model(model)
+        except AcpError as exc:
+            acp_hosts.keep_model(self.root, *client.choice)
+            self._emit({"type": "notice", "text": f"Ce modèle n'est pas accepté, je garde le précédent. ({_cause(exc)})"})
 
     def ensure_started(self) -> None:
         """Lance l'agent s'il ne tourne pas ; reprend la session mémorisée si possible."""
-        self._use_chosen_model()
+        self._refresh_agent()
         with self._cond:
             if self._client is not None:
                 return
@@ -354,33 +355,13 @@ class Conversation:
                 return
             self._starting = True
         try:
-            stored = self._stored_session()
-            self._emit({"type": "status", "state": "resuming" if stored else "starting"})
-            model, effort = acp_hosts.chosen_model(self.root)
-            client = open_client(
-                agent_command(self.root), self.root, observer=self._observe, request_timeout=120,
-                model=model, effort=effort, brief=ASSISTANT_BRIEF,
-            )
-            client.start()
-            resumed = False
-            if stored and client.supports_load_session:
-                # Un agent ACP rejoue l'historique en `session/update` : muet si le fil le montre déjà.
-                self._muted = any(event["type"] == "update" for event in self._log)
-                try:
-                    client.load_session(stored)
-                    resumed = True
-                except AcpError:
-                    resumed = False  # session perdue côté agent : une conversation neuve
-                finally:
-                    self._muted = False
-            if not resumed:
-                client.new_session()
-            assert client.session_id is not None
-            self._store_session(client.session_id)
+            client, resumed, notice = self._open_agent()
             with self._cond:
-                self._client = client
-                self.session_id = client.session_id
-                self.resumed = resumed
+                if not self.retired:
+                    self._client, self.session_id, self.resumed = client, client.session_id, resumed
+            if self.retired:
+                client.close()
+                raise _StoppedError
         except AcpError as exc:
             # La cause ET le geste de réparation, dits dans le fil : un hôte qui ne démarre pas n'est jamais muet.
             from grimoire.hosts.acp_hosts import start_failure_remedy
@@ -394,6 +375,61 @@ class Conversation:
                 self._starting = False
                 self._cond.notify_all()
         self._emit({"type": "ready", "session_id": self.session_id, "resumed": self.resumed})
+        if notice:
+            self._emit({"type": "notice", "text": notice})
+
+    def _open_agent(self) -> tuple[AgentClient, bool, str]:
+        """L'agent, session ouverte ; s'il reprend la conversation d'avant ; sinon, la phrase qui dit qu'il l'a oubliée."""
+        command = agent_command(self.root)
+        trusted = self._folder_is_trusted(command)
+        stored = self._journal.session
+        self._emit({"type": "status", "state": "resuming" if stored else "starting"})
+        model, effort = acp_hosts.chosen_model(self.root)
+        client = open_client(
+            command, self.root, observer=self._observe, request_timeout=120,
+            model=model, effort=effort, brief=ASSISTANT_BRIEF, trusted=trusted,
+        )
+        try:
+            client.start()
+            notice = self._resume(client, stored) if stored else ""
+            resumed = bool(stored) and not notice
+            if not resumed:
+                client.new_session()
+        except BaseException:
+            client.close()
+            raise
+        self._journal.session = client.session_id or ""
+        return client, resumed, notice
+
+    def _resume(self, client: AgentClient, session_id: str) -> str:
+        """Reprend *session_id* ; vide si c'est fait, sinon ce que la personne doit savoir de la mémoire de l'agent."""
+        lost = "Je n'ai pas pu rouvrir notre conversation d'avant : je ne me souviens pas de ce qui est écrit plus haut."
+        if not client.supports_load_session:
+            return lost
+        # Un agent ACP rejoue l'historique en `session/update` : muet si le fil le montre déjà.
+        self._muted = any(event["type"] == "update" for event in self._log)
+        try:
+            client.load_session(session_id)
+        except AcpError as exc:
+            return f"{lost} ({_cause(exc)})"
+        finally:
+            self._muted = False
+        return ""
+
+    def _folder_is_trusted(self, command: Sequence[str]) -> bool:
+        """La question que Claude Code ne pose plus quand un programme le lance ; les autres agents ont la leur."""
+        if not runs_claude(command) or folder_trust.is_trusted(self.root):
+            return True
+        if self._distrusted:
+            return False
+        answer = self._put_to_person("folder-trust", folder_trust.QUESTION, folder_trust.OPTIONS)
+        if answer is None:
+            raise _StoppedError
+        if answer == "trust":
+            folder_trust.trust(self.root)
+            return True
+        self._distrusted = True
+        return False
 
     # ── tour ─────────────────────────────────────────────────────────────
 
@@ -437,7 +473,7 @@ class Conversation:
                 self._cond.wait(timeout=0.5)
             if self._busy or self._starting:
                 raise ValueError("un tour est déjà en cours : attendez sa fin ou arrêtez-le")
-            self._busy = True
+            self._busy, self._stop_asked = True, self.retired
             self._atelier = dict(context) if context else None
             if context:
                 self._questions.pop(context["slug"], None)  # la personne a répondu : l'ancienne question est caduque
@@ -581,14 +617,20 @@ class Conversation:
             started: dict[str, Any] = {"type": "turn_started"}
             if self._spoken_token:  # le navigateur masque cette balise-là, et elle seule
                 started["spoken_token"] = self._spoken_token
+            if self._stop_asked:
+                raise _StoppedError
             self._emit(started)
             self._turn_text = []
             for event in client.prompt(prompt, on_permission=self._ask):
+                if self._stop_asked:
+                    client.cancel()  # demandé pendant que le message partait : l'agent n'avait pas encore de tour à arrêter
                 if event["type"] == "turn_ended":
                     stop_reason = event["stop_reason"]
                 elif event["type"] == "error":
                     self._emit({"type": "error", "message": event.get("message", "")})
             self._propose_gestures()
+        except _StoppedError:
+            stop_reason = "cancelled"
         except AcpError as exc:
             if not getattr(exc, "published", False):
                 self._emit({"type": "error", "message": str(exc)})
@@ -674,24 +716,23 @@ class Conversation:
             return
 
     def _ask(self, request: PermissionRequest) -> str | None:
-        """Pose la demande à la page et attend sa réponse ; sans réponse, rien n'est accordé."""
-        key = str(request.request_id)
+        """La demande de l'agent, avec le détail de l'action qu'il veut faire."""
+        call = _clip({"toolCallId": request.tool_call_id, **request.tool_call})
+        return self._put_to_person(str(request.request_id), call, request.options)
+
+    def _put_to_person(self, key: str, call: dict[str, Any], options: Sequence[dict[str, str]]) -> str | None:
+        """Pose une question à la page et attend : l'option choisie, ou ``None`` (arrêt) — alors rien n'est accordé."""
         ready = threading.Event()
         self._decision_ready[key] = ready
-        call = self._raw_permissions.pop(key, {"toolCallId": request.tool_call_id})
-        self._emit(
-            {
-                "type": "permission",
-                "request_id": key,
-                "tool_call": call,
-                "options": [dict(o) for o in request.options],
-            }
-        )
-        self._announce_permission(call)
+        if self._stop_asked:
+            ready.set()
+        else:
+            self._emit({"type": "permission", "request_id": key, "tool_call": call, "options": [dict(o) for o in options]})
+            self._announce_permission(call)
         ready.wait()
         self._decision_ready.pop(key, None)
         kinds = _DECISIONS.get(self._decisions.pop(key, "") or "", ())
-        option = request.option_of_kind(*kinds) if kinds else None
+        option = next((o["option_id"] for o in options if o["kind"] in kinds), None)
         self._emit(
             {
                 "type": "permission_resolved",
@@ -724,10 +765,14 @@ class Conversation:
         return {"ok": True}
 
     def cancel(self) -> dict[str, Any]:
-        client = self._client
-        if client is None or not self._busy:
-            return {"ok": True, "cancelled": False}
-        client.cancel()  # `session/cancel` + permissions en attente annulées côté agent
+        """Arrête le tour ; si l'agent démarre encore, le message ne partira pas."""
+        with self._cond:
+            if not self._busy:
+                return {"ok": True, "cancelled": False}
+            self._stop_asked = True
+            client = self._client
+        if client is not None:
+            client.cancel()  # `session/cancel` + permissions en attente annulées côté agent
         for key, ready in list(self._decision_ready.items()):
             self._decisions.setdefault(key, "")
             ready.set()
@@ -755,6 +800,15 @@ def _conversation(root: Path) -> Conversation:
         if conv is None:
             conv = _conversations[key] = Conversation(Path(key))
         return conv
+
+
+def _restart(root: Path) -> None:
+    """Nouvelle conversation : l'ancienne s'efface et son agent s'arrête ; les pages ouvertes passent à la suivante."""
+    old = _conversation(root)
+    with _registry_lock:
+        old.retire()
+        _conversations[str(old.root)] = Conversation(old.root, after=old)
+    old.close()
 
 
 def shutdown_all() -> None:
@@ -791,6 +845,11 @@ def chat_stream(
             for opening in conv.pilot_opening():
                 yield _sse(opening)
         while True:
+            if conv.retired:
+                conv.unsubscribe()
+                conv, last = _conversation(root), 0
+                conv.subscribe()
+                yield _sse({"seq": 0, "type": "hello", "state": conv.state()})
             events = conv.events_after(last, 0.5)
             for event in events:
                 last = event["seq"]
@@ -857,7 +916,7 @@ def chat_cancel(root: Path, _body: dict[str, Any]) -> dict[str, Any]:
 
 def chat_stop(root: Path, _body: dict[str, Any]) -> dict[str, Any]:
     """Termine la conversation (processus de l'agent compris) ; la prochaine démarre à neuf."""
-    _conversation(root).forget()
+    _restart(root)
     return {"ok": True}
 
 

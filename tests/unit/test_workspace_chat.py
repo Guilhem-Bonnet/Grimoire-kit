@@ -21,6 +21,7 @@ import pytest
 from grimoire.cli import cmd_cockpit
 from grimoire.tools import project_registry as reg
 from grimoire.tools import workspace_chat
+from grimoire.tools.chat_journal import ChatJournal
 from grimoire.tools.request_guard import SESSION_HEADER, session_token
 from grimoire.tools.workspace_routes import CHAT_STREAM_PATH, GET_ROUTES, POST_ROUTES, PREFIX
 
@@ -134,10 +135,8 @@ def test_the_cockpit_sends_the_human_text_verbatim_and_writes_no_ledger(root: Pa
         feed.close()
     prompts = [m for m in _received(agent_log) if m.get("method") == "session/prompt"]
     assert prompts[0]["params"]["prompt"] == [{"type": "text", "text": "crée la tâche X"}]
-    # ADR-007 : le chat relaie un tour humain ; le cockpit n'écrit que la reprise et le journal de la conversation.
-    written = sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and ".git" not in p.parts)
-    cockpit = "_grimoire-runtime-output/cockpit"
-    assert written == [f"{cockpit}/chat-session.json", f"{cockpit}/chat/.gitignore", f"{cockpit}/chat/conversation.jsonl"]
+    # ADR-007 : le chat relaie un tour humain ; le cockpit n'écrit rien dans le projet, pas même la conversation.
+    assert not [p for p in root.rglob("*") if p.is_file() and ".git" not in p.parts]
 
 
 def test_tool_calls_plans_and_diffs_reach_the_page_as_they_are(root: Path) -> None:
@@ -346,7 +345,7 @@ def test_the_next_message_resumes_the_session_and_its_replay_is_not_shown_twice(
 
 def test_an_older_session_without_a_journal_is_replayed_by_the_agent(root: Path) -> None:
     """Conversation commencée avant le journal : l'historique que l'agent rejoue est la seule trace, on la montre."""
-    workspace_chat._conversation(root)._store_session("chat-sess-1")
+    ChatJournal(root).session = "chat-sess-1"
     events = _talk(root, "bonjour")
     assert "Historique rejoué par l'agent." in json.dumps(events, ensure_ascii=False)
 
@@ -355,9 +354,10 @@ def test_without_load_session_a_new_conversation_starts(
     root: Path, agent_log: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("FAKE_NO_LOAD", "1")
-    workspace_chat._conversation(root)._store_session("ancienne-session")
+    ChatJournal(root).session = "ancienne-session"
     events = _talk(root, "bonjour")
     assert next(e for e in events if e["type"] == "ready")["resumed"] is False
+    assert "ne me souviens pas" in next(e["text"] for e in events if e["type"] == "notice")
     methods = [m.get("method") for m in _received(agent_log)]
     assert "session/load" not in methods and "session/new" in methods
 
@@ -365,7 +365,7 @@ def test_without_load_session_a_new_conversation_starts(
 def test_a_new_conversation_forgets_the_previous_one(root: Path, agent_log: Path) -> None:
     _talk(root, "bonjour")
     assert workspace_chat.chat_stop(root, {}) == {"ok": True}
-    assert workspace_chat.chat_state(root, {})["stored_session"] is None
+    assert workspace_chat.chat_state(root, {})["stored_session"] == ""
     events = _talk(root, "autre sujet")
     assert [e["text"] for e in events if e["type"] == "user"] == ["autre sujet"]
     assert not [m for m in _received(agent_log) if m.get("method") == "session/load"]

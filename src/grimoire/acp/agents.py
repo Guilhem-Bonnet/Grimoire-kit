@@ -12,9 +12,14 @@ from typing import Any
 from grimoire.acp.claude_cli import AgentOffer, ClaudeCliClient
 from grimoire.acp.client import AcpClient
 
-__all__ = ["AgentClient", "open_client", "probe_agent"]
+__all__ = ["AgentClient", "open_client", "probe_agent", "runs_claude"]
 
 AgentClient = AcpClient | ClaudeCliClient
+
+
+def runs_claude(command: Sequence[str]) -> bool:
+    """*command* lance-t-elle Claude Code, qui parle son propre protocole ?"""
+    return bool(command) and Path(command[0]).stem == "claude"
 
 
 def open_client(
@@ -26,15 +31,17 @@ def open_client(
     model: str = "",
     effort: str = "",
     brief: str = "",
+    trusted: bool = False,
 ) -> AgentClient:
     """Le client du programme *command*, pas encore démarré.
 
-    ``model``, ``effort`` et ``brief`` (consigne ajoutée à celles du projet) ne valent que pour Claude Code :
-    ACP ne sait pas les transmettre au lancement.
+    ``model``, ``effort``, ``brief`` (consigne ajoutée à celles du projet) et ``trusted`` (les réglages rangés dans
+    *cwd* s'appliquent) ne valent que pour Claude Code : ACP ne sait pas les transmettre au lancement.
     """
-    if command and Path(command[0]).stem == "claude":
+    if runs_claude(command):
         return ClaudeCliClient(
-            command, cwd, request_timeout=request_timeout, observer=observer, model=model, effort=effort, brief=brief
+            command, cwd, request_timeout=request_timeout, observer=observer, model=model, effort=effort, brief=brief,
+            trusted=trusted,
         )
     return AcpClient(command, cwd, request_timeout=request_timeout, observer=observer)
 
