@@ -16,11 +16,12 @@
 // n'accorde rien par accident.
 
 import { api, currentChatTarget, host, projectName, setChatTarget } from './api.js';
-import { renderMarkdown } from './markdown.js';
+import { markdownInto } from './markdown.js';
 import { getAtelierContext } from './atelier-context.js';
 import { publish } from './mascotte_bus.js';
 import { createMascotteLink } from './mascotte_lazy.js';
-import { factsOf } from './tool_call.js';
+import { answersTo } from './tool_call.js';
+import { callDetails } from './tool_call_view.js';
 import { createVoiceInput } from './voice.js';
 import { createVoiceOutbox, liveTarget, withoutSpokenTag } from './voice_outbox.js';
 
@@ -33,12 +34,6 @@ function mk(tag, attrs, ...children) {
   }
   for (const child of children) if (child != null) node.append(child);
   return node;
-}
-
-/** Du markdown de l'agent vers le DOM : le texte est échappé d'abord, les liens à schéma non sûr perdent leur cible (liste blanche dans markdown.js). */
-function markdownInto(node, source) {
-  node.innerHTML = renderMarkdown(source);
-  for (const link of node.querySelectorAll('a')) link.setAttribute('target', '_blank');
 }
 
 const STATUS_LABEL = {
@@ -62,9 +57,6 @@ const STOP_LABEL = {
   refusal: 'L’agent a refusé de poursuivre.',
   error: 'Tour interrompu par une erreur.',
 };
-
-/** Décision envoyée au serveur, par nature d'option ACP ; le libellé du bouton est celui de l'option : il dit ce qu'elle accorde. */
-const DECISION_OF = { allow_once: 'allow_once', allow_always: 'allow_always', reject_once: 'reject', reject_always: 'reject' };
 
 /**
  * Monte le chat. `readOnly()` dit si l'hôte n'est qu'un témoin du projet (cockpit en
@@ -203,23 +195,6 @@ export function createChat({ readOnly = () => false } = {}) {
   }
 
   // ── Appels d'outils, diffs, plans ───────────────────────────────────────
-  function diffBox(diff) {
-    const pre = mk('pre', { class: 'chat-diff', 'aria-label': `Diff de ${diff.path}` });
-    pre.append(mk('div', { class: 'chat-diff-path', text: diff.path }));
-    for (const line of String(diff.oldText ?? '').split('\n')) if (line || diff.oldText) pre.append(mk('div', { class: 'is-del', text: `- ${line}` }));
-    for (const line of String(diff.newText ?? '').split('\n')) pre.append(mk('div', { class: 'is-add', text: `+ ${line}` }));
-    return pre;
-  }
-
-  /** Ce que l'action fera, en entier : le texte modifié, la commande exacte, et tout autre paramètre. */
-  function callDetails(call) {
-    const { diffs, texts, command, others } = factsOf(call);
-    const shown = [...diffs.map(diffBox), ...texts.map((text) => mk('pre', { class: 'chat-tool-text', text }))];
-    if (command) shown.push(mk('pre', { class: 'chat-tool-text', 'data-role': 'command', text: command }));
-    if (others) shown.push(mk('pre', { class: 'chat-tool-text', text: others }));
-    return shown;
-  }
-
   function toolCall(update) {
     current = null;
     let entry = tools.get(update.toolCallId);
@@ -275,13 +250,8 @@ export function createChat({ readOnly = () => false } = {}) {
     current = null;
     const call = event.tool_call || {};
     const result = mk('div', { class: 'chat-perm-result', role: 'status' });
-    // Une seule option par décision : le serveur retient la première de sa nature, un second bouton mentirait.
-    const options = event.options.filter((option, rank, all) => DECISION_OF[option.kind]
-      && rank === all.findIndex((other) => DECISION_OF[other.kind] === DECISION_OF[option.kind]));
-    if (!options.some((option) => DECISION_OF[option.kind] === 'reject')) options.push({ kind: 'reject_once', name: 'Refuser' });
-    const buttons = options.map((option) => {
-      const decision = DECISION_OF[option.kind];
-      const button = mk('button', { type: 'button', class: `btn chat-perm-btn${decision === 'reject' ? '' : ' pri'}`, 'data-decision': decision, text: option.name });
+    const buttons = answersTo(event.options).map(({ decision, name }) => {
+      const button = mk('button', { type: 'button', class: `btn chat-perm-btn${decision === 'reject' ? '' : ' pri'}`, 'data-decision': decision, text: name });
       button.addEventListener('click', async () => {
         for (const b of buttons) b.disabled = true;
         try {

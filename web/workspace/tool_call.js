@@ -25,3 +25,17 @@ export function factsOf(call) {
   if (command) delete given.command;
   return { diffs, texts, command, others: Object.keys(given).length ? JSON.stringify(given, null, 2) : '' };
 }
+
+/** Décision envoyée au serveur, par nature d'option. */
+const DECISIONS = { allow_once: 'allow_once', allow_always: 'allow_always', reject_once: 'reject', reject_always: 'reject' };
+
+/**
+ * Les réponses possibles à une demande, `{ decision, name }` : une seule par décision (le serveur retient la première de sa
+ * nature, un second bouton mentirait), et toujours de quoi refuser.
+ */
+export function answersTo(options) {
+  const known = options.filter((option) => DECISIONS[option.kind]).map(({ kind, name }) => ({ decision: DECISIONS[kind], name }));
+  const answers = known.filter((answer, rank) => rank === known.findIndex((other) => other.decision === answer.decision));
+  if (!answers.some((answer) => answer.decision === 'reject')) answers.push({ decision: 'reject', name: 'Refuser' });
+  return answers;
+}

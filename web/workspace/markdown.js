@@ -46,6 +46,12 @@ export function renderMarkdown(source) {
   return html.join('\n');
 }
 
+/** Le rendu dans `node` ; ses liens s'ouvrent dans un nouvel onglet. */
+export function markdownInto(node, source) {
+  node.innerHTML = renderMarkdown(source);
+  for (const link of node.querySelectorAll('a')) link.setAttribute('target', '_blank');
+}
+
 function inline(text) {
   return text
     .replace(/`([^`]+)`/g, '<code>$1</code>')

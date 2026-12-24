@@ -3,17 +3,18 @@
 Squelette de la refonte décrite par
 [`web/DESIGN-SPEC-workspace-2026-09.md`](../DESIGN-SPEC-workspace-2026-09.md).
 Ce dossier contient **la coque et rien d'autre**. Depuis P31, la coque tient
-**cinq espaces** — À traiter, Travail, Flotte, le 4e (son nom n'est écrit que
-dans `glossary.js`, `FOURTH_SPACE`) et Configuration. Chaque espace a une ou
+**six espaces** — Assistant, À traiter, Travail, Flotte, la mémoire (son nom n'est
+écrit que dans `glossary.js`, `FOURTH_SPACE`) et Configuration. Chaque espace a une ou
 plusieurs **rubriques**, et chaque rubrique monte un module de `spaces/` :
 
 | Espace | Rubriques → module |
 |---|---|
-| À traiter (⌘1, accueil) | À traiter → `a-traiter.js` |
-| Travail (⌘2) | Tâches → `executer.js` |
-| Flotte (⌘3) | Flotte → `piloter.js` (table en portée « Tous les projets », fiche en portée projet) |
-| 4e espace (⌘4) | Mémoire → `memoire.js`, Journal → `observer.js` |
-| Configuration (⌘5) | Fichiers → `source.js`, Blueprints → `concevoir.js`, Préférences (rendue par la coque) |
+| Assistant (⌘1, accueil) | Assistant → `assistant.js` (voir « L'assistant » plus bas) |
+| À traiter (⌘2) | À traiter → `a-traiter.js` |
+| Travail (⌘3) | Tâches → `executer.js` |
+| Flotte (⌘4) | Flotte → `piloter.js` (table en portée « Tous les projets », fiche en portée projet) |
+| Mémoire (⌘5) | Mémoire → `memoire.js`, Journal → `observer.js` |
+| Configuration (⌘6) | Fichiers → `source.js`, Blueprints → `concevoir.js`, Préférences (rendue par la coque) |
 
 **Une seule portée** : « Tous les projets » ou un projet, choisie par la puce en
 haut (`#project-chip`, palette réduite aux projets, sans plafond). Plus de zoom
@@ -373,6 +374,23 @@ geste pour ça.
 Elles restent servies et fonctionnelles tant que les cinq lots ne sont pas
 livrés. Le basculement et les suppressions sont décrits dans l'ADR, section
 « Basculement ».
+
+## L'assistant
+
+L'accueil du cockpit : une mascotte et la conversation, de face, comme dans un appel. Rien ne démarre tant que la personne
+n'a rien écrit ; la page le dit. Le serveur est celui du chat (section suivante) ; la page ne fait que raconter son flux.
+
+| Fichier de `assistant/` | Ce qu'il fait |
+|---|---|
+| `thread.js` | les événements du serveur deviennent un état ; aucun DOM |
+| `phrases.js` | les mots de l'assistant : ce qu'il fait, ce qu'il demande, ce que ça a coûté ; aucun DOM |
+| `session.js` | le flux, unique ; un message écrit pendant une réponse attend son tour ; quitter la page ne coupe rien |
+| `mascot.js` | la goutte et son humeur, déduite de l'état ; ses mouvements sont dans `assistant.css` |
+| `stage.js`, `asks.js`, `composer.js`, `who.js`, `history.js` | la scène, les demandes, la saisie, « Qui répond ? », « Notre échange » |
+
+`spaces/assistant.js` les assemble et redessine tout à partir de l'état. Une réponse courte s'affiche en grand (`call`),
+une longue se lit en colonne (`reading`). Une demande montre l'action exacte et prend le focus sur sa carte, jamais sur un
+bouton. Preuves : `tests/js/assistant_*.test.mjs`, `tests/e2e/test_workspace_assistant.py` (faux `claude`, aucun modèle).
 
 ## Chat de l'orchestrateur (ACP2)
 

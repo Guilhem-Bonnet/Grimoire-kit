@@ -1939,15 +1939,16 @@ body[data-active-space] .panel-head {
   font-weight: 500;
 }
 
-/* Le compteur de décisions : un badge sur l'onglet « À traiter ». */
-#decisions-count {
+/* Un badge sur un onglet : le compteur de « À traiter », ce que fait l'« Assistant ». */
+#decisions-count,
+#assistant-signal {
   height: 18px;
   padding: 0 6px;
   line-height: 16px;
   font-weight: 600;
 }
 
-#decisions-count[hidden] {
+.tab .badge[hidden] {
   display: none;
 }
 
@@ -3136,7 +3137,8 @@ body[data-active-space] .panel-head {
 }
 
 /* Le badge d'un onglet n'est jamais coupé : il garde sa largeur. */
-#decisions-count {
+#decisions-count,
+#assistant-signal {
   flex: none;
   max-width: none;
   overflow: visible;

@@ -475,7 +475,7 @@ class Conversation:
         mode, _command, reason = chat_mode(self.root)
         if mode == "kanban":
             return self._send_kanban(text, task_id, reason)
-        shown: dict[str, Any] = {"type": "user", "text": text}
+        shown: dict[str, Any] = {"type": "user", "text": text, "turn": True}  # une réponse va suivre
         if context:
             shown["chantier"] = {"slug": context["slug"], "titre": context["titre"], "phase": context.get("phase", "")}
         with self._cond:

@@ -392,6 +392,10 @@ export const api = {
   // ACP3 : l'hôte du chat, par projet. Les hôtes absents reviennent grisés, avec leur raison.
   chatHosts: () => get(WS + 'chat/hosts'),
   chatHost: (host) => post(WS + 'chat/host', { host }),
+  /** Le modèle du prochain message ; la conversation continue. Vide : celui que l'agent prend de lui-même. */
+  chatModel: (model, effort = '') => post(WS + 'chat/host', { model, effort }),
+  /** Une conversation neuve ; celle d'avant s'efface. */
+  chatNew: () => post(WS + 'chat/stop', {}),
   glossary: () => get(WS + 'glossary'),
   // Ce qui attend une décision humaine (P22), rangé par urgence. `portfolio`
   // lit tout le registre — la portée « Tous les projets » ; `probe` relance

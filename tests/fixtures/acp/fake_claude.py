@@ -10,6 +10,7 @@ test vérifie ce que le vrai programme aurait vu. Réagit au texte du message :
 - « connexion »  : échoue comme un ``claude`` qui n'est pas connecté ;
 - « meurs »      : s'arrête au milieu du tour ;
 - « fond »       : finit d'abord un tour à lui (tâche de fond), puis répond ;
+- « détaille »   : répond longuement, avec un titre, une liste et du code ;
 - sinon          : répond en deux morceaux.
 """
 
@@ -130,6 +131,16 @@ def use_tools() -> None:
     say("m5", "C'est fait.")
 
 
+DETAILED = (
+    "Ton projet est un petit site de recettes. ",
+    "Il range chaque recette dans un fichier, et une page les affiche toutes.\n\n",
+    "## Ce qui marche\n- la liste des recettes ;\n- la recherche par ingrédient ;\n- l'impression d'une recette.\n\n",
+    "## Ce qui manque\n- les photos ne s'affichent pas sur téléphone ;\n- une recette supprimée revient au redémarrage.\n\n",
+    "Pour le voir chez toi, lance :\n\n```\nmake serve\n```\n\n",
+    "On commence par les photos ?",
+)
+
+
 def main() -> int:
     argv = sys.argv[1:]
     watched = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "FAKE_CLAUDE_LOG", "ANTHROPIC_API_KEY")
@@ -182,6 +193,8 @@ def answer_message(message: dict) -> None:
                 return
     elif "outils" in text:
         use_tools()
+    elif "détaille" in text:
+        say("m-detail", *DETAILED)
     elif "connexion" in text:
         assistant("m-err", {"type": "text", "text": "Not logged in · Please run /login"}, error="authentication_failed")
         result(turn, is_error=True, result="Not logged in · Please run /login")

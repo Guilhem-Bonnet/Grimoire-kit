@@ -1,0 +1,115 @@
+// « Qui répond ? » : l'assistant, son modèle et son effort. Tout se change ici, à tout moment ; le choix vaut dès le
+// prochain message et la conversation continue.
+
+import { api } from '../api.js';
+import { el, sheet } from './dom.js';
+import { modelName } from './phrases.js';
+
+const PAID_BY = { quota: 'Compris dans ton abonnement.', api: 'Payé à l’usage, avec ta clé.' };
+const EFFORTS = { '': 'Par défaut', low: 'Rapide', medium: 'Normal', high: 'Poussé', xhigh: 'Très poussé', max: 'Maximum' };
+/** Sans assistant à qui parler, un message part en consigne : ce n'est pas un assistant de plus. */
+const LATER = 'kanban';
+
+/** `state` : ce que le serveur dit des assistants de cette machine, ou `null` tant qu'il cherche. */
+export function createWho({ onChange }) {
+  let state = null;
+  let problem = '';
+
+  const label = el('span', { text: 'Je cherche qui peut répondre…' });
+  const pill = el('button', { type: 'button', class: 'as-who chip-pick', 'aria-haspopup': 'dialog', on: { click: () => choice.open() } },
+    el('i', { 'aria-hidden': 'true' }), label, el('span', { class: 'chevron', 'aria-hidden': 'true' }));
+  const choice = sheet({ title: 'Qui répond ?', name: 'choice', fill: () => (state ? content() : [el('p', { text: problem || 'Un instant…' })]) });
+
+  const chosen = () => state && state.hosts.find((host) => host.selected && host.alias !== LATER);
+  const chosenModel = () => state.models.find((model) => model.id === state.model) || state.models[0];
+
+  /** Lit ou change le choix, puis redessine tout ce qui en dépend. */
+  async function settle(request) {
+    try {
+      state = await request;
+      problem = '';
+    } catch (error) { problem = error.message; }
+    if (choice.isOpen()) await choice.refill();
+    onChange();
+  }
+
+  function option({ name, note, selected, pick }) {
+    return el('button', { type: 'button', class: 'as-option', 'aria-pressed': String(Boolean(selected)), on: { click: pick } },
+      el('strong', { text: name }), note ? el('span', { text: note }) : null);
+  }
+
+  function hostOption(host) {
+    const later = host.alias === LATER;
+    return option({
+      name: later ? 'Plus tard' : host.display_name,
+      note: later ? 'Je laisse ton message aux agents du projet ; leur réponse s’affiche ici.' : host.note,
+      selected: host.selected,
+      pick: () => settle(api.chatHost(host.alias)),
+    });
+  }
+
+  function modelPart() {
+    const model = chosenModel();
+    if (!model) return [];
+    const pick = (id, effort) => () => settle(api.chatModel(id, effort));
+    return [
+      el('h3', { text: 'Avec quel modèle ?' }),
+      el('div', { class: 'as-options' }, ...state.models.map(({ id, name, description }) => option({
+        name: id === 'default' ? 'Par défaut' : name, note: description, selected: id === model.id, pick: pick(id, ''),
+      }))),
+      ...(model.efforts.length ? [
+        el('h3', { text: 'Combien il réfléchit' }),
+        el('div', { class: 'seg', role: 'group', 'aria-label': 'Combien il réfléchit' }, ...['', ...model.efforts].map((effort) => el('button', {
+          type: 'button', 'aria-pressed': String(effort === state.effort), text: EFFORTS[effort] || effort, on: { click: pick(model.id, effort) },
+        }))),
+      ] : []),
+    ];
+  }
+
+  function content() {
+    const here = state.hosts.filter((host) => host.available);
+    const missing = state.hosts.filter((host) => !host.available);
+    return [
+      problem ? el('p', { class: 'as-remark', 'data-kind': 'error', text: `Ça n’a pas marché : ${problem}` }) : null,
+      el('div', { class: 'as-options' }, ...here.map(hostOption)),
+      PAID_BY[state.billing] ? el('p', { class: 'as-paid', text: PAID_BY[state.billing] }) : null,
+      ...modelPart(),
+      missing.length ? el('details', { class: 'as-missing' },
+        el('summary', { text: `Pas prêts sur cette machine (${missing.length})` }),
+        el('ul', {}, ...missing.map((host) => el('li', {}, el('strong', { text: host.display_name }), ` ${host.reason}`)))) : null,
+    ].filter(Boolean);
+  }
+
+  /** À la place de la conversation quand personne ne peut répondre : un bouton par assistant trouvé sur la machine. */
+  function absent() {
+    const offers = state.offers.map(({ alias, display_name: name }) => el('button', {
+      type: 'button', class: 'btn pri', text: `Parler avec ${name}`, on: { click: () => settle(api.chatHost(alias)) },
+    }));
+    return [
+      ...offers,
+      el('button', { type: 'button', class: 'btn', text: 'Réessayer', on: { click: refresh } }),
+      el('button', { type: 'button', class: 'as-link', text: 'Pourquoi ?', on: { click: () => choice.open() } }),
+    ];
+  }
+
+  function refresh() { return settle(api.chatHosts()); }
+
+  return {
+    pill,
+    element: choice.element,
+    refresh,
+    absent,
+    billing: () => (state ? state.billing : ''),
+    /** Personne ne peut répondre : aucun assistant du projet ne marche, et la personne n'a rien choisi. */
+    isMissing: () => Boolean(state && state.fallback),
+    render(thread) {
+      const host = chosen();
+      const model = state && chosenModel();
+      const name = modelName(thread.model) || (model ? modelName(model.model) || model.name : '');
+      if (host) label.textContent = [host.display_name, name].filter(Boolean).join(' · ');
+      else if (state) label.textContent = state.fallback ? 'Personne pour répondre' : 'Réponse plus tard';
+      else if (problem) label.textContent = 'Qui répond ?';
+      pill.dataset.state = host ? 'ready' : 'none';
+    },
+  };
+}
