@@ -35,14 +35,14 @@ OPTIONS: tuple[dict[str, str], ...] = (
 
 
 def _marker(root: Path) -> Path:
-    return registry_home() / "trusted" / hashlib.sha256(str(root.resolve()).encode()).hexdigest()
+    return registry_home() / "trusted" / hashlib.sha256(os.fsencode(root.resolve())).hexdigest()
 
 
 def trust(root: Path) -> None:
     """La personne fait confiance à *root* : la question ne revient plus."""
     marker = _marker(root)
     marker.parent.mkdir(parents=True, exist_ok=True)
-    marker.write_text(f"{root.resolve()}\n", encoding="utf-8")
+    marker.write_bytes(os.fsencode(root.resolve()) + b"\n")
 
 
 def is_trusted(root: Path) -> bool:
@@ -51,14 +51,17 @@ def is_trusted(root: Path) -> bool:
 
 def _trusted_in_claude_code(root: Path) -> bool:
     """La réponse déjà donnée à Claude Code vaut ici ; comme chez lui, un dossier approuvé couvre ses sous-dossiers."""
-    home = Path.home()
+    home = Path.home().resolve()
+    folder = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home)
+    if not folder.is_absolute():
+        return False  # il désignerait le dossier courant, peut-être ce dépôt
     try:
-        config = (Path(os.environ.get("CLAUDE_CONFIG_DIR") or home) / ".claude.json").read_text(encoding="utf-8")
+        config = (folder / ".claude.json").read_text(encoding="utf-8")
         projects = json.loads(config)["projects"]
     except (OSError, ValueError, KeyError, TypeError):
         return False
     if not isinstance(projects, dict):
         return False
-    covering = [folder for folder in (root, *root.parents) if folder != home and folder.parent != folder]
-    rows = [projects.get(folder.as_posix()) for folder in covering]
+    covering = [parent for parent in (root, *root.parents) if parent != home and parent.parent != parent]
+    rows = [projects.get(parent.as_posix()) for parent in covering]
     return any(isinstance(row, dict) and row.get("hasTrustDialogAccepted") is True for row in rows)

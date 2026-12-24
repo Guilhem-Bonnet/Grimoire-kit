@@ -32,6 +32,10 @@ class AcpError(RuntimeError):
     """L'échange avec l'agent a échoué (agent absent, mort, muet, erreur du protocole, message refusé)."""
 
 
+class AgentRefusedError(AcpError):
+    """L'agent a répondu non à une demande : il est vivant, la conversation continue."""
+
+
 def _find(program: str) -> str | None:
     """Le programme *program* du ``PATH``, jamais du dossier courant : Windows y regarde d'abord, un dépôt y pose le sien."""
     if Path(program).name != program:

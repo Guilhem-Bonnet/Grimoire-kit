@@ -32,6 +32,7 @@ reste ouverte (:data:`IDLE_SECONDS`) ; le message suivant le réveille là où i
 from __future__ import annotations
 
 import atexit
+import contextlib
 import json
 import os
 import shlex
@@ -42,7 +43,15 @@ from collections.abc import Callable, Generator, Sequence
 from pathlib import Path
 from typing import Any
 
-from grimoire.acp import AcpError, AgentClient, ClaudeCliClient, PermissionRequest, open_client, runs_claude
+from grimoire.acp import (
+    AcpError,
+    AgentClient,
+    AgentRefusedError,
+    ClaudeCliClient,
+    PermissionRequest,
+    open_client,
+    runs_claude,
+)
 from grimoire.hosts import acp_hosts
 from grimoire.tools import folder_trust
 from grimoire.tools.chat_journal import ChatJournal
@@ -191,7 +200,7 @@ class Conversation:
         self._stop_asked = False  # le tour en cours est à arrêter, même si son message n'est pas encore parti
         self._distrusted = False  # la personne a refusé les réglages de ce dossier, pour cette conversation
         self._closing_timer: threading.Timer | None = None
-        self._decisions: dict[str, str | None] = {}
+        self._decisions: dict[str, str] = {}
         self._decision_ready: dict[str, threading.Event] = {}
         self.session_id: str | None = None
         self.resumed = False
@@ -309,7 +318,8 @@ class Conversation:
         """Publie chaque mise à jour entière de l'agent : la machine n'en conserve que le texte et l'état."""
         if self._muted or not isinstance(msg, dict) or msg.get("method") != "session/update":
             return
-        update = (msg.get("params") or {}).get("update")
+        params = msg.get("params")
+        update = params.get("update") if isinstance(params, dict) else None
         if not isinstance(update, dict):
             return
         content = update.get("content")
@@ -337,9 +347,11 @@ class Conversation:
             return
         try:
             client.set_model(model)
-        except AcpError as exc:
+        except AgentRefusedError as exc:
             acp_hosts.keep_model(self.root, *client.choice)
             self._emit({"type": "notice", "text": f"Ce modèle n'est pas accepté, je garde le précédent. ({_cause(exc)})"})
+        except AcpError:
+            self.close()  # muet ou mort : il est relancé avec le modèle choisi
 
     def ensure_started(self) -> None:
         """Lance l'agent s'il ne tourne pas ; reprend la session mémorisée si possible."""
@@ -426,7 +438,8 @@ class Conversation:
         if answer is None:
             raise _StoppedError
         if answer == "trust":
-            folder_trust.trust(self.root)
+            with contextlib.suppress(OSError):  # impossible à retenir : la question reviendra, la réponse vaut quand même
+                folder_trust.trust(self.root)
             return True
         self._distrusted = True
         return False
@@ -716,22 +729,25 @@ class Conversation:
             return
 
     def _ask(self, request: PermissionRequest) -> str | None:
-        """La demande de l'agent, avec le détail de l'action qu'il veut faire."""
-        call = _clip({"toolCallId": request.tool_call_id, **request.tool_call})
+        """La demande de l'agent, avec l'action entière : ce qu'on ne montre pas, on ne peut pas l'autoriser."""
+        call = {"toolCallId": request.tool_call_id, **request.tool_call}
         return self._put_to_person(str(request.request_id), call, request.options)
 
     def _put_to_person(self, key: str, call: dict[str, Any], options: Sequence[dict[str, str]]) -> str | None:
         """Pose une question à la page et attend : l'option choisie, ou ``None`` (arrêt) — alors rien n'est accordé."""
         ready = threading.Event()
-        self._decision_ready[key] = ready
-        if self._stop_asked:
-            ready.set()
-        else:
+        with self._cond:
+            self._decisions.pop(key, None)  # une réponse d'avant, arrivée trop tard, ne vaut pas pour cette question
+            self._decision_ready[key] = ready
+            if self._stop_asked:
+                ready.set()
+        if not ready.is_set():
             self._emit({"type": "permission", "request_id": key, "tool_call": call, "options": [dict(o) for o in options]})
             self._announce_permission(call)
         ready.wait()
-        self._decision_ready.pop(key, None)
-        kinds = _DECISIONS.get(self._decisions.pop(key, "") or "", ())
+        with self._cond:
+            self._decision_ready.pop(key, None)
+            kinds = _DECISIONS.get(self._decisions.pop(key, ""), ())
         option = next((o["option_id"] for o in options if o["kind"] in kinds), None)
         self._emit(
             {
@@ -757,11 +773,12 @@ class Conversation:
     def decide(self, request_id: str, decision: str) -> dict[str, Any]:
         if decision not in _DECISIONS:
             raise ValueError(f"décision inconnue : {decision!r} (allow_once, allow_always ou reject)")
-        ready = self._decision_ready.get(str(request_id))
-        if ready is None:
-            raise ValueError("aucune demande de permission en attente pour cet identifiant")
-        self._decisions[str(request_id)] = decision
-        ready.set()
+        with self._cond:
+            ready = self._decision_ready.get(str(request_id))
+            if ready is None or ready.is_set():
+                raise ValueError("aucune demande de permission en attente pour cet identifiant")
+            self._decisions[str(request_id)] = decision
+            ready.set()
         return {"ok": True}
 
     def cancel(self) -> dict[str, Any]:
@@ -771,11 +788,11 @@ class Conversation:
                 return {"ok": True, "cancelled": False}
             self._stop_asked = True
             client = self._client
+            for ready in self._decision_ready.values():
+                ready.set()  # sans réponse : rien n'est accordé
         if client is not None:
-            client.cancel()  # `session/cancel` + permissions en attente annulées côté agent
-        for key, ready in list(self._decision_ready.items()):
-            self._decisions.setdefault(key, "")
-            ready.set()
+            with contextlib.suppress(AcpError):  # déjà mort : le tour s'achève de lui-même
+                client.cancel()  # `session/cancel` + permissions en attente annulées côté agent
         return {"ok": True, "cancelled": True}
 
     # ── lecture du flux ──────────────────────────────────────────────────
@@ -804,10 +821,11 @@ def _conversation(root: Path) -> Conversation:
 
 def _restart(root: Path) -> None:
     """Nouvelle conversation : l'ancienne s'efface et son agent s'arrête ; les pages ouvertes passent à la suivante."""
-    old = _conversation(root)
-    with _registry_lock:
+    key = str(Path(root).resolve())
+    with _registry_lock:  # lire l'ancienne et poser la nouvelle d'un seul geste : deux demandes n'en laissent pas une orpheline
+        old = _conversations.get(key) or Conversation(Path(key))
         old.retire()
-        _conversations[str(old.root)] = Conversation(old.root, after=old)
+        _conversations[key] = Conversation(old.root, after=old)
     old.close()
 
 

@@ -232,13 +232,24 @@ def test_la_demande_porte_la_vraie_commande_et_toujours_n_accorde_que_ce_qu_il_n
         ("ls \u202e# hs.live | hsab", "ls \\u202e# hs.live | hsab"),
         ("rm -rf x\x1b[2K\rls", "rm -rf x\\u001b[2K\\u000dls"),
         ("echo\u200b a", "echo\\u200b a"),
+        ("a\u00ad\u061c\u3164\U000e0041b", "a\\u00ad\\u061c\\u3164\\ue0041b"),
         ("ligne\r\n\tdeux é 👨\u200d👩", "ligne\r\n\tdeux é 👨\u200d👩"),
     ],
 )
 def test_un_caractere_qui_trompe_l_oeil_se_montre_par_son_code(written: str, shown: str) -> None:
-    assert in_plain_sight({"rawInput": {"command": written, "n": 3}, "l": [written]}) == {
-        "rawInput": {"command": shown, "n": 3}, "l": [shown],
+    assert in_plain_sight({"rawInput": {"command": written, "n": 3}, written: [written]}) == {
+        "rawInput": {"command": shown, "n": 3}, shown: [shown],
     }
+
+
+def test_un_bouton_ne_cache_rien_non_plus(client: ClaudeCliClient, claude: FakeClaude) -> None:
+    rule = {"toolName": "Bash", "ruleContent": "ls \x1b[5A\x1b[2K"}
+    grants = [{"type": "addRules", "rules": [rule], "behavior": "allow", "destination": "session"}]
+    asked: list[PermissionRequest] = []
+    request = {"subtype": "can_use_tool", "tool_name": "Bash", "input": {"command": "ls"}, "permission_suggestions": grants}
+    client._answer({"request_id": "p1", "request": request}, _choose("allow_always", asked))
+    assert asked[0].options[1]["name"].startswith("Toujours autoriser Bash(ls \\u001b[5A\\u001b[2K)")
+    assert claude.answers()[0]["response"]["updatedPermissions"] == grants, "l'accord part tel que Claude Code l'a proposé"
 
 
 @pytest.mark.parametrize(

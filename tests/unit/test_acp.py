@@ -9,6 +9,7 @@ import sys
 import threading
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -190,6 +191,14 @@ def test_without_a_handler_a_permission_is_cancelled_never_granted(tmp_path: Pat
             # le faux agent attend `allow` et sort en code 3 sur `cancelled` : preuve que rien n'est accordé
             list(acp.prompt("x"))
         assert acp.agent_events[-1]["type"] != "turn_ended"
+
+
+@pytest.mark.parametrize("params", [[1], None, {"toolCall": "x"}])
+def test_a_malformed_permission_request_is_refused_not_fatal(tmp_path: Path, params: object) -> None:
+    client = AcpClient(("agent",), tmp_path)
+    message = {"jsonrpc": "2.0", "id": 1, "method": "session/request_permission", "params": params}
+    client._process = SimpleNamespace(read=lambda _timeout: message, write=lambda _message: None)  # type: ignore[assignment]
+    assert not [e for e in client._pump_one(1) if e["type"] == "permission_requested"]
 
 
 def test_an_unknown_option_choice_is_cancelled(tmp_path: Path) -> None:

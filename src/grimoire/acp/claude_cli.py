@@ -22,9 +22,9 @@ from pathlib import Path
 from typing import Any, Self
 
 from grimoire.acp.claude_events import Translator, failure_text, lasting_grants, permission_options
-from grimoire.acp.client import PermissionHandler, PermissionRequest, in_plain_sight
+from grimoire.acp.client import PermissionHandler, PermissionRequest
 from grimoire.acp.machine import Event
-from grimoire.acp.process import AcpError, JsonLineProcess
+from grimoire.acp.process import AcpError, AgentRefusedError, JsonLineProcess
 
 __all__ = ["AgentOffer", "ClaudeCliClient", "ModelChoice"]
 
@@ -210,7 +210,7 @@ class ClaudeCliClient:
             if response.get("request_id") != request_id:
                 continue
             if response.get("subtype") == "error":
-                raise AcpError(f"Claude Code refuse « {subtype} » : {response.get('error')}")
+                raise AgentRefusedError(f"Claude Code refuse « {subtype} » : {response.get('error')}")
             return dict(response.get("response") or {})
 
     def _send_control(self, subtype: str, **fields: Any) -> str:
@@ -300,7 +300,7 @@ class ClaudeCliClient:
             session_id=self.session_id or "",
             tool_call_id=call_id,
             options=tuple({"option_id": o["optionId"], "name": o["name"], "kind": o["kind"]} for o in options),
-            tool_call=in_plain_sight(call),
+            tool_call=call,
         )
         choice = handler(asked) if handler is not None and not self._cancelled else None
         if choice in {o["optionId"] for o in options} and choice != "reject_once":

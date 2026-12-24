@@ -34,8 +34,8 @@ class ChatJournal:
 
     def __init__(self, root: Path) -> None:
         real = root.resolve()
-        key = hashlib.sha256(str(real).encode()).hexdigest()[:12]
-        self._folder = registry_home() / "chat" / f"{slugify(real.name)}-{key}"
+        key = hashlib.sha256(os.fsencode(real)).hexdigest()[:12]
+        self._folder = registry_home() / "chat" / f"{slugify(real.name)[:60]}-{key}"
         self._thread = self._folder / "conversation.jsonl"
         self._session = self._folder / "session"
         self._text: list[str] = []

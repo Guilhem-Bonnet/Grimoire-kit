@@ -26,8 +26,11 @@ __all__ = ["AcpClient", "AcpError", "PermissionHandler", "PermissionRequest", "i
 
 PROTOCOL_VERSION = 1
 _METHOD_NOT_FOUND = -32601
-#: Ce qui efface, cache ou réordonne un texte à l'écran : codes de contrôle, espaces invisibles, sens d'écriture forcé.
-_HIDDEN = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]|\r(?!\n)")
+#: Ce qui efface, cache ou réordonne un texte à l'écran : codes de contrôle, blancs invisibles, sens d'écriture forcé.
+_HIDDEN = re.compile(
+    "[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u00ad\u061c\u115f\u1160\u180e\u200b\u200e\u200f\u2028-\u202e"
+    "\u2060-\u206f\u3164\ufeff\uffa0\U000e0000-\U000e007f]|\r(?!\n)"
+)
 
 
 def in_plain_sight(value: Any) -> Any:
@@ -35,7 +38,7 @@ def in_plain_sight(value: Any) -> Any:
     if isinstance(value, str):
         return _HIDDEN.sub(lambda found: f"\\u{ord(found[0]):04x}", value)
     if isinstance(value, Mapping):
-        return {key: in_plain_sight(item) for key, item in value.items()}
+        return {in_plain_sight(key): in_plain_sight(item) for key, item in value.items()}
     if isinstance(value, list | tuple):
         return [in_plain_sight(item) for item in value]
     return value
@@ -43,13 +46,21 @@ def in_plain_sight(value: Any) -> Any:
 
 @dataclass(frozen=True, slots=True)
 class PermissionRequest:
-    """Une demande ``session/request_permission`` rendue à l'appelant ; ``tool_call`` est l'action, prête à montrer."""
+    """Une demande ``session/request_permission`` rendue à l'appelant ; ``tool_call`` est l'action qu'elle autoriserait.
+
+    L'action et les noms des choix sont prêts à montrer : passés ici, une fois pour tous, par :func:`in_plain_sight`.
+    """
 
     request_id: str | int
     session_id: str
     tool_call_id: str
     options: tuple[dict[str, str], ...]
     tool_call: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        named = tuple({**option, "name": in_plain_sight(option["name"])} for option in self.options)
+        object.__setattr__(self, "options", named)
+        object.__setattr__(self, "tool_call", in_plain_sight(self.tool_call))
 
     def option_of_kind(self, *kinds: str) -> str | None:
         """Premier ``optionId`` dont le ``kind`` figure dans *kinds* (``allow_once``, ``reject_once``…)."""
@@ -188,7 +199,9 @@ class AcpClient:
         if self._observer is not None:
             self._observer(msg)
         if isinstance(msg, dict) and msg.get("method") == "session/request_permission":
-            self._asked = (msg.get("params") or {}).get("toolCall") or {}
+            params = msg.get("params")
+            asked = params.get("toolCall") if isinstance(params, dict) else None
+            self._asked = asked if isinstance(asked, dict) else {}
         with self._lock:
             events = self._machine.on_incoming(msg)
         self.agent_events.extend(events)
@@ -278,7 +291,7 @@ class AcpClient:
             session_id=event["session_id"],
             tool_call_id=event["tool_call_id"],
             options=tuple(event["options"]),
-            tool_call=in_plain_sight(self._asked),
+            tool_call=self._asked,
         )
         choice = None
         if handler is not None and self._machine.state == "prompting":

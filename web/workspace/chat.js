@@ -20,6 +20,7 @@ import { renderMarkdown } from './markdown.js';
 import { getAtelierContext } from './atelier-context.js';
 import { publish } from './mascotte_bus.js';
 import { createMascotteLink } from './mascotte_lazy.js';
+import { factsOf } from './tool_call.js';
 import { createVoiceInput } from './voice.js';
 import { createVoiceOutbox, liveTarget, withoutSpokenTag } from './voice_outbox.js';
 
@@ -202,33 +203,20 @@ export function createChat({ readOnly = () => false } = {}) {
   }
 
   // ── Appels d'outils, diffs, plans ───────────────────────────────────────
-  function renderContent(items) {
-    const out = [];
-    for (const item of items || []) {
-      if (item.type === 'diff') {
-        const pre = mk('pre', { class: 'chat-diff', 'aria-label': `Diff de ${item.path}` });
-        pre.append(mk('div', { class: 'chat-diff-path', text: item.path }));
-        for (const line of String(item.oldText ?? '').split('\n')) if (line || item.oldText) pre.append(mk('div', { class: 'is-del', text: `- ${line}` }));
-        for (const line of String(item.newText ?? '').split('\n')) pre.append(mk('div', { class: 'is-add', text: `+ ${line}` }));
-        out.push(pre);
-      } else if (item.type === 'content' && item.content && item.content.type === 'text') {
-        out.push(mk('pre', { class: 'chat-tool-text', text: item.content.text }));
-      } else if (item.type === 'terminal') {
-        out.push(mk('div', { class: 'chat-tool-text', text: `terminal ${item.terminalId || ''}` }));
-      }
-    }
-    return out;
+  function diffBox(diff) {
+    const pre = mk('pre', { class: 'chat-diff', 'aria-label': `Diff de ${diff.path}` });
+    pre.append(mk('div', { class: 'chat-diff-path', text: diff.path }));
+    for (const line of String(diff.oldText ?? '').split('\n')) if (line || diff.oldText) pre.append(mk('div', { class: 'is-del', text: `- ${line}` }));
+    for (const line of String(diff.newText ?? '').split('\n')) pre.append(mk('div', { class: 'is-add', text: `+ ${line}` }));
+    return pre;
   }
 
-  /** Ce que l'action fera, en entier : le texte modifié, la commande exacte, et tout autre paramètre. Rien n'est résumé. */
+  /** Ce que l'action fera, en entier : le texte modifié, la commande exacte, et tout autre paramètre. */
   function callDetails(call) {
-    const given = { ...call.rawInput };
-    const shown = renderContent(call.content);
-    if (shown.length) for (const key of ['file_path', 'old_string', 'new_string', 'content']) delete given[key];
-    if (given.command) shown.push(mk('pre', { class: 'chat-tool-text', 'data-role': 'command', text: given.command }));
-    delete given.command;
-    if (given.description === call.title) delete given.description;
-    if (Object.keys(given).length) shown.push(mk('pre', { class: 'chat-tool-text', text: JSON.stringify(given, null, 2) }));
+    const { diffs, texts, command, others } = factsOf(call);
+    const shown = [...diffs.map(diffBox), ...texts.map((text) => mk('pre', { class: 'chat-tool-text', text }))];
+    if (command) shown.push(mk('pre', { class: 'chat-tool-text', 'data-role': 'command', text: command }));
+    if (others) shown.push(mk('pre', { class: 'chat-tool-text', text: others }));
     return shown;
   }
 
