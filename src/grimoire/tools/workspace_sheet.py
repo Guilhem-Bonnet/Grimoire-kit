@@ -12,6 +12,7 @@ reste la réunion exacte des réponses par section (test d'égalité).
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -20,7 +21,7 @@ from typing import Any
 __all__ = ["FAST_SECTIONS", "SECTION_NAMES", "SLOW_SECTIONS", "parse_sections", "sheet_view"]
 
 #: Ce qui se calcule sans le journal des traces ni le registre de fournisseurs : de quoi peindre la fiche.
-FAST_SECTIONS: tuple[str, ...] = ("health", "memory", "setupRun", "upgradeRuns", "flowRuns", "name")
+FAST_SECTIONS: tuple[str, ...] = ("health", "memory", "setupRun", "upgradeRuns", "flowRuns", "name", "taskCounts")
 #: Ce qui retient la fiche à froid : agents et propositions (journal des traces), capacité (registre).
 SLOW_SECTIONS: tuple[str, ...] = ("agents", "proposals", "capacity")
 SECTION_NAMES: tuple[str, ...] = (*FAST_SECTIONS, *SLOW_SECTIONS)
@@ -70,6 +71,17 @@ def _capacity(root: Path) -> dict[str, Any]:
     return capacity_view(root)
 
 
+def _task_counts(root: Path) -> dict[str, int]:
+    """Combien de tâches dans chaque colonne du tableau : la ligne « 2 à faire, 1 en cours » de la fiche."""
+    from grimoire.missions.board import board_status_of
+    from grimoire.missions.service import TaskService
+
+    service = TaskService(root)
+    if not service.has_ledger:
+        return {}
+    return dict(Counter(board_status_of(task.status) for task in service.list_tasks()))
+
+
 def _tasks(root: Path) -> dict[str, Callable[[], Any]]:
     from grimoire.tools import workspace_api
     from grimoire.tools.flow_runs import flow_runs_view
@@ -79,6 +91,7 @@ def _tasks(root: Path) -> dict[str, Callable[[], Any]]:
 
     return {
         "health": lambda: project_health(root),
+        "taskCounts": lambda: _task_counts(root),
         "memory": lambda: memory_link_status(root, probe=False),
         "agents": lambda: workspace_api.agents_view(root),
         "proposals": lambda: workspace_api.proposals_view(root),

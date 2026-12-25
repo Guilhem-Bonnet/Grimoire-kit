@@ -35,6 +35,8 @@
 
 import { FOURTH_SPACE } from '../glossary.js';
 import { renderMarkdown, truncateMarkdown } from '../markdown.js';
+import { renderApercu } from './apercu.js';
+import { kitStatus, projectToolLine } from './apercu-logic.js';
 import { renderCapacityPanel } from './capacite.js';
 import { renderFleetPilotage, renderPilotagePanel } from './pilotage.js';
 import {
@@ -120,57 +122,6 @@ function doctorOnDemand(ctx, slug) {
   });
   box.append(note, button);
   return box;
-}
-
-// ── Statut du kit : aligné (contenu à jour) ≠ installé (CLI qui tourne) ─────
-//
-// `kit.upToDate` dit qu'aucun fichier livré n'a de révision plus récente au
-// catalogue — l'invariant qui compte pour l'utilisateur. `kit.aligned` est la
-// version qui a écrit ce contenu, `kit.installed` la version du CLI qui vient
-// de répondre : deux nombres différents pour une même raison saine (un fichier
-// n'a pas changé depuis 3.36.0 alors que le CLI est passé en 3.38.0, cf.
-// project_health.py:kit_alignment). Affirmer « à jour » à côté de deux
-// versions différentes se lit comme une contradiction (#288) ; « aligné »
-// reste vrai dans les deux cas, « à jour » n'est employé que quand les deux
-// versions coïncident réellement.
-function kitStatus(kit) {
-  if (!kit || !kit.scaffolded) {
-    return { word: kit ? 'non initialisé' : 'indisponible', dot: kit ? 'warn' : null };
-  }
-  if (!kit.upToDate) {
-    return { word: `en retard (${kit.behind})`, dot: 'warn' };
-  }
-  if (kit.aligned && kit.installed && kit.aligned !== kit.installed) {
-    return { word: 'aligné', dot: 'ok' };
-  }
-  return { word: 'à jour', dot: 'ok' };
-}
-
-// ── Trois versions du kit, quand elles diffèrent (issue #510 point 4c) ─────
-//
-// `kit.aligned` (contenu du projet) et `kit.installed` (CLI qui vient de
-// répondre, ici le serveur cockpit) ne disent rien de l'outil qui gouverne
-// vraiment le projet au quotidien — un pipx séparé peut être plus vieux sans
-// qu'aucun des deux autres chiffres ne le montre. `kit.projectTool` (server
-// side : `.venv/bin/grimoire` ou `project-context.yaml` `tool:`) porte cette
-// troisième version, ou `null` quand le projet ne déclare rien de vérifiable.
-function projectToolLine(kit) {
-  if (!kit || !kit.aligned) return null;
-  const known = [kit.aligned, kit.installed, kit.projectTool].filter(Boolean);
-  const distinct = new Set(known);
-  // Deux déclencheurs, l'un suffit : `aligned` et `installed` divergent déjà
-  // (le cas générique — un projet pas encore aligné sur le serveur cockpit),
-  // ou l'outil déclaré par le projet ajoute une 3e valeur distincte (le cas
-  // réel de l'issue : cockpit et projet d'accord sur le kit, pipx en retard
-  // sans que rien d'autre ne le montre). Sans l'un des deux, rien à ajouter —
-  // afficher « inconnu » sur chaque projet sans `.venv` dédié serait du bruit.
-  const alreadyDivergent = Boolean(kit.installed) && kit.aligned !== kit.installed;
-  const toolAddsDivergence = Boolean(kit.projectTool) && distinct.size > 1;
-  if (!alreadyDivergent && !toolAddsDivergence) return null;
-  const toolWord = kit.projectTool
-    ? kit.projectTool
-    : 'inconnu, vérifiez `grimoire --version` dans le projet';
-  return `outil du projet : ${toolWord}`;
 }
 
 // ── Niveau Flotte (cockpit) ──────────────────────────────────────────────────
@@ -630,12 +581,12 @@ async function loadSheet(ctx, slug) {
 }
 
 // Les sous-vues de la fiche qui ne lisent ni le journal des traces ni le registre de fournisseurs.
-const FAST_SHEET_SECTIONS = ['health', 'memory', 'setupRun', 'upgradeRuns', 'flowRuns', 'name'];
+const FAST_SHEET_SECTIONS = ['health', 'memory', 'setupRun', 'upgradeRuns', 'flowRuns', 'name', 'taskCounts'];
 
 // État de chargement d'une section lente : le titre, puis une ligne sobre (même encre que les états vides).
 function loadingSection(title, label) {
   const section = document.createElement('div');
-  section.className = 'pl-section';
+  section.className = 'pl-section tech-only';
   section.setAttribute('aria-busy', 'true');
   section.append(text('h3', null, title), text('p', 'soft', label));
   return section;
@@ -778,10 +729,8 @@ function renderProposalsSection(ctx, proposalsPayload, onChanged, slug) {
   const all = proposalsPayload?.proposals || [];
   const pending = all.filter((p) => p.status === 'pending');
   if (!pending.length) {
-    // `.soft` (--ink2), pas `.lbl` (--ink3) : à cette taille de police, --ink3
-    // ne tient pas le contraste 4.5:1 mesuré par
-    // `tests/e2e/test_workspace_shell.py::test_aucune_encre_rendue_sous_45`.
-    section.append(text('p', 'soft', 'Aucune proposition en attente.'));
+    section.replaceChildren();
+    section.hidden = true; // rien à décider : rien à montrer
     return section;
   }
 
@@ -919,7 +868,7 @@ function usageWord(agent) {
 
 function renderAgentsTable(ctx, agentsPayload, selectedName, onSelect) {
   const section = document.createElement('div');
-  section.className = 'pl-section';
+  section.className = 'pl-section tech-only';
   const heading = text('h3', null, 'Agents');
   heading.dataset.term = 'agent';
   section.append(heading);
@@ -1733,6 +1682,9 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
   const { health, memory } = sheet;
 
   wrap.append(spaceHead(name || (ctx.scope && ctx.scope.name) || 'Projet servi'));
+  // `updateBtn` naît avec l'inspecteur, plus bas : le clic vient toujours après.
+  const apercu = renderApercu(ctx, { slug, counts: sheet.taskCounts, kit: health?.kit, onUpdate: () => updateBtn.click() });
+  wrap.append(apercu.node);
 
   const kpi = kpiRow([
     { value: health?.kit?.scaffolded ? kitStatus(health.kit).word : 'absent', label: 'kit', icon: 'seal', tone: health?.kit?.scaffolded ? kitStatus(health.kit).dot : 'warn' },
@@ -1744,6 +1696,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
     // à côté des runs qu'Observer listait.
     { value: Number.isFinite(sheet.flowRuns?.total) ? fmtInt(sheet.flowRuns.total) : 'inconnu', label: 'runs de flow', icon: 'workflow' },
   ]);
+  kpi.classList.add('tech-only');
   wrap.append(kpi);
 
   // ── Capacité (P71) : la file d'admission et ses goulots ─────────────────
@@ -1751,11 +1704,16 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
   // de Travail) : la fiche l'héberge et branche son `refresh` sur le pouls de
   // la coque via `options.onCapacity` — jamais de boucle de sondage dédiée.
   const capacity = renderCapacityPanel(ctx, { project: slug, initial: sheet.capacity });
+  capacity.node.classList.add('tech-only');
   wrap.append(capacity.node);
   // Pilotage (pause, reprise, disjoncteur) : même pouls que la capacité.
-  const pilotage = renderPilotagePanel(ctx, { slug, name: name || slug });
-  wrap.insertBefore(pilotage.node, capacity.node);
-  if (options.onCapacity) options.onCapacity(() => { capacity.refresh(); pilotage.refresh(); });
+  const pilotage = renderPilotagePanel(ctx, {
+    slug, name: name || slug, running: (sheet.taskCounts?.in_progress || 0) > 0, onState: apercu.pilotage,
+  });
+  wrap.insertBefore(pilotage.node, kpi);
+  const recount = () => ctx.api.sheet(slug, ['taskCounts'])
+    .then((part) => pilotage.setRunning(apercu.tasks(part.taskCounts).inProgress > 0)).catch(() => {});
+  if (options.onCapacity) options.onCapacity(() => { capacity.refresh(); pilotage.refresh(); recount(); });
 
   root.append(wrap);
 
@@ -1763,7 +1721,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
   ctx.inspector.replaceChildren();
 
   const kitBlock = document.createElement('div');
-  kitBlock.className = 'pl-insp-block';
+  kitBlock.className = 'pl-insp-block tech-only';
   kitBlock.dataset.focus = 'kit';
   kitBlock.append(text('h4', null, 'Kit'));
   const kit = kitStatus(health?.kit);
@@ -1810,6 +1768,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
   // (voir `checkpointPendingRunId` plus bas, depuis `GET /api/workspace/
   // flows/runs`, #513), pas seulement juste après un clic « Confirmer ».
   function markKitCheckpointPending(runId) {
+    apercu.kit(health?.kit, { pending: true });
     kitRow.className = 'chip pill warn';
     kitRow.textContent = 'mis à niveau, checkpoint destructif en attente';
     if (runId) kitRow.title = `grimoire flow status ${runId}`;
@@ -1839,7 +1798,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
   if (checkpointPendingRunId) markKitCheckpointPending(checkpointPendingRunId);
 
   const standardBlock = document.createElement('div');
-  standardBlock.className = 'pl-insp-block';
+  standardBlock.className = 'pl-insp-block tech-only';
   standardBlock.append(text('h4', null, 'Standard'));
   if (sheet.doctor) {
     standardBlock.append(pill(sheet.doctor.ok ? 'ok' : 'bad', sheet.doctor.ok ? 'doctor conforme' : 'doctor en écart'));
@@ -1849,7 +1808,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
   ctx.inspector.append(standardBlock);
 
   const memBlock = document.createElement('div');
-  memBlock.className = 'pl-insp-block';
+  memBlock.className = 'pl-insp-block tech-only';
   memBlock.dataset.focus = 'memory';
   memBlock.append(text('h4', null, FOURTH_SPACE.label));
   let memoryPayload = memory;
@@ -1889,14 +1848,16 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
   // compris) une fois la fiche redessinée.
   if (sheet.setupRun && sheet.setupRun.available) {
     const runBlock = document.createElement('div');
-    runBlock.className = 'pl-insp-block';
+    runBlock.className = 'pl-insp-block tech-only';
     runBlock.append(text('h4', null, 'Dernière initialisation (wizard)'));
     runBlock.append(renderRunReport(sheet.setupRun));
     ctx.inspector.append(runBlock);
   }
 
   const actionsBlock = document.createElement('div');
+  // Initialiser ou trancher un checkpoint est le seul moyen d'avancer ; le reste se fait depuis le haut de la page.
   actionsBlock.className = 'pl-insp-block pl-actions';
+  actionsBlock.classList.toggle('tech-only', Boolean(health?.kit?.scaffolded) && !checkpointPendingRunId);
   actionsBlock.dataset.focus = 'checkpoint';
   actionsBlock.append(text('h4', null, 'Actions'));
 
@@ -2086,6 +2047,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
         // La fiche réapparaît sous le déroulé : c'est là que vivent les Propositions.
         wrap.hidden = false;
         if (result.ok && !awaiting) {
+          apercu.kit({ ...health?.kit, scaffolded: true, upToDate: true });
           kitRow.className = 'chip pill ok';
           kitRow.textContent = 'à jour';
           const kitCell = kpi.querySelector('.kpi-item .kpi-val');
@@ -2106,6 +2068,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
           // ce checkpoint : jamais sur `upgraded-but-failed`, dont le nœud en
           // échec (`apply`) précède `destructive` dans le déroulé.
           checkpointPendingRunId = result.runId;
+          actionsBlock.classList.remove('tech-only');
         }
         if (result.ok || hasProposals) {
           // Le prochain retour sur la Flotte servirait sinon le blob mis
