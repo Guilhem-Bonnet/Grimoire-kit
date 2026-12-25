@@ -16,6 +16,7 @@ from datetime import date, timedelta
 import pytest
 
 from grimoire.cli.cmd_task import _estimate_model_cost
+from grimoire.missions.router import unit_cost_per_mtok
 from grimoire.tools import cost_model as cm
 
 
@@ -50,6 +51,9 @@ class TestVersionedRateCard:
         assert _in_out(cm.rate_for("grok-4.7")) == (2.0, 6.0)
         # Tarif selon l'heure (DeepSeek) : pas de chiffre unique, donc inconnu.
         assert cm.rate_for("deepseek-flash") is None
+
+    def test_the_router_prices_the_aliases_that_standard_init_writes(self) -> None:
+        assert unit_cost_per_mtok("sonnet") == unit_cost_per_mtok("claude-sonnet-5-6") == 12.0
 
     def test_long_prompts_move_to_the_long_tier(self) -> None:
         assert _in_out(cm.rate_for_call("gpt-6.2-sol", 272_000)) == (2.0, 10.0)
