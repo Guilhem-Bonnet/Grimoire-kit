@@ -171,7 +171,7 @@ def test_installed_project_is_left_untouched(machine: Machine, project: Path) ->
 
     assert result.exit_code == 0, result.output
     assert _files(project) == before
-    assert result.output.strip().splitlines() == [f"Cockpit : {_url()}", "Pour l'arrêter : grimoire cockpit stop"]
+    assert result.output.strip().splitlines() == ["Je démarre le cockpit…", f"Cockpit : {_url()}", "Pour l'arrêter : grimoire cockpit stop"]
 
 
 def test_from_a_subfolder_uses_the_installed_project(
@@ -242,12 +242,36 @@ def test_running_cockpit_gets_the_project_and_keeps_its_port(machine: Machine, p
 
     assert result.exit_code == 0, result.output
     assert machine.spawned == []
-    assert machine.refreshed == 1
+    assert "Je démarre le cockpit" not in result.output
     assert [p["path"] for p in project_registry.load_registry()] == [str(project)]
     assert machine.opened == [_url(port=9001)]
 
-    assert _start(str(project)).exit_code == 0
-    assert machine.refreshed == 1, "un projet déjà connu ne fait pas tout recalculer"
+    assert machine.refreshed == 0, "le cockpit lit le registre en direct : rien à recalculer"
+
+
+def test_la_ligne_s_affiche_avant_d_attendre_le_cockpit(
+    machine: Machine, project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    said: list[str] = []
+    echo = cmd_start.typer.echo
+    seen_at_spawn: list[list[str]] = []
+
+    def _echo(message: Any = None, **kwargs: Any) -> None:
+        said.append(str(message))
+        echo(message, **kwargs)
+
+    def _spawn(cmd: list[str]) -> int:
+        seen_at_spawn.append(list(said))
+        return machine.spawn(cmd)
+
+    monkeypatch.setattr(cmd_start.typer, "echo", _echo)
+    monkeypatch.setattr(cmd_cockpit, "_spawn_detached", _spawn)
+
+    result = _start(str(project), "-y")
+
+    assert result.exit_code == 0, result.output
+    assert "Je démarre le cockpit…" in seen_at_spawn[0]
+    assert "Je démarre le cockpit…" in result.output
 
 
 def test_cockpit_started_by_hand_is_reused(machine: Machine, project: Path) -> None:

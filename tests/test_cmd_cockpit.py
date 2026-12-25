@@ -8,6 +8,7 @@ import threading
 from functools import partial
 from pathlib import Path
 from typing import Any
+from urllib.request import urlopen
 
 import pytest
 from typer.testing import CliRunner
@@ -222,6 +223,74 @@ def test_refresh_generates_when_project_registered(
     res = runner.invoke(app, ["cockpit", "refresh"])
     assert res.exit_code == 0
     assert "régénérées" in res.output
+
+
+def _spy_gen(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """Les appels à ``gen-site-data.py``, sans les lancer."""
+    ran: list[list[str]] = []
+
+    def _run(cmd: list[str], *a: Any, **k: Any) -> _FakeProc:
+        ran.extend([cmd] if any("gen-site-data" in str(part) for part in cmd) else [])
+        return _FakeProc(0)
+
+    monkeypatch.setattr(cmd_cockpit.subprocess, "run", _run)
+    return ran
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        (["cockpit", "start", "--no-open"], 0),
+        (["cockpit", "serve", "--no-open"], 0),
+        (["serve", "--no-open"], 0),
+        (["cockpit", "serve", "--no-open", "--refresh"], 1),
+        (["cockpit", "serve", "--no-open", "--with-tests"], 1),
+        (["cockpit", "start", "--no-open", "--with-tests"], 1),
+    ],
+)
+def test_les_donnees_ne_se_generent_qu_a_la_demande(
+    runner: CliRunner, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, argv: list[str], expected: int
+) -> None:
+    runner.invoke(app, ["cockpit", "add", str(_project(tmp_path, "vivant"))])
+    ran = _spy_gen(monkeypatch)
+    _mock_daemon(monkeypatch)
+    monkeypatch.setattr(cmd_cockpit, "ThreadingHTTPServer", _FakeHTTPD)
+    monkeypatch.setattr(cmd_cockpit, "_sync_site", lambda serve_dir: None)
+
+    res = runner.invoke(app, argv)
+
+    assert res.exit_code == 0, res.output
+    assert len(ran) == expected
+
+
+def test_list_signale_les_chemins_disparus(runner: CliRunner, tmp_path: Path) -> None:
+    project_registry.save_registry([{"name": "fantome", "path": str(tmp_path / "disparu"), "slug": "fantome"}])
+
+    res = runner.invoke(app, ["cockpit", "list"])
+
+    assert "1 entrée(s) ignorée(s), chemin disparu" in res.output
+    assert "prune" in res.output
+
+
+def test_un_projet_inscrit_pendant_que_le_cockpit_tourne_sort_de_api_projects(tmp_path: Path) -> None:
+    """``grimoire start`` compte là-dessus : il ne régénère rien pour un nouveau projet."""
+    handler = partial(cmd_cockpit._CockpitHandler, directory=str(tmp_path))
+    httpd = cmd_cockpit.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{httpd.server_address[1]}/api/projects"
+
+    def _paths() -> list[str]:
+        with urlopen(url, timeout=10) as said:  # noqa: S310 - boucle locale
+            return [p["path"] for p in json.load(said)["projects"]]
+
+    try:
+        assert _paths() == []
+        project = _project(tmp_path, "nouveau")
+        project_registry.register_project(project)
+        assert _paths() == [str(project)]
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
 
 
 def test_refresh_signale_les_chemins_morts_sans_toucher_au_registre(

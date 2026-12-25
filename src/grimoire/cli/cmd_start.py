@@ -149,7 +149,7 @@ def _free_port(port: int) -> int:
     return free
 
 
-def _open_cockpit(root: Path, port: int, *, listed: bool) -> tuple[str, bool]:
+def _open_cockpit(root: Path, port: int) -> tuple[str, bool]:
     """Démarre le cockpit s'il ne tourne pas et y ajoute le projet : l'adresse de sa page, et si ``cockpit stop`` l'arrête."""
     state = cmd_cockpit._read_state() or {}
     known = int(state.get("port", 0))
@@ -162,6 +162,7 @@ def _open_cockpit(root: Path, port: int, *, listed: bool) -> tuple[str, bool]:
         running = known
     if running is None:
         port = _free_port(port)
+        typer.echo("Je démarre le cockpit…")
     elif running != port:
         typer.echo(f"Le cockpit tourne déjà sur le port {running}.")
     with _quiet(), contextlib.chdir(root):
@@ -169,8 +170,6 @@ def _open_cockpit(root: Path, port: int, *, listed: bool) -> tuple[str, bool]:
             cmd_cockpit._clear_state()  # laissé par un cockpit mort, il ferait croire que celui-ci tourne
             cmd_cockpit.start(port=port, open_browser=False, with_tests=False)
         cmd_cockpit._select_cwd_project(root)
-        if running and not listed:
-            cmd_cockpit.refresh(with_tests=False)
     slug = slug_for_path(root)
     if slug is None:
         typer.echo("Ce dossier n'a pas été ajouté au cockpit (dossier temporaire ou GRIMOIRE_NO_COCKPIT).")
@@ -193,13 +192,12 @@ def _my_turn() -> Iterator[None]:
 
 def _install_and_open(ctx: typer.Context, root: Path, port: int) -> tuple[str, bool]:
     """Le travail d'un seul ``start`` à la fois : installer s'il le faut encore, puis ouvrir."""
-    listed = slug_for_path(root) is not None  # avant l'installation, qui l'inscrit
     if not _project_root(root)[1]:  # un autre ``start`` a pu finir pendant la question
         ctx.obj = {**(ctx.obj or {}), "yes": True, "output": "text"}
         with _quiet(), memory_setup.without_docker():
             run_init(ctx, root)
         typer.echo(f"Grimoire est installé dans {root}.")
-    return _open_cockpit(root, port, listed=listed)
+    return _open_cockpit(root, port)
 
 
 def start(

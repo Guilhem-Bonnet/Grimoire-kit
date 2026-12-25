@@ -84,12 +84,12 @@ qui n'est pas exposé au réseau.
 
 ### Ce que montrent Observatoire, Mémoire et Kanban
 
-Une couche générée sur le projet servi (`gen-site-data.py`, régénérée en
-arrière-plan au démarrage et à chaque changement de projet), jamais
+Une couche produite à la demande par `grimoire cockpit refresh`
+(`gen-site-data.py`) pour les anciennes pages (`?legacy=1`), jamais
 l'instantané de la vitrine publique embarqué dans la wheel. Un projet qui n'a
 lancé aucun agent a un observatoire vide, et le dit — afficher des traces
-inventées horodatées à l'instant serait pire. La chip **données** du tableau de
-bord montre l'état de la couche ; un clic la régénère.
+inventées horodatées à l'instant serait pire. La vue de travail, elle, lit les
+projets en direct : le cockpit s'ouvre sans rien calculer d'avance.
 
 ### Mémoire multi-projets
 
