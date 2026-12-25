@@ -123,7 +123,7 @@ def _init_project(root: Path, name: str) -> subprocess.CompletedProcess[str]:
     env["GRIMOIRE_NO_COCKPIT"] = "1"
     env["NO_COLOR"] = "1"
     return subprocess.run(
-        [sys.executable, "-m", "grimoire", "init", ".", "-y", "--name", name],
+        [sys.executable, "-m", "grimoire", "init", ".", "-y", "--name", name, "--backend", "local"],
         cwd=str(root), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, timeout=180,
     )
 
