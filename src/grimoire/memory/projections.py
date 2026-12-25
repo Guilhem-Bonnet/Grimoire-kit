@@ -627,16 +627,16 @@ def build_task_code_reference_projection(
     return {"tasks": task_refs, "evidence": evidence_refs}
 
 
-def build_task_vector_entries(
-    ledger: MissionLedger,
-    *,
-    evidence: EvidenceService | None = None,
-) -> list[dict[str, Any]]:
+#: Ce que les versions précédentes indexaient aussi. Dans un index sémantique,
+#: ces copies noient les souvenirs ; le graphe et le ledger les gardent.
+_RETIRED_TASK_KINDS = frozenset({"ledger_event", "evidence_pack", "verdict"})
+
+
+def build_task_vector_entries(ledger: MissionLedger) -> list[dict[str, Any]]:
     """Build deterministic vector-memory documents: missions, tasks and incidents.
 
     Only what answers a question is indexed. Ledger events, evidence packs and
     verdicts stay in the graph: in a semantic index they crowd the memories out.
-    ``evidence`` is accepted for the callers and no longer projected.
     """
     entries: list[dict[str, Any]] = []
     for mission in ledger.list_missions():
@@ -735,10 +735,9 @@ def sync_task_vector_projection(
     memory: MemoryManager,
     *,
     ledger: MissionLedger,
-    evidence: EvidenceService | None = None,
 ) -> dict[str, int]:
-    """Upsert semantic task-memory documents, and drop the copies no longer expected."""
-    entries = build_task_vector_entries(ledger, evidence=evidence)
+    """Upsert semantic task-memory documents, and drop the kinds no longer indexed."""
+    entries = build_task_vector_entries(ledger)
     actual_by_id = _actual_projection_entries(memory, groups={"task_memory"})
     upserted = 0
     for entry in entries:
@@ -759,27 +758,27 @@ def sync_task_vector_projection(
             content_origin="derived",
         )
         upserted += 1
-    expected = {str(entry["id"]) for entry in entries}
-    removed = _remove_task_memory_copies(memory, [e for i, e in actual_by_id.items() if i not in expected])
     return {
         "vector_entries": len(entries), "upserted": upserted,
-        "skipped": len(entries) - upserted, "removed": removed,
+        "skipped": len(entries) - upserted, "removed": _remove_retired_copies(memory, actual_by_id.values()),
     }
 
 
-def _remove_task_memory_copies(memory: MemoryManager, leftovers: list[MemoryEntry]) -> int:
-    """Delete the ``task_memory`` copies this sync wrote earlier; the ledger stays the source.
+def _remove_retired_copies(memory: MemoryManager, copies: Iterable[MemoryEntry]) -> int:
+    """Delete the copies of the kinds this sync no longer writes; the ledger stays the source.
 
-    Only entries stamped ``source_kind: projection``. ``manager.delete`` also
+    The kind decides, not the ledger at hand: read from a partial clone, a
+    ledger must not empty the index of the full one. ``manager.delete`` also
     cleans the lexical companion and the graph memory node, never the ledger
     nodes of the graph.
     """
     removed = 0
-    for entry in leftovers:
-        if entry.metadata.get("source_kind") != "projection":
+    for entry in copies:
+        meta = entry.metadata
+        if meta.get("source_kind") != "projection" or meta.get("projection_kind") not in _RETIRED_TASK_KINDS:
             continue
         try:
-            removed += bool(memory.delete(entry.id, reason="task-memory projection no longer expected"))
+            removed += bool(memory.delete(entry.id, reason="task-memory projection no longer indexed"))
         except NotImplementedError:
             break  # ce backend ne supprime pas : la synchronisation reste faite
         except GrimoireMemoryError:

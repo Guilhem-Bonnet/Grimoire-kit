@@ -11,8 +11,6 @@ from typer.testing import CliRunner
 
 from grimoire.cli.app import app
 from grimoire.core.config import GrimoireConfig
-from grimoire.evidence.schemas import EvidenceItem, EvidenceKind, EvidenceProfile
-from grimoire.evidence.service import EvidenceService
 from grimoire.memory.backends.base import MemoryBackend
 from grimoire.memory.backends.lexical import LexicalMemoryBackend
 from grimoire.memory.backends.local import LocalMemoryBackend
@@ -33,14 +31,19 @@ _MEMORIES = (
 )
 
 
-def _copy(manager: MemoryManager, entry_id: str, text: str, group: str = "task_memory", **extra: Any) -> None:
+def _copy(
+    manager: MemoryManager, entry_id: str, text: str, kind: str = "verdict", group: str = "task_memory", **extra: Any,
+) -> None:
     """Une projection telle que les versions précédentes l'écrivaient."""
     manager.upsert(
         entry_id,
         text,
         user_id="system",
         tags=("projection",),
-        metadata={"projection_group": group, "source_kind": "projection", "content_hash": "sha256-x", **extra},
+        metadata={
+            "projection_group": group, "projection_kind": kind, "source_kind": "projection",
+            "content_hash": "sha256-x", **extra,
+        },
         content_origin="derived",
     )
 
@@ -62,12 +65,8 @@ def test_only_missions_tasks_and_incidents_are_searchable(tmp_path: Path) -> Non
     ledger = _ledger(tmp_path, events=3)
     task = ledger.list_tasks()[0]
     ledger.open_incident(task.mission_id, task.id, kind="ci", summary="CI rouge")
-    evidence = EvidenceService(tmp_path / "evidence")
-    item = EvidenceItem.from_text("ev-1", EvidenceKind.TEST, "livré", summary="livré")
-    pack = evidence.create_pack(task.id, EvidenceProfile.LIGHT, [item], acceptance=task.acceptance)
-    evidence.verify(pack, acceptance=task.acceptance)
 
-    entries = build_task_vector_entries(ledger, evidence=evidence)
+    entries = build_task_vector_entries(ledger)
 
     assert {e["metadata"]["projection_kind"] for e in entries} == {"mission", "task", "incident"}
 
@@ -85,8 +84,8 @@ def test_search_returns_memories_once_the_copies_are_gone(tmp_path: Path) -> Non
     memories = {manager.remember("decisions", "cli", text).id for text in _MEMORIES}
     events = ledger.list_events()
     for event in events:
-        _copy(manager, f"ledger-event:{event.id}", f"Ledger event {event.id}: {_QUERY} {event.payload}")
-    _copy(manager, "evidence-pack:EP-1", f"Evidence pack {_QUERY}")
+        _copy(manager, f"ledger-event:{event.id}", f"Ledger event {event.id}: {_QUERY} {event.payload}", "ledger_event")
+    _copy(manager, "evidence-pack:EP-1", f"Evidence pack {_QUERY}", "evidence_pack")
     _copy(manager, "verdict:V-1", f"Verification verdict {_QUERY}")
     assert not {e.id for e in manager.hybrid_search(_QUERY, limit=3)} & memories
 
@@ -109,16 +108,21 @@ def test_search_returns_memories_once_the_copies_are_gone(tmp_path: Path) -> Non
 def test_only_the_copies_this_command_wrote_are_removed(tmp_path: Path) -> None:
     manager = MemoryManager(LocalMemoryBackend(tmp_path / "memory.json"), project_name="moi")
     manager.upsert("ledger-event:souvenir", "un souvenir dont l'id ressemble à une copie")
-    manager.upsert("verdict:sans-source", "sans source_kind", metadata={"projection_group": "task_memory"})
-    _copy(manager, "code:src/app.py", "fiche de code", group="code")
-    _copy(manager, "docs:README.md", "fiche de doc", group="docs")
+    manager.upsert(
+        "verdict:sans-source", "sans source_kind",
+        metadata={"projection_group": "task_memory", "projection_kind": "verdict"},
+    )
+    _copy(manager, "task:T-ailleurs", "tâche absente de ce registre", "task")
+    _copy(manager, "code:src/app.py", "fiche de code", "file", group="code")
+    _copy(manager, "docs:README.md", "fiche de doc", "docs_page", group="docs")
     _copy(manager, "verdict:voisin", "copie d'un autre projet", project_name="voisin")
 
     stats = sync_task_vector_projection(manager, ledger=MissionLedger(tmp_path / "ledger"))
 
     assert stats["removed"] == 0
     assert _ids(manager) == {
-        "ledger-event:souvenir", "verdict:sans-source", "code:src/app.py", "docs:README.md", "verdict:voisin",
+        "ledger-event:souvenir", "verdict:sans-source", "task:T-ailleurs", "code:src/app.py", "docs:README.md",
+        "verdict:voisin",
     }
 
 

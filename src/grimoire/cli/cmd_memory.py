@@ -376,11 +376,9 @@ def memory_gate(
 
     if not skip_vectors:
         ledger_path = ledger_root if ledger_root.is_absolute() else root / ledger_root
-        evidence_path = evidence_root if evidence_root.is_absolute() else root / evidence_root
         try:
             mgr, _, _ = _load_manager_context()
             ledger = MissionLedger(ledger_path)
-            evidence = EvidenceService(evidence_path)
             expected_entries = [
                 *build_code_vector_entries(
                     root,
@@ -388,7 +386,7 @@ def memory_gate(
                     exclude=_parse_exclude(exclude),
                     granularity=_parse_granularity(granularity),
                 ),
-                *build_task_vector_entries(ledger, evidence=evidence),
+                *build_task_vector_entries(ledger),
             ]
             if sync_vectors:
                 report["vector_sync"] = {
@@ -399,7 +397,7 @@ def memory_gate(
                         exclude=_parse_exclude(exclude),
                         granularity=_parse_granularity(granularity),
                     ),
-                    "tasks": sync_task_vector_projection(mgr, ledger=ledger, evidence=evidence),
+                    "tasks": sync_task_vector_projection(mgr, ledger=ledger),
                 }
             report["vector_verify"] = vector_projection_verify(mgr, expected_entries)
             for issue in report["vector_verify"].get("issues", []):
