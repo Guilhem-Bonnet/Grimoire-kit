@@ -258,6 +258,12 @@ def _leg(binary: str, *, deny: bool, timeout: int) -> tuple[bool, bool]:
         return log.is_file() and log.stat().st_size > 0, (root / _MARKER).exists()
 
 
+def _held(project_root: Path) -> str:
+    from grimoire.missions.launch_gate import launch_refusal  # tardif : ``hosts`` ne charge pas tout ``missions``
+
+    return launch_refusal(project_root)
+
+
 def probe_host(
     host_id: HostId,
     version: str,
@@ -265,6 +271,7 @@ def probe_host(
     binary: str | None = None,
     timeout: int = PROBE_TIMEOUT,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    project_root: Path | None = None,
 ) -> ProbeProof:
     """Sonde le frein de *host_id* à *version*, consigne et rend la preuve (jamais d'exception).
 
@@ -280,6 +287,8 @@ def probe_host(
         reason = "binaire introuvable"
     elif installed_version(host_id, exe) != version:
         return ProbeProof(host_id.value, version, False, "", "le binaire installé n'est pas cette version")
+    elif held := _held(project_root or Path.cwd()):  # rien n'est lancé ni consigné
+        return ProbeProof(host_id.value, version, False, "", held)
     else:
         try:
             control_hook, control_ran = _leg(exe, deny=False, timeout=timeout)
@@ -301,7 +310,7 @@ def probe_host(
 
 
 def ensure_probed(
-    host_id: HostId, version: str | None, *, binary: str | None = None, enabled: bool | None = None
+    host_id: HostId, version: str | None, *, binary: str | None = None, enabled: bool | None = None, project_root: Path | None = None
 ) -> ProbeProof | None:
     """Sonde la version si aucune preuve (en dur ou consignée) ne la couvre ; ``None`` si rien à faire.
 
@@ -326,6 +335,8 @@ def ensure_probed(
         with contextlib.suppress(ValueError):
             if datetime.now(UTC) - datetime.fromisoformat(known.probed_at) < RETRY_AFTER:
                 return None
+    if project_root is not None and _held(project_root):
+        return None
     try:
         return probe_host(host_id, wanted, binary=binary)
     except Exception:

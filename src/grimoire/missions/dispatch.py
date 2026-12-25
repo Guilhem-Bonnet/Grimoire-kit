@@ -84,6 +84,7 @@ from grimoire.missions.dispatch_history import recommend_start_tier
 from grimoire.missions.dispatch_provider_env import provider_env
 from grimoire.missions.dispatch_worktree import changed_since, worktree_fingerprint
 from grimoire.missions.empty_green import classify_empty_green, invokes_test_runner
+from grimoire.missions.launch_gate import LaunchHeldError, launch_refusal
 from grimoire.missions.route_dispatch import record_route
 from grimoire.missions.schemas import TaskState
 from grimoire.missions.verifiability import Verifiability, classify
@@ -834,7 +835,7 @@ class DispatchReport:
 
 
 def _run_provider_call(
-    project_root: Path, provider: ProviderSpec, model: str, prompt: str, *, call_timeout: float
+    project_root: Path, provider: ProviderSpec, model: str, prompt: str, *, call_timeout: float, task_id: str = ""
 ) -> tuple[int | None, str, str, float, str | None, QuotaSignal | None]:
     """Exécute l'invocation rendue ; rend (code, stdout, stderr, durée, kind d'échec, signal).
 
@@ -847,6 +848,8 @@ def _run_provider_call(
     chaîne vide rendrait de toute façon une commande vide, refusée par
     ``subprocess`` — pas de garde supplémentaire nécessaire ici.
     """
+    if held := launch_refusal(project_root, task_id=task_id):  # avant tout appel de fournisseur (#1532)
+        raise LaunchHeldError(held)
     argv = render_invocation(provider.invocation or "", prompt=prompt, model=model)
     started = time.monotonic()
     env = provider_env(provider.id)
@@ -1298,7 +1301,7 @@ def run_dispatch(
             model = routing.pick(provider, tier, available_models(provider, tier, load_state(root), now=datetime.now(UTC)))
             attempt_no += 1
             code, stdout, _stderr, duration, failure_kind, signal = _run_provider_call(
-                root, provider, model, prompt, call_timeout=call_timeout
+                root, provider, model, prompt, call_timeout=call_timeout, task_id=task_id
             )
             window = observe_window(stdout, now=datetime.now().astimezone())
             if window is not None:

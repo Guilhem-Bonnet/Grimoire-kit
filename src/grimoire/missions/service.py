@@ -756,7 +756,7 @@ class TaskService:
         for view in expired if probe_allowed else ():
             host_id = resolve_host(view.host)
             if host_id is not None:
-                ensure_probed(host_id, view.host_version, enabled=True)
+                ensure_probed(host_id, view.host_version, enabled=True, project_root=self.home_root)
         held = {(v.task_id, v.epoch): unpushed_work(self, v.task_id) for v in expired}
 
         def branch_hold(task: MissionTask) -> str:

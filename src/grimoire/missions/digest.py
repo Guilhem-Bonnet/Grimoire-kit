@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from grimoire.missions.dispatch import DEFAULT_CALL_TIMEOUT_S, _run_provider_call
+from grimoire.missions.launch_gate import LaunchHeldError
 from grimoire.providers.data_policy import split_by_data_policy
 from grimoire.providers.routing import candidates as provider_candidates
 from grimoire.providers.state import available_models, load_state
@@ -207,9 +208,12 @@ def _choose(root: Path, provider_id: str | None, now: datetime) -> tuple[_Choice
 
 def _call(root: Path, choice: _Choice, prompt: str) -> str:
     """Un appel fournisseur ; lève :class:`DigestProviderError` s'il n'y a pas de réponse."""
-    code, stdout, stderr, _duration, failure_kind, _signal = _run_provider_call(
-        root, choice.provider, choice.model, prompt, call_timeout=DEFAULT_CALL_TIMEOUT_S
-    )
+    try:
+        code, stdout, stderr, _duration, failure_kind, _signal = _run_provider_call(
+            root, choice.provider, choice.model, prompt, call_timeout=DEFAULT_CALL_TIMEOUT_S
+        )
+    except LaunchHeldError as exc:  # retenu : le repli déterministe le dit
+        raise DigestProviderError(str(exc)) from exc
     if failure_kind is not None or code not in (None, 0):
         detail = next((line.strip() for line in stderr.splitlines() if line.strip()), "")
         motif = failure_kind or f"code {code}"

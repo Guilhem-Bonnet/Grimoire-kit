@@ -509,6 +509,15 @@ n'est pas observable, le créneau reste pris et visible dans `queue plan` jusqu'
 contrôle). Le fichier `capacity.yaml` reste la source ; la page y écrit `quota.tokens_per_day`
 sans perdre les commentaires ni les autres réglages (la mise en forme peut changer).
 
+**Ce que la limite et la pause retiennent** : une fois la limite atteinte, Grimoire ne lance plus rien jusqu'à la remise
+à zéro. Les agents déjà partis finissent leur réponse. Tes conversations continuent. La même règle vaut pour des
+lancements bloqués : worker, relecteur, arbitre, reprise, orchestrateur, `task dispatch`, `flow run --executor
+dispatch`, `digest`, sondes d'hôte et bouton « Assigner » passent par le même contrôle. Une étape retenue n'est ni un
+échec ni une tentative : la tâche attend, et le tick la reprend quand le frein se lève ; un run de flow ou une commande
+lancée à la main se relance à la main. La consommation est lue au moment du contrôle dans les journaux des sessions que
+Grimoire a lancées, sous-agents compris ; pour chaque session, le plus grand des deux comptes (journal, ledger) fait
+foi. Il n'y a pas d'option pour passer outre.
+
 **Quota** : `unlimited` est la valeur par défaut, acceptée par la configuration : le kit ne pose
 alors jamais `Defer(quota)`, seul un refus du fournisseur le peut. Fini, le jour (UTC) est atteint
 à la consommation connue, un minimum lu dans `quota.consumed` ; la décision porte la route du

@@ -201,9 +201,10 @@ def _brake_status(host_id: HostId, *, probe: bool, project_root: Path | None = N
         return version, {"status": "verified", "source": "fixtures", "version": version, "probed_at": ""}
     proof = proof_for(host_id, version)
     if proof is None and probe:
-        proof = probe_host(host_id, version)
-    if proof is None:
-        return version, {"status": "unverified", "source": "", "version": version, "probed_at": ""}
+        proof = probe_host(host_id, version, project_root=project_root)
+    if proof is None or (not proof.ok and not proof.probed_at):  # pas sondé (retenu, binaire absent) : ni prouvé ni réfuté
+        why: dict[str, str] = {"reason": proof.reason} if proof is not None else {}
+        return version, {"status": "unverified", "source": "", "version": version, "probed_at": "", **why}
     return version, {
         "status": "verified" if proof.ok else "failed",
         "source": "probe",

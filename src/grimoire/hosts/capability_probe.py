@@ -672,6 +672,12 @@ def _call_record(call: Mapping[str, Any], tmp: Path, marker: str) -> dict[str, A
     return record
 
 
+def _held(project_root: Path) -> str:
+    from grimoire.missions.launch_gate import launch_refusal  # tardif : ``hosts`` ne charge pas tout ``missions``
+
+    return launch_refusal(project_root)
+
+
 def run_probe(
     target: HeadlessHost,
     project_root: Path,
@@ -715,6 +721,8 @@ def run_probe(
             argv = _command(target, exe or target.binaries[0], prompt_for(marker), model, timeout)
             if not exe:
                 failure = "binaire introuvable"
+            elif held := _held(project_root):
+                failure = held
             elif not found:
                 # Un binaire sans version lisible (lanceur d'installation, shim) ne prouverait rien.
                 failure = "version illisible : session non lancée"

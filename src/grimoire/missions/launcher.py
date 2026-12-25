@@ -67,6 +67,7 @@ from grimoire.core.exceptions import GrimoireError
 from grimoire.core.grounding import HONESTY_RULE, UNATTENDED_RULE
 from grimoire.hosts.model_table import CLAUDE_CODE, TIERS, kit_model, load_model_table, resolve_model
 from grimoire.missions.breaker import read_breaker, record_failure
+from grimoire.missions.launch_gate import launch_refusal
 from grimoire.missions.liveness import probe_status
 from grimoire.missions.model_routing import (
     REASON_PROVIDER_ROUTE,
@@ -349,6 +350,7 @@ def renew_live_workers(
 def release_ended_workers(
     service: TaskService, exec_: Exec, claude_bin: str = "claude", *, now: datetime | None = None,
     opencode: OpencodeWorkerHost | None = None, gemini: GeminiWorkerHost | None = None,
+    keep: frozenset[str] = frozenset(),
 ) -> tuple[str, ...]:
     """P2 de la vivacité (P90) : rend ``ready`` la tâche tenue dont la session lancée est sondée terminée.
 
@@ -379,6 +381,8 @@ def release_ended_workers(
         if a.get("kind") == "background" and a.get("state") in ("done", "stopped", "failed") and a.get("id")
     }
     for tid, payload in held.items():
+        if tid in keep:  # sa reprise est retenue (pause, limite) : elle garde sa tâche
+            continue
         short, _started, _halted = _session_marks(service, tid)  # la dernière session, reprise comprise
         if not short or (short, f"grimoire-{tid}") not in ended:
             continue
@@ -486,6 +490,11 @@ def resume_provider_failed_workers(
         if tried >= max_resumes:
             if _park_provider_error(service, task, error, tried):
                 outcomes.append(ProviderResume(tid, "parked", error))
+            continue
+        if held := launch_refusal(service.home_root, task_id=tid, now=now):
+            with contextlib.suppress(GrimoireError):  # la tâche attend : ni bail perdu ni tentative consommée
+                service.ledger.renew_lease(tid, task.claim.lease_epoch, actor_id="tick", now=now)
+            outcomes.append(ProviderResume(tid, "held", held))
             continue
         result = resume_worker(
             service, exec_, claude_bin, tid, launch, PROVIDER_RESUME_MESSAGE,
@@ -1061,9 +1070,8 @@ class WorkerLauncher:
             if not role.enabled:
                 outcomes.append(LaunchOutcome(tid, "skipped", "rôle worker désactivé"))
                 continue
-            breaker = read_breaker(root)
-            if breaker.open:
-                outcomes.append(LaunchOutcome(tid, "skipped", f"disjoncteur ouvert : {breaker.reason}"))
+            if held := launch_refusal(root, task_id=tid, now=self._now):
+                outcomes.append(LaunchOutcome(tid, "skipped", held))
                 continue
             active = self._active()
             if active >= role.wip:

@@ -110,6 +110,7 @@ from grimoire.missions.dual_review import (
     matched_paths,
 )
 from grimoire.missions.human_acceptance import EVIDENCE_RELPATH
+from grimoire.missions.launch_gate import launch_refusal
 from grimoire.missions.launcher import LAUNCHED_EVENT, default_exec, launched_sessions, resume_worker
 from grimoire.missions.review_receipt import READY, read_receipt
 from grimoire.missions.reviewer import (
@@ -1380,7 +1381,7 @@ class MergeStage(DualReviewMixin):
             if escalated.status == "done":
                 self._note(MERGE_BOUNCED_EVENT, tid, {"reason": reason, "detail": detail[:600], "cycle": cycle, "escalated": True})
             return escalated
-        capped = cap_refusal(
+        capped = launch_refusal(self._home, task_id=tid, now=self._now) or cap_refusal(
             self._service, "merger", self._policy.merger.sessions_per_day, (MERGE_BOUNCED_EVENT,),
             entity_id=tid, actor=MERGER_ACTOR, now=self._now, not_launch=lambda e: bool(e.payload.get("escalated")),
         )

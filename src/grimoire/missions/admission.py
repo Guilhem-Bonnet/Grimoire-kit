@@ -419,11 +419,12 @@ def _today(now: datetime) -> str:
     return now.astimezone(UTC).date().isoformat()
 
 
-def _consumed_today(events: list[Any], now: datetime) -> TokenUse:
+def _consumed_today(events: list[Any], now: datetime, live: Mapping[str, int | None] | None = None) -> TokenUse:
+    """*live* : les jetons du jour lus dans les journaux, par session (``None`` : illisible). Le plus grand fait foi."""
     today = _today(now)
-    summed, dispatched = 0, 0
+    dispatched = 0
+    per: dict[str, int] = {}  # session -> ses jetons du jour écrits au ledger
     kit, kit_seen = 0, set[str]()  # les appels de modèle du kit : ils s'ajoutent, sans jamais être la mesure d'une session
-    measured = False
     latest: dict[str, bool] = {}  # session -> son dernier état connu pèse-t-il « inconnu » sur aujourd'hui ?
     for event in events:
         stamp = parse_instant(event.created_at)
@@ -442,12 +443,16 @@ def _consumed_today(events: list[Any], now: datetime) -> TokenUse:
             elif isinstance(tokens, int) and not isinstance(tokens, bool) and tokens >= 0:
                 latest[key] = False  # un état connu défait l'inconnu qui le précède
                 if event_day(event.payload, _today(stamp)) == today:
-                    summed, measured = summed + tokens, True
+                    per[key] = per.get(key, 0) + tokens
         elif event.event_type == "task.dispatched" and _today(stamp) == today:
             dispatched += 1
+    for key, seen in (live or {}).items():
+        latest[key] = seen is None  # un journal lu à l'instant défait l'inconnu que le tick avait noté
+        if seen:
+            per[key] = max(per.get(key, 0), seen)
     unknown = {key for key, weighs in latest.items() if weighs}
-    if measured:
-        return TokenUse(summed + kit, "partial" if unknown else "lower_bound", len(unknown))
+    if per:
+        return TokenUse(sum(per.values()) + kit, "partial" if unknown else "lower_bound", len(unknown))
     # Des appels ont eu lieu aujourd'hui sans qu'aucun chiffre de tokens n'existe : on ne sait pas.
     if dispatched or unknown:  # le statut d'avant est conservé ; les jetons du kit s'ajoutent à ce qui est connu
         return TokenUse(kit or None, "unknown", len(unknown))

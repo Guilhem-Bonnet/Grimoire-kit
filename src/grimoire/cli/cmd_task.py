@@ -22,6 +22,7 @@ from rich.console import Console
 from rich.markup import escape
 
 from grimoire.cli.cmd_task_portfolio import list_all_projects
+from grimoire.missions.launch_gate import LaunchHeldError
 from grimoire.missions.liveness import DEFAULT_ACTIVE_MINUTES
 
 task_app = typer.Typer(
@@ -1348,19 +1349,26 @@ def task_dispatch(
 
     service = _service(project_root, ledger_root)
     _require_task(service, task_id)
-    report = run_dispatch(
-        service,
-        task_id,
-        checks=tuple(check or ()),
-        max_tier=max_tier,
-        start_tier=start_tier,
-        provider_id=provider,
-        dry_run=dry_run,
-        call_timeout=timeout,
-        actor=actor,
-        agent=agent,
-        project_root=project_root,
-    )
+    try:
+        report = run_dispatch(
+            service,
+            task_id,
+            checks=tuple(check or ()),
+            max_tier=max_tier,
+            start_tier=start_tier,
+            provider_id=provider,
+            dry_run=dry_run,
+            call_timeout=timeout,
+            actor=actor,
+            agent=agent,
+            project_root=project_root,
+        )
+    except LaunchHeldError as exc:  # retenu (pause, limite) : aucun fournisseur appelé, la tâche attend
+        if _fmt(ctx) == "json":
+            typer.echo(json.dumps({"task_id": task_id, "refusal": "held", "reason": str(exc)}, ensure_ascii=False))
+        else:
+            console.print(f"[red]✗[/red] {task_id} — {escape(str(exc))}")
+        raise typer.Exit(1) from exc
     _emit_dispatch(ctx, report)
 
 

@@ -46,6 +46,7 @@ from grimoire.flows.engine import FlowEngine, check_output_against_contract
 from grimoire.flows.schemas import NodeContract, NodeExecutionResult, ResumeOutcome
 from grimoire.missions.check_gate import UNAPPROVED, CheckGate, CheckSpec
 from grimoire.missions.dispatch import DEFAULT_CALL_TIMEOUT_S, DispatchReport, run_dispatch
+from grimoire.missions.launch_gate import LaunchHeldError, launch_refusal
 from grimoire.missions.schemas import MissionTask, TaskCheck, TaskState
 from grimoire.missions.service import TaskRefusedError, TaskService
 from grimoire.missions.verifiability import Verifiability, classify
@@ -460,6 +461,9 @@ class DispatchExecutor:
             self.last_result = result
             return result
 
+        if held := launch_refusal(self._project_root, task_id=task_id):  # avant la réclamation : la tâche reste libre
+            return self._held(node_id, task_id, held)
+
         try:
             task = _ensure_running(self._service, task, actor=self._actor)
         except (TaskRefusedError, GrimoireMissionError) as exc:
@@ -517,32 +521,35 @@ class DispatchExecutor:
         # sait mieux que la politique par défaut du projet.
         pilot_decision = pilot.decide(verifiability, policy=self._pilot_policy)
         effective_max_tier = self._max_tier if self._max_tier is not None else pilot_decision.max_tier
-        report = run_dispatch(
-            self._service,
-            task_id,
-            checks=checks,
-            check_expect_exits=(0, *acceptance_expects),
-            check_expect_stdout_contains=(None, *acceptance_stdout),
-            check_timeouts=(None, *acceptance_timeouts),
-            acceptance_declared=contract.has_structured_acceptance,
-            verifiability_override=verifiability,
-            verifiability_warning=contract.verifiability_warning,
-            start_tier=pilot_decision.start_tier,
-            max_tier=effective_max_tier,
-            max_cost_usd=pilot_decision.max_cost_usd,
-            cost_unknown_policy=pilot_decision.cost_unknown_policy,
-            call_timeout=self._call_timeout,
-            actor=self._actor,
-            agent=self._agent,
-            project_root=self._project_root,
-            # Clé de série pour le pass^k (issue #442) : le node de blueprint,
-            # pas `task_id` — `_task_id_for` l'encode avec `run_id`, qui change
-            # à chaque rejeu du même blueprint. Sans ceci, deux runs du même
-            # node compteraient comme deux séries à une seule observation
-            # chacune, jamais comme une série rejouée.
-            replay_key=f"{blueprint_id}:{node_id}",
-            check_runner=gate.run,
-        )
+        try:
+            report = run_dispatch(
+                self._service,
+                task_id,
+                checks=checks,
+                check_expect_exits=(0, *acceptance_expects),
+                check_expect_stdout_contains=(None, *acceptance_stdout),
+                check_timeouts=(None, *acceptance_timeouts),
+                acceptance_declared=contract.has_structured_acceptance,
+                verifiability_override=verifiability,
+                verifiability_warning=contract.verifiability_warning,
+                start_tier=pilot_decision.start_tier,
+                max_tier=effective_max_tier,
+                max_cost_usd=pilot_decision.max_cost_usd,
+                cost_unknown_policy=pilot_decision.cost_unknown_policy,
+                call_timeout=self._call_timeout,
+                actor=self._actor,
+                agent=self._agent,
+                project_root=self._project_root,
+                # Clé de série pour le pass^k (issue #442) : le node de blueprint,
+                # pas `task_id` — `_task_id_for` l'encode avec `run_id`, qui change
+                # à chaque rejeu du même blueprint. Sans ceci, deux runs du même
+                # node compteraient comme deux séries à une seule observation
+                # chacune, jamais comme une série rejouée.
+                replay_key=f"{blueprint_id}:{node_id}",
+                check_runner=gate.run,
+            )
+        except LaunchHeldError as exc:  # retenu en cours de cascade : le node attend, ni rouge ni bloqué
+            return self._held(node_id, task_id, str(exc))
         self.node_outcomes[node_id] = _node_outcome_from_report(
             node_id,
             task_id,
@@ -568,6 +575,14 @@ class DispatchExecutor:
         result = NodeExecutionResult(pending=False, output=output, extra={"dispatch_report": report.to_dict()})
         self.last_result = result
         return result
+
+    def _held(self, node_id: str, task_id: str, reason: str) -> NodeExecutionResult:
+        """Node retenu (pause, limite) : il revient à l'hôte avec la raison, et ``flow resume`` le rejoue."""
+        self.host_node, self.host_reason = node_id, reason
+        self.last_result = NodeExecutionResult(
+            pending=True, extra={"dispatch_refused": "held", "reason": reason, "node_id": node_id, "task_id": task_id}
+        )
+        return self.last_result
 
     def _find_or_create_task(
         self, *, mission_id: str, task_id: str, contract: NodeContract, result_path: Path

@@ -198,7 +198,7 @@ def test_a_folder_that_cannot_be_listed_is_said(tmp_path: Path, monkeypatch: pyt
             raise PermissionError("non")
         return real(path)
 
-    monkeypatch.setattr(workspace_depenses.os, "scandir", refused)
+    monkeypatch.setattr(os, "scandir", refused)
 
     assert _view(root)["ignored"] == 1
 
@@ -631,11 +631,12 @@ def test_a_project_without_grimoire_is_refused(tmp_path: Path) -> None:
     assert not (bare / "_grimoire").exists()
 
 
-def test_a_linked_capacity_is_not_replaced(duo: tuple[int, Path, Path], tmp_path: Path) -> None:
+@pytest.mark.parametrize("to_itself", [False, True], ids=["vers un autre fichier", "vers lui-même"])
+def test_a_linked_capacity_is_not_replaced(duo: tuple[int, Path, Path], tmp_path: Path, to_itself: bool) -> None:
     port, alpha, _ = duo
     shared = tmp_path / "partage.yaml"
     shared.write_text("version: 1\n", encoding="utf-8")
-    (alpha / CAPACITY_FILE).symlink_to(shared)
+    (alpha / CAPACITY_FILE).symlink_to(alpha / CAPACITY_FILE if to_itself else shared)
 
     status, _ = _post(port, "alpha", 1000)
 

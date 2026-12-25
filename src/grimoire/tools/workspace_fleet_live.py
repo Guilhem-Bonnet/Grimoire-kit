@@ -138,7 +138,7 @@ _SYNTHETIC_MODEL = "<synthetic>"
 #: Entrypoints d'une session interactive : sans lancement au ledger, elle est humaine.
 _HUMAN_ENTRYPOINTS = frozenset({"cli", "claude-vscode", "vscode", "desktop", "claude-desktop"})
 #: Marqueurs de dossier de worktree dans le slug Claude Code.
-_WORKTREE_MARKERS = (".git-grimoire-worktrees-", "--claude-worktrees-")
+_WORKTREE_MARKERS = ("--git-grimoire-worktrees-", "--claude-worktrees-")
 _HAS_GLOB = re.compile(r"[*?[]")
 
 # Préfixes que les fournisseurs publient eux-mêmes dans leurs identifiants de

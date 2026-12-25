@@ -88,6 +88,7 @@ from grimoire.missions.dual_review import (
     pending_second_review,
     worker_models,
 )
+from grimoire.missions.launch_gate import launch_refusal
 from grimoire.missions.launcher import (
     _BG_ID,
     LEAN_SESSION_ARGS,
@@ -552,6 +553,8 @@ class ReviewStage:
         isolate = ["--setting-sources", "user", "--strict-mcp-config"] if manual or second is not None else []
         if role.lean:
             isolate += [arg for arg in LEAN_SESSION_ARGS if arg not in isolate]
+        if held := launch_refusal(root, task_id=tid, now=self._now):
+            return ReviewOutcome(tid, "launch", "skipped", held)
         argv = [self._claude, "--bg", "--name", f"grimoire-review-{tid}", "--model", model,
                 "--permission-mode", role.permission_mode, *isolate, prompt]
         result = self._exec(argv, cwd, session_env())
@@ -992,6 +995,8 @@ class ReviewStage:
                 self._record_judged(task, review, NOT_READY, cycle, extra)
                 self._stop(review)
             return escalated
+        if held := launch_refusal(self._service.home_root, task_id=tid, now=self._now):  # rien n'est jugé : au tick suivant
+            return ReviewOutcome(tid, "bounce", "skipped", held)
         ledger = self._service.ledger
         try:
             ledger.transition_task(

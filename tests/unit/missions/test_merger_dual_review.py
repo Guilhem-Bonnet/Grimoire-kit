@@ -281,7 +281,7 @@ def test_les_deux_listes_couvrent_exactement_les_chemins_reserves_de_main() -> N
     samples = (
         "src/grimoire/missions/merger.py", "src/grimoire/missions/dual_review.py", "src/grimoire/missions/review_seal.py",
         "src/grimoire/missions/reviewer.py", "src/grimoire/missions/mandate.py", "src/grimoire/missions/autopilot.py",
-        "src/grimoire/missions/breaker.py", "src/grimoire/missions/launcher.py",
+        "src/grimoire/missions/breaker.py", "src/grimoire/missions/launcher.py", "src/grimoire/missions/launch_gate.py",
         "src/grimoire/missions/orchestrator_policy.py", "src/grimoire/hosts/decisions/zone.py",
         "src/grimoire/missions/__init__.py", "src/grimoire/missions/merger/__init__.py",  # ce qui remplacerait le mécanisme
         "src/grimoire/missions/mandate/journal.py",
@@ -316,8 +316,8 @@ def test_les_deux_listes_couvrent_exactement_les_chemins_reserves_de_main() -> N
         assert not to_dual or on_main, path
     to_human = [p for p in samples if matched_paths([p], HUMAN_ONLY_PATHS)]
     to_dual = [p for p in samples if matched_paths([p], DUAL_REVIEW_PATHS) and p not in to_human]
-    assert to_human == list(samples[:57])  # politique, hôte, CI, tests, binaires, mécanisme et ses dépendances directes
-    assert [p for p in to_human if not matched_paths([p], MAIN_PROTECTED_PATHS)] == list(samples[51:57])  # en plus de main
+    assert to_human == list(samples[:58])  # politique, hôte, CI, tests, binaires, mécanisme et ses dépendances directes
+    assert [p for p in to_human if not matched_paths([p], MAIN_PROTECTED_PATHS)] == list(samples[52:58])  # en plus de main
     assert to_dual == ["src/grimoire/missions/janitor.py", "src/grimoire/missions/ledger.py",
                        "src/grimoire/core/project.py", "src/grimoire/core/sub/deep.py"]  # le reste de missions/ et core/
     assert [p for p in samples if p not in to_human and p not in to_dual] == [  # libres sur main, libres ici
