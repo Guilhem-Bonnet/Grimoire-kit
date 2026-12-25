@@ -152,3 +152,12 @@ def test_les_consignes_disent_un_seul_agent_et_refusent_le_contournement() -> No
     assert dispatch_advice(task)["agents_advice"].startswith("un seul agent")
     assert HONESTY_RULE in build_prompt(task)
     assert HONESTY_RULE in WorkerLauncher._prompt(task.id)
+
+
+def test_un_reglage_de_delegation_inconnu_est_refuse_et_revient_a_demander() -> None:
+    from grimoire.core.config import AgentsConfig
+    from grimoire.core.validator import validate_config
+
+    data = {"project": {"name": "demo"}, "agents": {"delegation": "toujours"}}
+    assert AgentsConfig.from_dict(data["agents"]).delegation == "demander"
+    assert "agents.delegation" in [error.path for error in validate_config(data)]

@@ -3490,3 +3490,13 @@ def test_a_lone_surrogate_keeps_a_destructive_command_denied(tmp_path: Path) -> 
     root = _approval_project(tmp_path, "rm-approval", "Bash(rm:*)")
     assert _pre(root, "Bash", {"command": "rm -rf ~/"}) is Outcome.DENY
     assert _pre(root, "Bash", {"command": "rm -rf ~/ \ud800"}) is Outcome.DENY
+
+
+def test_copilot_asks_before_launching_parallel_agents_by_default(governed: Path) -> None:
+    """Le réglage vaut pour tous les hôtes, pas seulement Claude Code."""
+    emitter = emitter_for(HostId.GITHUB_COPILOT)
+    assert emitter is not None
+    apply_plan(emitter.plan(build_surface(governed), governed), governed)
+    entry = (governed / ".github/agents/concierge.agent.md").read_text(encoding="utf-8")
+    assert "attends le oui" in entry
+    assert "Sans qu'on te le demande" not in entry
