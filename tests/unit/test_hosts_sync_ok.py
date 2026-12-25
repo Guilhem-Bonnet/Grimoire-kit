@@ -12,6 +12,7 @@ import pytest
 
 from grimoire.cli.cmd_up import _step_host_sync, _UpState
 from grimoire.core import regular_file
+from grimoire.hosts.emitters import base
 from grimoire.hosts.sync import sync_host_surfaces
 from grimoire.tools import project_upgrade
 
@@ -47,6 +48,17 @@ class TestHostSyncOk:
         outcome = sync_host_surfaces(project)
         assert outcome.conflicts == ()
         assert outcome.written == ()
+
+    def test_un_fichier_deja_signe_en_crlf_est_repris(self, project: Path) -> None:
+        """Une version précédente a signé le fichier avec ses fins de ligne CRLF : il est au kit, pas à l'utilisateur."""
+        assert sync_host_surfaces(project).ok
+        readme = project / ".claude" / "README.md"
+        propre = readme.read_bytes()
+        readme.write_bytes(base.stamp(propre.decode().replace("\n", "\r\n")).encode())
+        assert readme.read_bytes() != propre
+        outcome = sync_host_surfaces(project)
+        assert outcome.ok and outcome.conflicts == ()
+        assert readme.read_bytes() == propre
 
     def test_un_fichier_preserve_n_est_pas_une_synchronisation_reussie(self, project: Path) -> None:
         assert sync_host_surfaces(project).ok

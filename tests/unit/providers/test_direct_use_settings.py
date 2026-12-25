@@ -194,6 +194,11 @@ def test_trop_de_modeles_est_borne(project: Path) -> None:
     assert any("au plus" in p for p in settings.problems)
 
 
+def test_une_jonction_windows_vaut_un_lien_symbolique(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(Path, "is_junction", lambda self: self.name == "direct-use")
+    assert "lien symbolique" in ds.read_settings(project).problems[0]
+
+
 def test_lien_symbolique_est_ignore_en_lecture_et_refuse_en_ecriture(project: Path, tmp_path: Path) -> None:
     target = tmp_path / "ailleurs.json"
     target.write_text(json.dumps({"usages": {"conversation": {"models": [{"key": "ollama:llama3.2:3b"}]}}}))

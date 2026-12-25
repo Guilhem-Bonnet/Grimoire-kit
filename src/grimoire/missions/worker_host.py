@@ -41,8 +41,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
-from urllib.parse import urlsplit
-from urllib.request import url2pathname
+from urllib.parse import unquote, urlsplit
 
 if TYPE_CHECKING:
     from grimoire.missions.launcher import Exec
@@ -547,7 +546,9 @@ def _same_file(spec: object, expected: Path) -> bool:
     """Vrai si l'entrée ``plugin`` *spec* (``file:///…`` ou chemin) désigne *expected*."""
     text = str(spec)
     if text.startswith("file://"):
-        text = url2pathname(urlsplit(text).path)  # sous Windows, « /C:/… » n'est pas un chemin
+        text = unquote(urlsplit(text).path)
+        if not _POSIX and text[2:3] == ":":
+            text = text[1:]  # « /C:/… » n'est pas un chemin Windows
     try:
         return Path(text).resolve() == expected.resolve()
     except (OSError, RuntimeError, ValueError):

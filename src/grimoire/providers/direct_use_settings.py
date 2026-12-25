@@ -91,15 +91,16 @@ def settings_path(root: Path) -> Path:
 def _unsafe_location(path: Path) -> str:
     """Pourquoi le fichier des réglages ne doit être ni lu ni écrit ; vide s'il est sûr.
 
-    Refus, jamais correction en silence : un lien symbolique sur la zone de contrôle, sur le dossier ``direct-use/`` ou
-    sur le fichier, ou des droits du dossier plus larges que 0700.
+    Refus, jamais correction en silence : un lien (symbolique, ou jonction Windows) sur la zone de contrôle, sur le
+    dossier ``direct-use/`` ou sur le fichier, ou, sur un système POSIX, des droits du dossier plus larges que 0700.
     """
     from grimoire.missions.mandate import control_dir
 
     try:
-        if any(p.is_symlink() for p in (control_dir(), path.parent, path)):
+        if any(p.is_symlink() or p.is_junction() for p in (control_dir(), path.parent, path)):
             return "lien symbolique sur le chemin des réglages"
-        # Windows n'a pas de droits POSIX (un dossier y vaut toujours 0777) : le profil utilisateur le protège.
+        # Windows n'a pas de droits POSIX (un dossier y vaut toujours 0777) : rien n'y est contrôlé ici, on s'en remet
+        # aux droits du profil utilisateur.
         if os.name == "posix" and path.parent.is_dir():
             mode = stat.S_IMODE(path.parent.stat().st_mode)
             if mode & 0o077:
@@ -136,7 +137,8 @@ def read_settings(root: Path) -> Settings:
     if unsafe:
         return Settings(allowed, (f"réglages ignorés : {unsafe}",))
     try:
-        # Ouverture sans suivre un lien : un lien posé entre la vérification et l'ouverture est refusé par le noyau.
+        # Ouverture sans suivre un lien : un lien posé entre la vérification et l'ouverture est refusé par le noyau
+        # (POSIX ; Windows n'a pas ``O_NOFOLLOW``).
         fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
         with os.fdopen(fd, "rb") as handle:
             raw = handle.read(MAX_BYTES + 1)

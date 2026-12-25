@@ -244,6 +244,12 @@ def test_a_home_at_the_root_leaves_other_paths_readable(tmp_path: Path, monkeypa
     assert cp._mask(f"{tmp_path / 'project'}/x /etc/hosts", tmp_path) == "<PROJECT>/x /etc/hosts"
 
 
+def test_a_home_is_masked_in_its_json_form_too(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Un « é » (ou un « \\ » de Windows) s'écrit autrement dans du JSON : le dossier personnel passait au travers."""
+    monkeypatch.setattr(Path, "home", lambda: Path("/home/hélène"))
+    assert cp._mask(json.dumps({"p": "/home/hélène/x"}) + " /home/hélène/y", tmp_path) == '{"p": "~/x"} ~/y'
+
+
 @pytest.mark.parametrize(
     "secret",
     [
@@ -413,6 +419,12 @@ def test_a_noisy_hook_log_is_read_defensively(tmp_path: Path) -> None:
 def test_the_session_runner_returns_the_output(tmp_path: Path) -> None:
     done = cp._run_session([sys.executable, "-c", "print('ok')"], cwd=tmp_path, env=dict(os.environ), timeout=30)
     assert done.returncode == 0 and done.stdout.strip() == "ok"
+
+
+def test_the_session_runner_survives_a_byte_that_is_not_utf8(tmp_path: Path) -> None:
+    code = "import sys; sys.stdout.buffer.write('é'.encode() + bytes([255]))"
+    done = cp._run_session([sys.executable, "-c", code], cwd=tmp_path, env=dict(os.environ), timeout=30)
+    assert done.stdout == "é\N{REPLACEMENT CHARACTER}"
 
 
 @pytest.mark.skipif(os.name != "posix", reason="pas de groupe de processus hors POSIX : seul le processus lancé est tué")

@@ -122,7 +122,7 @@ FAIL_TTL_SECONDS = 120.0
 #: ``(commande, dossier) -> None`` ; lève :class:`AcpError` si ``initialize`` ne répond pas (même contrat que ``doctor``).
 Probe = Callable[[tuple[str, ...], Path], None]
 
-# ``(commande, exécutable résolu, date de l'exécutable) -> (instant, utilisable, raison)`` : un exécutable remplacé ou
+# ``(commande, exécutable résolu, (date, taille)) -> (instant, utilisable, raison)`` : un exécutable remplacé ou
 # réinstallé change la clé, donc la sonde est refaite. Gardé en mémoire du processus : jamais écrit sur disque.
 _PROBES: dict[tuple[object, ...], tuple[float, bool, str]] = {}
 _PROBES_LOCK = threading.Lock()
