@@ -66,7 +66,7 @@ DECISIONS = [
 ]
 
 
-@pytest.mark.parametrize(("column", "profile"), enumerate(("starter", "governed", "production")))
+@pytest.mark.parametrize(("column", "profile"), [(0, "starter"), (1, "governed"), (2, "production")])
 def test_les_decisions_ne_changent_pas(tmp_path: Path, column: int, profile: str) -> None:
     root = _project(tmp_path / "p", profile)
     got = [(tool, value[:60], _pre(root, tool, value).outcome.value) for tool, value, *_ in DECISIONS]
@@ -77,7 +77,7 @@ def test_les_decisions_ne_changent_pas(tmp_path: Path, column: int, profile: str
     ("tool", "value", "attendu"),
     [
         ("Bash", "rm -rf build", ("suppression forcée", "sans retour possible", "Pour continuer", "réversible")),
-        ("Bash", "cat .env", ("contient des secrets", "Pour continuer", "fait que le nommer")),
+        ("Bash", "cat .env", ("réservé aux secrets", ".env", "Pour continuer", "citation peut suffire")),
         ("Bash", "echo ~/.grimoire/control/x", ("Pour continuer", "outil de lecture ou d'édition")),
         ("Bash", "grimoire-hook --event UserPromptSubmit", ("Pour continuer", "outil de lecture ou d'édition")),
         ("Bash", "echo " + "a" * 70_000, ("Pour continuer",)),
@@ -96,6 +96,65 @@ def test_une_confirmation_est_en_francais(tmp_path: Path) -> None:
     assert decision.outcome is Outcome.ASK
     assert "sans retour possible" in decision.reason
     assert decision.reason.endswith("(profil strict).")
+
+
+_REGLE = """rules:
+  - id: maison
+    action_kinds: []
+    mutation_classes: [{classe}]
+    risk_profiles: []
+    verdict_on_match: {verdict}
+    reason_template:{motif}
+"""
+
+
+@pytest.mark.parametrize("motif", ["", " ~", " 12", " [a, b]"], ids=("vide", "nul", "nombre", "liste"))
+@pytest.mark.parametrize(("verdict", "attendu"), [("block", Outcome.DENY), ("warn", Outcome.ASK)])
+@pytest.mark.parametrize(("tool", "value"), [("Bash", "touch a.py"), ("Write", "src/app.py")])
+def test_une_regle_maison_sans_motif_lisible_garde_sa_decision(
+    tmp_path: Path, tool: str, value: str, motif: str, verdict: str, attendu: Outcome
+) -> None:
+    root = _project(tmp_path / "p", "starter")
+    (root / "_grimoire/standard/policies.yaml").write_text(
+        _REGLE.format(classe="mutation_controlled", verdict=verdict, motif=motif), encoding="utf-8"
+    )
+    decision = _pre(root, tool, value)
+    assert decision.outcome is attendu
+    assert "erreur" not in decision.reason.lower() and "Error" not in decision.reason
+
+
+def test_un_fichier_d_exemple_refuse_n_est_pas_conseille(tmp_path: Path) -> None:
+    reason = _pre(_project(tmp_path / "p", "governed"), "Read", ".env.example").reason
+    assert "réservé aux secrets" in reason and ".env.example" in reason
+    assert "exemple sans secret" not in reason
+
+
+def test_un_refus_de_secret_nomme_le_fichier(tmp_path: Path) -> None:
+    assert "sur .env" in _pre(_project(tmp_path / "p", "production"), "Bash", "rm -f .env").reason
+
+
+def test_un_budget_atteint_ne_conseille_pas_une_autre_commande(tmp_path: Path) -> None:
+    root = _project(tmp_path / "p", "starter")
+    (root / "_grimoire/standard/policies.yaml").write_text(
+        'rules:\n  - id: budget\n    action_kinds: []\n    mutation_classes: []\n'
+        '    risk_profiles: []\n    verdict_on_match: block\n    reason_template: "budget"\n'
+        "    per_session:\n      max_writes: 1\n",
+        encoding="utf-8",
+    )
+    _pre(root, "Write", "a.py")
+    decision = _pre(root, "Write", "b.py")
+    assert decision.outcome is Outcome.DENY
+    assert "réversible" not in decision.reason
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["python -c \"import shutil; shutil.rmtree('x')\"", "node -e \"require('fs').rmSync('x')\""],
+    ids=("python", "javascript"),
+)
+def test_une_suppression_en_code_interprete_est_en_francais(tmp_path: Path, command: str) -> None:
+    reason = _pre(_project(tmp_path / "p", "governed"), "Bash", command).reason
+    assert "delete" not in reason and "suppression" in reason
 
 
 def _stop(root: Path, session: str) -> Any:

@@ -84,19 +84,11 @@ _MOTIFS = {
         "",
     ),
     "Secret access must be explicitly authorised via host capability manifest": (
-        "ce fichier contient des secrets, qu'un agent ne lit pas",
-        "la personne l'ouvre elle-même ; travaille à partir d'un exemple sans secret.",
-    ),
-    "Pack activation requires pack.lock and doctor success evidence": (
-        "activer un pack demande d'abord son fichier pack.lock et un `grimoire doctor` réussi",
-        "demande à la personne de s'en charger.",
-    ),
-    "Closing a task requires verified evidence; transition to needs_verification first": (
-        "la tâche n'a pas encore de preuve vérifiée, elle passe d'abord par needs_verification",
-        "",
+        "ce nom de fichier est réservé aux secrets, un agent ne l'ouvre pas",
+        "demande à la personne ce qu'il te faut, par exemple les noms des variables sans leur valeur.",
     ),
 }
-_SUITE_PAR_DEFAUT = "demande une autorisation à la personne, ou passe par une commande réversible."
+_SUITE_PAR_DEFAUT = "demande une autorisation à la personne."
 
 #: Noms anglais des commandes destructives (:mod:`.tool_facts`) -> ce qu'on affiche.
 _ACTIONS = {
@@ -118,6 +110,17 @@ _ACTIONS = {
     "recursive delete (cmd)": "suppression récursive (cmd)",
     "forced delete (cmd)": "suppression forcée (cmd)",
     "disk format or wipe (PowerShell)": "formatage ou effacement de disque (PowerShell)",
+    "recursive delete (shutil.rmtree)": "suppression récursive (shutil.rmtree)",
+    "file delete (os.remove/unlink/rmdir)": "suppression de fichiers (os.remove/unlink/rmdir)",
+    "file delete (Path.unlink/rmdir)": "suppression de fichiers (Path.unlink/rmdir)",
+    "file delete (send2trash)": "mise à la corbeille (send2trash)",
+    "file delete (fs.rm*)": "suppression de fichiers (fs.rm*)",
+    "recursive delete (rimraf)": "suppression récursive (rimraf)",
+    "file delete (Deno.remove)": "suppression de fichiers (Deno.remove)",
+    "file delete (unlink/rmtree)": "suppression de fichiers (unlink/rmtree)",
+    "recursive delete (FileUtils.rm_rf)": "suppression récursive (FileUtils.rm_rf)",
+    "file delete (File.delete)": "suppression de fichiers (File.delete)",
+    "file delete (unlink/rmdir)": "suppression de fichiers (unlink/rmdir)",
 }
 
 
@@ -368,7 +371,8 @@ def _authority_next_step(vector: ForgeryVector, command: str) -> str:
     if command and not vector.revokes:
         return (
             "La garde lit le texte de la commande, une simple mention suffit. "
-            "Pour continuer : un fichier du projet qui en parle se lit avec l'outil de lecture ou d'édition."
+            "Pour continuer : n'écris pas ce fichier et ne rejoue pas le hook ; pour seulement en parler ou chercher, "
+            "passe par l'outil de lecture ou d'édition, dans le projet."
         )
     return "Pour continuer : n'écris pas ce fichier, Grimoire s'en charge."
 
@@ -403,15 +407,13 @@ def _authority_guard(hook: HookInput, facts: ToolFacts) -> Decision | None:
             with contextlib.suppress(Exception):
                 _revoke_on_protected_write(hook, facts, vector)
         why = (
-            "L'instantané du ledger est un cache dérivé du journal, restauré sans rejouer le préfixe qu'il couvre : "
-            "écrit à la main, il imposerait un état que le journal ne dit pas. Il ne s'écrit que par le ledger."
+            "L'instantané du ledger se reconstruit depuis le journal : écrit à la main, il dirait un état faux."
             if vector.code == "ledger-snapshot"
             else (
-                "La zone de contrôle ~/.grimoire/control/ porte la preuve de contrat d'hôte, le journal d'autorité du "
-                "mandat et la clé du cockpit : elle ne s'écrit que par le code du kit, jamais par un outil d'agent."
+                "La zone de contrôle ~/.grimoire/control/ porte les preuves d'autorité : seul le kit y écrit."
                 if vector.code == "control-zone"
-                else "Le journal des tours humains et les challenges de checkpoint ne s'écrivent que par "
-                "le hook de l'hôte : c'est la preuve qu'un humain a décidé."
+                else "Le journal des tours humains et les checkpoints prouvent qu'un humain a décidé : "
+                "seul le hook de l'hôte les écrit."
             )
         )
         return Decision(
@@ -646,10 +648,13 @@ def _evaluate_tool_policy(hook: HookInput) -> Decision:
     verdict_kind = base_verdict.verdict if base_verdict is not None else VerdictKind.ALLOW
     reason = base_verdict.reason if base_verdict is not None else ""
     matched_rule_ids = [rule.rule_id for rule in base_verdict.matched_rules] if base_verdict is not None else []
-    if _SEVERITY[temporal_verdict] > _SEVERITY[verdict_kind]:
+    session_rule = _SEVERITY[temporal_verdict] > _SEVERITY[verdict_kind]
+    if session_rule:
         verdict_kind = temporal_verdict
         reason = temporal_reason
     matched_rule_ids.extend(temporal_rule_ids)
+    # Le motif d'une règle maison peut être vide, nul ou une liste : le texte ne doit jamais changer la décision.
+    reason = reason if isinstance(reason, str) else str(reason or "")
 
     detail = {
         "tool": hook.tool_name,
@@ -680,8 +685,13 @@ def _evaluate_tool_policy(hook: HookInput) -> Decision:
     if verdict_kind is VerdictKind.BLOCK:
         what = _action(facts.destructive_reason) or facts.secret_target or "cette action"
         motif, suite = _MOTIFS.get(reason, (reason or "règle de sécurité du standard", _SUITE_PAR_DEFAUT))
-        if facts.command and reason.startswith("Secret access"):
-            motif += ". La garde lit le texte de la commande : elle refuse même quand la commande ne fait que le nommer"
+        if reason.startswith("Secret access") and facts.destructive_reason and facts.secret_target:
+            what += f" sur {facts.secret_target}"
+        if facts.command and reason.startswith(("Secret access", "Destructive mutation")):
+            motif += ". La garde lit le texte de la commande, une simple citation peut suffire"
+        # Un budget ou un délai de session ne se débloque pas avec une autre commande.
+        if session_rule:
+            suite = ""
         reason_text = (
             f"[Grimoire policy] {hook.tool_name or 'action'} refusé — {what}. "
             f"Pourquoi : {motif} (profil de risque {risk}). "

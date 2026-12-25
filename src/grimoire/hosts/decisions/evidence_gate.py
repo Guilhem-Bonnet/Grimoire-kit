@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -333,10 +332,10 @@ def _unparked_task(hook: HookInput, active: Any, profile: str, detail: dict[str,
 def _override_hint(hook: HookInput, task_id: str) -> str:
     """La dérogation n'est reçue que de la session qui tient la tâche : la citer ailleurs mènerait à un refus."""
     from grimoire.hosts.decisions.gate_override import _held_claim
-    from grimoire.hosts.decisions.human_turns import UNATTENDED_ENV
+    from grimoire.hosts.decisions.human_turns import is_unattended
 
     claim = _held_claim(hook.project_root, task_id)
-    if claim is None or not hook.session_id.strip() or claim.session_id != hook.session_id or os.environ.get(UNATTENDED_ENV) == "1":
+    if claim is None or not hook.host or not hook.session_id.strip() or claim.session_id != hook.session_id or is_unattended():
         return ""
     return (
         "\nPour passer outre, seule la personne peut le décider, en tapant ce message seul : "
