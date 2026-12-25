@@ -1115,6 +1115,7 @@ def run_dispatch(
     max_cost_usd: float | None = None,
     cost_unknown_policy: str = POLICY_STOP,
     check_runner: Any = None,  # W3-03 : `CheckGate.run` (approbation par empreinte)
+    paid_before: Cost | None = None,  # cascade reprise : le plafond compte ce qu'elle avait déjà payé
 ) -> DispatchReport:
     """Cascade la tâche *task_id* à travers les paliers de fournisseurs.
 
@@ -1392,13 +1393,13 @@ def run_dispatch(
         # abandonné, le rapport reste une chaîne épuisée ordinaire.
         has_next_tier = tier_idx < len(chain) - 1
         if max_cost_usd is not None and attempts and has_next_tier:
-            cap_why = cap_reason(Cost.total(a.cost for a in attempts), max_cost_usd, cost_unknown_policy)
+            capped_cost = (paid_before or Cost.none()) + Cost.total(a.cost for a in attempts)
+            cap_why = cap_reason(capped_cost, max_cost_usd, cost_unknown_policy)
             if cap_why is not None:
                 capped_before_next_tier = True
                 break
 
     if capped_before_next_tier:
-        capped_cost = Cost.total(a.cost for a in attempts)
         capped_report = DispatchReport(
             task_id=task_id,
             verifiability=verifiability.value,

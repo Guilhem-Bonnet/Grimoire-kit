@@ -34,7 +34,7 @@ import shlex
 import subprocess
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -174,14 +174,43 @@ def _acceptance_checks(
     return tuple(cmds), tuple(expect_exits), tuple(expect_stdout), tuple(timeouts)
 
 
-#: Une cascade retenue après un palier rouge : ``next_tier`` est celui où la reprise repart.
+#: Une cascade retenue après avoir payé : ce que sa reprise doit savoir (:class:`_HeldCascade`).
 _HELD_EVENT = "task.dispatch_held"
 
 
-def _resume_tier(service: TaskService, task_id: str) -> str | None:
-    """Le palier où reprendre une cascade retenue (``None`` : départ ordinaire) : un palier payé n'est pas rejoué."""
-    noted = [e.payload.get("next_tier") for e in service.ledger.events_for(task_id) if e.event_type == _HELD_EVENT]
-    return str(noted[-1]) if noted and noted[-1] in SUPPORTED_MODEL_TIERS else None
+@dataclass(frozen=True, slots=True)
+class _HeldCascade:
+    """Ce qu'une cascade retenue laisse à sa reprise : les paliers déjà payés, leur coût, et celui où repartir."""
+
+    tiers: tuple[str, ...] = ()
+    next_tier: str | None = None
+    cost: Cost = field(default_factory=Cost.none)
+
+    @classmethod
+    def read(cls, service: TaskService, task_id: str) -> _HeldCascade:
+        """La note de la dernière retenue ; vide dès qu'un appel est reparti depuis, ou sans retenue."""
+        for event in reversed(service.ledger.events_for(task_id)):
+            if event.event_type == "task.dispatched":
+                break
+            if event.event_type == _HELD_EVENT:
+                noted, tier = event.payload, event.payload.get("next_tier")
+                tiers = tuple(str(t) for t in noted.get("tiers") or ())
+                cost = Cost.from_parts(noted.get("cost_usd"), int(noted.get("unpriced_calls") or 0)) if tiers else Cost.none()
+                return cls(tiers, tier if tier in SUPPORTED_MODEL_TIERS else None, cost)
+        return cls()
+
+    def then(self, paid: tuple[Any, ...]) -> _HeldCascade:
+        """La même note, augmentée des tentatives *paid* : la reprise repart au-dessus du dernier palier refusé."""
+        red = [SUPPORTED_MODEL_TIERS.index(a.tier) + 1 for a in paid if a.verdict == "red"]
+        above = SUPPORTED_MODEL_TIERS[max(red) :][:1] if red else ()
+        return _HeldCascade(
+            (*self.tiers, *(a.tier for a in paid)), above[0] if above else self.next_tier,
+            self.cost + Cost.total(a.cost for a in paid),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"next_tier": self.next_tier, "tiers": list(self.tiers), "cost_usd": self.cost.usd,
+                "unpriced_calls": self.cost.unpriced_calls}
 
 
 def _ensure_running(service: TaskService, task: MissionTask, *, actor: str) -> MissionTask:
@@ -189,8 +218,12 @@ def _ensure_running(service: TaskService, task: MissionTask, *, actor: str) -> M
 
     Chemin vide (``CLOSED``/``CANCELLED``) : la tâche est terminale, rendue
     telle quelle — l'appelant traite ce cas comme un node qui revient à
-    l'hôte, il ne sait rien retenter dessus.
+    l'hôte, il ne sait rien retenter dessus. Une tâche que quelqu'un d'autre
+    a prise entre-temps lui reste : la rejouer paierait un second agent dessus.
     """
+    holder = task.claim.actor_id if task.claim is not None else actor
+    if holder != actor and task.status in (TaskState.CLAIMED, TaskState.RUNNING, TaskState.NEEDS_VERIFICATION):
+        raise GrimoireMissionError(f"{holder} l'a prise entre-temps")
     path = _TO_RUNNING_PATH.get(task.status, ())
     current = task
     for target in path:
@@ -273,8 +306,7 @@ class NodeDispatchOutcome:
         }
 
 
-def _escalations(report: DispatchReport) -> int:
-    tiers = [a.tier for a in report.attempts]
+def _escalations(tiers: Sequence[str]) -> int:
     return sum(1 for i in range(1, len(tiers)) if tiers[i] != tiers[i - 1])
 
 
@@ -326,7 +358,7 @@ def _node_outcome_from_report(
         needs_review=report.succeeded and verifiability is Verifiability.V1,
         provider=last.provider if last else None,
         attempts=len(report.attempts),
-        escalations=_escalations(report),
+        escalations=_escalations([a.tier for a in report.attempts]),
         cost_usd=cost.usd,
         unpriced_calls=cost.unpriced_calls,
         cost_cap_reason=report.cost_cap_reason,
@@ -532,6 +564,7 @@ class DispatchExecutor:
         # sait mieux que la politique par défaut du projet.
         pilot_decision = pilot.decide(verifiability, policy=self._pilot_policy)
         effective_max_tier = self._max_tier if self._max_tier is not None else pilot_decision.max_tier
+        earlier = _HeldCascade.read(self._service, task_id)
         try:
             report = run_dispatch(
                 self._service,
@@ -543,7 +576,7 @@ class DispatchExecutor:
                 acceptance_declared=contract.has_structured_acceptance,
                 verifiability_override=verifiability,
                 verifiability_warning=contract.verifiability_warning,
-                start_tier=_resume_tier(self._service, task_id) or pilot_decision.start_tier,
+                start_tier=earlier.next_tier or pilot_decision.start_tier,
                 max_tier=effective_max_tier,
                 max_cost_usd=pilot_decision.max_cost_usd,
                 cost_unknown_policy=pilot_decision.cost_unknown_policy,
@@ -558,11 +591,12 @@ class DispatchExecutor:
                 # chacune, jamais comme une série rejouée.
                 replay_key=f"{blueprint_id}:{node_id}",
                 check_runner=gate.run,
+                paid_before=earlier.cost,
             )
         except LaunchHeldError as exc:  # retenu en cours de cascade : le node attend, la tâche est rendue
-            self._give_back(task_id, exc)
+            self._give_back(task_id, exc, earlier)
             return self._held(node_id, task_id, str(exc))
-        self.node_outcomes[node_id] = _node_outcome_from_report(
+        outcome = _node_outcome_from_report(
             node_id,
             task_id,
             verifiability,
@@ -570,6 +604,12 @@ class DispatchExecutor:
             has_structured_acceptance=contract.has_structured_acceptance,
             verifiability_warning=contract.verifiability_warning,
         )
+        if earlier.tiers:  # le bilan d'un node repris compte aussi ce qu'il avait payé avant d'être retenu
+            cost = earlier.cost + report.cost
+            tiers = (*earlier.tiers, *(a.tier for a in report.attempts))
+            outcome = replace(outcome, attempts=len(tiers), escalations=_escalations(tiers), cost_usd=cost.usd,
+                              unpriced_calls=cost.unpriced_calls)
+        self.node_outcomes[node_id] = outcome
 
         if not report.succeeded:
             self.blocked_node = node_id
@@ -588,12 +628,11 @@ class DispatchExecutor:
         self.last_result = result
         return result
 
-    def _give_back(self, task_id: str, held: LaunchHeldError) -> None:
+    def _give_back(self, task_id: str, held: LaunchHeldError, earlier: _HeldCascade) -> None:
         """La cascade retenue rend la tâche (sans elle, son bail perdu devient une question), et note où reprendre."""
         ledger = self._service.ledger
-        red = [SUPPORTED_MODEL_TIERS.index(a.tier) for a in held.paid if a.verdict == "red"]
-        if red and max(red) + 1 < len(SUPPORTED_MODEL_TIERS):
-            ledger.append_event(_HELD_EVENT, task_id, "task", self._actor, {"next_tier": SUPPORTED_MODEL_TIERS[max(red) + 1]})
+        if held.paid:
+            ledger.append_event(_HELD_EVENT, task_id, "task", self._actor, earlier.then(held.paid).to_dict())
         ledger.transition_task(task_id, TaskState.BLOCKED, actor_id=self._actor, reason=f"cascade retenue : {held}")
 
     def _held(self, node_id: str, task_id: str, reason: str) -> NodeExecutionResult:

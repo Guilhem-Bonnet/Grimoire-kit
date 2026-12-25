@@ -99,6 +99,7 @@ from grimoire.missions.launcher import (
     launched_sessions,
     mandate_precheck,
     resolve_background_session,
+    resume_host,
     resume_worker,
     session_env,
     tier_model,
@@ -282,8 +283,8 @@ class ReviewStage:
                     )
 
     def _open_reviews(self) -> int:
-        """Les relectures lancées et pas encore jugées, sur des tâches encore en revue, plus les relecteurs abandonnés
-        dont l'arrêt n'est pas confirmé (sur toute tâche) : le WIP du relecteur."""
+        """Les relecteurs encore au travail : relectures lancées, pas encore jugées ni rendues, sur des tâches en revue ;
+        plus les relecteurs abandonnés dont l'arrêt n'est pas confirmé (sur toute tâche) : le WIP du relecteur."""
         tasks = self._review_task_ids()
         count = sum(len(self._unhalted(task_id)) for task_id in tasks)
         for task_id in tasks:
@@ -292,7 +293,10 @@ class ReviewStage:
                 continue
             judged = self._verdicts(task_id)
             launched = self._events(task_id, REVIEW_LAUNCHED_EVENT)
-            count += sum(1 for e in launched if e.id not in judged and not self._delivered(task_id, e))
+            count += sum(
+                1 for e in launched
+                if e.id not in judged and not self._delivered(task_id, e) and not self._reviewer_stopped(e)
+            )
         return count
 
     def _delivered(self, task_id: str, review: LedgerEvent) -> bool:
@@ -1010,7 +1014,7 @@ class ReviewStage:
                 self._record_judged(task, review, NOT_READY, cycle, extra)
                 self._stop(review)
             return escalated
-        if held := launch_refusal(self._service.home_root, task_id=tid, now=self._now, host=str(launch.get("host") or "")):  # rien n'est jugé : au tick suivant
+        if held := launch_refusal(self._service.home_root, task_id=tid, now=self._now, host=resume_host(self._service, tid, launch)):  # rien n'est jugé : au tick suivant
             return ReviewOutcome(tid, "bounce", "skipped", held)
         ledger = self._service.ledger
         try:

@@ -26,6 +26,7 @@ import test_merger as tm
 import test_orchestrator_session as tos
 import test_review_manual_994 as manuel
 import test_reviewer as tr
+import test_worker_host as tw
 from lot2_doubles import FakeHost, make_repo
 from typer.testing import CliRunner
 
@@ -33,11 +34,13 @@ from grimoire.cli.app import app
 from grimoire.missions import arbiter, launch_gate, mandate
 from grimoire.missions.admission import QUOTA_CONSUMED_EVENT, Admit, build_plan, load_capacity
 from grimoire.missions.breaker import BREAKER_RELPATH, read_breaker, trip
-from grimoire.missions.launcher import WorkerLauncher, launched_sessions
+from grimoire.missions.launcher import WorkerLauncher, launched_sessions, resume_host
+from grimoire.missions.orchestrate import run_tick
 from grimoire.missions.orchestrator_policy import load_orchestrator_policy
 from grimoire.missions.pause import DRAIN, HOLD, PAUSE_RELPATH, SCOPE_GLOBAL, SCOPE_PROJECT, write_pause
 from grimoire.missions.schemas import TaskState
 from grimoire.missions.service import TaskService
+from grimoire.providers.secrets import set_secret
 from grimoire.tools import workspace_depenses as page
 from grimoire.tools import workspace_fleet_live as fleet
 
@@ -152,7 +155,8 @@ def test_une_consommation_inconnue_suit_on_unknown(tmp_path: Path, on_unknown: s
 def test_une_limite_illisible_retient(tmp_path: Path, texte: str) -> None:
     root = make_repo(tmp_path)
     capacity(root, texte)
-    assert "illisible" in launch_gate.launch_refusal(root)
+    refus = launch_gate.launch_refusal(root)
+    assert "ne se lit pas" in refus and CAPACITY.as_posix() in refus
 
 
 def test_une_regle_d_usage_retient(tmp_path: Path) -> None:
@@ -172,12 +176,34 @@ def test_une_lecture_impossible_retient(tmp_path: Path, monkeypatch: pytest.Monk
         raise OSError("disque")
 
     monkeypatch.setattr(launch_gate, "day_use", casse)
-    assert "impossible (OSError)" in launch_gate.launch_refusal(root)
+    assert "n'a pas pu vérifier la limite du jour (OSError : disque)" in launch_gate.launch_refusal(root)
 
 
-@pytest.mark.parametrize(("fuseau", "heure"), [("Etc/GMT+5", "19 h"), ("Asia/Kolkata", "5 h 30")])
+@pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="droits POSIX, sans super-utilisateur")
+def test_un_fichier_de_controle_ferme_se_dit_avec_son_nom_et_le_geste(tmp_path: Path) -> None:
+    root = make_repo(tmp_path)
+    capacity(root, "quota:\n  tokens_per_day: 1000\n")
+    folder = (root / CAPACITY).parent
+    mode = folder.stat().st_mode
+    folder.chmod(0)
+    try:
+        refus = launch_gate.launch_refusal(root)
+    finally:
+        folder.chmod(mode)
+    assert "pas le droit de lire" in refus and folder.name in refus and "Rends-lui l'accès" in refus
+
+
+@pytest.mark.parametrize(
+    ("fuseau", "utc", "quand"),
+    [
+        ("Etc/GMT+5", 22, "à 19 h"),
+        ("Etc/GMT+5", 1, "demain à 19 h"),
+        ("Asia/Kolkata", 22, "à 5 h 30"),
+        ("Asia/Kolkata", 1, "demain à 5 h 30"),
+    ],
+)
 def test_le_message_dit_ce_qui_retient_jusqu_a_quand_et_le_geste(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fuseau: str, heure: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fuseau: str, utc: int, quand: str
 ) -> None:
     root = make_repo(tmp_path)
     capacity(root, "quota:\n  tokens_per_day: 1000000\n")
@@ -185,8 +211,8 @@ def test_le_message_dit_ce_qui_retient_jusqu_a_quand_et_le_geste(
     monkeypatch.setenv("TZ", fuseau)
     time.tzset()
     try:
-        assert launch_gate.launch_refusal(root) == (
-            f"Limite du jour atteinte (1 000 000 jetons). Elle repart de zéro à {heure}, heure de cette machine. "
+        assert launch_gate.launch_refusal(root, now=datetime.now(UTC).replace(hour=utc, minute=0)) == (
+            f"Limite du jour atteinte (1 000 000 jetons). Elle repart de zéro {quand}, heure de cette machine. "
             "Pour continuer avant : relève-la dans le cockpit, page Dépenses."
         )
         assert page.depenses_view(root, probe={})["launches"]["sentence"] == launch_gate.launch_refusal(root)
@@ -377,6 +403,30 @@ def test_une_tache_bloquee_apres_son_verdict_ne_garde_pas_la_place_du_relecteur(
     assert len(host.of("claude", "--bg", "--resume")) == 1  # le retour au worker de A part à la levée
 
 
+def test_un_relecteur_arrete_sans_recu_ne_garde_pas_la_place(tmp_path: Path) -> None:
+    """Une seule place, A retenue par une personne et son relecteur éteint : B est relue quand même."""
+    root, host = tm.make_projet(tmp_path), FakeHost()
+    policy = root / tm.POLICY
+    reviewer = "    reviewer:\n      enabled: true\n"
+    text = policy.read_text(encoding="utf-8")
+    assert reviewer + "      wip: 3\n" in text
+    policy.write_text(text.replace(reviewer + "      wip: 3\n", reviewer), encoding="utf-8")
+    host.repo = tm.REPO
+    a, _ = tm.launch_and_work(root, host)
+    tm.tick(root, host)
+    write_pause(root, mode=DRAIN, scope=SCOPE_PROJECT, actor="t", origin="human", tasks=(a,))
+    host.checks[f"task/{a}"] = [{"name": "Tests", "bucket": "fail"}]
+    for agent in host.bg:
+        if str(agent["name"]).startswith("grimoire-review-"):
+            agent["status"] = "idle"
+    host.pr_numbers[f"task/{a}"] = 7
+    b, _ = tm.launch_and_work(root, host, edit=("src/app/autre.py", "ok\n"))
+    host.pr_numbers[f"task/{b}"] = 8
+    run_tick(root, apply=True, exec_=host, now=datetime.now(UTC) + timedelta(minutes=10))
+    assert any(f"grimoire-review-{b}" in argv for argv in host.of("claude", "--bg"))
+    assert TaskService(root).require(a).status is TaskState.NEEDS_VERIFICATION
+
+
 def test_le_retour_du_merger_attend(tmp_path: Path) -> None:
     root, host = tm.make_projet(tmp_path), FakeHost()
     tm.grant(root)
@@ -556,6 +606,8 @@ def test_un_dossier_de_journaux_ferme_rend_ses_sessions_illisibles(tmp_path: Pat
     try:
         assert launch_gate.day_use(root, datetime.now(UTC)).status == "unknown"
         assert "inconnue" in launch_gate.launch_refusal(root)
+        # Rien n'y est entré depuis : trois jours plus tard, cette session ne ferme plus la journée.
+        assert launch_gate.launch_refusal(root, now=datetime.now(UTC) + timedelta(days=3)) == ""
     finally:
         closed.chmod(mode)
 
@@ -665,6 +717,34 @@ def test_un_appel_qui_ne_genere_rien_ou_local_compte_zero(tmp_path: Path, sortie
     assert launch_gate.launch_refusal(tmp_path) == ""
 
 
+@pytest.mark.parametrize("echec", ["error", "quota", "rate_limit", "overloaded"])
+def test_un_appel_rate_qui_dit_son_compte_est_compte(echec: str) -> None:
+    from grimoire.missions.call_usage import call_tokens
+
+    assert call_tokens("hosted", echec, "consigne", CLAUDE_JSON).payload() == {"tokens": 1200}
+
+
+def test_une_reponse_en_flux_porte_son_compte_sur_sa_derniere_ligne() -> None:
+    from grimoire.missions.call_usage import call_tokens
+
+    flux = "\n".join([json.dumps({"type": "assistant", "texte": "x" * 900}), CLAUDE_JSON]) + "\n"
+    assert call_tokens("hosted", None, "consigne", flux).payload() == {"tokens": 1200}
+    assert call_tokens("hosted", None, "consigne", flux + "fin").estimated  # la dernière ligne n'est pas un bilan
+
+
+@pytest.mark.parametrize("modele", ["faux-5-2", "faux-5.2"])
+def test_un_modele_au_nom_a_point_garde_son_nom_et_son_prix(tmp_path: Path, modele: str) -> None:
+    from grimoire.missions.call_usage import record_host_call
+
+    block = td._provider_yaml("faux", "cheap", "faux").replace("faux-model", modele)
+    prix = '        tier: "cheap"\n        pricing:\n          input_per_mtok: 2.0\n          output_per_mtok: 8.0\n'
+    td._write_registry(tmp_path, block.replace('        tier: "cheap"\n', prix))
+    capacity(tmp_path, "quota:\n  tokens_per_day: 1000000\n")
+    record_host_call(tmp_path, "digest", modele, "consigne", CLAUDE_JSON)
+    [event] = [e.payload for e in TaskService(tmp_path).ledger.list_events() if e.event_type == QUOTA_CONSUMED_EVENT]
+    assert event["model"] == modele and event["cost_usd"] and event["cost_status"] == "exact"
+
+
 def test_un_delai_depasse_est_estime(tmp_path: Path) -> None:
     script = td._script(tmp_path, "lent", "import sys, time\nprint('début' * 30, flush=True)\ntime.sleep(30)\n")
     td._write_registry(tmp_path, td._provider_yaml("faux", "cheap", td._invocation(script)))
@@ -706,13 +786,15 @@ def test_l_essai_deja_paye_apparait_quand_la_cascade_est_retenue(tmp_path: Path)
 
 
 @pytest.mark.parametrize(("on_unknown", "part"), [("refuse", False), ("count_known", True)])
-@pytest.mark.parametrize("hote", ["opencode", "gemini"])
-def test_un_hote_sans_journal_n_est_pas_lance_sous_une_limite(tmp_path: Path, hote: str, on_unknown: str, part: bool) -> None:
+@pytest.mark.parametrize(("hote", "nomme"), [("opencode", "d’opencode"), ("gemini", "de gemini")])
+def test_un_hote_sans_journal_n_est_pas_lance_sous_une_limite(
+    tmp_path: Path, hote: str, nomme: str, on_unknown: str, part: bool
+) -> None:
     root = make_repo(tmp_path)
     capacity(root, f"quota:\n  tokens_per_day: 1000\n  on_unknown: {on_unknown}\n")
     refus = launch_gate.launch_refusal(root, host=hote)
     assert (refus == "") is part
-    assert part or f"ne sait pas compter les jetons de {hote}" in refus
+    assert part or f"ne sait pas compter les jetons {nomme}" in refus
     assert launch_gate.launch_refusal(root, host="claude-code") == ""
     lift(root)
     assert launch_gate.launch_refusal(root, host=hote) == ""
@@ -726,6 +808,48 @@ def test_le_worker_d_un_hote_sans_journal_est_refuse_avant_de_partir(tmp_path: P
     report = tr.tick(root, host)
     assert "ne sait pas compter les jetons de gemini" in str(report.to_dict())
     assert TaskService(root).require(tid).status is TaskState.READY and transitions(root, tid) == 1
+
+
+OPENCODE = "      host: opencode\n      provider: deepseek\n      tier: cheap\n      sensitive_route: strong\n"
+
+
+def test_une_tache_que_son_outil_ferait_refuser_ne_prend_pas_la_place_de_la_suivante(tmp_path: Path) -> None:
+    """Une seule place : la tâche d'opencode, refusée sous une limite, laisse passer celle qui part sur Claude Code."""
+    root = make_repo(tmp_path)
+    tw.write_policy(root, OPENCODE)
+    ordinaire, sensible = tw.ready(root, "une tâche ordinaire"), tw.ready(root, "modifier pyproject.toml")
+    place = "wip:\n  limit_global: 1\n"
+    for limite, admise in ((place, ordinaire), (place + "quota:\n  tokens_per_day: 1000000\n", sensible)):
+        capacity(root, limite)
+        assert [a.task_id for a in TaskService(root).queue_plan(probe_host=False).admitted] == [admise]
+
+
+def test_une_tache_devenue_sensible_repart_sur_claude_code_meme_sous_une_limite(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La reprise d'un worker opencode se juge sur l'outil où elle repart, pas sur celui où elle a commencé."""
+    root, fake = make_repo(tmp_path), tw.FakeOpencode()
+    relecteur = "    reviewer:\n      enabled: true\n      permission_mode: acceptEdits\n"
+    tw.write_policy(root, OPENCODE.replace("      sensitive_route: strong\n", "") + relecteur)
+    (root / tw.REGISTRY).write_text(tw._REGISTRE, encoding="utf-8")
+    set_secret("deepseek", "DEEPSEEK_API_KEY", tw.SECRET)
+    monkeypatch.setattr("grimoire.missions.worker_guard.expected_plugin", lambda _cwd: tw.KIT_PLUGIN)
+    monkeypatch.setattr("grimoire.missions.launcher._worktree_hooks", lambda _wt: "")
+    tid = tw.ready(root, "modifier pyproject.toml")
+    assert tw.launch(root, fake, tid).status == "launched"
+    launch = launched_sessions(TaskService(root))[tid]
+    assert launch["host"] == "opencode"
+    tr.to_review(root, tid)
+    tr.tick(root, fake)
+    tr.receipt_from(Path(str(launch["cwd"])), tid, "NOT-READY", tr.reviewer_sid(fake))
+    capacity(root, "quota:\n  tokens_per_day: 1000000\n")
+    service = TaskService(root)
+    assert resume_host(service, tid, launch) == "opencode"
+    tw.write_policy(root, OPENCODE + relecteur)
+    assert resume_host(service, tid, launch) == "" and resume_host(service, tid, {"host": "gemini"}) == "gemini"
+    [retour] = [o for o in tr.tick(root, fake).reviews if o.action == "bounce"]
+    assert retour.status == "done", retour.detail
+    assert [argv for argv in fake.of("claude", "--bg") if f"grimoire-{tid}" in argv]
 
 
 def test_une_session_d_un_hote_sans_journal_deja_partie_ne_ferme_pas_la_journee(tmp_path: Path) -> None:
@@ -920,9 +1044,11 @@ def test_un_frein_pose_en_cours_de_cascade_rend_le_node_a_l_hote(tmp_path: Path,
     assert json.loads(result.output)["host_reason"] == "lancements bloqués : test", result.output
 
 
-def test_un_flow_retenu_en_pleine_cascade_rend_la_tache_et_reprend_au_palier_suivant(tmp_path: Path) -> None:
+def flow_retenu(tmp_path: Path) -> tuple[dict[str, Any], str, list[str]]:
+    """Un flow dont le premier palier, refusé par son check, épuise la limite : ``(rendu, tâche, options)``."""
     capacity(tmp_path, "quota:\n  tokens_per_day: 1000\n")
-    script = td._script(tmp_path, "paye", f"print({CLAUDE_JSON!r})\n")
+    reponse = json.dumps({**json.loads(CLAUDE_JSON), "total_cost_usd": 0.25})
+    script = td._script(tmp_path, "paye", f"print({reponse!r})\n")
     block = td._provider_yaml("faux", "mid", td._invocation(script)).replace(
         'tier: "mid"\n', 'tier: "mid"\n      - id: "faux-strong"\n        tier: "strong"\n'
     )
@@ -937,11 +1063,43 @@ def test_un_flow_retenu_en_pleine_cascade_rend_la_tache_et_reprend_au_palier_sui
     first = json.loads(CliRunner().invoke(app, ["-o", "json", "flow", "run", str(blueprint), *base]).output)
     (task,) = TaskService(tmp_path).ledger.list_tasks()
     assert "limite du jour" in first["host_reason"].lower() and len(payes(tmp_path, task.id)) == 1
-    assert task.status is TaskState.BLOCKED
+    return first, task.id, base
+
+
+def test_un_flow_retenu_en_pleine_cascade_rend_la_tache_et_reprend_au_palier_suivant(tmp_path: Path) -> None:
+    first, tid, base = flow_retenu(tmp_path)
+    assert TaskService(tmp_path).require(tid).status is TaskState.BLOCKED
     assert TaskService(tmp_path).ledger.expired_claims(datetime.now(UTC) + timedelta(hours=5)) == []  # aucun bail à perdre
     lift(tmp_path)
-    CliRunner().invoke(app, ["-o", "json", "flow", "resume", first["run_id"], *base])
-    assert [(p["tier"], p["model"]) for p in payes(tmp_path, task.id)] == [("mid", "faux-model"), ("strong", "faux-strong")]
+    result = CliRunner().invoke(app, ["-o", "json", "flow", "resume", first["run_id"], *base])
+    assert [(p["tier"], p["model"]) for p in payes(tmp_path, tid)] == [("mid", "faux-model"), ("strong", "faux-strong")]
+    [node] = json.loads(result.output)["nodes"]  # le bilan compte aussi ce qui était payé avant la retenue
+    assert (node["attempts"], node["escalations"], node["cost_usd"]) == (2, 1, 0.5), result.output
+
+
+def test_un_flow_repris_laisse_la_tache_a_qui_l_a_prise_entre_temps(tmp_path: Path) -> None:
+    first, tid, base = flow_retenu(tmp_path)
+    lift(tmp_path)
+    service = TaskService(tmp_path)
+    service.transition(tid, TaskState.READY, "claire", "je la prends")
+    service.claim(tid, "claire")
+    result = CliRunner().invoke(app, ["-o", "json", "flow", "resume", first["run_id"], *base])
+    assert "claire l'a prise entre-temps" in json.loads(result.output)["host_reason"], result.output
+    assert len(payes(tmp_path, tid)) == 1 and TaskService(tmp_path).require(tid).claim.actor_id == "claire"
+
+
+def test_la_note_d_une_cascade_retenue_ne_vaut_que_jusqu_a_l_appel_suivant(tmp_path: Path) -> None:
+    from grimoire.costs import Cost
+    from grimoire.flows.dispatch_executor import _HELD_EVENT, _HeldCascade
+
+    service = TaskService(tmp_path)
+    assert _HeldCascade.read(service, "t") == _HeldCascade()
+    note = _HeldCascade(("cheap", "mid"), "strong", Cost.exact(0.25) + Cost.unpriced())
+    service.ledger.append_event(_HELD_EVENT, "t", "task", "a", note.to_dict())
+    lue = _HeldCascade.read(service, "t")
+    assert (lue.tiers, lue.next_tier, lue.cost.usd, lue.cost.unpriced_calls) == (("cheap", "mid"), "strong", 0.25, 1)
+    service.ledger.append_event("task.dispatched", "t", "task", "a", {"tier": "strong"})
+    assert _HeldCascade.read(service, "t") == _HeldCascade()
 
 
 def test_la_recolte_ne_sonde_pas_un_projet_retenu_et_l_etat_du_frein_reste_non_verifie(

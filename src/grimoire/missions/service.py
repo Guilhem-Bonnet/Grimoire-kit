@@ -380,8 +380,15 @@ class TaskService:
             self.ledger, capacity, now=now or datetime.now(UTC), host=host,
             route_of=self._route_ref if routes else None, paused=paused, autonomous=unattended,
             pause=pause if pause is not None else read_pause(self.home_root),
-            refuse_of=requirement_gate.queue_refusal(self.home_root),  # #1342 M3 : écartée de la file en `block`
+            refuse_of=self._queue_refusal(),
         )
+
+    def _queue_refusal(self) -> Callable[[MissionTask], str]:
+        """Ce qui écarte une tâche de la file : exigence non validée (#1342 M3), outil dont les jetons ne se comptent pas."""
+        from grimoire.missions.launch_gate import uncounted_refusal  # tardif : ``launch_gate`` importe ce module
+
+        rules = [rule for rule in (requirement_gate.queue_refusal(self.home_root), uncounted_refusal(self.home_root)) if rule]
+        return lambda task: next((why for rule in rules if (why := rule(task))), "")
 
     def _route_ref(self, task: MissionTask) -> RouteRef:
         from grimoire.missions.route_dispatch import record_route

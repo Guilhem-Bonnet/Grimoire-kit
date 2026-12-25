@@ -475,7 +475,7 @@ def _kit_count(value: object) -> int | None:
 
 def record_kit_call(
     root: Path, *, origin: str, call_id: str, model: str, input_tokens: int, output_tokens: int, chantier: str = "",
-    estimated: bool = False, create: bool = False,
+    estimated: bool = False, create: bool = False, priced_as: str = "",
 ) -> str:
     """Inscrit la consommation CONNUE d'un appel de modèle que le kit a lui-même facturé (``quota.consumed``).
 
@@ -510,7 +510,8 @@ def record_kit_call(
         from grimoire.traces.transcript_usage import UsageCall, call_cost_usd
 
         cost = call_cost_usd(
-            UsageCall(call_id, model, tokens_in, tokens_out, 0, 0, 0, 0, "", "", ""), read_model_pricing(root).get(model)
+            UsageCall(call_id, model, tokens_in, tokens_out, 0, 0, 0, 0, "", "", ""),
+            read_model_pricing(root).get(priced_as or model),  # le tarif déclaré est rangé sous le nom d'origine
         )
         ledger = service.ledger
         payload = {

@@ -799,6 +799,21 @@ def _sensitive_now(service: TaskService, task_id: str) -> str:
     return f"route sensible à la reprise : Claude Code au palier fort ({route.reason})" if route.strong else ""
 
 
+def resume_host(service: TaskService, task_id: str, launch: Mapping[str, Any]) -> str:
+    """L'outil sur lequel :func:`resume_worker` repartira : un worker opencode devenu sensible repart sur Claude Code."""
+    host = str(launch.get("host") or "")
+    return "" if host == OPENCODE_HOST and _sensitive_now(service, task_id) else host
+
+
+def claude_reason(task: MissionTask, sensitive: SensitiveRoute) -> str:
+    """Pourquoi, dans un projet réglé sur opencode, *task* part quand même sur Claude Code (``""`` : elle n'y part pas)."""
+    if sensitive.strong:
+        return f"route sensible : Claude Code au palier fort ({sensitive.reason})"
+    if classify(task) is Verifiability.V2:
+        return "tâche V2 : aucun verdict mécanique, le travail reste sur Claude Code"
+    return ""
+
+
 def launched_today(service: TaskService, now: datetime | None = None) -> int:
     """Les lancements du jour (UTC) : réussis ou échoués, ils comptent tous au plafond ``sessions_per_day``."""
     today = _day((now or datetime.now(UTC)).isoformat())
@@ -1291,11 +1306,8 @@ class WorkerLauncher:
             return GEMINI_HOST, ""  # l'hôte du projet : ni route sensible ni tâche V2 ne le quittent (palier fort)
         if self._policy.worker.host != OPENCODE_HOST:
             return self._host.name, ""
-        if sensitive.strong:
-            return self._host.name, f"route sensible : Claude Code au palier fort ({sensitive.reason})"
-        if classify(task) is Verifiability.V2:
-            return self._host.name, "tâche V2 : aucun verdict mécanique, le travail reste sur Claude Code"
-        return OPENCODE_HOST, ""
+        kept = claude_reason(task, sensitive)
+        return (self._host.name, kept) if kept else (OPENCODE_HOST, "")
 
     def _claim_host(self, host: str) -> str:
         if host == GEMINI_HOST:

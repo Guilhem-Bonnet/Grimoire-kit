@@ -17,6 +17,7 @@ import pytest
 
 from grimoire.core.exceptions import GrimoireMissionError
 from grimoire.missions.admission import QUOTA_CONSUMED_EVENT, HostReading, RouteRef
+from grimoire.missions.launch_gate import launch_refusal
 from grimoire.missions.launcher import LAUNCH_FAILED_EVENT, LAUNCHED_EVENT
 from grimoire.missions.schemas import DependencyKind, MissionTask, TaskDependency, TaskState
 from grimoire.missions.service import TaskService
@@ -320,6 +321,16 @@ def test_un_defer_quota_porte_le_retry_et_le_quota_est_bloquant(
     quota = _verif(plan, "quota")
     assert quota["verdict"] == "bloquant"
     assert ">= 150/100 tokens" in quota["detail"]
+
+
+def test_la_raison_est_la_phrase_du_terminal_et_de_la_page_depenses(
+    projet: Path, service: TaskService, mission: str
+) -> None:
+    _capacity(projet, "quota:\n  tokens_per_day: 100\n")
+    service.ledger.append_event(QUOTA_CONSUMED_EVENT, "x", "task", "test", {"tokens": 150})
+    plan = _plan(projet, _pret(service, mission, "au-dessus du quota").id)
+    assert plan["pret"] is False and plan["raison"] == launch_refusal(projet)
+    assert plan["raison"].startswith("Limite du jour atteinte (100 jetons).")
 
 
 def test_un_quota_illisible_rend_admission_et_quota_inconnus(

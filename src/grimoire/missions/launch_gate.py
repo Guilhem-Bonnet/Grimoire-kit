@@ -16,9 +16,11 @@ Les conversations de la personne, l'assistant du cockpit et les gestes de l'Atel
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -30,10 +32,11 @@ from grimoire.missions.breaker import read_breaker
 from grimoire.missions.liveness import DEFAULT_ACTIVE_WINDOW
 from grimoire.missions.pause import home_root, read_pause
 from grimoire.missions.quota_usage import kit_call_refusal
+from grimoire.missions.schemas import MissionTask
 from grimoire.missions.service import TaskService
 from grimoire.missions.usage_rules import SESSION_EVENTS, UNREAD_HOSTS, launch_session_key
 
-__all__ = ["Journals", "LaunchHeldError", "day_use", "find_journals", "launch_refusal", "limit_state"]
+__all__ = ["Journals", "LaunchHeldError", "day_use", "find_journals", "launch_refusal", "limit_state", "uncounted_refusal"]
 
 _LIFT = " Pour lever : une personne le fait dans le cockpit, avec la clé de contrôle."
 
@@ -57,15 +60,34 @@ class Journals:
     refused: set[str] = field(default_factory=set)
 
 
-def _entries(folder: Path, found: Journals) -> list[os.DirEntry[str]]:
+def _entries(folder: Path) -> list[os.DirEntry[str]] | None:
+    """Le contenu de *folder*, trié (vide s'il n'existe pas) ; ``None`` : il existe, mais il est fermé en lecture."""
     try:
         with os.scandir(folder) as scan:
             return sorted(scan, key=lambda entry: entry.name)
     except FileNotFoundError:
         return []
     except OSError:
-        found.refused.add(str(folder))
-        return []
+        return None
+
+
+def _children(session: os.DirEntry[str]) -> list[os.DirEntry[str]] | None:
+    """Les journaux des sous-agents d'une session ; ``None`` : fermés en lecture, ou derrière un lien (jamais parcouru)."""
+    subagents = Path(session.path) / "subagents"
+    try:
+        if session.is_symlink() or subagents.is_symlink():
+            return None if subagents.is_dir() else []
+        return _entries(subagents) if session.is_dir() else []
+    except OSError:
+        return None
+
+
+def _touched(folder: Path, cutoff: float) -> bool:
+    """Un fichier est entré dans ce dossier fermé depuis *cutoff* : sa date, sinon celle du dossier qui le cache."""
+    for seen in (folder, folder.parent):
+        with contextlib.suppress(OSError):
+            return seen.lstat().st_mtime >= cutoff
+    return True
 
 
 def _recent(entry: os.DirEntry[str], cutoff: float) -> bool:
@@ -77,31 +99,22 @@ def _recent(entry: os.DirEntry[str], cutoff: float) -> bool:
 
 def find_journals(directories: list[Path], cutoff: float) -> Journals:
     """Les journaux modifiés depuis *cutoff*. Les dossiers de sous-agents sont tous regardés : un parent peut être
-    immobile depuis la veille pendant que ses sous-agents travaillent."""
+    immobile depuis la veille pendant que ses sous-agents travaillent. Un dossier fermé où rien n'est entré depuis
+    *cutoff* est ignoré : sinon une vieille session retiendrait chaque journée."""
     found = Journals()
     for directory in directories:
-        for entry in _entries(directory, found):
+        entries = _entries(directory)
+        if entries is None and _touched(directory, cutoff):
+            found.refused.add(str(directory))
+        for entry in entries or ():
             if entry.name.endswith(".jsonl"):
                 if _recent(entry, cutoff):
                     found.journals.append((entry.name.removesuffix(".jsonl"), Path(entry.path)))
                 continue
-            if entry.is_symlink():
-                if (Path(entry.path) / "subagents").is_dir():
-                    found.refused.add(entry.name)  # un lien n'est jamais parcouru
-                continue
-            if not entry.is_dir():
-                continue
-            subagents = Path(entry.path) / "subagents"
-            try:
-                if subagents.is_symlink():
-                    raise OSError("lien")
-                children = _entries(subagents, found)
-            except OSError:
-                children = []
+            children = _children(entry)
+            if children is None and _touched(Path(entry.path) / "subagents", cutoff):
                 found.refused.add(entry.name)
-            if str(subagents) in found.refused:  # fermé en lecture : la session de ce nom est illisible
-                found.refused.add(entry.name)
-            for child in children:
+            for child in children or ():
                 if child.name.startswith("agent-") and child.name.endswith(".jsonl") and _recent(child, cutoff):
                     found.journals.append((entry.name, Path(child.path)))
     return found
@@ -163,24 +176,25 @@ def day_use(root: Path, now: datetime) -> admission.TokenUse:
     return admission._consumed_today(events, now, _live_sessions(home, launches, now) if launches else {})
 
 
-def _reset_hour(now: datetime) -> str:
-    """L'heure de cette machine à laquelle la journée (UTC) repart de zéro."""
+def _reset_when(now: datetime) -> str:
+    """« à 19 h » ou « demain à 19 h » : quand la journée (UTC) repart de zéro, à l'heure de cette machine."""
     local = datetime.combine(now.astimezone(UTC).date() + timedelta(days=1), datetime.min.time(), UTC).astimezone()
-    return f"{local.hour} h" + (f" {local.minute:02d}" if local.minute else "")
+    hour = f"à {local.hour} h" + (f" {local.minute:02d}" if local.minute else "")
+    return hour if local.date() == now.astimezone().date() else f"demain {hour}"
 
 
 def reached_message(tokens_per_day: int, now: datetime) -> str:
     """Ce qui retient, jusqu'à quand, et le geste qui débloque : la même phrase au terminal et sur la page."""
     return (
-        f"Limite du jour atteinte ({f'{tokens_per_day:,}'.replace(',', ' ')} jetons). Elle repart de zéro à "
-        f"{_reset_hour(now)}, heure de cette machine. Pour continuer avant : relève-la dans le cockpit, page Dépenses."
+        f"Limite du jour atteinte ({f'{tokens_per_day:,}'.replace(',', ' ')} jetons). Elle repart de zéro "
+        f"{_reset_when(now)}, heure de cette machine. Pour continuer avant : relève-la dans le cockpit, page Dépenses."
     )
 
 
 def unknown_message(now: datetime) -> str:
     return (
-        "Consommation du jour inconnue : la limite du jour retient les lancements jusqu'à "
-        f"{_reset_hour(now)}, heure de cette machine. Pour continuer avant : retire la limite dans le cockpit, page Dépenses."
+        "Consommation du jour inconnue : la limite du jour retient les lancements. Elle repart de zéro "
+        f"{_reset_when(now)}, heure de cette machine. Pour continuer avant : retire la limite dans le cockpit, page Dépenses."
     )
 
 
@@ -193,6 +207,41 @@ def limit_state(capacity: admission.Capacity, used: admission.TokenUse) -> tuple
     return reached, not reached and partial and capacity.on_unknown == admission.ON_UNKNOWN_REFUSE
 
 
+def _uncounted_host(capacity: admission.Capacity, host: str) -> str:
+    """Pourquoi un outil dont Grimoire ne lit pas les jetons ne part pas sous une limite (``""`` : il peut partir)."""
+    if capacity.unlimited or host not in UNREAD_HOSTS or capacity.on_unknown != admission.ON_UNKNOWN_REFUSE:
+        return ""
+    return (
+        f"Grimoire ne sait pas compter les jetons {'d’' if host[0] in 'aeiouy' else 'de '}{host}. Sous une limite par "
+        "jour, il ne le lance pas. Retire la limite, ou fais partir la tâche avec un autre outil."
+    )
+
+
+def uncounted_refusal(root: Path) -> Callable[[MissionTask], str] | None:
+    """Ce qui écarte de la file une tâche que son outil ferait refuser à chaque passage (``None`` : rien).
+
+    Admise puis refusée au lancement, elle garderait une place que la suivante, sur Claude Code, pourrait prendre.
+    """
+    # Imports tardifs : le lanceur importe ce module.
+    from grimoire.missions.launcher import claude_reason
+    from grimoire.missions.orchestrator_policy import load_orchestrator_policy
+    from grimoire.missions.sensitive_route import sensitive_route_for
+    from grimoire.missions.worker_host import OPENCODE_HOST
+
+    policy = load_orchestrator_policy(root).policy
+    if policy is None or not policy.worker.enabled:
+        return None
+    worker = policy.worker
+    if not (reason := _uncounted_host(admission.load_capacity(root), worker.host)):
+        return None
+
+    def refused(task: MissionTask) -> str:
+        moves = worker.host == OPENCODE_HOST and claude_reason(task, sensitive_route_for(task, policy))
+        return "" if moves else reason
+
+    return refused
+
+
 def launch_refusal(root: Path, *, task_id: str = "", now: datetime | None = None, host: str = "") -> str:
     """Pourquoi l'appel de modèle ne part pas (``""`` : il peut partir). Lecture seule, échec fermé."""
     moment = now or datetime.now(UTC)
@@ -200,7 +249,7 @@ def launch_refusal(root: Path, *, task_id: str = "", now: datetime | None = None
         home = home_root(root)
         ledger = TaskService(home).ledger_root / "events.jsonl"
         if os.path.lexists(ledger) and not ledger.is_file():
-            return f"ledger présent mais illisible : aucun lancement tant qu'il n'est pas réparé.{_LIFT}"
+            return f"Le journal des tâches ne se lit pas ({ledger}) : Grimoire ne lance rien tant qu'il n'est pas réparé."
         pause = read_pause(home)
         if pause.mode_for(task_id or None) is not None:
             return f"lancements bloqués : {pause.reason_for(task_id or None)}.{_LIFT}"
@@ -209,18 +258,26 @@ def launch_refusal(root: Path, *, task_id: str = "", now: datetime | None = None
             return f"disjoncteur ouvert : {breaker.reason}.{_LIFT}"
         capacity = admission.load_capacity(home)
         if error := capacity.error_for("quota"):
-            return f"limite du jour illisible ({error}) : aucun lancement tant qu'elle n'est pas réparée.{_LIFT}"
+            return (
+                f"La limite du jour ne se lit pas ({admission.CAPACITY_FILE.as_posix()} : {error}). Grimoire ne lance rien "
+                "tant que ce fichier n'est pas réparé."
+            )
+        if uncounted := _uncounted_host(capacity, host):
+            return uncounted
         if not capacity.unlimited:
-            if host in UNREAD_HOSTS and capacity.on_unknown == admission.ON_UNKNOWN_REFUSE:
-                return (
-                    f"Grimoire ne sait pas compter les jetons de {host}. Sous une limite par jour, il ne le lance pas. "
-                    "Retire la limite, ou choisis un autre outil."
-                )
             reached, unknown = limit_state(capacity, day_use(home, moment))
             if reached:
                 return reached_message(int(capacity.tokens_per_day), moment)
             if unknown:
                 return unknown_message(moment)
         return kit_call_refusal(home, now=moment)
+    except PermissionError as exc:
+        return (
+            f"Grimoire n'a pas le droit de lire {exc.filename or 'un de ses fichiers'}. Sans lui, il ne peut pas vérifier "
+            "la limite du jour, donc il ne lance rien. Rends-lui l'accès, puis recommence."
+        )
     except Exception as exc:  # une garde qui ne sait pas lire refuse
-        return f"contrôle avant lancement impossible ({type(exc).__name__}) : aucun lancement."
+        return (
+            f"Grimoire n'a pas pu vérifier la limite du jour ({type(exc).__name__} : {exc}), donc il ne lance rien. "
+            "`grimoire doctor` aide à trouver ce qui est abîmé."
+        )

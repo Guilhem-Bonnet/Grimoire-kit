@@ -428,6 +428,18 @@ def test_launches(tmp_path: Path, pause: str | None, expected: tuple[bool, str])
     assert (launches["allowed"], launches["blocked_by"]) == expected
 
 
+@pytest.mark.parametrize(("timed", "said"), [(False, "Rien ne se lance tout seul"), (True, "peut lancer des agents")])
+def test_allowed_launches_say_whether_anything_starts_by_itself(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, timed: bool, said: str
+) -> None:
+    root = _project(tmp_path, "alpha")
+    _register(root)
+    monkeypatch.setattr(workspace_depenses.workspace_pilotage, "_timer_view", lambda _root: {"installed": timed})
+
+    assert said in _view(root)["launches"]["sentence"]
+    assert said in _view(root, project="*")["launches"]["sentence"]
+
+
 def test_running_counts_live_kit_and_claimed_sessions(tmp_path: Path) -> None:
     root = _project(tmp_path, "alpha")
     _journal(root, "live", _line("m1", "2026-12-25T11:59:00Z"))

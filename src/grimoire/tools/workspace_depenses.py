@@ -227,13 +227,15 @@ def _blocked(by: str, sentence: str, *, mode: str = "", author: str = "") -> dic
     return {"allowed": False, "blocked_by": by, "sentence": sentence, "mode": mode, "author": author}
 
 
-_ALLOWED: dict[str, Any] = {
-    "allowed": True,
-    "blocked_by": "",
-    "sentence": "Grimoire peut lancer des agents tout seul.",
-    "mode": "",
-    "author": "",
-}
+def _allowed(*roots: Path) -> dict[str, Any]:
+    """Rien ne bloque : la phrase dit si quelque chose peut partir seul, comme la page Projets (minuterie posée ou non)."""
+    timed = any(workspace_pilotage._timer_view(root)["installed"] for root in roots)
+    sentence = (
+        "Grimoire peut lancer des agents tout seul."
+        if timed
+        else "Rien ne se lance tout seul pour l'instant : Grimoire attend tes demandes."
+    )
+    return {"allowed": True, "blocked_by": "", "sentence": sentence, "mode": "", "author": ""}
 
 
 def _project_launches(root: Path) -> dict[str, Any]:
@@ -252,7 +254,7 @@ def _project_launches(root: Path) -> dict[str, Any]:
         )
     if read_breaker(home).open:
         return _blocked("failures", "Bloqués pour ce projet après plusieurs échecs.")
-    return dict(_ALLOWED)
+    return _allowed(home)
 
 
 # ── La lecture ───────────────────────────────────────────────────────────────
@@ -355,7 +357,7 @@ def depenses_view(
     lines.sort(key=lambda row: (-row["tokens"], row["name"]))
 
     if everything:
-        launches = _machine_launches() or dict(_ALLOWED)
+        launches = _machine_launches() or _allowed(*(home_root(root.path) for root in roots))
         launches["blocked_projects"] = sum(1 for row in lines if row["blocked"]) if launches["allowed"] else 0
     else:
         launches = _project_launches(project_root)

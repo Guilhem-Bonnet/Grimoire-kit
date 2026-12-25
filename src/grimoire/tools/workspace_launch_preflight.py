@@ -46,6 +46,7 @@ from grimoire.missions.admission import (
     read_host,
 )
 from grimoire.missions.dispatch_advice import dispatch_advice
+from grimoire.missions.launch_gate import launch_refusal, uncounted_refusal
 from grimoire.missions.launcher import Exec, default_exec
 from grimoire.missions.ledger_rules import unclosed_blockers
 from grimoire.missions.orchestrator_policy import PolicyRead, WorkerRole, load_orchestrator_policy
@@ -421,7 +422,7 @@ def launch_preflight_full(
         service.ledger, capacity, now=moment, host=probe(),
         # La même lecture de route que `queue_plan` (K9) — jamais écrite.
         route_of=route_of if route_of is not None else service._route_ref,
-        autonomous=autonomous, pause=read_pause(service.home_root),
+        autonomous=autonomous, pause=read_pause(service.home_root), refuse_of=uncounted_refusal(service.home_root),
     )
     tasks = {t.id: t for t in service.ledger.list_tasks()}
     read = load_orchestrator_policy(service.home_root)
@@ -441,8 +442,9 @@ def launch_preflight_full(
     ]
     modele, model = _modele(read, _route_of(plan, task.id), task, service.home_root)
     bad = [v for v in verifications if v["verdict"] in _NOT_READY]
-    pret = not bad
-    raison = "toutes les vérifications passent" if pret else f"{bad[0]['libelle']} : {bad[0]['detail']}"
+    held = launch_refusal(service.home_root, task_id=task.id, now=moment)  # la phrase du terminal et de la page Dépenses
+    pret = not bad and not held
+    raison = held or ("toutes les vérifications passent" if pret else f"{bad[0]['libelle']} : {bad[0]['detail']}")
     payload = {
         "task_id": task.id,
         "titre": task.title,

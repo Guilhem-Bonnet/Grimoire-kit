@@ -81,7 +81,7 @@ def launch_apply(
             empreinte=pre.payload["empreinte"],
         )
     if not pre.payload["pret"]:
-        return _refus(task.id, f"plan pas prêt : {pre.payload['raison']}")
+        return _refus(task.id, str(pre.payload["raison"]))
     if pre.policy.policy is None:
         return _refus(task.id, f"politique d'orchestration illisible : {pre.policy.error}")
     admit = next((a for a in pre.plan.admitted if a.task_id == task.id), None)

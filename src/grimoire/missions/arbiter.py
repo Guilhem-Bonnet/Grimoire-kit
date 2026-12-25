@@ -57,6 +57,7 @@ from grimoire.missions.launcher import (
     default_exec,
     launched_sessions,
     resolve_background_session,
+    resume_host,
     resume_worker,
     session_env,
     tier_model,
@@ -1131,7 +1132,7 @@ class ArbiterStage:
                               request.id, decision.decision)
 
     def _worker_host(self, task_id: str) -> str:
-        return str((launched_sessions(self._service).get(task_id) or {}).get("host") or "")
+        return resume_host(self._service, task_id, launched_sessions(self._service).get(task_id) or {})
 
     def _fallback(self, request: ArbitrationRequest, why: str, *, analysis: str = "") -> ArbiterOutcome:
         """Le JSON invalide, la confiance basse ou le silence rendent la question à l'humain, l'analyse jointe."""
