@@ -8,6 +8,7 @@ Captures : ``GRIMOIRE_E2E_CAPTURES=<dossier>``.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import time
@@ -228,3 +229,38 @@ def test_captures(opened, scheme: str, width: int, technical: bool) -> None:  # 
     page.goto("about:blank")
     liste = opened(scheme=scheme, width=width, technical=technical, hash_="#travail?view=liste")
     _capture(liste, f"{prefix}-liste")
+
+
+def test_l_etat_garde_le_mot_du_tableau_et_les_details_ajoutent_la_colonne_fine(opened) -> None:  # type: ignore[no-untyped-def]
+    for technical, proposed in ((False, "À faire"), (True, "À faire · Proposée")):
+        liste = opened(technical=technical, hash_="#travail?view=liste")
+        row = liste.locator(".ex-list tbody tr", has_text="Ajouter la liste de courses")
+        expect(row.locator("td").nth(1)).to_have_text(proposed, use_inner_text=True)
+        liste.goto("about:blank")
+        page = opened(technical=technical)
+        _card(page, "Ajouter la liste de courses").click()
+        expect(page.locator("#inspector-body .ex-insp-head .badge")).to_have_text(proposed, use_inner_text=True)
+        page.goto("about:blank")
+
+
+def test_les_pastilles_de_presence_parlent_comme_les_cartes(opened) -> None:  # type: ignore[no-untyped-def]
+    page = opened(technical=True)
+    words = [c.split("\n")[0].strip() for c in page.locator("[data-role='presence-filter'] button.chip").all_inner_texts()]
+    assert [w.rstrip("0123456789 ") for w in words] == ["Dernier signe récent", "Sans nouvelles", "Interrompue", "Bloquée", "Personne n’y travaille"]
+
+
+def test_un_passage_declare_donne_son_bouton_reglage_eteint(opened) -> None:  # type: ignore[no-untyped-def]
+    # `grimoire init` ne déclare aucune porte : on rend au détail le passage qu'un projet au standard déclare.
+    page = opened()
+
+    def declared(route) -> None:  # type: ignore[no-untyped-def]
+        response = route.fetch()
+        route.fulfill(response=response, json={**response.json(), "next_moves_require": {"ready": ["acceptance_criteria"]}})
+
+    page.route(re.compile(r".*/api/workspace/tasks/GAO-ajouter[^/?]*(\?.*)?$"), declared)
+    _card(page, "Ajouter la liste de courses").click()
+    body = page.locator("#inspector-body")
+    expect(body.get_by_role("button", name="Marquer prête")).to_be_visible()
+    expect(body.locator("[data-role='gates']")).to_be_hidden()
+    assert body.evaluate("(el) => el.scrollHeight - el.clientHeight") <= 1
+    _capture(page, "eteint-detail-bouton")

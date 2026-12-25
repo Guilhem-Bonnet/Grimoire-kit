@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { isTechnicalView, missingWords, requester, sinceWords, situation, urgentPriority } from '../../web/workspace/spaces/travail-logic.js';
+import { isTechnicalView, missingWords, requester, sinceWords, situation, stateWords, urgentPriority } from '../../web/workspace/spaces/travail-logic.js';
 
 const NOW = Date.parse('2026-12-25T12:00:00');
 const ago = (minutes) => new Date(NOW - minutes * 60000).toISOString();
@@ -68,4 +68,11 @@ test('seule une priorité haute ou critique se montre', () => {
   assert.equal(urgentPriority({ effective_priority: 'critical' }), true);
   assert.equal(urgentPriority({ effective_priority: 'medium' }), false);
   assert.equal(urgentPriority({}), false);
+});
+
+test('les colonnes fines ne sont qu’une précision du mot du tableau', () => {
+  assert.deepEqual(stateWords('proposed'), ['À faire', 'Proposée']);
+  assert.deepEqual(stateWords('ready'), ['À faire', 'Prête']);
+  assert.deepEqual(stateWords('released'), ['Fait', 'Publiée']);
+  assert.deepEqual(stateWords('review'), ['À vérifier', '']);
 });

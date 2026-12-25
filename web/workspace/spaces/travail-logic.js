@@ -100,3 +100,30 @@ export function situation(task, now = Date.now()) {
   if (task.board === 'review') return say('Travail fini, à vérifier', { icon: 'microscope' });
   return presenceSituation(task.presence || {}, now);
 }
+
+/** Les noms des huit colonnes du ledger. */
+export const COLUMN_LABEL = {
+  proposed: 'Proposée', ready: 'Prête', in_progress: 'En cours', blocked: 'Bloquée',
+  // `archived` ne reçoit que des tâches annulées (`_TO_BOARD` : CANCELLED → archived).
+  review: 'À vérifier', accepted: 'Acceptée', released: 'Publiée', archived: 'Annulée',
+};
+const BOARD_WORD = { proposed: 'À faire', ready: 'À faire', accepted: 'Fait', released: 'Fait' };
+
+/** [le mot du tableau, la colonne fine qu'ajoutent les détails techniques ('' si elle ne précise rien)]. */
+export function stateWords(board) {
+  const fine = COLUMN_LABEL[board] || board;
+  return BOARD_WORD[board] ? [BOARD_WORD[board], fine] : [fine, ''];
+}
+
+// Les cinq présences d'une carte ouverte, dans l'ordre du cahier de vivacité
+// (§2) : un glyphe (la forme), un mot, un ton qui ne fait que doubler la forme.
+// « Bloquée » garde ses lignes d'attente (glyphe `user`/`hourglass`) : elle n'a
+// pas de ligne de présence en plus.
+export const PRESENCE_UI = {
+  working: { word: 'Dernier signe récent', icon: 'i-session-live', tone: 'acc' },
+  silent: { word: 'Sans nouvelles', icon: 'i-session-idle', tone: '' },
+  resume: { word: 'Interrompue', icon: 'i-session-resume', tone: 'warn' },
+  blocked: { word: 'Bloquée', icon: 'hourglass', tone: 'warn' },
+  none: { word: 'Personne n’y travaille', icon: 'i-session-unknown', tone: '' },
+};
+export const PRESENCE_ORDER = ['working', 'silent', 'resume', 'blocked', 'none'];

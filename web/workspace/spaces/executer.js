@@ -65,18 +65,6 @@ const askMe = { on: false };
 // module comme `askMe`. Vide = toutes les cartes ouvertes.
 const presenceFilter = { state: '' };
 
-// Les cinq présences d'une carte ouverte, dans l'ordre du cahier de vivacité
-// (§2) : un glyphe (la forme), un mot, un ton qui ne fait que doubler la forme.
-// « Bloquée » garde ses lignes d'attente (glyphe `user`/`hourglass`) : elle n'a
-// pas de ligne de présence en plus.
-const PRESENCE_UI = {
-  working: { word: 'En cours', icon: 'i-session-live', tone: 'acc' },
-  silent: { word: 'Sans nouvelles', icon: 'i-session-idle', tone: '' },
-  resume: { word: 'À reprendre', icon: 'i-session-resume', tone: 'warn' },
-  blocked: { word: 'Bloquée', icon: 'hourglass', tone: 'warn' },
-  none: { word: 'Personne dessus', icon: 'i-session-unknown', tone: '' },
-};
-const PRESENCE_ORDER = ['working', 'silent', 'resume', 'blocked', 'none'];
 // Tentatives avant « tentatives épuisées » (grimoire.missions.lease.MAX_ATTEMPTS).
 const RESUME_MAX_ATTEMPTS = 3;
 const presenceOf = (t) => (t.presence && t.presence.state) || '';
@@ -107,7 +95,7 @@ import {
 import { agoText, costText, durationText } from '../live.js';
 import { activityBlockAsync } from '../activity.js';
 import { DONE_RECENT_LIMIT, splitRecent } from './board-split.js';
-import { isTechnicalView, missingWords, requester, requesterName, sinceWords, situation, urgentPriority } from './travail-logic.js';
+import { isTechnicalView, missingWords, requester, requesterName, sinceWords, situation, stateWords, urgentPriority, COLUMN_LABEL, PRESENCE_ORDER, PRESENCE_UI } from './travail-logic.js';
 import { renderSessionInspector, renderSessions } from './sessions.js';
 import { newTaskBlock, newTaskButton } from './task-create.js';
 import { appendQuestionV2, isV2 } from './decision-card.js';
@@ -115,11 +103,14 @@ import { pilotJournalBlock } from './pilote-journal.js';
 import { ideaBlock, ideaButton, requestIdeaFocus } from './task-intake.js';
 import { el as rcEl, plural as rcPlural, receiptMeta, replayControl, servedList, whenText } from './recall-receipt.js';
 
-const COLUMN_LABEL = {
-  proposed: 'Proposée', ready: 'Prête', in_progress: 'En cours', blocked: 'Bloquée',
-  // `archived` ne reçoit que des tâches annulées (`_TO_BOARD` : CANCELLED → archived).
-  review: 'À vérifier', accepted: 'Acceptée', released: 'Publiée', archived: 'Annulée',
-};
+// Le mot du tableau, toujours ; la colonne fine en plus avec les détails techniques.
+function stateNode(className, task) {
+  const waiting = task.status === 'waiting' && task.waiting;
+  const [word, fine] = waiting ? [waitingText(task.waiting), ''] : stateWords(task.board);
+  const node = text('span', className, word);
+  if (fine) node.append(text('span', 'tech-only', ` · ${fine}`));
+  return node;
+}
 // Board à 4 colonnes : regroupement des 8 états du standard. Les colonnes
 // repliées sont nommées sous le titre, jamais tues (revue §4.3). Une tâche
 // annulée n'est pas faite : elle a sa propre colonne, repliée par défaut.
@@ -1097,7 +1088,7 @@ function renderList(root, ctx, tasks, onSelect, portfolio = false, isSelected = 
     const waitingNow = task.status === 'waiting' && task.waiting;
     stateCell.append(row(
       dot(waitingNow ? 'warn' : (task.board === 'blocked' ? 'bad' : (task.board === 'accepted' || task.board === 'released' ? 'ok' : ''))),
-      text('span', null, waitingNow ? waitingText(task.waiting) : (COLUMN_LABEL[task.board] || task.board)),
+      stateNode(null, task),
     ));
     tr.append(stateCell);
     if (portfolio) {
@@ -2707,7 +2698,6 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
 
   // ── En-tête : identifiant, état, titre ──────────────────────────────────
   const waitingNow = detail.status === 'waiting' && detail.waiting;
-  const stateLabel = waitingNow ? waitingText(detail.waiting) : (COLUMN_LABEL[detail.board] || detail.board);
   const head = document.createElement('div');
   head.className = 'ex-insp-head';
   // P74 : le préfixe interne quitte aussi le titre de l'inspecteur ; il reste
@@ -2715,7 +2705,7 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
   const { title: shownTitle, ref: titleRef } = titleParts(detail.title || detail.id);
   const headRow = row(
     text('span', 'lbl mono tech-only', detail.id),
-    badge(stateLabel, waitingNow ? 'warn' : STATE_TONE[detail.board]),
+    stateNode(`badge ${(waitingNow ? 'warn' : STATE_TONE[detail.board]) || ''}`, detail),
   );
   headRow.classList.add('ex-insp-idrow');
   if (titleRef) {
