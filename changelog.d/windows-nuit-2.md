@@ -1,5 +1,4 @@
 - fix(init): sous Windows, `grimoire init` garde les fins de ligne de ton `.gitignore`, et `grimoire uninstall` le rend tel qu'il était
-- fix(cli): `grimoire doctor` ne plante plus quand un dossier du PATH n'existe pas
 - fix(orchestrateur): un worker Gemini CLI très bref n'est plus abandonné quand sa session finit au moment où Grimoire la lit
 - fix(atelier): sous Windows, le délai d'un moteur `https` compte aussi le chargement des certificats du système
 - fix(hosts): sous Windows, la capture d'une sonde d'hôte masque aussi ton dossier personnel écrit avec des « / »
