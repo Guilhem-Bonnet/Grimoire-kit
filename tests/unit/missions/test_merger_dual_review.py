@@ -273,7 +273,7 @@ def test_les_deux_listes_couvrent_exactement_les_chemins_reserves_de_main() -> N
         "src/grimoire/tools/__init__.py", "src/grimoire/tools/forge_http.py", "src/grimoire/tools/human_gesture.py",
         "src/grimoire/tools/page_security.py", "src/grimoire/tools/request_guard.py",
         "src/grimoire/tools/workspace_accept_merged.py", "src/grimoire/tools/workspace_depenses.py",
-        "src/grimoire/tools/workspace_fleet_live.py",
+        "src/grimoire/tools/workspace_fleet_live.py", "src/grimoire/missions/call_usage.py",
         "src/grimoire/tools/workspace_pilotage.py", "src/grimoire/tools/workspace_providers_write.py",
         "src/grimoire/tools/workspace_routes.py",
         "src/grimoire/tools/workspace_work.py", "src/grimoire/tools/workspace_write_guard.py",

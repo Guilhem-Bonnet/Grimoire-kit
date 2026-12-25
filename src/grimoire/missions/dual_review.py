@@ -165,6 +165,7 @@ HUMAN_ONLY_PATHS: tuple[str, ...] = (
     # … le contrôle avant tout lancement (pause, limite du jour) : un worker ne réécrit pas ce qui le retient
     "src/grimoire/missions/launch_gate.py", "src/grimoire/missions/launch_gate/*",
     "src/grimoire/tools/workspace_fleet_live.py",  # son lecteur des journaux : ce qui compte la consommation
+    "src/grimoire/missions/call_usage.py",  # et le compte des appels directs
     "src/grimoire/missions/worker_host.py", "src/grimoire/missions/worker_lifecycle.py",
     "src/grimoire/missions/worker_guard.py", "src/grimoire/missions/gemini_host.py",
     "src/grimoire/missions/gemini_lifecycle.py",
