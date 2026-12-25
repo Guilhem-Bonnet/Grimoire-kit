@@ -31,6 +31,7 @@ from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 from ruamel.yaml.util import load_yaml_guess_indent
 
+from grimoire.core.exceptions import GrimoireMissionError
 from grimoire.core.fsio import atomic_write
 from grimoire.missions import admission
 from grimoire.missions.breaker import read_breaker
@@ -44,7 +45,7 @@ from grimoire.tools.chat_journal import ChatJournal
 from grimoire.tools.cost_model import MODEL_RATES, rates_cost_usd
 from grimoire.tools.human_gesture import require_human_key
 from grimoire.tools.model_catalog import normalize_model_id
-from grimoire.tools.project_registry import refuse_foreign_body
+from grimoire.tools.project_registry import load_registry, refuse_foreign_body
 from grimoire.tools.workspace_fleet_copilot import journals_by_root
 from grimoire.tools.workspace_fleet_ledger import _Ledger
 from grimoire.tools.workspace_work import claude_projects_dir
@@ -59,9 +60,12 @@ SOURCES = ("conversations", "assistant", "grimoire")
 
 _LEDGER_NOTE = "La liste des sessions lancées par Grimoire est illisible : la répartition peut être fausse."
 _COPILOT_NOTE = "Les sessions GitHub Copilot ne sont pas comptées ici."
+_DAMAGED_NOTE = "Des lignes n’ont pas pu être lues : le total est un minimum."
+_SUBFOLDER_NOTE = "Des conversations ouvertes dans un sous-dossier ne sont pas comptées."
+_SAVE_ERROR = "La limite n'a pas pu être enregistrée (disque plein ou dossier protégé). Rien n'a changé."
 _CAP_ERROR = (
     "Le réglage de la limite est illisible (_grimoire/standard/capacity.yaml) : "
-    "Grimoire ne lance rien tant qu'il n'est pas réparé."
+    "Grimoire ne commence aucune nouvelle tâche tout seul tant qu'il n'est pas réparé."
 )
 
 
@@ -182,20 +186,48 @@ def _find(directories: list[Path], cutoff: float) -> _Found:
     return found
 
 
-def _projects_dirs(roots: list[Any]) -> list[tuple[Any, list[Path]]]:
-    """Les dossiers de journaux de chaque projet ; un dossier ne compte que pour un seul (le nom le plus précis)."""
+def _projects_dirs(roots: list[Any], others: list[Any]) -> tuple[list[tuple[Any, list[Path]]], list[Path]]:
+    """Les dossiers de journaux de chaque projet de *roots*, puis ceux qui ne sont à aucun projet connu.
+
+    Un dossier ne compte que pour un seul projet, celui au chemin le plus long parmi *roots* et *others*.
+    """
     base = claude_projects_dir()
     try:
         listing = [entry for entry in base.iterdir() if entry.is_dir()]
     except OSError:
         listing = []
     owner: dict[Path, Any] = {}
-    for root in roots:
+    for root in [*roots, *others]:
         for directory in fleet._project_dirs(base, root, listing):
             previous = owner.get(directory)
-            if previous is None or len(root.slug) > len(previous.slug):
+            if previous is None or len(fleet._slug_for(root.path)) > len(fleet._slug_for(previous.path)):
                 owner[directory] = root
-    return [(root, [d for d, mine in owner.items() if mine.path == root.path]) for root in roots]
+    mine = [(root, [d for d, who in owner.items() if who.path == root.path]) for root in roots]
+    return mine, [directory for directory in listing if directory not in owner]
+
+
+def _uncounted(roots: list[Any], unowned: list[Path], cutoff: float, *, everything: bool) -> list[str]:
+    """Ce qui a consommé aujourd'hui sans entrer dans le total : projet disparu, sous-dossier d'un projet."""
+
+    def busy(path: Path) -> bool:
+        slug = fleet._slug_for(path)
+        matching = [d for d in unowned if d.name == slug or d.name.startswith(f"{slug}-")]
+        return bool(_find(matching, cutoff).journals)
+
+    notes: list[str] = []
+    if everything:
+        paths = [Path(str(entry["path"])) for entry in load_registry() if entry.get("path")]
+        gone = sum(1 for path in paths if not path.is_dir() and busy(path))
+        if gone == 1:
+            notes.append("1 projet enregistré n’a plus son dossier : sa consommation n’est pas comptée.")
+        elif gone:
+            notes.append(f"{gone} projets enregistrés n’ont plus leur dossier : leur consommation n’est pas comptée.")
+    for root in roots:
+        with contextlib.suppress(OSError):
+            if any(child.is_dir() and busy(child) for child in root.path.iterdir()):
+                notes.append(_SUBFOLDER_NOTE)
+                break
+    return notes
 
 
 # ── Limite et lancements ─────────────────────────────────────────────────────
@@ -239,11 +271,11 @@ def _machine_launches() -> dict[str, Any] | None:
 
     path = global_pause_path()
     flag = read_flag(path, SCOPE_GLOBAL) if path is not None else None
-    if flag is None:
+    if flag is None or flag.tasks:  # une pause de quelques tâches ne bloque pas le reste
         return None
     return _blocked(
         "machine",
-        "Bloqués sur tous tes projets : Grimoire ne lance rien.",
+        "Bloqués sur tous tes projets : Grimoire ne lance rien tout seul.",
         mode=flag.mode,
         author=workspace_pilotage._flag_view(flag)["author"],
     )
@@ -268,8 +300,8 @@ def _project_launches(root: Path) -> dict[str, Any]:
     if (machine := _machine_launches()) is not None:
         return machine
     state = read_pause(home)
-    if state.flags:
-        flag = state.flags[0]
+    if flags := [flag for flag in state.flags if not flag.tasks]:
+        flag = flags[0]
         return _blocked(
             "project",
             "Bloqués pour ce projet seulement.",
@@ -308,7 +340,9 @@ def depenses_view(
     notes: list[str] = []
     undated = False
 
-    for root, directories in _projects_dirs(roots):
+    everything = project == "*"
+    projects, unowned = _projects_dirs(roots, fleet._roots(project_root, "*"))
+    for root, directories in projects:
         ledger = _Ledger(root.path)
         if ledger.failed and _LEDGER_NOTE not in notes:
             notes.append(_LEDGER_NOTE)
@@ -324,6 +358,8 @@ def depenses_view(
                 ignored.add((root.slug, session))
                 continue
             undated = undated or journal.undated
+            if journal.damaged and _DAMAGED_NOTE not in notes:
+                notes.append(_DAMAGED_NOTE)
             last_at[session] = max(last_at.get(session, ""), journal.last_at)
             if ledger.launched_by_kit(session):
                 source = "grimoire"
@@ -363,6 +399,7 @@ def depenses_view(
     copilot, copilot_ignored = journals_by_root(location, [root.path for root in roots], cutoff=day_start.timestamp())
     if copilot or copilot_ignored:
         notes.append(_COPILOT_NOTE)
+    notes += _uncounted(roots, unowned, cutoff, everything=everything)
 
     bounded = bool(ignored) or bool(notes) or undated
     cost, cost_status = total.price(bounded=bounded)
@@ -375,12 +412,17 @@ def depenses_view(
     shown.sort(key=lambda row: -row["tokens"])
     lines.sort(key=lambda row: (-row["tokens"], row["name"]))
 
-    everything = project == "*"
     if everything:
         launches = _machine_launches() or dict(_ALLOWED)
         launches["blocked_projects"] = sum(1 for row in lines if row["blocked"]) if launches["allowed"] else 0
     else:
         launches = _project_launches(project_root)
+    cap = None if everything else _cap_view(project_root, moment)
+    if cap and launches["allowed"]:
+        if cap["error"]:
+            launches["sentence"] = "Autorisés, mais retenus : le réglage de la limite est illisible."
+        elif cap["reached"] or cap["holds_on_unknown"]:
+            launches["sentence"] = "Autorisés, mais retenus par la limite du jour pour les nouvelles tâches."
     return {
         "day_start": day_start.isoformat(),
         "resets_at": (day_start + timedelta(days=1)).isoformat(),
@@ -395,7 +437,7 @@ def depenses_view(
         "cost_status": cost_status,
         "sources": shown,
         "projects": lines,
-        "cap": None if everything else _cap_view(project_root, moment),
+        "cap": cap,
         "launches": launches,
         "running": len(running),
         "ignored": len(ignored),
@@ -412,7 +454,7 @@ def _get(project_root: Path, query: dict[str, list[str]]) -> Any:
     # La sonde d'hôte vit dans ``workspace_routes``, mémorisée avec celle de la vue Sessions — import tardif.
     from grimoire.tools.workspace_routes import _host_entries
 
-    project = "*" if query.get("all") else next(iter(query.get("project") or []), None)
+    project = "*" if (query.get("all") or [""])[0] == "1" else next(iter(query.get("project") or []), None)
     return depenses_view(project_root, project=project, probe=_host_entries())
 
 
@@ -462,6 +504,18 @@ def set_limit(project_root: Path, body: dict[str, Any]) -> Any:
     home = home_root(project_root)
     if not (home / "_grimoire").is_dir():
         raise ValueError("ce dossier n'est pas un projet Grimoire : il n'y a pas de limite à y écrire")
+    try:
+        previous = _store(home, wanted)
+    except (OSError, GrimoireMissionError) as exc:
+        raise CapacityConflictError(_SAVE_ERROR) from exc
+    journaled = workspace_pilotage._journal(
+        project_root, "quota_limit", scope="project", tokens_per_day=wanted, previous=previous
+    )
+    return {"tokens_per_day": wanted, "previous": previous, "journaled": journaled}
+
+
+def _store(home: Path, wanted: int | str) -> int | str:
+    """Écrit la limite sous le verrou du fichier et rend celle d'avant."""
     path = home / admission.CAPACITY_FILE
     refusal = "capacity.yaml illisible ou inattendu : il n'est pas réécrit, répare-le puis recommence"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -483,13 +537,10 @@ def set_limit(project_root: Path, body: dict[str, Any]) -> Any:
             written = _rewritten(text, wanted)
             check = YAML(typ="safe").load(written)
             admission._parse_quota(check["quota"])
-        except (YAMLError, OSError, UnicodeDecodeError, TypeError, KeyError, admission.CapacityError) as exc:
+        except (YAMLError, OSError, UnicodeDecodeError, TypeError, KeyError, AttributeError, admission.CapacityError) as exc:
             raise CapacityConflictError(refusal) from exc
         atomic_write(path, written)
-    journaled = workspace_pilotage._journal(
-        project_root, "quota_limit", scope="project", tokens_per_day=wanted, previous=previous
-    )
-    return {"tokens_per_day": wanted, "previous": previous, "journaled": journaled}
+    return previous
 
 
 GET_ROUTES = {f"{PREFIX}depenses": _get}

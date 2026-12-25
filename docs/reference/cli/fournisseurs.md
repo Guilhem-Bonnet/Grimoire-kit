@@ -506,7 +506,8 @@ La clôture, l'annulation, l'échec ou le retour à `ready` le rendent. Si la fi
 n'est pas observable, le créneau reste pris et visible dans `queue plan` jusqu'à `queue release`.
 
 **La régler** : dans le cockpit, page **Configuration › Dépenses** (consommation du jour, choix de la limite, clé de
-contrôle). Le fichier `capacity.yaml` reste la source ; la page y écrit `quota.tokens_per_day` sans toucher au reste.
+contrôle). Le fichier `capacity.yaml` reste la source ; la page y écrit `quota.tokens_per_day`
+sans perdre les commentaires ni les autres réglages (la mise en forme peut changer).
 
 **Quota** : `unlimited` est la valeur par défaut, acceptée par la configuration : le kit ne pose
 alors jamais `Defer(quota)`, seul un refus du fournisseur le peut. Fini, le jour (UTC) est atteint

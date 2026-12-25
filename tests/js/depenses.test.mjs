@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import {
-  blockedProjectsLine, cacheLine, capAlert, choiceFor, countedLine, headline, ignoredLine, limitSentence, parseMillions,
-  priceLine, resetTime, runningLine, sourceRows, stopLabel, stopLines, switchState, tokensText,
+  EFFECT, blockedProjectsLine, cacheLine, capAlert, choiceFor, countedLine, headline, ignoredLine, limitSentence, parseMillions,
+  priceLine, resetTime, runningLine, sourceRows, stopLines, switchState, tokensText,
 } from '../../web/workspace/depenses_logic.js';
 
 // `Intl` sépare les milliers par une espace fine insécable : on la lit comme une espace.
@@ -80,18 +80,39 @@ test('ce qui compte pour la limite, et quand elle retient', () => {
   assert.match(countedLine({ ...cap, used: null, status: 'unknown' }), /on ne sait pas encore/);
   assert.equal(countedLine({ ...cap, tokens_per_day: 'unlimited' }), '');
   assert.equal(capAlert(cap, '19 h 00'), '');
-  assert.equal(capAlert({ ...cap, reached: true }, '19 h 00'), 'Limite atteinte : Grimoire ne lance plus rien jusqu’à 19 h 00.');
+  assert.equal(
+    capAlert({ ...cap, reached: true }, '19 h 00'),
+    'Limite atteinte : Grimoire ne commence plus de nouvelle tâche tout seul jusqu’à 19 h 00.',
+  );
   assert.match(capAlert({ ...cap, holds_on_unknown: true }, '19 h 00'), /par prudence/);
   assert.equal(capAlert({ ...cap, error: 'illisible' }, '19 h 00'), 'illisible');
 });
 
-test('l’arrêt dit combien, sans promettre de tuer', () => {
+test('l’arrêt dit combien, sans promettre ce que la pause ne fait pas', () => {
   assert.equal(runningLine(0), 'Aucune session ne travaille pour Grimoire en ce moment.');
   assert.equal(runningLine(2), '2 sessions en cours à arrêter.');
-  assert.equal(stopLabel(1), 'Arrêter 1 session');
-  assert.equal(stopLabel(0), 'Tout arrêter');
-  assert.match(stopLines(2, { blocked_by: '' }).join(' '), /2 sessions travaillent.*Tes conversations continuent/);
+  assert.equal(runningLine(1, true), '1 session est encore ouverte : aucun programme n’est coupé.');
+  const said = stopLines(2, { blocked_by: '' }).join(' ');
+  assert.match(said, /2 sessions travaillent.*ne lancera plus rien tout seul.*sauf celles qui ont pris une tâche/);
   assert.match(stopLines(1, { blocked_by: 'machine', author: 'le cockpit' }).join(' '), /déjà en place, posée par le cockpit/);
+});
+
+test('la limite ne dit que ce qu’elle retient', () => {
+  assert.match(EFFECT, /ne commence plus de nouvelle tâche tout seul.*déjà commencées vont au bout/);
+});
+
+test('un compteur en retard sur les agents de Grimoire se dit', () => {
+  const cap = { tokens_per_day: 1_000_000, used: 0, status: 'lower_bound', error: '' };
+  assert.equal(
+    plain(countedLine(cap, 1_200_000)),
+    'Les agents de Grimoire ont consommé au moins 1,2 million de jetons, mais la limite n’en a encore rien compté : elle peut ne rien retenir.',
+  );
+  assert.match(plain(countedLine({ ...cap, used: 500 }, 1_200_000)), /n’en a compté que 500 jetons/);
+  assert.equal(plain(countedLine({ ...cap, used: 500 }, 500)), 'Compté pour cette limite aujourd’hui : 500 jetons.');
+});
+
+test('rien trouvé n’est pas rien consommé', () => {
+  assert.equal(headline(0, true), 'Rien trouvé pour aujourd’hui.');
 });
 
 test('l’interrupteur ne ment pas sur ce qu’il peut lever', () => {

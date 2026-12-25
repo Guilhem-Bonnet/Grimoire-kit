@@ -9,7 +9,7 @@
 import { spaceHead } from '../shell.js';
 import {
   CHOICES, EFFECT, SOURCE_LABELS, blockedProjectsLine, cacheLine, capAlert, choiceFor, countedLine, headline,
-  ignoredLine, limitSentence, parseMillions, priceLine, resetTime, runningLine, sourceRows, stopLabel, stopLines,
+  ignoredLine, limitSentence, parseMillions, priceLine, resetTime, runningLine, sourceRows, stopLines,
   switchState, tokensText,
 } from '../depenses_logic.js';
 import { runGesture } from './pilotage.js';
@@ -35,7 +35,7 @@ function todayCard(view) {
   const section = card('today', 'Consommation');
   append(
     section,
-    el('p', 'dp-total', headline(view.tokens.total), { 'data-role': 'total' }),
+    el('p', 'dp-total', headline(view.tokens.total, view.ignored || view.notes.length), { 'data-role': 'total' }),
     line(cacheLine(view.tokens.cache_read), 'dp-note', { 'data-role': 'cache' }),
     line(priceLine(view.cost_usd, view.cost_status), 'dp-note', { 'data-role': 'price' }),
     line(ignoredLine(view.ignored), 'dp-warn', { 'data-role': 'ignored' }),
@@ -85,7 +85,7 @@ function limitCard(ctx, view, slug, draft, act) {
     section,
     el('p', 'dp-strong', limitSentence(cap), { 'data-role': 'limit' }),
     line(capAlert(cap, resets), 'dp-warn', { 'data-role': 'cap-alert' }),
-    line(countedLine(cap), 'dp-note', { 'data-role': 'counted' }),
+    line(countedLine(cap, view.sources.find((s) => s.id === 'grimoire')?.tokens), 'dp-note', { 'data-role': 'counted' }),
   );
   const current = String(cap.tokens_per_day);
   const picked = draft.choice ?? choiceFor(cap.tokens_per_day);
@@ -176,7 +176,7 @@ function launchesCard(ctx, view, anchor, act) {
         {
           title: 'Bloquer les lancements automatiques',
           lines: [
-            'Grimoire ne lancera plus rien, sur aucun projet de cette machine.',
+            'Grimoire ne lancera plus rien tout seul, sur aucun projet de cette machine.',
             'Les sessions en cours finissent leur tâche. Tes conversations continuent.',
           ],
           confirmLabel: 'Bloquer',
@@ -189,13 +189,14 @@ function launchesCard(ctx, view, anchor, act) {
         {
           title: 'Autoriser les lancements automatiques',
           lines: [
-            launches.author ? `La pause a été posée par ${launches.author}.` : 'La pause de la machine sera levée.',
-            'Grimoire pourra de nouveau lancer des agents tout seul.',
+            launches.author ? `La pause a été posée par ${launches.author}.` : 'Une pause est en place sur toute la machine.',
+            'Elle sera levée. Un projet bloqué de son côté, ou retenu par sa limite, le reste.',
           ],
           confirmLabel: 'Autoriser',
         },
         (answer) => ctx.api.pilotageGesture('machine/resume', anchor, {}, answer.key),
-        () => 'Lancements autorisés.',
+        // Ce que dit la page relue : un projet peut rester bloqué ou retenu.
+        () => (after) => `Pause de la machine levée.${after ? ` ${after.launches.sentence}` : ''}`,
       );
     }
   });
@@ -206,13 +207,14 @@ function launchesCard(ctx, view, anchor, act) {
   stop.addEventListener('click', () => {
     const count = view.running;
     act(
-      { title: 'Tout arrêter maintenant', lines: stopLines(count, launches), confirmLabel: stopLabel(count) },
+      { title: 'Tout arrêter maintenant', lines: stopLines(count, launches), confirmLabel: 'Tout arrêter' },
       (answer) => ctx.api.pilotageGesture(
         'machine/pause', anchor,
-        { mode: 'hold', confirm: true, ...(launches.blocked_by === 'machine' ? { replace: true } : {}) },
+        // « Tout arrêter » remplace toute pause en place : aucune n'arrête davantage.
+        { mode: 'hold', confirm: true, replace: true },
         answer.key,
       ),
-      () => `C’est arrêté : Grimoire ne lance plus rien.${count ? ` ${count} session${count > 1 ? 's' : ''} concernée${count > 1 ? 's' : ''}.` : ''}`,
+      () => 'Arrêt demandé : Grimoire ne lancera plus rien tout seul.',
     );
   });
 
@@ -226,7 +228,7 @@ function launchesCard(ctx, view, anchor, act) {
     section,
     line(blockedProjectsLine(launches.blocked_projects)),
     stop,
-    line(stopped ? '' : runningLine(view.running), 'dp-note', { 'data-role': 'running' }),
+    line(runningLine(view.running, stopped), 'dp-note', { 'data-role': 'running' }),
     line(ctx.host.readOnly ? 'Cockpit en lecture seule : ces gestes se font depuis le projet.' : ''),
   );
   return section;
@@ -247,17 +249,28 @@ export async function mount(root, ctx) {
     try {
       const answer = await runGesture(options, call);
       if (!answer || ctx.signal.aborted) return;
-      const message = done();
-      status.textContent = answer.journaled === false ? `${message} Le geste n’a pas pu être noté au journal.` : message;
+      const said = done();
       shown = '';
-      await refresh();
+      const view = await refresh();
+      const message = typeof said === 'function' ? said(view) : said;
+      status.textContent = answer.journaled === false ? `${message} Le geste n’a pas pu être noté au journal.` : message;
     } catch (failure) {
       status.textContent = `Refusé : ${failure && failure.message ? failure.message : 'geste impossible'}`;
     }
   };
 
+  // L'heure de la mesure suit chaque relecture, même quand rien d'autre ne change : une conversation qui consomme
+  // ne réveille pas la page, « Relire » le fait.
+  const measured = el('p', 'dp-measured');
+  const measuredAt = el('span', 'dp-note', '', { 'data-role': 'measured' });
+  const reload = el('button', 'dp-link', 'Relire', { type: 'button', 'data-control': 'reload' });
+  reload.addEventListener('click', () => { shown = ''; refresh(); });
+  measured.append(measuredAt, reload);
+
   const draw = (view) => {
-    const focused = wrap.contains(document.activeElement) ? document.activeElement.dataset.control : '';
+    const active = wrap.contains(document.activeElement) ? document.activeElement : null;
+    const focused = active?.dataset.control;
+    const caret = active?.type === 'text' ? [active.selectionStart, active.selectionEnd] : null;
     const slug = view.projects.length ? view.projects[0].slug : '';
     const grid = el('div', 'dp-grid');
     append(
@@ -267,10 +280,11 @@ export async function mount(root, ctx) {
       all ? projectsCard(view) : limitCard(ctx, view, slug, draft, act),
       launchesCard(ctx, view, slug, act),
     );
-    body.replaceChildren(spaceHead('Dépenses', `Remis à zéro à ${resetTime(view.resets_at)}`), grid);
+    body.replaceChildren(spaceHead('Dépenses', `Remis à zéro à ${resetTime(view.resets_at)}`), measured, grid);
     if (focused) {
       const target = body.querySelector(`[data-control="${CSS.escape(focused)}"]:not(:disabled)`);
       if (target) target.focus({ preventScroll: true });
+      if (target && caret) target.setSelectionRange(...caret);
     }
   };
 
@@ -286,10 +300,13 @@ export async function mount(root, ctx) {
       return;
     }
     if (ctx.signal.aborted || mine !== generation) return;
+    measuredAt.textContent = `Mesuré à ${resetTime(view.as_of)}`;
     const key = JSON.stringify({ ...view, as_of: '' });
-    if (key === shown) return;
-    shown = key;
-    draw(view);
+    if (key !== shown) {
+      shown = key;
+      draw(view);
+    }
+    return view;
   }
 
   body.append(el('p', 'dp-note', 'Lecture de la consommation du jour…', { 'data-role': 'loading' }));

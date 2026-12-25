@@ -306,6 +306,8 @@ class DayJournal:
     #: Refusé (lien, tube, droit manquant) ou rien de lisible dedans.
     unreadable: bool
     last_at: str
+    #: Des lignes illisibles, de jour inconnu : ce qui est compté est un minimum.
+    damaged: bool = False
 
 
 class _Raw:
@@ -955,6 +957,7 @@ def read_day_journal(path: Path, day: str) -> DayJournal:
             bool(state.days.get("")),
             state.refused or (state.bad_lines > 0 and state.parsed_lines == 0),
             state.last_at,
+            state.bad_lines > 0,
         )
         if not journal.unreadable:  # un refus peut se lever (droit rendu) sans que taille ni date changent
             _DAYS[key] = (signature, day, journal)

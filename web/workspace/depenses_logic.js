@@ -14,8 +14,10 @@ export function tokensText(value) {
   return `${number(tokens)} jeton${tokens >= 2 ? 's' : ''}`;
 }
 
-export function headline(total) {
-  return total > 0 ? `Aujourd’hui : ${tokensText(total)}` : 'Rien consommé aujourd’hui.';
+/** *incomplete* : une partie n'a pas été comptée, un zéro ne prouve alors rien. */
+export function headline(total, incomplete) {
+  if (total > 0) return `Aujourd’hui : ${tokensText(total)}`;
+  return incomplete ? 'Rien trouvé pour aujourd’hui.' : 'Rien consommé aujourd’hui.';
 }
 
 export function cacheLine(cacheRead) {
@@ -93,18 +95,24 @@ export function parseMillions(text) {
   return tokens >= 1 ? tokens : null;
 }
 
-export const EFFECT = 'Une fois atteinte, Grimoire ne lance plus rien jusqu’à la remise à zéro. Tes conversations continuent.';
+export const EFFECT = 'Une fois atteinte, Grimoire ne commence plus de nouvelle tâche tout seul jusqu’à la remise à zéro. '
+  + 'Les tâches déjà commencées vont au bout (relecture et reprises comprises). Tes conversations continuent.';
 
 export function limitSentence(cap) {
   const limit = cap.tokens_per_day === 'unlimited' ? 'aucune' : `${tokensText(cap.tokens_per_day)} par jour`;
   return `Limite pour les agents lancés par Grimoire : ${limit}`;
 }
 
-/** Ce qui est compté pour la limite (pas le total de la page), et ce qui empêche de le savoir en entier. */
-export function countedLine(cap) {
+/** Ce qui est compté pour la limite (pas le total de la page), et ce qui empêche de le savoir en entier.
+ * *kit* : ce que la page attribue aux agents de Grimoire ; au-delà du compte, la limite est en retard. */
+export function countedLine(cap, kit = 0) {
   if (cap.tokens_per_day === 'unlimited' || cap.error) return '';
   if (cap.used === null || cap.used === undefined) {
     return 'Compté pour cette limite aujourd’hui : on ne sait pas encore.';
+  }
+  if (kit > cap.used) {
+    const counted = cap.used > 0 ? `n’en a compté que ${tokensText(cap.used)}` : 'n’en a encore rien compté';
+    return `Les agents de Grimoire ont consommé au moins ${tokensText(kit)}, mais la limite ${counted} : elle peut ne rien retenir.`;
   }
   const floor = cap.status === 'partial' || cap.status === 'unknown';
   return `Compté pour cette limite aujourd’hui : ${floor ? 'au moins ' : ''}${tokensText(cap.used)}.`;
@@ -112,9 +120,9 @@ export function countedLine(cap) {
 
 export function capAlert(cap, resets) {
   if (cap.error) return cap.error;
-  if (cap.reached) return `Limite atteinte : Grimoire ne lance plus rien jusqu’à ${resets}.`;
+  if (cap.reached) return `Limite atteinte : Grimoire ne commence plus de nouvelle tâche tout seul jusqu’à ${resets}.`;
   if (cap.holds_on_unknown) {
-    return 'Une partie de la consommation n’est pas connue : par prudence, Grimoire ne lance rien tout seul pour l’instant.';
+    return 'Une partie de la consommation n’est pas connue : par prudence, Grimoire ne commence pas de nouvelle tâche tout seul pour l’instant.';
   }
   return '';
 }
@@ -123,22 +131,19 @@ export function capAlert(cap, resets) {
 
 const sessions = (count) => `${number(count)} session${count > 1 ? 's' : ''}`;
 
-export function runningLine(count) {
+export function runningLine(count, stopped) {
   if (!count) return 'Aucune session ne travaille pour Grimoire en ce moment.';
+  if (stopped) return `${sessions(count)} ${count > 1 ? 'sont encore ouvertes' : 'est encore ouverte'} : aucun programme n’est coupé.`;
   return `${sessions(count)} en cours à arrêter.`;
-}
-
-export function stopLabel(count) {
-  return count ? `Arrêter ${sessions(count)}` : 'Tout arrêter';
 }
 
 /** Ce que le dialogue d'arrêt dit, sans promettre plus que ce que fait la pause : rien n'est tué. */
 export function stopLines(count, launches) {
   const lines = [
     count ? `${sessions(count)} ${count > 1 ? 'travaillent' : 'travaille'} pour Grimoire en ce moment.` : runningLine(0),
-    'Grimoire ne lancera plus rien, sur aucun projet de cette machine.',
+    'Grimoire ne lancera plus rien tout seul, sur aucun projet de cette machine.',
     'Quand leur outil le permet, les sessions en cours n’ont plus le droit de rien modifier. Sinon elles finissent leur tâche, sans en prendre d’autre.',
-    'Tes conversations continuent.',
+    'Tes conversations continuent, sauf celles qui ont pris une tâche : elles ne pourront plus rien modifier.',
   ];
   if (launches && launches.blocked_by === 'machine' && launches.author) {
     lines.push(`Une pause est déjà en place, posée par ${launches.author} : elle sera remplacée.`);

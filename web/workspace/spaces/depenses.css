@@ -6,6 +6,7 @@
 .dp-total { margin: 0; font-size: var(--t-xl); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .dp-strong { margin: 0; font-size: var(--t-l); font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
 .dp-note { margin: 0; color: var(--ink2); font-size: var(--t-s); overflow-wrap: anywhere; }
+.dp-measured { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-2); }
 .dp-warn { margin: 0; align-self: stretch; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: var(--r); background: var(--warn-soft); color: var(--ink); font-size: var(--t-s); overflow-wrap: anywhere; }
 .dp-status { margin: 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-left: 3px solid var(--acc); border-radius: var(--r); background: var(--acc-soft); color: var(--ink); font-size: var(--t-s); }
 .dp-status:empty { padding: 0; border: 0; }

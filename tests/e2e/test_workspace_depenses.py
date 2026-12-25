@@ -222,6 +222,20 @@ def test_la_page_dit_le_total_qui_consomme_et_la_remise_a_zero(alpha: Page) -> N
     page.wait_for_function("() => window.GrimoireWorkspace.section === 'travail'")
 
 
+def test_relire_mesure_a_nouveau(alpha: Page, served: dict[str, Any]) -> None:
+    page = alpha
+    total = page.locator(f"{PAGE} [data-role='total']")
+    expect(page.locator(f"{PAGE} [data-role='measured']")).to_contain_text("Mesuré à")
+    before = total.inner_text()
+    added = claude_projects_dir() / _slug_for(served["roots"]["projet-alpha"]) / "neuve.jsonl"
+    try:
+        _journal(added, "z", tokens_in=10_000_000, out=1)
+        page.get_by_role("button", name="Relire").click()
+        expect(total).not_to_have_text(before)
+    finally:
+        added.unlink()
+
+
 def test_regler_la_limite_demande_la_cle_puis_dit_quand_elle_est_atteinte(alpha: Page, served: dict[str, Any]) -> None:
     page = alpha
     root: Path = served["roots"]["projet-alpha"]
@@ -253,7 +267,7 @@ def test_regler_la_limite_demande_la_cle_puis_dit_quand_elle_est_atteinte(alpha:
     )
     _revisit(page)
     alert = page.locator(f"{PAGE} [data-role='cap-alert']")
-    expect(alert).to_have_text("Limite atteinte : Grimoire ne lance plus rien jusqu’à 19 h 00.")
+    expect(alert).to_have_text("Limite atteinte : Grimoire ne commence plus de nouvelle tâche tout seul jusqu’à 19 h 00.")
     _capture(page, "depenses-limite-atteinte")
 
 
@@ -264,7 +278,7 @@ def test_tout_arreter_confirme_puis_l_interrupteur_rouvre(alpha: Page) -> None:
     page.get_by_role("button", name="Tout arrêter maintenant").click()
     dialog = page.locator("dialog.pi-dialog")
     expect(dialog).to_contain_text("1 session travaille pour Grimoire en ce moment.")
-    expect(dialog).to_contain_text("Tes conversations continuent.")
+    expect(dialog).to_contain_text("Tes conversations continuent, sauf celles qui ont pris une tâche")
     _capture(page, "depenses-confirmer-arret")
     dialog.get_by_role("button", name="Annuler").click()
     machine = global_pause_path()
@@ -272,7 +286,7 @@ def test_tout_arreter_confirme_puis_l_interrupteur_rouvre(alpha: Page) -> None:
 
     page.get_by_role("button", name="Tout arrêter maintenant").click()
     _confirm(page, _key())
-    expect(page.locator(f"{PAGE} [data-role='status']")).to_contain_text("C’est arrêté")
+    expect(page.locator(f"{PAGE} [data-role='status']")).to_contain_text("Arrêt demandé")
     switch = page.get_by_role("switch", name="Lancements automatiques")
     expect(switch).to_have_attribute("aria-checked", "false")
     expect(switch).to_contain_text("Bloqués")
@@ -314,7 +328,7 @@ def test_tous_les_projets(alpha: Page) -> None:
     _capture(page, "depenses-tous-les-projets")
     page.get_by_role("button", name="Tout arrêter maintenant").click()
     _confirm(page, _key())
-    expect(page.locator(f"{PAGE} [data-role='status']")).to_contain_text("C’est arrêté")
+    expect(page.locator(f"{PAGE} [data-role='status']")).to_contain_text("Arrêt demandé")
 
 
 def test_a_390_px_rien_ne_depasse(alpha: Page) -> None:

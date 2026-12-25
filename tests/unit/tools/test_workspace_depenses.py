@@ -628,3 +628,115 @@ def test_the_single_project_server_refuses_an_unreadable_capacity_too(tmp_path: 
         httpd.shutdown()
         httpd.server_close()
     assert status == 400 and "capacity.yaml" in answer["error"], answer
+
+
+# ── Après relecture : la page ne dit rien de plus que ce qui se passe ─────────
+
+
+def test_a_pause_on_one_task_does_not_block_the_project(tmp_path: Path) -> None:
+    root = _project(tmp_path, "alpha")
+
+    write_pause(root, mode=DRAIN, scope="project", actor="t", origin="human", tasks=("tsk-1",))
+    write_pause(root, mode=HOLD, scope=SCOPE_GLOBAL, actor="t", origin="human", tasks=("tsk-2",))
+
+    assert _view(root)["launches"]["allowed"] is True
+
+
+@pytest.mark.parametrize(
+    "capacity",
+    ["quota:\n  tokens_per_day: 100\n", "quota:\n  tokens_per_day: 0\n"],
+    ids=["atteinte", "illisible"],
+)
+def test_allowed_launches_say_when_the_limit_holds_them(tmp_path: Path, capacity: str) -> None:
+    root = _project(tmp_path, "alpha")
+    (root / CAPACITY_FILE).write_text(capacity, encoding="utf-8")
+    TaskService(root).ledger.append_event(
+        QUOTA_CONSUMED_EVENT, "tsk-1", "task", "tick", {"session": "s", "tokens": 500, "status": "lower_bound"}
+    )
+
+    launches = workspace_depenses.depenses_view(root, probe={})["launches"]
+
+    assert launches["allowed"] is True
+    assert launches["sentence"].startswith("Autorisés, mais retenus")
+
+
+def test_a_project_whose_name_starts_another_one_keeps_its_own_tokens(tmp_path: Path) -> None:
+    app, web = _project(tmp_path, "app"), _project(tmp_path, "app-web")
+    project_registry.save_registry(
+        [{"name": "A", "path": str(app), "slug": "application"}, {"name": "B", "path": str(web), "slug": "web"}]
+    )
+    worktree = workspace_depenses.claude_projects_dir() / f"{workspace_fleet_live._slug_for(web)}--claude-worktrees-x"
+    _write(worktree / "s.jsonl", (_line("m1"),), NOW)
+
+    assert _view(app)["tokens"]["total"] == 0
+    assert _view(app)["notes"] == []
+    assert _view(web)["tokens"]["total"] == 110
+    everything = _view(app, project="*")
+    assert {row["slug"]: row["tokens"] for row in everything["projects"]} == {"application": 0, "web": 110}
+
+
+def test_a_registered_project_whose_folder_is_gone_is_said(tmp_path: Path) -> None:
+    alive, gone = _project(tmp_path, "alive"), (tmp_path / "gone").resolve()
+    _register(alive, gone)
+    assert _view(alive, project="*")["notes"] == []
+
+    _journal(gone, "s1", _line("m1"))
+
+    assert _view(alive, project="*")["notes"] == [
+        "1 projet enregistré n’a plus son dossier : sa consommation n’est pas comptée."
+    ]
+
+
+def test_a_conversation_opened_in_a_subfolder_is_said(tmp_path: Path) -> None:
+    root = _project(tmp_path, "app")
+    (root / "web" / "ui").mkdir(parents=True)
+
+    _journal(root / "web" / "ui", "s1", _line("m1"))
+    view = _view(root)
+
+    assert view["notes"] == ["Des conversations ouvertes dans un sous-dossier ne sont pas comptées."]
+
+
+def test_damaged_lines_make_the_total_a_minimum(tmp_path: Path) -> None:
+    root = _project(tmp_path, "alpha")
+    _journal(root, "s1", _line("m1"), "{{{")
+
+    view = _view(root)
+
+    assert view["notes"] == ["Des lignes n’ont pas pu être lues : le total est un minimum."]
+    assert view["cost_status"] == "lower_bound"
+
+
+@pytest.mark.parametrize("how", ["disque plein", "liste"])
+def test_a_limit_that_cannot_be_written_is_refused_in_words(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    root = _project(tmp_path, "alpha")
+    before = "[]\n" if how == "liste" else "quota:\n  tokens_per_day: 5\n"
+    (root / CAPACITY_FILE).write_text(before, encoding="utf-8")
+    monkeypatch.setattr(workspace_depenses, "require_human_key", lambda *a: None)
+    _register(root)
+    if how == "disque plein":
+
+        def full(*args: Any) -> None:
+            raise OSError(28, "No space left on device")
+
+        monkeypatch.setattr(workspace_depenses, "atomic_write", full)
+
+    with pytest.raises(workspace_depenses.CapacityConflictError) as refused:
+        workspace_depenses.set_limit(root, {"project": "alpha", "tokens_per_day": 7})
+
+    assert str(root) not in str(refused.value)
+    assert (root / CAPACITY_FILE).read_text(encoding="utf-8") == before
+
+
+@pytest.mark.parametrize(("query", "everything"), [("1", True), ("0", False), ("non", False)])
+def test_only_all_equals_one_means_every_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, query: str, everything: bool
+) -> None:
+    root = _project(tmp_path, "alpha")
+    monkeypatch.setattr("grimoire.tools.workspace_routes._host_entries", dict)
+
+    view = workspace_depenses.GET_ROUTES[DEPENSES](root, {"all": [query]})
+
+    assert (view["cap"] is None) is everything
