@@ -324,7 +324,7 @@ def served_review_gate(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tup
     root.mkdir(parents=True)
     subprocess.run(["git", "init", "-q"], cwd=str(root), check=False, capture_output=True)
     subprocess.run(
-        [sys.executable, "-m", "grimoire", "init", ".", "-y", "--name", "projet-review-gate"],
+        [sys.executable, "-m", "grimoire", "init", ".", "-y", "--name", "projet-review-gate", "--backend", "local"],
         cwd=str(root), check=False, capture_output=True, timeout=180,
     )
     if not (root / "_grimoire" / "kit").is_dir():
@@ -418,7 +418,7 @@ def served_timeline(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[
     root.mkdir(parents=True)
     subprocess.run(["git", "init", "-q"], cwd=str(root), check=False, capture_output=True)
     subprocess.run(
-        [sys.executable, "-m", "grimoire", "init", ".", "-y", "--name", "projet-timeline"],
+        [sys.executable, "-m", "grimoire", "init", ".", "-y", "--name", "projet-timeline", "--backend", "local"],
         cwd=str(root), check=False, capture_output=True, timeout=180,
     )
     if not (root / "_grimoire" / "kit").is_dir():
@@ -629,7 +629,7 @@ def served_cockpit_multi(
         root.mkdir(parents=True)
         subprocess.run(["git", "init", "-q"], cwd=str(root), check=False, capture_output=True)
         subprocess.run(
-            [sys.executable, "-m", "grimoire", "init", ".", "-y", "--name", root.name],
+            [sys.executable, "-m", "grimoire", "init", ".", "-y", "--name", root.name, "--backend", "local"],
             cwd=str(root), check=False, capture_output=True, timeout=180,
         )
         if not (root / "_grimoire" / "kit").is_dir():
@@ -803,7 +803,7 @@ def served_cockpit_upgrade(
     root = tmp_path_factory.mktemp("cockpit-upgrade") / "projet"
     root.mkdir(parents=True)
     created = subprocess.run(
-        [sys.executable, "-m", "grimoire", "init", ".", "-y", "--name", "cockpit-upgrade"],
+        [sys.executable, "-m", "grimoire", "init", ".", "-y", "--name", "cockpit-upgrade", "--backend", "local"],
         cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, timeout=180,
     )
     if not (root / "_grimoire" / "kit").is_dir():

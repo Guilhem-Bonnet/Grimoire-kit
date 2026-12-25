@@ -32,12 +32,12 @@ Every other setting is in the [manual](https://guilhem-bonnet.github.io/Grimoire
 
 ### The dashboard
 
-A local web page that gathers the Grimoire projects on your machine and their tasks. Started
-from a project, it adds that project and opens on it; it does not start sessions, that stays
-in your editor.
+A local page that opens on the assistant: say what you want, in writing or out loud, and the
+Claude Code already on your machine answers. The same place shows your projects, their tasks
+and what the agents spend, with a daily limit to set and a button that stops automatic launches.
 
 ```bash
-grimoire cockpit start    # starts in the background and opens the browser
+grimoire start    # from your project; `grimoire cockpit stop` closes it
 ```
 
 ### Tasks

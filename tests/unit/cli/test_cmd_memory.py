@@ -162,6 +162,24 @@ class TestMemoryStatus:
         # The reason lives in ``error`` only — never duplicated into ``detail``.
         assert data["detail"] == {}
 
+    @pytest.mark.parametrize(("command", "field"), [("status", "error"), ("doctor", "backend_error")])
+    def test_a_model_that_does_not_load_is_diagnosed(
+        self, command: str, field: str, mock_manager: MagicMock, tmp_path: Path
+    ) -> None:
+        """Le serveur répond, mais aucune recherche n'aboutirait : le diagnostic le dit."""
+        cfg = GrimoireConfig.from_dict({
+            "project": {"name": "test", "type": "generic", "stack": []},
+            "memory": {"backend": "weaviate-server", "weaviate_url": "http://localhost:8080"},
+            "agents": {"archetype": "minimal"},
+        })
+        mock_manager.backend.load_model.side_effect = GrimoireMemoryError("modèle illisible")
+        with (
+            patch("grimoire.cli.cmd_memory_ops._load_config_context", return_value=(cfg, tmp_path)),
+            patch("grimoire.cli.cmd_memory_ops.MemoryManager.from_config", return_value=mock_manager),
+        ):
+            result = runner.invoke(app, ["-o", "json", "memory", command])
+        assert "modèle illisible" in json.loads(result.output)[field]
+
     def test_status_reports_projection_drift(self, mock_manager: MagicMock) -> None:
         """Store/graph/vector counts that disagree are a broken link."""
         graph = MagicMock()

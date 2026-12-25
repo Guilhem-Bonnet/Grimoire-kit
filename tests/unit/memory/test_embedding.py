@@ -9,16 +9,21 @@ from __future__ import annotations
 
 import os
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
+from grimoire.core.exceptions import GrimoireMemoryError
 from grimoire.memory import embedding as mod
 from grimoire.memory.embedding import (
     DEFAULT_MODEL,
+    Embedder,
     EmbeddingEngineError,
+    LazyEmbedder,
     build_embedder,
     offline_env,
 )
@@ -199,6 +204,57 @@ def test_embed_failure_is_distinguished_from_load_failure(monkeypatch: pytest.Mo
 
     with pytest.raises(EmbeddingEngineError, match="could not embed"):
         build_embedder("acme/half-broken")
+
+
+# ── Chargement au premier texte ───────────────────────────────────────────────
+
+
+def test_nothing_is_loaded_before_the_first_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "fastembed", _fake_fastembed(dim=384))
+    build = MagicMock(side_effect=build_embedder)
+
+    lazy = LazyEmbedder(build, DEFAULT_MODEL, offline=True)
+
+    assert lazy.engine == "fastembed"
+    build.assert_not_called()
+    assert len(lazy.encode("un")) == len(lazy.encode("deux")) == 384
+    build.assert_called_once_with(DEFAULT_MODEL, cache_dir="", model_path="", offline=True)
+
+
+def test_simultaneous_texts_load_the_model_once() -> None:
+    build = MagicMock(side_effect=lambda *_a, **_k: (time.sleep(0.05), Embedder("fake", "m", 1, lambda _t: [1.0]))[1])
+    lazy = LazyEmbedder(build, DEFAULT_MODEL)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        assert list(pool.map(lazy.encode, "abcd")) == [[1.0]] * 4
+
+    build.assert_called_once()
+
+
+def test_lazy_engine_falls_back_like_the_real_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "fastembed", None)
+    monkeypatch.setitem(sys.modules, "sentence_transformers", _fake_sentence_transformers())
+    assert LazyEmbedder(build_embedder, DEFAULT_MODEL).engine == "sentence-transformers"
+
+
+@pytest.mark.usefixtures("no_engines")
+def test_a_missing_engine_is_said_without_waiting_for_a_text() -> None:
+    with pytest.raises(EmbeddingEngineError, match="No embedding engine installed"):
+        LazyEmbedder(build_embedder, DEFAULT_MODEL)
+
+
+def test_a_missing_model_directory_is_said_without_waiting_for_a_text(tmp_path: Path) -> None:
+    with pytest.raises(EmbeddingEngineError, match="does not exist"):
+        LazyEmbedder(build_embedder, DEFAULT_MODEL, model_path=str(tmp_path / "absent"))
+
+
+def test_a_failed_load_is_a_memory_error_and_the_next_text_tries_again() -> None:
+    loaded = Embedder("fake", "m", 1, lambda _t: [1.0])
+    lazy = LazyEmbedder(MagicMock(side_effect=[EmbeddingEngineError("réseau coupé"), loaded]), DEFAULT_MODEL)
+
+    with pytest.raises(GrimoireMemoryError, match="réseau coupé"):
+        lazy.encode("un")
+    assert lazy.encode("un") == [1.0]
 
 
 # ── Offline switches ──────────────────────────────────────────────────────────

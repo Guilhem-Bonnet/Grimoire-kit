@@ -1,2 +1,0 @@
-- feat(cockpit): une page « Dépenses » (dans Configuration) dit en clair combien de jetons ont été consommés aujourd'hui, par qui, et à combien cela reviendrait au tarif public
-- feat(cockpit): depuis cette page, on fixe une limite par jour pour les agents lancés par Grimoire et on arrête tous les lancements automatiques d'un bouton ; la carte des budgets quitte « Fournisseurs »

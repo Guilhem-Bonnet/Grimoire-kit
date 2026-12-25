@@ -617,11 +617,15 @@ class MemoryManager(MemoryGesturesMixin):
         refroidissement puis se propage tel quel — le tout premier échec
         d'un incident n'est jamais masqué, seuls les suivants, tant que la
         fenêtre est ouverte, le sont.
+
+        Le modèle se charge avant : cassé, il est dit à chaque recherche — ce
+        n'est pas une panne du serveur, il ne déclenche aucun refroidissement.
         """
         reason = self._cooldown_reason()
         if reason is not None:
             logger.warning("recherche mémoire ignorée : %s", reason)
             return []
+        self._backend.load_model()
         if self._cooldown_provider_id is None or self._project_root is None:
             return self._backend.search(query, user_id=user_id, limit=limit)
         try:

@@ -98,7 +98,7 @@ def served_board_moves(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str
     root = tmp_path_factory.mktemp("board-moves") / "projet-board"
     root.mkdir(parents=True)
     subprocess.run(["git", "init", "-q"], cwd=str(root), check=False, capture_output=True)
-    _grimoire(root, "init", ".", "-y", "--name", "projet-board")
+    _grimoire(root, "init", ".", "-y", "--name", "projet-board", "--backend", "local")
     if not (root / "_grimoire" / "kit").is_dir():
         pytest.skip("`grimoire init` indisponible ici")
     _grimoire(root, "standard", "init", "--profile", "governed")

@@ -8,8 +8,8 @@ Cette page dit ce que Grimoire ne fait pas, et ce qu'il ne prouve pas. Elle se l
 
 ## Ce que le kit ne fait pas
 
-- **Il ne crée ni branche, ni copie du dépôt, ni PR.** Une session rend son travail dans le dépôt de ton hôte ; la branche ou la PR est l'affaire de l'hôte et de git.
-- **Le tableau de bord ne lance pas de session d'agent.** Il affiche et organise ; les sessions démarrent depuis ton hôte. Voir [Le tableau de bord](le-tableau-de-bord.md).
+- **Il ne fusionne rien par défaut.** Une tâche assignée depuis Grimoire travaille sur sa propre branche, dans une copie à part du dépôt ; la fusion te revient. Une session que tu ouvres toi-même travaille là où tu l'as ouverte.
+- **Il ne fournit pas de modèle.** L'assistant du tableau de bord et les tâches passent par l'outil que tu as déjà (Claude Code, Copilot, Gemini CLI…), avec ton compte et à tes frais. Voir [Le tableau de bord](le-tableau-de-bord.md).
 - **La mémoire est celle d'un projet.** Elle ne se partage pas d'un projet à l'autre. Voir [La mémoire du projet](memoire.md).
 
 ## Ce qui dépend de ton hôte
