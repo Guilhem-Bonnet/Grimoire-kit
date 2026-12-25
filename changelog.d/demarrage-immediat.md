@@ -1,0 +1,2 @@
+- fix(cockpit): le cockpit s'ouvre tout de suite. Il ne recalcule plus les données des anciennes pages au démarrage : `grimoire cockpit refresh` le fait quand tu le demandes.
+- fix(cockpit): `grimoire start` annonce qu'il démarre le cockpit, et `cockpit list` signale les projets dont le dossier a disparu.

@@ -2,8 +2,8 @@
 
 The cockpit is the *machine-common* counterpart of the public vitrine: a single
 local site that governs every Grimoire project registered on this PC. It bundles
-the static ``web/`` site inside the wheel, generates a fresh multi-project data
-layer from the registry, and serves it on ``127.0.0.1`` (local only — pilotage
+the static ``web/`` site inside the wheel, generates a multi-project data layer
+from the registry on demand, and serves it on ``127.0.0.1`` (local only — pilotage
 features stay enabled, unlike the public ``*.github.io`` vitrine).
 
 Registry lives at ``~/.grimoire/cockpit/registry.json`` (a JSON list of
@@ -1145,6 +1145,7 @@ def list_projects() -> None:
     notice = _unregistered_cwd_notice(projects)
     if notice:
         console.print(notice)
+    _report_missing(projects)
     table = Table(title="Cockpit — projets gouvernés", title_style="bold")
     table.add_column("Slug", style="cyan")
     table.add_column("Nom")
@@ -1218,29 +1219,39 @@ def _sync_site(serve_dir: Path) -> None:
     _purge_seeded_vitrine(src / "data", data_dir)
 
 
-def _generate_data(serve_dir: Path, with_tests: bool) -> bool:
-    """Regenerate the data layer from the registry. Returns True if projects were generated.
+def _report_missing(projects: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Signale les chemins disparus sans toucher au registre (#340), et rend les autres.
 
-    Signale les entrées dont le chemin a disparu, sans y toucher (#340). Le
-    coût, lui, est déjà évité : `gen-site-data.py` ignore ces entrées au lieu
-    d'enchaîner git, le board et la mémoire pour un dossier mort, et c'est ce
-    qui rendait `serve` lent sans rien dire.
-
-    Retirer ces entrées d'office serait une perte de configuration silencieuse :
-    un chemin absent n'est pas toujours un chemin mort — disque externe
-    débranché, montage réseau tombé, partition d'un autre système non montée.
-    L'utilisateur décide, avec `grimoire cockpit prune`.
+    Un chemin absent n'est pas toujours mort (disque débranché, montage tombé) :
+    c'est à l'utilisateur de décider, avec ``grimoire cockpit prune``.
     """
-    projects = load_registry()
-    if not projects:
-        return False
     keep, drop = classify_registry(projects)
     if drop:
         console.print(
             f"[yellow]−[/yellow] {len(drop)} entrée(s) ignorée(s), chemin disparu — "
             "`grimoire cockpit prune` les retire."
         )
-    if not keep:
+    return keep
+
+
+def _prepare_data(serve_dir: Path, do_refresh: bool, with_tests: bool) -> None:
+    """Avant de servir : la couche de données si on la demande, sinon rien à attendre."""
+    if (do_refresh or with_tests) and _generate_data(serve_dir, with_tests):
+        console.print("[green]✓[/green] Data layer régénéré depuis le registre.")
+    elif not load_registry():
+        console.print(
+            "[dim]Registre vide → cockpit vide. [b]grimoire cockpit add <path>[/b] ou [b]scan <dossier>[/b][/dim]"
+        )
+
+
+def _generate_data(serve_dir: Path, with_tests: bool) -> bool:
+    """Regenerate the data layer from the registry. Returns True if projects were generated.
+
+    Lue par les seules anciennes pages (``?legacy=1``) et longue à produire :
+    le démarrage ne l'attend pas.
+    """
+    projects = load_registry()
+    if not projects or not _report_missing(projects):
         return False
     gen = site_script("gen-site-data.py")
     cmd = [sys.executable, str(gen), "--registry", str(registry_file()), "--out-dir", str(serve_dir / "data")]
@@ -1273,7 +1284,7 @@ def refresh(
 def serve(
     port: Annotated[int, typer.Option("--port", "-p", help="Local port.")] = 8420,
     open_browser: Annotated[bool, typer.Option("--open/--no-open", help="Open the browser.")] = True,
-    do_refresh: Annotated[bool, typer.Option("--refresh/--no-refresh", help="Regenerate data before serving.")] = True,
+    do_refresh: Annotated[bool, typer.Option("--refresh/--no-refresh", help="Regenerate data before serving.")] = False,
     with_tests: Annotated[
         bool, typer.Option("--with-tests", help="Run pytest --collect-only per project (slow).")
     ] = False,
@@ -1288,15 +1299,7 @@ def serve(
         console.print(cwd_notice)
     serve_dir = _serve_dir()
     _sync_site(serve_dir)
-    if do_refresh:
-        if _generate_data(serve_dir, with_tests):
-            console.print("[green]✓[/green] Data layer régénéré depuis le registre.")
-        else:
-            console.print("[dim]Registre vide → cockpit vide (aucune donnée inventée).[/dim]")
-            console.print(
-                "[dim]Ajoute des projets : [b]grimoire cockpit add <path>[/b] "
-                "ou [b]grimoire cockpit scan <dossier>[/b][/dim]"
-            )
+    _prepare_data(serve_dir, do_refresh, with_tests)
     if cwd_notice is None:
         notice = _unregistered_cwd_notice(load_registry())
         if notice:
@@ -1354,12 +1357,7 @@ def start(
 
     serve_dir = _serve_dir()
     _sync_site(serve_dir)
-    if _generate_data(serve_dir, with_tests):
-        console.print("[green]✓[/green] Data layer régénéré depuis le registre.")
-    else:
-        console.print(
-            "[dim]Registre vide → cockpit vide. [b]grimoire cockpit add <path>[/b] ou [b]scan <dossier>[/b][/dim]"
-        )
+    _prepare_data(serve_dir, False, with_tests)
 
     cmd = [sys.executable, "-m", "grimoire", "cockpit", "serve", "--port", str(port), "--no-open", "--no-refresh"]
     pid = _spawn_detached(cmd)
