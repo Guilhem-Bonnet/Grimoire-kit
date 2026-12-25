@@ -55,7 +55,7 @@ INTENTIONS: dict[str, str] = {
     "utilisateurs": "pour savoir à qui ça sert vraiment : sans ça, on risque de construire à côté.",
     "existant": "pour ne pas refaire ce qui existe déjà.",
     "criteres": "pour qu'on puisse vérifier, à la fin, que c'est réussi.",
-    "hors-perimetre": "pour fixer des bords : ce qu'on ne fera pas évite que le chantier grossisse sans fin.",
+    "hors-perimetre": "pour fixer des bords : ce qu'on ne fera pas évite que le projet grossisse sans fin.",
     "contraintes": "pour connaître les limites avant de choisir comment faire.",
     "risques": "pour repérer tôt ce qui pourrait échouer.",
     "alternatives": "pour vérifier qu'une version plus simple ne suffirait pas.",

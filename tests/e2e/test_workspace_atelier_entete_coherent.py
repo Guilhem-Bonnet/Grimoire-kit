@@ -93,7 +93,7 @@ def test_la_pastille_suit_la_fin_de_l_ecriture_sans_relire_le_document(browser: 
         area.press("Control+Enter")
         # La réponse de l'écriture suffit : la pastille dit qu'une rubrique est remplie dès la fin de l'écriture.
         expect(pill).not_to_contain_text("rien n’est encore rempli", use_inner_text=True)
-        expect(pill).to_contain_text("Cadrage en cours", use_inner_text=True)
+        expect(pill).to_contain_text("En cours", use_inner_text=True)
         _shot(page, "entete-pastille-apres")
         assert rereads == [], rereads
 
@@ -132,12 +132,12 @@ def test_les_deux_nombres_de_points_concordent_et_le_gate_ne_bouge_pas(browser: 
         area = page.locator("[data-role='block-edit'] textarea")
         area.fill("Je perds mes idées en réunion.")
         area.press("Control+Enter")
-        expect(page.locator(PILL)).to_contain_text("Cadrage en cours", use_inner_text=True)
+        expect(page.locator(PILL)).to_contain_text("En cours", use_inner_text=True)
         before = cadrage.check(root, slug)
         _mark_sans_objet(page, "Pourquoi maintenant")
         listed = _points(page)
-        expect(page.locator(PILL)).to_contain_text(f"{listed} points au gabarit", use_inner_text=True)
+        expect(page.locator(PILL)).to_contain_text(f"{listed} points à compléter", use_inner_text=True)
         pill = page.locator(PILL).text_content() or ""
-        assert f"{listed} points au gabarit" in pill, (listed, pill)
+        assert f"{listed} points à compléter" in pill, (listed, pill)
         _shot(page, "entete-nombres")
         assert cadrage.check(root, slug) == before

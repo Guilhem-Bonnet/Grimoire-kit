@@ -50,7 +50,7 @@ def _conversation(ctx: turn.Contexte, rev: int) -> Conversation:
     """La conversation enregistrée, à la version vue, non classée ; ce que la trace de l'entretien dit est repris (en mémoire)."""
     conv = store.read(ctx.directory, ctx.slug)
     if conv is None:
-        raise FileNotFoundError("aucune conversation pour ce chantier : démarre-en une")
+        raise FileNotFoundError("aucune conversation pour ce document : démarre-en une")
     if conv.reparer:
         raise ConversationError(conv.reparer)
     if conv.rev != rev:

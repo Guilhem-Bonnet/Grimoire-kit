@@ -143,7 +143,7 @@ def test_cadrage_guide_sans_agent_de_bout_en_bout(browser: Browser, sans_agent: 
         page.locator("[data-role='guided-text']").wait_for(timeout=APPEAR_MS)
         expect(page.locator("[data-role='guided-text']")).to_have_text(before, use_inner_text=True)
         # L'avancement dit la vérité : « je ne sais pas » est couvert, mais des blocs restent au gabarit.
-        expect(page.locator("[data-role='avancement']")).to_contain_text("au gabarit", use_inner_text=True)
+        expect(page.locator("[data-role='avancement']")).to_contain_text("à compléter", use_inner_text=True)
 
 
 def test_boucle_apres_le_decoupage(browser: Browser, avec_moa: tuple[str, Path]) -> None:

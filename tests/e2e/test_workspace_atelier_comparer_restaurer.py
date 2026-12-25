@@ -242,7 +242,7 @@ def test_restore_a_phase_then_undo(browser: Browser, project_git: Project) -> No
         _phase(page, "brief").locator("[data-role='hist-restaurer-phase']").click()
         dialog = page.locator("[data-role='hist-confirmation']")
         dialog.wait_for(state="visible", timeout=APPEAR_MS)
-        expect(dialog).to_contain_text("Restaurer la phase Brief", use_inner_text=True)
+        expect(dialog).to_contain_text("Restaurer la partie Brief", use_inner_text=True)
         expect(dialog).to_contain_text("+2 −3 lignes", use_inner_text=True)
         page.keyboard.press("Escape")  # Échap = renoncer
         dialog.wait_for(state="detached", timeout=APPEAR_MS)
@@ -251,7 +251,7 @@ def test_restore_a_phase_then_undo(browser: Browser, project_git: Project) -> No
         dialog.wait_for(state="visible", timeout=APPEAR_MS)
         page.locator("[data-role='hist-confirmer']").click()
         ack = page.locator("[data-role='hist-accuse']")
-        ack.filter(has_text="La phase Brief restaurée").wait_for(timeout=APPEAR_MS)
+        ack.filter(has_text="La partie Brief restaurée").wait_for(timeout=APPEAR_MS)
         expect(ack).to_contain_text("pas commité", use_inner_text=True)
         _wait_until(lambda: project_git.text() == BRIEF_1, "la phase revient à la version choisie")
         assert _git(project_git.root, "rev-parse", "HEAD") == head  # rien n'est commité par le kit
@@ -320,7 +320,7 @@ def test_capture(browser: Browser, project_git: Project) -> None:
         page.locator("[data-role='hist-confirmation']").wait_for(state="visible", timeout=APPEAR_MS)
         page.screenshot(path=str(Path(out) / "04-confirmation.png"))
         page.locator("[data-role='hist-confirmer']").click()
-        page.locator("[data-role='hist-accuse']").filter(has_text="La phase Brief restaurée").wait_for(timeout=APPEAR_MS)
+        page.locator("[data-role='hist-accuse']").filter(has_text="La partie Brief restaurée").wait_for(timeout=APPEAR_MS)
         _wait_until(lambda: project_git.text() == BRIEF_1, "la phase est restaurée")
         page.screenshot(path=str(Path(out) / "05-accuse-avec-annuler.png"))
         page.locator("[data-role='hist-annuler']").click()

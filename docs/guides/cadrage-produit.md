@@ -26,6 +26,10 @@ incomplet est une erreur — on ne construit pas sur un engagement flou. Les
 phases amont incomplètes restent des avertissements : le chemin est
 recommandé, pas imposé.
 
+Dans le cockpit, la page Atelier parle de **documents** et de leurs **parties** :
+ce sont les mêmes fichiers que les chantiers (`--chantier`) et les phases de la
+ligne de commande.
+
 ## Trois façons de démarrer le cadrage
 
 ### 1. Le need `project-discovery`, au moment du setup
@@ -169,7 +173,7 @@ revalider pour que le diff apparaisse à la prochaine modification.
 et que le passage cité ne se retrouve plus, le commentaire devient orphelin et
 reste lisible avec son extrait d'origine. Sélectionne un passage du document
 (ou clique dans un bloc), puis « Rattacher ici » sur le fil : il s'ancre à la
-sélection, ou au bloc entier sans sélection, dans la même phase. Le serveur
+sélection, ou au bloc entier sans sélection, dans la même partie. Le serveur
 revérifie le passage contre le texte réel du bloc ; le fil garde dans son
 historique l'ancienne ancre, la nouvelle et la date. C'est un geste de l'écran
 (`POST …/comments/<id>` avec `action: attach`, jeton de session, refusé s'il

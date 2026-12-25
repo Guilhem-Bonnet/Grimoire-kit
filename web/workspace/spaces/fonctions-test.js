@@ -23,7 +23,7 @@ const FEATURES = [
     name: 'atelier', title: 'Atelier de spec', action: 'Activer l’Atelier', reload: true,
     scope: 'Concerne : ce projet seulement (réglage du projet).',
     note: 'L’Atelier sert à cadrer un projet avant de le construire : brief, brainstorm, compréhension, '
-      + 'exigences et cahier des charges, en chantiers que tu relis et corriges bloc par bloc. '
+      + 'exigences et cahier des charges, dans un document que tu relis et corriges bloc par bloc. '
       + 'Il est en test : aucune tâche n’est lancée, et tu peux l’éteindre à tout moment.',
   },
   {

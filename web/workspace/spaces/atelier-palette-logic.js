@@ -8,8 +8,8 @@ const STATE_LABEL = {
   idee: 'Idée', livre: 'Livré', archive: 'Archivé',
 };
 
-export const CHANTIER_SECTION = 'Chantiers';
-export const OUTLINE_SECTION = 'Dans ce chantier';
+export const CHANTIER_SECTION = 'Documents';
+export const OUTLINE_SECTION = 'Dans ce document';
 
 /** Les chantiers lisibles de la bibliothèque : titre, état, slug (ceux qui sont à réparer ne s'ouvrent pas). */
 export function chantierEntries(rows) {
@@ -17,7 +17,7 @@ export function chantierEntries(rows) {
   return rows.filter((row) => row && row.slug && !row.error).map((row) => ({
     slug: String(row.slug),
     label: String(row.titre || row.slug),
-    hint: `Chantier · ${STATE_LABEL[row.etat] || row.etat || 'sans état'}`,
+    hint: `Document · ${STATE_LABEL[row.etat] || row.etat || 'sans état'}`,
   }));
 }
 
@@ -28,7 +28,7 @@ export function chantierEntries(rows) {
 export function outlineEntries(outline) {
   const out = [];
   for (const phase of Array.isArray(outline) ? outline : []) {
-    out.push({ label: `Aller à : ${phase.title}`, hint: 'Phase', phase: phase.id, rub: -1 });
+    out.push({ label: `Aller à : ${phase.title}`, hint: 'Partie', phase: phase.id, rub: -1 });
     (phase.rubriques || []).forEach((rub, index) => {
       out.push({ label: `Aller à : ${phase.title} › ${rub.name}`, hint: 'Rubrique', phase: phase.id, rub: index });
     });

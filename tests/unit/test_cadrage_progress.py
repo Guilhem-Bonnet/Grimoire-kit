@@ -43,7 +43,7 @@ def test_une_reponse_remplit_son_bloc_et_le_chantier_est_en_cours(root: Path) ->
     assert brief["sections"]["L'utilisateur"] == "rempli"
     assert brief["remplis"] == 1
     assert av["etat"] == "en-cours"
-    assert "au gabarit" in av["resume"]
+    assert "à compléter" in av["resume"]
 
 
 def test_je_ne_sais_pas_et_sans_objet_comptent_comme_couverts_sans_remplir(root: Path) -> None:
@@ -127,7 +127,7 @@ def test_une_rubrique_marquee_sans_objet_par_la_page_ne_compte_pas_dans_les_poin
     interview.interview_plan(root, "un", depth="standard")
     interview.answer(root, "un", "utilisateurs", "les mainteneurs")
     av = progress(root, "un")
-    assert f"{av['a_preciser']} points au gabarit" in av["resume"]  # le même nombre que « Voir les N points restants »
+    assert f"{av['a_preciser']} points à compléter" in av["resume"]  # le même nombre que « Voir les N points à compléter »
 
 
 def test_une_rubrique_marquee_sans_objet_ne_rend_jamais_le_chantier_complet(root: Path) -> None:

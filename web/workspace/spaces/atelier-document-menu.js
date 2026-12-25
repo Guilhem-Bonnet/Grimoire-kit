@@ -1,4 +1,4 @@
-// Atelier de spec (en test) : le menu « Document » de la barre de l'Atelier.
+// Atelier de spec (en test) : le menu « Exporter » de la barre de l'Atelier.
 //
 // Le nombre de mots et le temps de lecture estimé ; « Copier en Markdown » et « Télécharger .md » (un document propre : un titre de
 // chantier, un `##` par phase, sans front matter ni gabarit vide) ; « Fichiers bruts (.md) » (les cinq fichiers tels que stockés) ;
@@ -51,8 +51,8 @@ export function createDocumentMenu(ctx, { slug, doc, say: notify = null }) {
   const button = el('button', 'at-docmenu-btn', null, {
     type: 'button', 'aria-expanded': 'false', 'aria-controls': 'at-docmenu-panel', 'data-role': 'document-menu',
   });
-  button.append(icon('i-ui-files'), 'Document');
-  const panel = el('div', 'at-docmenu-panel', null, { id: 'at-docmenu-panel', role: 'group', 'aria-label': 'Document' });
+  button.append(icon('i-ui-files'), 'Exporter');
+  const panel = el('div', 'at-docmenu-panel', null, { id: 'at-docmenu-panel', role: 'group', 'aria-label': 'Exporter' });
   panel.hidden = true;
   const stats = el('p', 'at-docmenu-stats', '', { 'data-role': 'doc-stats' });
   // Hors du panneau : le menu se ferme après l'action, le résultat reste annoncé.
@@ -106,7 +106,7 @@ export function createDocumentMenu(ctx, { slug, doc, say: notify = null }) {
   document.addEventListener('pointerdown', away);
   ctx.signal.addEventListener('abort', () => document.removeEventListener('pointerdown', away));
 
-  const EMPTY = 'Le document n’a encore aucun contenu rempli : rien à exporter. « Fichiers bruts (.md) » donne les gabarits.';
+  const EMPTY = 'Le document n’a encore aucun contenu rempli : rien à exporter. « Fichiers bruts (.md) » donne les fichiers vides.';
   copy.addEventListener('click', async () => {
     const text = clean();
     if (!text) { finish(EMPTY, 'warn'); return; }

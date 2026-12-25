@@ -139,7 +139,7 @@ def test_references_become_links_and_only_where_they_point_somewhere(browser: Br
         missing = section.locator(".at-ref-missing")
         expect(missing).to_have_count(1)
         expect(missing).to_have_js_property("tagName", "SPAN")  # jamais de lien mort
-        expect(missing).to_have_attribute("title", "chantier introuvable")
+        expect(missing).to_have_attribute("title", "document introuvable")
         expect(section).to_contain_text("REQ-099", use_inner_text=True)
         expect(section.locator("code.at-code a, pre a, code a")).to_have_count(0)  # aucun lien dans le code
         expect(section.locator("code.at-code")).to_contain_text("REQ-002", use_inner_text=True)
@@ -275,13 +275,13 @@ def test_the_palette_finds_chantiers_without_accents_and_without_a_request_per_k
         calls: list[str] = []
         page.on("request", lambda r, seen=calls: seen.append(r.url) if r.url.endswith("/atelier/chantiers") else None)
         _palette(page)
-        expect(page.locator("#palette-list .palette-section", has_text="Chantiers")).to_be_visible(timeout=WAIT_MS)
+        expect(page.locator("#palette-list .palette-section", has_text="Documents")).to_be_visible(timeout=WAIT_MS)
         seen = len(calls)
         for text in ("e", "el", "ele", "elep", "elephant"):
             page.locator("#palette-input").fill(text)
         row = page.locator("#palette-list li[role='option']", has_text="Éléphant rose")
         expect(row).to_have_count(1, timeout=WAIT_MS)
-        expect(row).to_contain_text("Chantier ·")
+        expect(row).to_contain_text("Document ·")
         assert len(calls) == seen, "la liste est chargée une fois, puis filtrée"
         row.click()
         page.wait_for_function("(s) => location.hash.includes('chantier=' + s)", arg=accent, timeout=WAIT_MS)
@@ -519,6 +519,6 @@ def test_captures(browser: Browser, project_moa: tuple[str, Path], scheme: str) 
         page.keyboard.press("Control+k")
         expect(page.locator("#palette")).to_have_attribute("open", "", timeout=WAIT_MS)
         page.locator("#palette-input").fill("exigences")
-        expect(page.locator("#palette-list .palette-section", has_text="Chantiers")).to_be_visible(timeout=WAIT_MS)
-        expect(page.locator("#palette-list .palette-section", has_text="Dans ce chantier")).to_be_visible(timeout=WAIT_MS)
+        expect(page.locator("#palette-list .palette-section", has_text="Documents")).to_be_visible(timeout=WAIT_MS)
+        expect(page.locator("#palette-list .palette-section", has_text="Dans ce document")).to_be_visible(timeout=WAIT_MS)
         page.screenshot(path=str(out / f"palette-{scheme}.png"))

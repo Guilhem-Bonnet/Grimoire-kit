@@ -12,9 +12,9 @@ test('chantierEntries : titre, état et slug ; les chantiers à réparer ne s’
     { titre: 'Sans slug' },
   ]);
   assert.deepEqual(entries, [
-    { slug: 'a', label: 'Refonte', hint: 'Chantier · En discussion' },
-    { slug: 'b', label: 'b', hint: 'Chantier · Archivé' },
-    { slug: 'd', label: 'Sans état', hint: 'Chantier · sans état' },
+    { slug: 'a', label: 'Refonte', hint: 'Document · En discussion' },
+    { slug: 'b', label: 'b', hint: 'Document · Archivé' },
+    { slug: 'd', label: 'Sans état', hint: 'Document · sans état' },
   ]);
   assert.deepEqual(chantierEntries(undefined), []);
 });
@@ -33,6 +33,6 @@ test('outlineEntries : chaque phase, puis ses rubriques, avec leur rang', () => 
 });
 
 test('les noms de section sont stables (l’ordre de la palette s’y réfère)', () => {
-  assert.equal(CHANTIER_SECTION, 'Chantiers');
-  assert.equal(OUTLINE_SECTION, 'Dans ce chantier');
+  assert.equal(CHANTIER_SECTION, 'Documents');
+  assert.equal(OUTLINE_SECTION, 'Dans ce document');
 });

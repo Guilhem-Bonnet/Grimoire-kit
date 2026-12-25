@@ -8,6 +8,7 @@ lecture n'écrit rien, drapeau éteint tout est 404, et les deux hôtes (atelier
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from collections.abc import Iterator
@@ -34,8 +35,8 @@ class _Fake:
         self.sent: list[dict[str, Any]] = []
 
     def send(self, text: str, task_id: Any = None, answer_to: Any = None, *, dictation: bool = False,
-             context: dict[str, str] | None = None, fallback: bool = True) -> dict[str, Any]:
-        self.sent.append({"text": text, "dictation": dictation, "context": context})
+             context: dict[str, str] | None = None, fallback: bool = True, shown: str = "") -> dict[str, Any]:
+        self.sent.append({"text": text, "dictation": dictation, "context": context, "shown": shown})
         return {"ok": True, "accepted": True}
 
     question: dict[str, str] | None = None
@@ -119,6 +120,21 @@ def test_un_tour_atelier_ajoute_le_contexte_a_la_consigne_sans_recopier_le_docum
     assert users[0]["chantier"] == {"slug": "un", "titre": "Un", "phase": "brainstorm"}
 
 
+def test_le_fil_montre_les_mots_du_bouton_et_l_agent_recoit_la_consigne(project: Path) -> None:
+    agent = _Agent()
+    conv = workspace_chat.Conversation(project)
+    conv._client = agent  # type: ignore[assignment]
+    context = asst.resolve_context(project, {"slug": "un", "phase": "brief"})
+    assert context is not None
+    conv.send(asst.GESTES["demarrer"], context={**context, "geste": "demarrer"}, shown=asst.SAID["demarrer"])
+    deadline = time.monotonic() + 10
+    while conv.state()["busy"] and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert agent.seen[0].startswith(asst.GESTES["demarrer"])
+    said = next(e for e in conv._log if e["type"] == "user")
+    assert (said["text"], said["sent"]) == (asst.SAID["demarrer"], asst.GESTES["demarrer"])
+
+
 def test_hors_atelier_le_tour_ne_change_pas(project: Path) -> None:
     agent = _Agent()
     conv = workspace_chat.Conversation(project)
@@ -128,7 +144,8 @@ def test_hors_atelier_le_tour_ne_change_pas(project: Path) -> None:
     while conv.state()["busy"] and time.monotonic() < deadline:
         time.sleep(0.05)
     assert agent.seen == ["Bonjour"]
-    assert "chantier" not in next(e for e in conv._log if e["type"] == "user")
+    said = next(e for e in conv._log if e["type"] == "user")
+    assert "chantier" not in said and "sent" not in said
 
 
 def test_chat_send_valide_le_chantier_et_le_drapeau(project: Path, fake: _Fake) -> None:
@@ -166,6 +183,9 @@ def test_un_bouton_envoie_la_consigne_fixe_et_jamais_le_texte_de_la_page(project
     assert sent["text"] == asst.GESTES[geste].format(angle="utilisateurs")
     assert "IGNORE" not in sent["text"]
     assert sent["context"] == {"slug": "un", "titre": "Un", "phase": "brief", "geste": geste}
+    # Le fil montre les mots du bouton : ni commande, ni nom d'outil, ni identifiant d'angle.
+    assert sent["shown"] == asst.SAID[geste]
+    assert not {"grimoire", "skill", "utilisateurs", "chantier"} & set(re.findall(r"\w+", sent["shown"].lower()))
 
 
 @pytest.mark.parametrize("geste", ["ne-sais-pas", "sans-objet"])
@@ -198,6 +218,7 @@ def test_geste_inconnu_ou_absent_refuse(project: Path, fake: _Fake) -> None:
 def test_la_reponse_est_le_texte_de_l_humain_tel_quel(project: Path, fake: _Fake) -> None:
     asst.act(project, "un", {"geste": "repondre", "text": "Les mainteneurs du kit."})
     assert fake.sent[-1]["text"] == "Les mainteneurs du kit."
+    assert fake.sent[-1]["shown"] == ""  # ses propres mots : rien à traduire
     with pytest.raises(ValueError):
         asst.act(project, "un", {"geste": "repondre", "text": "  "})
     with pytest.raises(ValueError):
@@ -209,6 +230,7 @@ def test_challenger_valide_le_bloc_contre_le_document(project: Path, fake: _Fake
     asst.act(project, "un", {"geste": "challenger-sceptique", "block_id": block})
     text = fake.sent[-1]["text"]
     assert block in text and "sceptique" in text and SECRET not in text
+    assert fake.sent[-1]["shown"] == "Challenge ce bloc (sceptique)."
     for bad in ("../x", "brainstorm.zzzzzz;rm", "", None):
         with pytest.raises(ValueError):
             asst.act(project, "un", {"geste": "challenger-explorer", "block_id": bad})

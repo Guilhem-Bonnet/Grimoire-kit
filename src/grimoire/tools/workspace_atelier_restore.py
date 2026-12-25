@@ -239,7 +239,7 @@ def _protected_requirements(root: Path, slug: str, phases: list[h._Phase], phase
 def _empty_version(phase_id: str, text: str) -> str:
     """Le refus si la version ne contient rien (la restaurer viderait la phase), sinon ``""``."""
     if not text.strip() or not atelier_blocs.split(phase_id, text):
-        return "la version choisie est vide : la restaurer viderait la phase."
+        return "la version choisie est vide : la restaurer viderait la partie."
     return ""
 
 
@@ -259,7 +259,7 @@ def _fetch(root: Path, slug: str, version: str, phase_id: str) -> dict[str, Any]
     phases = h._phases(root, slug)
     phase = next((p for p in phases if p.id == phase_id), None)
     if phase is None:
-        raise FileNotFoundError(f"phase inconnue : {phase_id!r}")
+        raise FileNotFoundError(f"partie inconnue : {phase_id!r}")
     reason = h._repo_state(root)
     if reason:
         raise FileNotFoundError(h.REASONS.get(reason, "version introuvable"))
@@ -322,16 +322,16 @@ def apply(root: Path, slug: str, body: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(phase_id, str) or not phase_id:
         raise ValueError("`phase` requis")
     if not isinstance(expected, str) or not expected:
-        raise ValueError("`expected` requis : l'empreinte du fichier de phase lue avec le chantier")
+        raise ValueError("`expected` requis : l'empreinte de la partie lue avec le document")
     version, undo = body.get("version"), body.get("undo")
     if (version is None) == (undo is None):
         raise ValueError("`version` ou `undo` (l'un des deux, pas les deux)")
     core = next((p for p in PHASES if p.id == phase_id), None)
     if core is None:
-        raise FileNotFoundError(f"phase inconnue : {phase_id!r}")
+        raise FileNotFoundError(f"partie inconnue : {phase_id!r}")
     phase = next((p for p in h._phases(root, slug) if p.id == phase_id), None)
     if phase is None or not phase.path.is_file():
-        raise FileNotFoundError(f"phase absente : {core.filename}")
+        raise FileNotFoundError(f"partie absente : {core.filename}")
     if version is not None:
         if not isinstance(version, str):
             raise ValueError("`version` doit être une chaîne")
