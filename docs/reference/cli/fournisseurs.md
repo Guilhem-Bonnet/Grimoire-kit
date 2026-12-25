@@ -506,6 +506,10 @@ pris jusqu'à `task.ci_finished` ou `capacity.released`, tant que la tâche est 
 La clôture, l'annulation, l'échec ou le retour à `ready` le rendent. Si la fin des checks
 n'est pas observable, le créneau reste pris et visible dans `queue plan` jusqu'à `queue release`.
 
+**La régler** : dans le cockpit, page **Configuration › Dépenses** (consommation du jour, choix de la limite, clé de
+contrôle). Le fichier `capacity.yaml` reste la source ; la page y écrit `quota.tokens_per_day`
+sans perdre les commentaires ni les autres réglages (la mise en forme peut changer).
+
 **Quota** : `unlimited` est la valeur par défaut, acceptée par la configuration : le kit ne pose
 alors jamais `Defer(quota)`, seul un refus du fournisseur le peut. Fini, le jour (UTC) est atteint
 à la consommation connue, un minimum lu dans `quota.consumed` ; la décision porte la route du
@@ -551,7 +555,8 @@ coupé en deux est réparti au prorata des jetons.
 **Consommation partiellement inconnue** (`quota.on_unknown`) : sous un plafond fini, quand une partie des sessions du
 jour n'a pas de chiffre, le défaut est `refuse` (sens fermé : `Defer(unknown)` en autonome), sauf si le connu seul
 atteint déjà le plafond (`Defer(quota)`). `count_known` ne compte que le connu : un réglage explicite du projet, à
-choisir en sachant que le plafond réel peut alors être dépassé.
+choisir en sachant que le plafond réel peut alors être dépassé. Le plafond lui-même se règle d'abord sur la page
+**Configuration › Dépenses**, `on_unknown` dans le fichier seulement.
 
 ```yaml
 quota:
@@ -623,9 +628,10 @@ Aujourd'hui (2026-11-26 UTC) : 0 tokens, 0.0000 USD, 0 session(s) — plafond 20
 usage_rules[3] (casse) ignorée : scope doit valoir task | project | day, pas 'nope'
 ```
 
-**Qui peut changer quoi** : le plafond, les règles et le journal de consommation sont hors de portée des agents. Aucun
-outil MCP, aucune route ni commande de la console du cockpit n'écrit `capacity.yaml` ni `quota.consumed` (un test le
-prouve) ; la fiche Capacité du cockpit affiche la consommation du jour et les règles, en lecture seule.
+**Qui peut changer quoi** : aucun outil MCP ni aucune commande de la console du cockpit n'écrit `capacity.yaml` ni
+`quota.consumed`. Dans le cockpit, la limite par jour se règle sur **Configuration › Dépenses** : la page demande la clé
+de contrôle et n'écrit que `quota.tokens_per_day`. La fiche Capacité affiche la consommation du jour et les règles, en
+lecture seule.
 
 **Appels de modèle du kit** : un appel que le kit facture lui-même (le modèle optionnel de l'Atelier,
 [atelier-modele.md](../atelier-modele.md)) inscrit sa consommation connue par `quota_usage.record_kit_call` (origine

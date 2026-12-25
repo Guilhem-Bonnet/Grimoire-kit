@@ -1,9 +1,10 @@
 """Chemin d'autorité : aucun agent ne relève un plafond, ne désactive une règle, n'efface une consommation.
 
-Le plafond et les règles vivent dans ``capacity.yaml`` (un humain l'édite) ; la consommation est un journal
-append-only que seul le tick écrit d'après les journaux de session. Ces tests le prouvent de trois façons :
-aucune surface d'agent (outils MCP, routes et commandes du cockpit) n'y touche ; les lectures n'écrivent rien ;
-la pause posée par une règle ne se lève pas par un agent.
+Le plafond et les règles vivent dans ``capacity.yaml`` : un humain l'édite, ou change le plafond sur la page
+« Dépenses » du cockpit avec la clé de contrôle. La consommation est un journal append-only que seul le tick écrit
+d'après les journaux de session. Ces tests le prouvent de trois façons : aucune autre surface (outils MCP, routes et
+commandes du cockpit) n'y touche ; les lectures n'écrivent rien ; la pause posée par une règle ne se lève pas par un
+agent.
 """
 
 from __future__ import annotations
@@ -29,6 +30,8 @@ STANDARD = Path("_grimoire/standard")
 runner = CliRunner()
 #: Ce qui désigne le plafond, les règles ou la consommation dans le code.
 _MARKERS = ("capacity.yaml", "CAPACITY_FILE", "QUOTA_CONSUMED_EVENT", "quota.consumed", "usage_rules", "HOLD_EVENT")
+#: Le seul code qui écrit le plafond : un geste d'humain, derrière la clé de contrôle.
+_CEILING_WRITER = "workspace_depenses.py"
 _WRITES = re.compile(r"write_text\(|write_bytes\(|atomic_write\(|\.unlink\(|shutil\.|open\([^)]*['\"][wa]")
 
 
@@ -37,11 +40,12 @@ def _files(*patterns: str) -> list[Path]:
 
 
 def test_no_agent_surface_names_the_ceiling_the_rules_or_the_consumption() -> None:
-    """MCP, routes et console du cockpit : aucune ne mentionne ces objets, hors la lecture ``workspace_capacity``."""
+    """MCP, routes et console du cockpit : aucune ne mentionne ces objets, hors la lecture ``workspace_capacity`` et
+    la page « Dépenses », qui ne nomme que le fichier du plafond."""
     surfaces = [p for p in _files("mcp/*.py", "tools/workspace_*.py") if p.name != "workspace_capacity.py"]
     assert surfaces, "les surfaces d'agent n'ont pas été trouvées"
     offenders = {p.name: [m for m in _MARKERS if m in p.read_text(encoding="utf-8")] for p in surfaces}
-    assert {k: v for k, v in offenders.items() if v} == {}
+    assert {k: v for k, v in offenders.items() if v} == {_CEILING_WRITER: ["capacity.yaml", "CAPACITY_FILE"]}
 
 
 def test_the_cockpit_capacity_sheet_is_read_only() -> None:
@@ -59,7 +63,7 @@ def test_no_mcp_tool_or_cockpit_command_can_change_capacity_quota_or_rules() -> 
     assert [c for c in ALLOWED if re.search(r"capacity|quota|rules|pause|resume", c)] == []
 
 
-def test_only_the_tick_step_writes_consumption_and_nothing_writes_the_capacity_file() -> None:
+def test_only_the_tick_step_writes_consumption_and_only_one_place_writes_the_ceiling() -> None:
     writers = [p.name for p in _files("**/*.py") if re.search(r"append_event\(\s*QUOTA_CONSUMED_EVENT", p.read_text(encoding="utf-8"))]
     assert writers == ["quota_usage.py"]
     mentioning = [p for p in _files("**/*.py") if any(m in p.read_text(encoding="utf-8") for m in ("capacity.yaml", "CAPACITY_FILE"))]
@@ -70,8 +74,18 @@ def test_only_the_tick_step_writes_consumption_and_nothing_writes_the_capacity_f
         for number, line in enumerate(lines):
             near = " ".join(lines[max(number - 2, 0) : number + 1]).lower()
             if _WRITES.search(line) and ("capacity" in near or "standard_dir" in near):
-                risky.append(f"{path.name}:{number + 1}")
-    assert risky == []
+                risky.append(path.name)
+    assert risky == [_CEILING_WRITER]
+
+
+def test_the_ceiling_is_written_only_after_the_human_key() -> None:
+    source = (SRC / "tools" / _CEILING_WRITER).read_text(encoding="utf-8")
+    gesture = source[source.index("def set_limit(") :]
+    assert gesture.index("require_human_key(") < gesture.index("_store(")
+    assert len(re.findall(r"\b_store\b", source)) == 2, "la définition et l'appel de set_limit, sous aucun autre nom"
+    assert source.count("atomic_write(") == 1
+    users = [p.relative_to(SRC).as_posix() for p in _files("**/*.py") if "workspace_depenses" in p.read_text(encoding="utf-8")]
+    assert users == ["missions/dual_review.py", "tools/workspace_routes.py"]
 
 
 def test_the_kit_entry_point_is_called_only_by_the_atelier_client_never_by_an_agent_surface() -> None:
