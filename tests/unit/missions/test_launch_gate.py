@@ -781,6 +781,17 @@ def test_un_resume_et_une_sonde_sont_comptes(tmp_path: Path, monkeypatch: pytest
     assert launch_gate.day_use(tmp_path, datetime.now(UTC)).tokens == first + 4000
 
 
+def test_sous_une_limite_le_premier_appel_compte_meme_sans_ledger(tmp_path: Path) -> None:
+    from grimoire.missions.call_usage import record_host_call
+
+    record_host_call(tmp_path, "digest", "m", "consigne", json.dumps({"usage": {"total_tokens": 1200}}))
+    assert not TaskService(tmp_path).has_ledger  # sans limite, le kit n'ouvre rien
+    capacity(tmp_path, "quota:\n  tokens_per_day: 1000\n")
+    record_host_call(tmp_path, "digest", "m", "consigne", json.dumps({"usage": {"total_tokens": 1200}}))
+    assert launch_gate.day_use(tmp_path, datetime.now(UTC)).tokens == 1200
+    assert "Limite du jour atteinte" in launch_gate.launch_refusal(tmp_path)
+
+
 def test_la_sonde_controle_le_projet_qu_on_lui_donne(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from grimoire.bridges.schemas import HostId
     from grimoire.hosts import contract_probe

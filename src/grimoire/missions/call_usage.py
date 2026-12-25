@@ -100,12 +100,15 @@ def record_host_call(
     root: Path, origin: str, model: str, prompt: str, stdout: str, *, failure_kind: str | None = None, provider_type: str = ""
 ) -> None:
     """Un appel hors cascade (résumé, sonde d'hôte) : ses jetons entrent au ledger sous une clé ``kit:``."""
-    from grimoire.missions.pause import home_root  # tardif : ce module reste léger pour ``dispatch``
+    from grimoire.missions.admission import load_capacity  # tardifs : ce module reste léger pour ``dispatch``
+    from grimoire.missions.pause import home_root
     from grimoire.missions.quota_usage import record_kit_call
 
     count = call_tokens(provider_type, failure_kind, prompt, stdout)
     if count.total:
+        home = home_root(root)
         record_kit_call(
-            home_root(root), origin=origin, call_id=uuid4().hex, model=re.sub(r"[^A-Za-z0-9_:-]", "-", model)[:64] or "inconnu",
+            home, origin=origin, call_id=uuid4().hex, model=re.sub(r"[^A-Za-z0-9_:-]", "-", model)[:64] or "inconnu",
             input_tokens=count.input, output_tokens=count.output, estimated=count.estimated,
+            create=not load_capacity(home).unlimited,  # sous une limite, le premier appel compte même sans aucune tâche
         )

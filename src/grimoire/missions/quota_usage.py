@@ -475,7 +475,7 @@ def _kit_count(value: object) -> int | None:
 
 def record_kit_call(
     root: Path, *, origin: str, call_id: str, model: str, input_tokens: int, output_tokens: int, chantier: str = "",
-    estimated: bool = False,
+    estimated: bool = False, create: bool = False,
 ) -> str:
     """Inscrit la consommation CONNUE d'un appel de modèle que le kit a lui-même facturé (``quota.consumed``).
 
@@ -486,7 +486,7 @@ def record_kit_call(
     ``call_id`` est celui de l'APPEL local (jamais le seul identifiant d'une réponse distante).
 
     Rend l'issue : ``recorded``, ``duplicate`` (déjà inscrit), ``refused`` (valeur hors forme), ``no_ledger`` (projet
-    sans ledger de missions) ou ``error`` (l'écriture a échoué : l'appelant le dit). Rien d'autre n'est écrit.
+    sans ledger de missions, sauf *create*) ou ``error`` (l'écriture a échoué : l'appelant le dit). Rien d'autre n'est écrit.
     La consommation entre dans la fiche Capacité et les règles d'usage sans jamais rendre « connue » une journée dont
     des sessions sont sans mesure ; le compteur local du client reste distinct et en vigueur.
     """
@@ -503,7 +503,7 @@ def record_kit_call(
     slug = chantier if isinstance(chantier, str) and _KIT_SLUG.fullmatch(chantier) else ""
     try:
         service = TaskService(root)
-        if not service.has_ledger:
+        if not (create or service.has_ledger):
             return "no_ledger"
         key = f"{KIT_KEY_PREFIX}{origin}:{call_id}"
         from grimoire.providers.registry import read_model_pricing
