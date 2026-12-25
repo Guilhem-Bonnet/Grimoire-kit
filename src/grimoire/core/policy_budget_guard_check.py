@@ -1,4 +1,4 @@
-"""``doctor``'s policy-budget guard — extracted to keep ``cli/app.py`` under its ratchet.
+"""``doctor``'s policy-budget guard.
 
 Defect 5 of the 2026-09-12 session-budget incident (issue #463): a
 `per_session` rule with no `tool_pattern` (so ``"*"``, every tool) and
@@ -7,9 +7,6 @@ coded repair exemptions aside (see :mod:`grimoire.policies.temporal`). Never
 FAIL: a project may want exactly this and accept the risk — but `doctor`
 names the shape instead of leaving it silent, which is what let the real
 incident reach production undetected.
-
-Kept to a single call in ``cli/app.py`` — that file is already grandfathered
-above its size ratchet and may not grow (see ``scripts/check-code-ratchet.py``).
 """
 
 from __future__ import annotations
@@ -18,8 +15,8 @@ from pathlib import Path
 from typing import Any
 
 
-def apply_policy_budget_guard_check(target: Path, results: list[dict[str, Any]], *, fmt: str, console: Any) -> None:
-    """Append the policy-budget guard entries to *results* and print them."""
+def apply_policy_budget_guard_check(target: Path, results: list[dict[str, Any]]) -> None:
+    """Append the policy-budget guard entries to *results*."""
     from grimoire.core.exceptions import GrimoirePolicyError
     from grimoire.policies.rules_config import load_custom_rules
     from grimoire.policies.schemas import VerdictKind
@@ -29,8 +26,6 @@ def apply_policy_budget_guard_check(target: Path, results: list[dict[str, Any]],
     except GrimoirePolicyError as exc:
         detail = f"_grimoire/standard/policies.yaml invalide : {exc}"
         results.append({"name": "policy_budget_guard", "passed": False, "detail": detail})
-        if fmt != "json":
-            console.print(f"  [red]FAIL[/red]  {detail}")
         return
 
     blocking_global = [r.id for r in budget_rules if r.tool_pattern == "*" and r.verdict_on_match is VerdictKind.BLOCK]
@@ -42,13 +37,9 @@ def apply_policy_budget_guard_check(target: Path, results: list[dict[str, Any]],
             "(voir docs/reference/hotes.md)"
         )
         results.append({"name": "policy_budget_guard", "passed": True, "detail": detail, "level": "warn"})
-        if fmt != "json":
-            console.print(f"  [yellow]WARN[/yellow]  {detail}")
     elif budget_rules:
         detail = "Aucun budget de session globalement bloquant."
         results.append({"name": "policy_budget_guard", "passed": True, "detail": detail})
-        if fmt != "json":
-            console.print(f"  [green]OK[/green]  {detail}")
 
     # Relapse of the 2026-09-12 incident, found 2026-09-14 on Grimoire-Forge
     # (issue #481): `max_duration_min` measures the duration since
@@ -76,5 +67,3 @@ def apply_policy_budget_guard_check(target: Path, results: list[dict[str, Any]],
             "dérive (voir docs/reference/hotes.md)"
         )
         results.append({"name": "policy_budget_duration_guard", "passed": True, "detail": detail, "level": "warn"})
-        if fmt != "json":
-            console.print(f"  [yellow]WARN[/yellow]  {detail}")

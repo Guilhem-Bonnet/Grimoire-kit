@@ -68,7 +68,7 @@
     "install.sh": 183
   },
   "src_oversized": {
-    "src/grimoire/cli/app.py": 2797,
+    "src/grimoire/cli/app.py": 2375,
     "src/grimoire/core/agentic_standard.py": 1810
   }
 }

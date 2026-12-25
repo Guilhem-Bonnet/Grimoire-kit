@@ -1,7 +1,6 @@
 """Contrôles mémoire de ``grimoire doctor``.
 
-Hors de ``cli/app.py`` : ce fichier est sous un cliquet de taille qui ne le
-laisse que rétrécir. Deux contrôles :
+Deux contrôles :
 
 - ``memory_stack_started`` (#619) — une pile mémoire configurée mais jamais
   démarrée est un WARN nommé, jamais un FAIL : c'est un écart à combler, pas
@@ -16,18 +15,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from rich.console import Console
-
 from grimoire.core.config import GrimoireConfig
 
 
-def apply_memory_checks(cfg: GrimoireConfig, results: list[dict[str, Any]], *, fmt: str, console: Console) -> None:
-    """Ajoute les contrôles mémoire de ``doctor`` et les affiche."""
-    _memory_stack_check(cfg, results, fmt=fmt, console=console)
-    _native_index_check(cfg, results, fmt=fmt, console=console)
+def apply_memory_checks(cfg: GrimoireConfig, results: list[dict[str, Any]]) -> None:
+    """Ajoute les contrôles mémoire de ``doctor``."""
+    _memory_stack_check(cfg, results)
+    _native_index_check(cfg, results)
 
 
-def _memory_stack_check(cfg: GrimoireConfig, results: list[dict[str, Any]], *, fmt: str, console: Console) -> None:
+def _memory_stack_check(cfg: GrimoireConfig, results: list[dict[str, Any]]) -> None:
     """Une pile configurée mais non démarrée : WARN avec la commande qui la démarre.
 
     ``grimoire init`` peut écrire une composition ``complet``/``graphe``
@@ -45,11 +42,9 @@ def _memory_stack_check(cfg: GrimoireConfig, results: list[dict[str, Any]], *, f
         f"grimoire memory up --profile {cfg.memory.layer_profile} --start --apply"
     )
     results.append({"name": "memory_stack_started", "passed": True, "detail": detail, "level": "warn"})
-    if fmt != "json":
-        console.print(f"  [yellow]WARN[/yellow]  {detail}")
 
 
-def _native_index_check(cfg: GrimoireConfig, results: list[dict[str, Any]], *, fmt: str, console: Console) -> None:
+def _native_index_check(cfg: GrimoireConfig, results: list[dict[str, Any]]) -> None:
     """Le verdict de la sonde chromadb (#1059), relu au cache par version et machine."""
     from importlib.util import find_spec
 
@@ -61,8 +56,6 @@ def _native_index_check(cfg: GrimoireConfig, results: list[dict[str, Any]], *, f
     verdict = probe_native_index()
     if verdict.ok:
         results.append({"name": "mempalace_native_index", "passed": True, "detail": verdict.detail})
-        if fmt != "json":
-            console.print(f"  [green]OK[/green]  {verdict.detail}")
         return
 
     mempalace_configured = cfg.memory.backend == "mempalace"
@@ -79,6 +72,3 @@ def _native_index_check(cfg: GrimoireConfig, results: list[dict[str, Any]], *, f
     if not mempalace_configured:
         entry["level"] = "warn"
     results.append(entry)
-    if fmt != "json":
-        tag = "[red]FAIL[/red]" if mempalace_configured else "[yellow]WARN[/yellow]"
-        console.print(f"  {tag}  {detail}")

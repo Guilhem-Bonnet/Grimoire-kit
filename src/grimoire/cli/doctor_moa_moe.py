@@ -1,14 +1,10 @@
 """Le contrôle ``moa_moe`` de `grimoire doctor` (#1342, lot M1) : les rôles de gouvernance sont-ils déclarés ?
-
-Hors de ``cli/app.py`` : ce fichier est sous un cliquet de taille qui ne le laisse que rétrécir.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
-
-from rich.console import Console
 
 from grimoire.core.config import GrimoireConfig
 from grimoire.core.exceptions import GrimoireConfigError
@@ -154,18 +150,13 @@ def journey_verdict(project_root: Path) -> dict[str, Any] | None:
     return {"name": "moa_journey", "passed": True, "level": "ok", "detail": detail, **counts}
 
 
-def apply_moa_moe_check(results: list[dict[str, Any]], project_root: Path, *, fmt: str, console: Console) -> None:
+def apply_moa_moe_check(results: list[dict[str, Any]], project_root: Path) -> None:
     verdict = moa_moe_verdict(project_root)
     if verdict is None:
         return
     results.append(verdict)
-    if fmt != "json":
-        tag = "[green]OK[/green]" if verdict["level"] == "ok" else "[yellow]WARN[/yellow]"
-        console.print(f"  {tag}  {verdict['detail']}")
     if "moa" not in verdict:  # sans MOA déclarée, le parcours n'a pas de synthèse : aucune lecture de plus
         return
     journey = journey_verdict(project_root)
     if journey is not None:
         results.append(journey)
-        if fmt != "json":
-            console.print(f"  [green]OK[/green]  {journey['detail']}")

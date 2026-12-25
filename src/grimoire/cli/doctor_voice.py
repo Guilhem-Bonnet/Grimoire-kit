@@ -1,6 +1,5 @@
 """Le contrôle vocal de `grimoire doctor` (#1343 V1) : réglages lisibles, extra présent, moteurs disponibles.
 
-Hors de ``cli/app.py`` : ce fichier est sous un cliquet de taille qui ne le laisse que rétrécir.
 Rien n'est importé des moteurs : leur présence est lue par ``find_spec``, aucun modèle n'est chargé.
 """
 
@@ -8,13 +7,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from rich.console import Console
-from rich.markup import escape
 
-_TAGS = {"ok": "[green]OK[/green]", "warn": "[yellow]WARN[/yellow]", "info": "[dim]○[/dim]"}
-
-
-def apply_voice_check(project_data: Any, results: list[dict[str, Any]], *, fmt: str, console: Console) -> None:
+def apply_voice_check(project_data: Any, results: list[dict[str, Any]]) -> None:
     """Jamais FAIL : un vocal indisponible laisse le texte intact. WARN seulement quand le vocal est allumé."""
     from grimoire.voice.engines import (
         EngineUnavailableError,
@@ -44,7 +38,7 @@ def apply_voice_check(project_data: Any, results: list[dict[str, Any]], *, fmt: 
                 "detail": f"Vocal : désactivé ({mode}), extra voice {state}",
             }
         )
-        _emit(entries, results, fmt, console)
+        results.extend(entries)
         return
 
     if extra:
@@ -90,11 +84,4 @@ def apply_voice_check(project_data: Any, results: list[dict[str, Any]], *, fmt: 
             }
         )
 
-    _emit(entries, results, fmt, console)
-
-
-def _emit(entries: list[dict[str, Any]], results: list[dict[str, Any]], fmt: str, console: Console) -> None:
-    for entry in entries:
-        results.append(entry)
-        if fmt != "json":
-            console.print(f"  {_TAGS[entry['level']]}  {escape(entry['detail'])}")
+    results.extend(entries)

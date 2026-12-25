@@ -15,6 +15,7 @@ import yaml
 from typer.testing import CliRunner
 
 from grimoire.cli.app import app
+from grimoire.cli.cmd_doctor import render
 from grimoire.cli.doctor_moa_moe import apply_moa_moe_check, journey_verdict
 from grimoire.core.cadrage import CADRAGE_DIR
 from grimoire.core.standard_state import AGENT_MARKER_ENVS, HOST_SESSION_ENVS, SESSION_ENV
@@ -175,7 +176,9 @@ def test_moa_guide_doctor_summarises_the_journey(tmp_path: Path) -> None:
     assert done is not None and (done["awaiting_recette"], done["accepted"]) == (0, 1)
     results: list[dict[str, Any]] = []
     console = Console(record=True, width=200)
-    apply_moa_moe_check(results, root, fmt="text", console=console)
+    apply_moa_moe_check(results, root)
+    for result in results:
+        render(result, console)
     assert [r["name"] for r in results] == ["moa_moe", "moa_journey"]
     assert "Exigences : 1 proposée(s)" in console.export_text()
 
@@ -183,7 +186,6 @@ def test_moa_guide_doctor_summarises_the_journey(tmp_path: Path) -> None:
 def test_moa_guide_doctor_reads_nothing_without_governance(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from rich.console import Console
 
     reads: list[str] = []
     real_journal = AuthorityJournal.read
@@ -195,7 +197,7 @@ def test_moa_guide_doctor_reads_nothing_without_governance(
     monkeypatch.setattr(doctor_moa, "requirement_journey", lambda *_: reads.append("journey") or None)
     root = _project(tmp_path, moa_name=None, gate=None)
     results: list[dict[str, Any]] = []
-    apply_moa_moe_check(results, root, fmt="text", console=Console(record=True, width=200))
+    apply_moa_moe_check(results, root)
     # La synthèse du parcours ne lit ni tâches ni exigences ; la lecture du journal vient du contrôle de désarmement (M3).
     assert [r["name"] for r in results] == ["moa_moe"] and "tasks" not in reads and "journey" not in reads
 
@@ -257,13 +259,11 @@ def test_moa_guide_journey_unreadable_state_gives_no_line(tmp_path: Path, monkey
 
 
 def test_moa_guide_doctor_json_format_adds_results_without_printing(tmp_path: Path) -> None:
-    from rich.console import Console
 
     root = _project(tmp_path)
     results: list[dict[str, Any]] = []
-    console = Console(record=True, width=200)
-    apply_moa_moe_check(results, root, fmt="json", console=console)
-    assert [r["name"] for r in results] == ["moa_moe", "moa_journey"] and console.export_text() == ""
+    apply_moa_moe_check(results, root)
+    assert [r["name"] for r in results] == ["moa_moe", "moa_journey"]
     assert results[1]["proposed"] == 2
 
 
@@ -293,10 +293,9 @@ def test_moa_guide_cockpit_ignores_unreadable_requirement_reference() -> None:
 
 
 def test_moa_guide_doctor_adds_no_journey_line_without_requirement(tmp_path: Path) -> None:
-    from rich.console import Console
 
     root = _project(tmp_path)
     (root / CADRAGE_DIR / "04-exigences.md").write_text("# Exigences\n", encoding="utf-8")
     results: list[dict[str, Any]] = []
-    apply_moa_moe_check(results, root, fmt="text", console=Console(record=True, width=200))
+    apply_moa_moe_check(results, root)
     assert [r["name"] for r in results] == ["moa_moe"]

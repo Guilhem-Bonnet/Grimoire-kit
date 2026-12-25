@@ -1,8 +1,6 @@
 """W2-07 — le check ``profile_floor`` de ``grimoire doctor``.
 
-Extrait hors de :mod:`grimoire.cli.app` (fichier déjà au-dessus du seuil de
-taille, ``scripts/code-ratchet-baseline.json``) : la seule appelante est la
-commande ``doctor``. Jamais un ``FAIL`` : un plancher manquant est une dette de
+La seule appelante est la commande ``doctor``. Jamais un ``FAIL`` : un plancher manquant est une dette de
 gouvernance, pas un projet cassé, mais il doit être nommé avec son remède.
 """
 
@@ -11,20 +9,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-__all__ = ["apply_profile_floor_check", "profile_floor_entry"]
+__all__ = ["profile_floor_entry"]
 
 _GOVERNED = "governed"
-
-
-def apply_profile_floor_check(project_root: Path, results: list[dict[str, Any]], *, fmt: str, console: Any) -> None:
-    """Append the ``profile_floor`` doctor entry to *results* and print it (one line in ``cli/app.py``)."""
-    entry = profile_floor_entry(project_root)
-    if entry is None:
-        return
-    results.append(entry)
-    if fmt != "json":
-        tag = "[yellow]WARN[/yellow]" if entry.get("level") == "warn" else "[green]OK[/green]"
-        console.print(f"  {tag}  {entry['detail']}")
 
 
 def profile_floor_entry(project_root: Path) -> dict[str, Any] | None:

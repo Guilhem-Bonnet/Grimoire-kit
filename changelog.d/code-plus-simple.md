@@ -1,0 +1,1 @@
+- refactor(cli): `doctor` et la route d'écriture du cockpit découpés en petites fonctions. Un contrôle de `doctor` qui lève une exception rend un échec à son nom au lieu d'interrompre le diagnostic ; un corps de requête de plus de 16 Mio est refusé par la route d'écriture.

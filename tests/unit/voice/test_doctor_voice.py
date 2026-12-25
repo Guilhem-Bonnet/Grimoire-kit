@@ -9,12 +9,13 @@ import pytest
 from rich.console import Console
 from typer.testing import CliRunner
 
+from grimoire.cli.cmd_doctor import render
 from grimoire.cli.doctor_voice import apply_voice_check
 
 
-def _run(data: dict, *, fmt: str = "json") -> dict[str, dict]:
+def _run(data: dict) -> dict[str, dict]:
     results: list[dict] = []
-    apply_voice_check(data, results, fmt=fmt, console=Console(quiet=True))
+    apply_voice_check(data, results)
     assert all(r["passed"] for r in results)  # jamais FAIL : le texte reste intact
     out: dict[str, dict] = {}
     for r in results:  # plusieurs problèmes de réglages : on garde leurs textes ensemble
@@ -83,7 +84,10 @@ def test_unknown_engine_and_bad_settings_are_reported() -> None:
 
 def test_text_output_prints_each_line() -> None:
     console = Console(record=True, width=200)
-    apply_voice_check({}, [], fmt="text", console=console)
+    results: list[dict] = []
+    apply_voice_check({}, results)
+    for result in results:
+        render(result, console)
     text = console.export_text()
     assert "Vocal : désactivé" in text and "voice.stt" not in text
 
