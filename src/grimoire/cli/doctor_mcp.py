@@ -142,7 +142,7 @@ def check_grimoire_boot(target: Path, checks: list[EnvCheck]) -> list[EnvCheck]:
 
 
 def mcp_sdk_is_bundled() -> bool:
-    """Faux sur Mac Intel et Windows 32 bits : le SDK n'y est pas livré d'office (voir ``pyproject.toml``)."""
+    """Faux sur Mac Intel et Windows lui-même en 32 bits : le SDK n'y est pas livré d'office (voir ``pyproject.toml``)."""
     machine = platform.machine()
     return not (machine == "x86" or (sys.platform == "darwin" and machine == "x86_64"))
 
@@ -194,13 +194,23 @@ def _boot(target: Path, check: EnvCheck) -> EnvCheck:
 
 
 def _not_from_project(target: Path, real: Path) -> bool:
-    """*real* est à côté du Python qui exécute doctor, ou hors du projet."""
+    """*real* est à côté du Python qui exécute doctor, ou hors du projet et non suivi par git."""
     if not real.is_file():
         return False
     if real.parent == Path(sysconfig.get_path("scripts")).resolve():
         return True
     # ``samefile`` plutôt qu'une comparaison de texte : un disque peut ignorer la casse.
-    return not any(parent.samefile(target) for parent in real.parents)
+    if any(parent.samefile(target) for parent in real.parents):
+        return False
+    # Le projet peut n'être qu'un sous-dossier : un fichier suivi à côté de lui vient du même dépôt.
+    try:
+        tracked = subprocess.run(
+            ["git", "-c", "core.fsmonitor=false", "ls-files", "--error-unmatch", "--", real.name],
+            cwd=real.parent, capture_output=True, timeout=5, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return True  # sans git, rien ne rattache un fichier extérieur au dépôt
+    return tracked.returncode != 0
 
 
 def _repair(script: Path) -> str:

@@ -82,7 +82,7 @@ Voir le guide [Créer un agent](creer-un-agent.md). En résumé :
 
 Oui. La CLI fonctionne seule. Le serveur MCP est livré avec `grimoire-kit` : rien de plus à installer pour exposer les outils Grimoire.
 
-Sur Mac Intel et Windows 32 bits, le serveur MCP n'est pas compris : ajoute-le avec `pip install "grimoire-kit[mcp]"` (il faut Rust et OpenSSL sur la machine).
+Sur Mac Intel, le serveur MCP n'est pas compris : ajoute-le avec `pip install "grimoire-kit[mcp]"` (il faut Rust et OpenSSL sur la machine). Sur Windows, prends un Python 64 bits : en 32 bits, l'installation demande ces mêmes outils.
 
 ---
 

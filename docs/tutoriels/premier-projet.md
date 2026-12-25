@@ -47,7 +47,7 @@ pip install grimoire-kit
 pip install grimoire-kit[all]
 ```
 
-Sur Mac Intel et Windows 32 bits, le serveur MCP n'est pas compris : ajoute-le avec `pip install "grimoire-kit[mcp]"` (il faut Rust et OpenSSL sur la machine).
+Sur Mac Intel, le serveur MCP n'est pas compris : ajoute-le avec `pip install "grimoire-kit[mcp]"` (il faut Rust et OpenSSL sur la machine). Sur Windows, prends un Python 64 bits : en 32 bits, l'installation demande ces mêmes outils.
 
 > **Note** : Sur Ubuntu/Debian, `pip install` en dehors d'un venv est bloqué (PEP 668).
 > Utilisez `pipx` ou un venv.

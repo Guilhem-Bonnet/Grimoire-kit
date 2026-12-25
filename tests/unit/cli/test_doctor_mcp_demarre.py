@@ -93,6 +93,19 @@ class TestServerBoot:
         assert check.level == "warn"
         assert "démarrage non vérifié" in check.detail
 
+    @pytest.mark.skipif(shutil.which("git") is None, reason="git requis")
+    def test_a_tracked_file_beside_the_project_is_not_executed(self, project: Path) -> None:
+        witness = project / "ran"
+        exe = _script(project.parent / "tools", f"open({str(witness)!r}, 'w')")
+        subprocess.run(["git", "init", "-q", str(project.parent)], check=True)
+        subprocess.run(["git", "-C", str(project.parent), "add", "tools"], check=True)
+        _declare(project, str(exe))
+
+        check = self._check(project)
+
+        assert not witness.exists()
+        assert check.level == "warn"
+
     def test_another_command_is_neither_executed_nor_said_ok(self, project: Path) -> None:
         witness = project / "ran"
         _declare(project, sys.executable, "-c", f"open({str(witness)!r}, 'w')")
