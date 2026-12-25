@@ -318,12 +318,26 @@ def test_copilot_instructions_leave_without_a_known_stack_and_after_an_update(tm
     _write(root, {"README.md": "# x\n"})
     assert runner.invoke(app, ["init", str(root), "--name", "p", "--backend", "local", "--no-cockpit"]).exit_code == 0
     instructions = root / ".github/copilot-instructions.md"
-    text = instructions.read_text(encoding="utf-8")
+    text = re.sub(r"\n<!-- grimoire:seed \S+ -->\n\Z", "", instructions.read_text(encoding="utf-8"))  # comme avant la 3.138
     instructions.write_text(re.sub(r"Grimoire Kit v\S+", "Grimoire Kit v3.0.0", text), encoding="utf-8")
 
     _uninstall(root)
 
     assert not instructions.exists()
+
+
+def test_copilot_instructions_the_person_edited_stay(tmp_path: Path) -> None:
+    root = tmp_path / "p"
+    _write(root, {"README.md": "# x\n"})
+    assert runner.invoke(app, ["init", str(root), "--name", "p", "--backend", "local", "--no-cockpit"]).exit_code == 0
+    instructions = root / ".github/copilot-instructions.md"
+    mine = instructions.read_text(encoding="utf-8").replace("## ", "## Nos règles, ", 1)
+    instructions.write_text(mine, encoding="utf-8")
+
+    output = _uninstall(root)
+
+    assert instructions.read_text(encoding="utf-8") == mine
+    assert ".github/copilot-instructions.md : tu l'as modifié" in output
 
 
 def test_with_data_names_the_long_documents(project: Path) -> None:

@@ -312,11 +312,12 @@ def _git_hooks(root: Path) -> list[str]:
 
 
 def _comparable(rel: str, data: bytes) -> bytes:
-    """Les instructions Copilot gardent le numéro de la version d'installation, et le rendu d'aujourd'hui
-    peut citer deux fois le même agent : ni l'un ni l'autre ne vient de la personne."""
+    """Les instructions Copilot gardent le numéro de la version d'installation, n'avaient pas d'empreinte
+    avant la 3.138, et peuvent citer deux fois le même agent : rien de cela ne vient de la personne."""
     data = data.replace(b"\r\n", b"\n")
     if rel != _COPILOT_FILE:
         return data
+    data = base._SEED_STAMP.sub("", data.decode("utf-8", errors="surrogateescape")).encode("utf-8", errors="surrogateescape")
     data = re.sub(rb"(Grimoire Kit v)[0-9][\w.+-]*", rb"\1", data)
     return re.sub(rb"^(\|.*\n)\1+", rb"\1", data, flags=re.MULTILINE)
 
@@ -421,8 +422,8 @@ def plan_uninstall(root: Path, *, with_data: bool = False) -> UninstallPlan:
                 plan.edit[rel] = new
             else:
                 plan.keep[rel] = "tu as modifié le bloc Grimoire"
-        elif stamp := base._STAMP.search(text):
-            if base._digest(base._unstamped(text.replace("\r\n", "\n"))) == stamp.group(1):
+        elif base._STAMP.search(text) or base._SEED_STAMP.search(text.replace("\r\n", "\n")):
+            if base.written_by_kit(text.replace("\r\n", "\n")):
                 plan.remove.append(rel)
             else:
                 plan.keep[rel] = "tu l'as modifié"
