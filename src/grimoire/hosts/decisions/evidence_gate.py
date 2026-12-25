@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -229,6 +230,7 @@ def _decide_stop(hook: HookInput) -> Decision:
         f"Complète _grimoire-output/evidence/{task_id}/ puis relance "
         f"`grimoire standard gate check --task-id {task_id} --strict`. "
         "Si la tâche doit rester ouverte, dis-le explicitement à l'utilisateur au lieu de conclure."
+        f"{_override_hint(hook, task_id)}"
     )
     _open_stop_chain(hook, task_id, summary, detail)
     return _with_done_gate(Decision(outcome=Outcome.BLOCK, reason=reason, detail=detail), hook, task_id, profile)
@@ -312,18 +314,34 @@ def _unparked_task(hook: HookInput, active: Any, profile: str, detail: dict[str,
         else f"`grimoire task move {task.id} --to needs_verification`"
     )
     message = (
-        f"[Grimoire] Tâche {task.id} encore {task.status.value} : cette session la tient (bail epoch "
-        f"{task.claim.lease_epoch if task.claim else 0}) et ne l'a ni fermée ni garée.\n"
-        f"Rends-la avant de conclure : {hand_over} (preuve remise), "
-        f"`grimoire task block {task.id} --reason ...` (bloquée), `grimoire task ask {task.id} \"...\"` "
-        f"(une décision attend l'humain), `grimoire task wait {task.id} --reason ci|quota|paused` (attente nommée), "
-        f"ou `grimoire task cancel {task.id} --reason ...` (abandon). "
+        f"[Grimoire] Tâche {task.id} encore {task.status.value} : cette session la tient toujours, "
+        "sans l'avoir fermée ni rendue.\n"
+        "Avant de conclure, choisis ce qui est vrai :\n"
+        f"- travail fini, preuve remise : {hand_over}\n"
+        f"- bloquée : `grimoire task block {task.id} --reason ...`\n"
+        f"- une décision attend la personne : `grimoire task ask {task.id} \"...\"`\n"
+        f"- attente (CI, quota, pause) : `grimoire task wait {task.id} --reason ci|quota|paused`\n"
+        f"- abandon : `grimoire task cancel {task.id} --reason ...`\n"
         "Si elle doit rester en cours, dis-le explicitement à l'utilisateur au lieu de conclure."
     )
     info = {**detail, "blocked_on": TASK_UNPARKED, "task_id": task.id, "task_state": task.status.value}
     if profile in _BLOCKING_PROFILES:
-        return Decision(outcome=Outcome.BLOCK, reason=message, detail=info)
+        return Decision(outcome=Outcome.BLOCK, reason=message + _override_hint(hook, task.id), detail=info)
     return Decision(context=message, detail=info)
+
+
+def _override_hint(hook: HookInput, task_id: str) -> str:
+    """La dérogation n'est reçue que de la session qui tient la tâche : la citer ailleurs mènerait à un refus."""
+    from grimoire.hosts.decisions.gate_override import _held_claim
+    from grimoire.hosts.decisions.human_turns import UNATTENDED_ENV
+
+    claim = _held_claim(hook.project_root, task_id)
+    if claim is None or claim.session_id != hook.session_id or os.environ.get(UNATTENDED_ENV) == "1":
+        return ""
+    return (
+        "\nPour passer outre, seule la personne peut le décider, en tapant ce message seul : "
+        f"Override Gate {task_id}: <raison>"
+    )
 
 
 def _unverifiable_hold(task_id: str, problem: str, profile: str, detail: dict[str, Any]) -> Decision:
@@ -428,6 +446,7 @@ def _continued_stop(hook: HookInput) -> Decision:
         f"Complète _grimoire-output/evidence/{task_id}/ puis relance "
         f"`grimoire standard gate check --task-id {task_id} --strict`. "
         "Si la tâche doit rester ouverte, dis-le explicitement à l'utilisateur au lieu de conclure."
+        f"{_override_hint(hook, task_id)}"
     )
     return Decision(outcome=Outcome.BLOCK, reason=reason, detail=detail)
 
