@@ -34,6 +34,8 @@ pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais
 
 from playwright.sync_api import Browser, Page
 
+from ._axe import axe_path, violations
+
 _SOURCE = (
     "def charger(chemin: str) -> dict:\n"
     "    with open(chemin) as fh:\n"
@@ -213,30 +215,14 @@ def test_code_monospace(browser: Browser, served: dict[str, Any]) -> None:
         page.context.close()
 
 
-def _axe_path() -> Path | None:
-    candidates = [os.environ.get("GRIMOIRE_AXE_JS", "")]
-    candidates += [str(p) for p in Path.home().glob(".bun/install/cache/axe-core@*/axe.min.js")]
-    candidates += [str(p) for p in Path.home().glob(".bun/install/cache/axe-core@*/axe.js")]
-    candidates += [str(p) for p in Path.home().glob(".nvm/versions/node/*/lib/node_modules/**/axe-core/axe.min.js")]
-    for c in candidates:
-        if c and Path(c).is_file():
-            return Path(c)
-    return None
-
-
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_bloc_de_code_accessible(browser: Browser, served: dict[str, Any], scheme: str) -> None:
-    axe = _axe_path()
-    if axe is None:
-        pytest.skip("axe-core introuvable : renseigne GRIMOIRE_AXE_JS")
+    axe = axe_path()
     page = _open(browser, served, scheme=scheme)
     try:
         _show_code(page)
         page.add_script_tag(path=str(axe))
-        result = page.evaluate(
-            "async () => (await axe.run('#inspector-body .kn-detail', {rules: {'color-contrast': {enabled: true}}}))"
-            ".violations.map(v => v.id + ': ' + v.nodes.map(n => n.target.join(' ')).join(' | '))")
-        assert result == [], result
+        assert violations(page, "{rules: {'color-contrast': {enabled: true}}}", "'#inspector-body .kn-detail'") == []
         _shot(page, scheme)
     finally:
         page.context.close()

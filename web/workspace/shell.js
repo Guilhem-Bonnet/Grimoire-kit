@@ -782,7 +782,7 @@ function applyTheme() {
   root.dataset.themePref = pref;
   root.dataset.theme = resolveTheme(pref);
   // La barre d'état et la rubrique Préférences portent les mêmes boutons.
-  for (const button of document.querySelectorAll('[data-theme-pref]')) {
+  for (const button of document.querySelectorAll('button[data-theme-pref]')) {  // <html> porte aussi cet attribut
     button.setAttribute('aria-pressed', String(button.dataset.themePref === pref));
   }
 }
