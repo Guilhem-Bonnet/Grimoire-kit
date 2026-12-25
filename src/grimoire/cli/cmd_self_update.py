@@ -117,7 +117,8 @@ def _update_project(root: Path, version: str, *, tool_failed: bool) -> bool:
         reason = _reason(str(report.get("error") or error or "raison inconnue"))
         typer.echo(f"Projet {root.name} : la mise à jour a échoué ({reason}).")
         if details := report.get("report_path"):
-            typer.echo(f"Détail : {details}")
+            path = Path(str(details))
+            typer.echo(f"Détail : {path.relative_to(root).as_posix() if path.is_relative_to(root) else path}")
         # Sans réponse du flow, la marque dit s'il avait déjà sauvegardé.
         if not backup and (found := _latest(root)) and found[1].get("to") == version:
             backup = _backup_dir(root, str(found[0]))

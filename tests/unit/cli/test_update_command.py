@@ -678,7 +678,7 @@ def test_a_cut_undo_loses_nothing_and_finishes_next_time(tmp_path: Path, monkeyp
     root, (old, _) = _installed(tmp_path, monkeypatch)
     before = (root / old).read_bytes()
     assert _update().exit_code == 0
-    updated = (root / old).read_bytes()
+    updated = _tree(root)
 
     def full(*_a: Any, **_kw: Any) -> Any:
         raise OSError("disque plein")
@@ -687,12 +687,65 @@ def test_a_cut_undo_loses_nothing_and_finishes_next_time(tmp_path: Path, monkeyp
         patch.setattr("grimoire.core.fsio._replace", full)
         patch.setattr(tarfile.TarFile, "extract", full)
         assert _update("--undo", "--yes").exit_code == 1
-    assert (root / old).read_bytes() == updated
+    assert _tree(root) == updated
 
     result = _update("--undo", "--yes")
 
     assert result.exit_code == 0, result.output
+    assert "Restent tels quels" not in result.output
     assert (root / old).read_bytes() == before
+
+
+def test_a_file_the_update_rewrote_then_edited_stays_and_is_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, (old, _) = _installed(tmp_path, monkeypatch)
+    assert _update().exit_code == 0
+    (root / old).write_text("retouché\n", encoding="utf-8")
+
+    result = _update("--undo", "--yes")
+
+    assert result.exit_code == 0 and f"{old} : modifié depuis la mise à jour" in _text(result)
+    assert (root / old).read_text(encoding="utf-8") == "retouché\n"
+
+
+def test_checking_a_real_project_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root, _ = _installed(tmp_path, monkeypatch)
+    assert _update().exit_code == 0
+
+    def everything() -> dict[str, bytes]:
+        return {str(p): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+    before = everything()
+
+    assert "à jour. Projet p : à jour." in _text(_update())
+    with monkeypatch.context() as real:
+        real.setattr(updater, "run_update", _REAL_UPDATE)
+        assert _update("--check", "--offline").exit_code == 0
+    assert everything() == before
+
+
+def test_a_resumed_update_forgets_what_it_deleted_and_keeps_what_was_mine(tmp_path: Path) -> None:
+    root = _project(tmp_path / "p")
+    for name in ("parti", "a-moi"):
+        (root / f"_grimoire/kit/{name}").write_text("un\n", encoding="utf-8")
+    mark = tmp_path / "marque.json"
+    mark.write_text("{}", encoding="utf-8")
+    update_undo.seal_update(root, mark)
+    (root / "_grimoire/kit/a-moi").write_text("à moi\n", encoding="utf-8")  # entre l'échec et la reprise
+    start = update_undo._snapshot(root)
+    (root / "_grimoire/kit/parti").unlink()
+    (root / "_grimoire/kit/a-moi").write_text("kit\n", encoding="utf-8")
+
+    update_undo.seal_update(root, mark, start)
+
+    files = json.loads(mark.read_text(encoding="utf-8"))["files"]
+    assert "_grimoire/kit/parti" not in files
+    assert files["_grimoire/kit/a-moi"] == hashlib.sha256(b"un\n").hexdigest()
+
+    mark.write_text("{}", encoding="utf-8")  # coupée : aucun relevé à compléter
+    update_undo.seal_update(root, mark, start)
+    assert mark.read_text(encoding="utf-8") == "{}"
 
 
 def test_the_backup_is_kept_out_of_git(tmp_path: Path) -> None:
@@ -760,6 +813,8 @@ def test_the_project_files_never_shadow_python(tmp_path: Path) -> None:
     (tmp_path / "types.py").write_text("open('TEMOIN', 'w')\n", encoding="utf-8")
 
     done = project_upgrade._run_grimoire(["--version"], cwd=tmp_path)
+    hook = project_upgrade.probe_hook(tmp_path)
 
     assert done.returncode == 0, done.stderr
+    assert hook.ok, hook.detail
     assert not (tmp_path / "TEMOIN").exists()

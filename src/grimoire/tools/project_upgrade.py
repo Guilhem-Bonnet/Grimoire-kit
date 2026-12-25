@@ -620,7 +620,8 @@ def probe_hook(target: Path, *, host: str = "claude", event: str = "SessionStart
     """
     try:
         proc = subprocess.run(
-            [sys.executable, "-m", "grimoire.hosts.runtime", "--host", host, "--event", event, "--project-root", str(target)],
+            # -P : même raison que `_run_grimoire`, le hook rejoué ne doit pas importer le code du projet.
+            [sys.executable, "-P", "-m", "grimoire.hosts.runtime", "--host", host, "--event", event, "--project-root", str(target)],
             input="{}",
             cwd=target,
             capture_output=True,
