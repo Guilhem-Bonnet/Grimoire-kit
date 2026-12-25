@@ -35,7 +35,7 @@ REFUSED = [
     for suffix in (
         *("local", "production", "prod", "ci", "dev", "development", "staging", "stage", "test", "testing"),
         *("secret", "secrets", "docker", "demo", "enc", "encrypted", "tmp"),
-        *("example.local", "sample.local", "default.local", "schema.local", "development.local"),
+        *("example.local", "sample.local", "default.local", "schema.local", "development.local", "example.test.local"),
     )
 ]
 

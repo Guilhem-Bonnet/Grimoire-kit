@@ -48,11 +48,10 @@ class SecretRule:
 #: comparée au suffixe entier (``.env.examples`` n'en est pas un). Tous commencent par d, e, s ou t.
 DOTENV_TEMPLATE_SUFFIXES: tuple[str, ...] = ("example", "sample", "template", "dist", "default", "defaults", "schema")
 
-#: ``.env.<suffixe>`` est un secret sauf gabarit ; ``.env.<mot>.local`` l'est toujours. Anticipation simple :
+#: ``.env.<suffixe>`` est un secret sauf gabarit ; ``.env.<…>.local`` l'est toujours. Anticipation simple :
 #: la source est aussi compilée en ``RegExp`` JavaScript par le plugin opencode.
 _DOTENV_VARIANT_PATTERN = (
-    rf"{_BEFORE}\.env\.(?:(?!(?:{'|'.join(DOTENV_TEMPLATE_SUFFIXES)}){_AFTER})[a-z0-9_-]+(?:\.local)?"
-    rf"|[a-z0-9_-]+\.local){_AFTER}"
+    rf"{_BEFORE}\.env\.(?!(?:{'|'.join(DOTENV_TEMPLATE_SUFFIXES)}){_AFTER})[a-z0-9_-]+(?:(?:\.[a-z0-9_-]+)*\.local)?{_AFTER}"
 )
 
 #: Une liste de refus n'a pas d'exception : tout ce qui ne commence pas par d, e, s ou t, puis les noms
