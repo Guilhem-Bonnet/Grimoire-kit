@@ -1321,6 +1321,7 @@ LazyTyperGroup.configure(
         "migrate": LazyCommandSpec("grimoire.cli.cmd_migrate", "migrate_command", rich_help_panel="Project"),
         "upgrade": LazyCommandSpec("grimoire.cli.cmd_upgrade", "upgrade_command", rich_help_panel="Utilities"),
         "verify-install": LazyCommandSpec("grimoire.cli.cmd_verify_install", "verify_install_command", rich_help_panel="Utilities"),
+        "uninstall": LazyCommandSpec("grimoire.cli.cmd_uninstall", "uninstall_command", rich_help_panel="Project"),
         "serve": LazyCommandSpec("grimoire.cli.cmd_serve", "serve", hidden=True),  # alias déprécié — voir `cockpit serve` (#351)
     },
     # Exact pre-#405 order: every @app.command/app.command() in file order,
@@ -1329,7 +1330,7 @@ LazyTyperGroup.configure(
     # `LazyTyperGroup.configure`'s docstring for why this is needed.
     order=[
         "version", "init", "doctor", "status", "add", "remove", "agent-miss",
-        "validate", "lint", "update", "up", "context-pack", "digest", "migrate", "upgrade", "verify-install",
+        "validate", "lint", "update", "up", "context-pack", "digest", "migrate", "uninstall", "upgrade", "verify-install",
         "serve", "diff", "schema", "check", "merge", "setup", "env", "history",
         "repair",
         "memory", "hooks", "cadrage", "phase", "debugger", "dbg", "registry", "workflows",
