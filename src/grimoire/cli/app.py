@@ -95,12 +95,12 @@ def _suggest_command() -> None:
 app = typer.Typer(
     name="grimoire",
     cls=_RootHelpGroup,
-    help="Grimoire Kit — Composable AI agent platform.",
+    help="Grimoire : un assistant, des tâches et la mémoire de ton projet, dans un tableau de bord sur ta machine.",
     no_args_is_help=True,
     rich_markup_mode="rich",
     epilog=(
         "[dim]Examples:[/dim]\n"
-        "  [cyan]grimoire init myproject[/cyan]    Initialize a new project\n"
+        "  [cyan]grimoire start[/cyan]             Set up this folder and open the dashboard\n"
         "  [cyan]grimoire doctor .[/cyan]          Run health checks\n"
         "  [cyan]grimoire workflows list[/cyan]    List available Copilot workflows\n"
         "  [cyan]grimoire config show[/cyan]       Display current config\n"
@@ -1314,6 +1314,7 @@ LazyTyperGroup.configure(
         "team": LazyGroupSpec("grimoire.cli.cmd_team", "team_app", rich_help_panel="Project"),
     },
     commands={
+        "start": LazyCommandSpec("grimoire.cli.cmd_start", "start", rich_help_panel="Project"),
         "up": LazyCommandSpec("grimoire.cli.cmd_up", "up", rich_help_panel="Project"),
         "chat": LazyCommandSpec("grimoire.cli.cmd_chat", "chat_command", rich_help_panel="Project"),
         "context-pack": LazyCommandSpec("grimoire.cli.cmd_context_pack", "context_pack_command", rich_help_panel="Data"),
@@ -1329,7 +1330,7 @@ LazyTyperGroup.configure(
     # keeps `grimoire --help`'s panel/row order byte-identical. See
     # `LazyTyperGroup.configure`'s docstring for why this is needed.
     order=[
-        "version", "init", "doctor", "status", "add", "remove", "agent-miss",
+        "version", "start", "init", "doctor", "status", "add", "remove", "agent-miss",
         "validate", "lint", "update", "up", "context-pack", "digest", "migrate", "uninstall", "upgrade", "verify-install",
         "serve", "diff", "schema", "check", "merge", "setup", "env", "history",
         "repair",
@@ -2696,8 +2697,7 @@ def is_online() -> bool:
 
 def _handle_signal(signum: int, _frame: Any) -> None:
     """Handle SIGINT/SIGTERM — print message and exit cleanly."""
-    sig_name = signal.Signals(signum).name
-    console.print(f"\n[yellow][!] Interrupted ({sig_name})[/yellow]")
+    console.print("\n[yellow]Interrompu.[/yellow]")
     raise SystemExit(128 + signum)
 
 

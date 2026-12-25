@@ -72,6 +72,72 @@ _DESTRUCTIVE_AT_STRICT = PolicyRule(
 )
 
 
+#: Motif anglais du moteur -> (pourquoi, comment continuer). Traduit à l'affichage : le texte d'origine est
+#: recopié dans le port Rust. Un motif absent (règle maison, budget) est rendu tel quel.
+_MOTIFS = {
+    "Destructive mutation requires strict risk profile": (
+        "la commande efface ou réécrit, le plus souvent sans retour possible",
+        "passe par une commande réversible, ou demande à la personne de la lancer elle-même dans son terminal.",
+    ),
+    "Destructive mutation requires explicit confirmation": (
+        "la commande efface ou réécrit, le plus souvent sans retour possible",
+        "",
+    ),
+    "Secret access must be explicitly authorised via host capability manifest": (
+        "ce nom de fichier est réservé aux secrets, un agent ne l'ouvre pas",
+        "dis à la personne ce que tu veux faire, sans lui demander ce que contient ce fichier.",
+    ),
+}
+_SUITE_PAR_DEFAUT = "demande à la personne : elle peut lancer cette action elle-même, ou changer la règle."
+
+#: Noms anglais des commandes destructives (:mod:`.tool_facts`) -> ce qu'on affiche.
+_ACTIONS = {
+    "recursive/forced delete": "suppression forcée ou récursive",
+    "force push": "envoi Git forcé (force push)",
+    "hard reset": "retour arrière Git forcé (reset --hard)",
+    "forced clean": "nettoyage Git forcé",
+    "discard all working-tree changes": "abandon de toutes les modifications en cours",
+    "raw device write": "écriture directe sur un disque",
+    "filesystem format": "formatage de disque",
+    "world-writable recursive chmod": "ouverture des droits à tout le monde",
+    "schema drop": "suppression d'une table ou d'une base",
+    "table truncation": "vidage d'une table",
+    "infrastructure destruction": "destruction d'infrastructure",
+    "cluster resource deletion": "suppression de ressources du cluster",
+    "full docker prune": "purge complète de Docker",
+    "recursive/forced delete (PowerShell)": "suppression forcée ou récursive (PowerShell)",
+    "piped delete (PowerShell)": "suppression en chaîne (PowerShell)",
+    "recursive delete (cmd)": "suppression récursive (cmd)",
+    "forced delete (cmd)": "suppression forcée (cmd)",
+    "disk format or wipe (PowerShell)": "formatage ou effacement de disque (PowerShell)",
+    "recursive delete (shutil.rmtree)": "suppression récursive (shutil.rmtree)",
+    "file delete (os.remove/unlink/rmdir)": "suppression de fichiers (os.remove/unlink/rmdir)",
+    "file delete (Path.unlink/rmdir)": "suppression de fichiers (Path.unlink/rmdir)",
+    "file delete (send2trash)": "mise à la corbeille (send2trash)",
+    "file delete (fs.rm*)": "suppression de fichiers (fs.rm*)",
+    "recursive delete (rimraf)": "suppression récursive (rimraf)",
+    "file delete (Deno.remove)": "suppression de fichiers (Deno.remove)",
+    "file delete (unlink/rmtree)": "suppression de fichiers (unlink/rmtree)",
+    "recursive delete (FileUtils.rm_rf)": "suppression récursive (FileUtils.rm_rf)",
+    "file delete (File.delete)": "suppression de fichiers (File.delete)",
+    "file delete (unlink/rmdir)": "suppression de fichiers (unlink/rmdir)",
+}
+
+
+def _suite_de_session(reason: str) -> str:
+    """Ce qui lève une limite de session ; le motif du moteur cite déjà la commande ou le délai."""
+    if reason.startswith("Refroidissement"):
+        return "attends la fin de ce délai."
+    if reason.startswith(("Budget", "Fenêtre")):
+        return "dis-le à la personne ; avec son accord, remets les compteurs à zéro ou relève la limite."
+    return _SUITE_PAR_DEFAUT
+
+
+def _action(reason: str) -> str:
+    name, sep, rest = reason.partition(" — ")
+    return _ACTIONS.get(name, name) + sep + rest
+
+
 def _engine(custom_rules: Sequence[PolicyRule] = ()) -> PolicyEngine:
     engine = PolicyEngine()
     engine.register_rule(_DESTRUCTIVE_AT_STRICT)
@@ -246,7 +312,7 @@ def _profile_downgrade_check(hook: HookInput, facts: ToolFacts) -> Decision | No
             reason=(
                 "[Grimoire policy] Cette écriture abaisse le profil du standard de "
                 f"« {current} » à « {proposed} » (_grimoire/standard/standard-profile.yaml), "
-                "ce qui relâche tous les seuils de gouvernance qui en dépendent. "
+                "ce qui relâche les contrôles du projet. "
                 "Confirme si c'est voulu (ex. archivage de fin de vie)."
             ),
             detail={"tool": hook.tool_name, "current_profile": current, "proposed_profile": proposed},
@@ -273,8 +339,7 @@ def _floor_write_check(hook: HookInput, proposed: str) -> Decision | None:
         reason=(
             "[Grimoire policy] Cette écriture touche le plancher de profil "
             f"(_grimoire/standard/profile-floor.yaml, plancher actuel : « {current or 'aucun'} », proposé : {shown}). "
-            "Le plancher est ce qu'aucun profil déclaré ne peut passer sous ; l'abaisser ou le retirer "
-            "relâche tous les seuils de gouvernance. Pour un besoin d'une session, tape plutôt "
+            "L'abaisser ou le retirer relâche les contrôles du projet. Pour une seule session, tape plutôt "
             "`Lower Profile <profil>: <raison>`. Confirme si l'abaissement du plancher est voulu."
         ),
         detail={"tool": hook.tool_name, "current_floor": current, "proposed_floor": proposed},
@@ -308,6 +373,19 @@ def _revoke_on_protected_write(hook: HookInput, facts: ToolFacts, vector: Forger
         revoke_every_mandate(REVOKE_PROTECTED_WRITE, vector.what, cause=cause)
 
 
+def _authority_next_step(vector: ForgeryVector, command: str) -> str:
+    """La sortie à proposer : la garde lit le texte d'une commande, une mention lui suffit."""
+    if vector.code == "session-resume":
+        return "Pour continuer : reste dans cette session, c'est à la personne de la rouvrir."
+    if command and not vector.revokes:
+        return (
+            "La garde lit le texte de la commande, une simple mention suffit. "
+            "Pour continuer : n'écris pas ce fichier et ne rejoue pas le hook ; pour seulement en parler ou chercher, "
+            "passe par l'outil de lecture ou d'édition, dans le projet."
+        )
+    return "Pour continuer : n'écris pas ce fichier, Grimoire s'en charge."
+
+
 def _authority_guard(hook: HookInput, facts: ToolFacts) -> Decision | None:
     """W2-01 : refuse ce qui fabriquerait la preuve d'un tour humain (:mod:`.authority_guard`).
 
@@ -338,20 +416,21 @@ def _authority_guard(hook: HookInput, facts: ToolFacts) -> Decision | None:
             with contextlib.suppress(Exception):
                 _revoke_on_protected_write(hook, facts, vector)
         why = (
-            "L'instantané du ledger est un cache dérivé du journal, restauré sans rejouer le préfixe qu'il couvre : "
-            "écrit à la main, il imposerait un état que le journal ne dit pas. Il ne s'écrit que par le ledger."
+            "L'instantané du ledger se reconstruit depuis le journal : écrit à la main, il dirait un état faux."
             if vector.code == "ledger-snapshot"
             else (
-                "La zone de contrôle ~/.grimoire/control/ porte la preuve de contrat d'hôte, le journal d'autorité du "
-                "mandat et la clé du cockpit : elle ne s'écrit que par le code du kit, jamais par un outil d'agent."
+                "La zone de contrôle ~/.grimoire/control/ porte les preuves d'autorité : seul le kit y écrit."
                 if vector.code == "control-zone"
-                else "Le journal des tours humains et les challenges de checkpoint ne s'écrivent que par "
-                "le hook de l'hôte : c'est la preuve qu'un humain a décidé."
+                else "Le journal des tours humains et les checkpoints prouvent qu'un humain a décidé : "
+                "seul Grimoire les écrit."
             )
         )
         return Decision(
             outcome=Outcome.DENY,
-            reason=f"[Grimoire authority] {hook.tool_name or 'action'} refusé — {vector.what}. {why} {limit}",
+            reason=(
+                f"[Grimoire authority] {hook.tool_name or 'action'} refusé — {vector.what}. Pourquoi : {why} "
+                f"{_authority_next_step(vector, facts.command)} {limit}"
+            ),
             detail={
                 "tool": hook.tool_name,
                 "authority_vector": vector.code,
@@ -371,6 +450,7 @@ def _authority_guard(hook: HookInput, facts: ToolFacts) -> Decision | None:
             reason=(
                 f"[Grimoire authority] garde d'autorité en erreur ({cause}) : "
                 f"{'refus par défaut en profil ' + profile if outcome is Outcome.DENY else 'à toi de décider'}. "
+                f"{'Pour continuer : signale cette erreur à la personne. ' if outcome is Outcome.DENY else ''}"
                 f"{limit}"
             ),
             detail={"tool": hook.tool_name, "authority_vector": "guard-error", "error": cause, "profile": profile},
@@ -432,7 +512,7 @@ def _oversized_refusal(hook: HookInput) -> Decision | None:
         reason=(
             f"[Grimoire policy] {hook.tool_name or 'action'} refusé — commande trop longue pour être analysée "
             f"({chars} caractères, plafond {MAX_COMMAND_CHARS} ; plafond de {MAX_COMMAND_WORDS} mots). "
-            "Découpe-la, ou écris le contenu avec l'outil d'écriture de fichiers."
+            "Pour continuer : découpe-la, ou écris le contenu avec l'outil d'écriture de fichiers."
         ),
         detail={"tool": hook.tool_name, "policy_budget": "oversized", "chars": chars, "words": words},
     )
@@ -465,7 +545,8 @@ def _evaluate_within_budget(hook: HookInput) -> Decision:
             outcome=Outcome.DENY,
             reason=(
                 f"[Grimoire policy] {hook.tool_name or 'action'} refusé — analyse non terminée dans son budget "
-                f"({elapsed:.1f} s, plafond {POLICY_BUDGET_S:g} s). Simplifie ou découpe la commande."
+                f"({elapsed:.1f} s, plafond {POLICY_BUDGET_S:g} s), la machine est peut-être chargée. "
+                "Pour continuer : relance une seule fois, puis découpe la commande."
             ),
             detail={"tool": hook.tool_name, "policy_budget": "exceeded", "elapsed_s": round(elapsed, 3)},
         )
@@ -576,10 +657,13 @@ def _evaluate_tool_policy(hook: HookInput) -> Decision:
     verdict_kind = base_verdict.verdict if base_verdict is not None else VerdictKind.ALLOW
     reason = base_verdict.reason if base_verdict is not None else ""
     matched_rule_ids = [rule.rule_id for rule in base_verdict.matched_rules] if base_verdict is not None else []
-    if _SEVERITY[temporal_verdict] > _SEVERITY[verdict_kind]:
+    session_rule = _SEVERITY[temporal_verdict] > _SEVERITY[verdict_kind]
+    if session_rule:
         verdict_kind = temporal_verdict
         reason = temporal_reason
     matched_rule_ids.extend(temporal_rule_ids)
+    # Le motif d'une règle maison peut être vide, nul ou une liste : le texte ne doit jamais changer la décision.
+    reason = reason if isinstance(reason, str) else str(reason or "")
 
     detail = {
         "tool": hook.tool_name,
@@ -608,18 +692,32 @@ def _evaluate_tool_policy(hook: HookInput) -> Decision:
             )
 
     if verdict_kind is VerdictKind.BLOCK:
-        what = facts.destructive_reason or facts.secret_target or facts.kind.value
-        motif = reason or "règle de sécurité du standard"
+        what = _action(facts.destructive_reason) or facts.secret_target or "cette action"
+        motif, suite = _MOTIFS.get(reason, (reason or "règle de sécurité du standard", _SUITE_PAR_DEFAUT))
+        secret = reason.startswith("Secret access")
+        if secret and facts.destructive_reason and facts.secret_target:
+            what += f", et la commande nomme {facts.secret_target}"
+        if facts.command and reason.startswith(("Secret access", "Destructive mutation")):
+            motif += ". La garde lit le texte de la commande : une simple citation peut suffire à déclencher ce refus"
+        if secret and "git commit" in facts.command:
+            suite = f"si le message ne fait que citer ce nom, passe-le par un fichier (`git commit -F`) ; sinon, {suite}"
+        # Une limite de session ne se lève ni par une autre commande, ni par un « oui » dans la conversation.
+        if session_rule:
+            suite = _suite_de_session(reason)
         reason_text = (
             f"[Grimoire policy] {hook.tool_name or 'action'} refusé — {what}. "
-            f"Motif : {motif} (profil de risque {risk}). "
-            "Demande une autorisation explicite ou passe par une commande réversible."
+            f"Pourquoi : {motif} (profil de risque {risk}). "
+            f"Pour continuer : {suite or _SUITE_PAR_DEFAUT}"
         )
         return Decision(outcome=Outcome.DENY, reason=reason_text, detail=detail)
     if verdict_kind is VerdictKind.WARN:
         return Decision(
             outcome=Outcome.ASK,
-            reason=f"[Grimoire policy] {reason or 'action sensible'} (profil {risk}).",
+            reason=(
+                f"[Grimoire policy] "
+                f"{'Confirmation demandée : ' + _MOTIFS[reason][0] if reason in _MOTIFS else reason or 'action sensible'} "
+                f"(profil {risk})."
+            ),
             detail=detail,
         )
     return (

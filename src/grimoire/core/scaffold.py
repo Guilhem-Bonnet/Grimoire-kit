@@ -948,12 +948,9 @@ class ProjectScaffolder:
         planned = False
         for agent_name in self._resolved.stack_agents:
             md = stack_agents_dir / f"{agent_name}.md"
-            if md.is_file():
-                p.copies.append(FileCopy(
-                    src=md,
-                    dst=agents_dst / md.name,
-                    label=f"stack/{agent_name}",
-                ))
+            dst = agents_dst / md.name
+            if md.is_file() and all(fc.dst != dst for fc in p.copies):  # l'archétype `stack` installé le livre déjà
+                p.copies.append(FileCopy(src=md, dst=dst, label=f"stack/{agent_name}"))
                 planned = True
         # Only the skills this project's own detection warrants (issue #616,
         # see `_detected_stack_skill_slugs`) — not the whole directory: the
