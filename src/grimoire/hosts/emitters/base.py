@@ -243,6 +243,13 @@ def seed_stamp(content: str) -> str:
     return f"{content}\n<!-- grimoire:seed sha256={_digest(content)} -->\n"
 
 
+def restamp_seed(before: str, after: str) -> str:
+    """*after* avec une empreinte refaite si *before* en portait une intacte ; un fichier retouché reste tel quel."""
+    if not (_SEED_STAMP.search(before) and written_by_kit(before)):
+        return after
+    return seed_stamp(_SEED_STAMP.sub("", after))
+
+
 def written_by_kit(text: str) -> bool:
     """*text* porte une empreinte du kit qui correspond toujours à son contenu."""
     if seed := _SEED_STAMP.search(text):

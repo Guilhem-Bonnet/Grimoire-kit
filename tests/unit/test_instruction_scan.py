@@ -293,7 +293,7 @@ def test_le_session_start_reste_silencieux_sur_un_projet_benin(tmp_path: Path) -
     decision = _session_start(tmp_path)
 
     assert "fichiers d'instructions" not in decision.context
-    assert decision.detail["instruction_scan"] == {"files": 1, "kit-owned": 0, "project-owned": 0, "unrecognised": 1, "flagged": 0, "cached": False}
+    assert decision.detail["instruction_scan"] == {"files": 1, "kit-owned": 0, "stamped": 0, "project-owned": 0, "unrecognised": 1, "flagged": 0, "cached": False}
 
 
 def test_le_doctor_echoue_nomme_le_fichier_et_le_motif(tmp_path: Path) -> None:

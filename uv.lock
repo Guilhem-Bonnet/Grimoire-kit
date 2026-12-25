@@ -1282,7 +1282,7 @@ wheels = [
 name = "grimoire-kit"
 source = { editable = "." }
 dependencies = [
-    { name = "mcp" },
+    { name = "mcp", marker = "(platform_machine != 'x86' and platform_machine != 'x86_64') or (platform_machine == 'x86_64' and sys_platform != 'darwin')" },
     { name = "rich" },
     { name = "ruamel-yaml" },
     { name = "typer" },
@@ -1292,6 +1292,7 @@ dependencies = [
 all = [
     { name = "chromadb" },
     { name = "fastembed" },
+    { name = "mcp" },
     { name = "neo4j" },
     { name = "ollama" },
     { name = "qdrant-client" },
@@ -1302,6 +1303,7 @@ dev = [
     { name = "chromadb" },
     { name = "fastembed" },
     { name = "hypothesis" },
+    { name = "mcp" },
     { name = "mypy" },
     { name = "neo4j" },
     { name = "ollama" },
@@ -1322,6 +1324,9 @@ docs = [
     { name = "mkdocs-redirects" },
     { name = "mkdocstrings", extra = ["python"] },
     { name = "pymdown-extensions" },
+]
+mcp = [
+    { name = "mcp" },
 ]
 mempalace = [
     { name = "chromadb" },
@@ -1364,7 +1369,10 @@ requires-dist = [
     { name = "fastembed", marker = "extra == 'weaviate'", specifier = ">=0.8" },
     { name = "faster-whisper", marker = "extra == 'voice'", specifier = ">=1.1" },
     { name = "hypothesis", marker = "extra == 'dev'", specifier = ">=6.100" },
-    { name = "mcp", specifier = ">=2.0,<3" },
+    { name = "mcp", marker = "(platform_machine != 'x86' and platform_machine != 'x86_64') or (platform_machine == 'x86_64' and sys_platform != 'darwin')", specifier = ">=2.0,<3" },
+    { name = "mcp", marker = "extra == 'all'", specifier = ">=2.0,<3" },
+    { name = "mcp", marker = "extra == 'dev'", specifier = ">=2.0,<3" },
+    { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2.0,<3" },
     { name = "mkdocs-gen-files", marker = "extra == 'docs'", specifier = ">=0.5" },
     { name = "mkdocs-literate-nav", marker = "extra == 'docs'", specifier = ">=0.6" },
     { name = "mkdocs-material", marker = "extra == 'docs'", specifier = ">=9.5" },

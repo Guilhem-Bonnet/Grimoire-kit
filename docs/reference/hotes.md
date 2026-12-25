@@ -931,7 +931,9 @@ fichiers d'instructions que l'hôte charge sans qu'on le lui demande —
 tout `.md`/`.mdc` sous `.claude/`, `.cursor/`, `.codex/`, `.gemini/`,
 `.windsurf/` (400 fichiers et 256 Ko par fichier au plus) — et les classe par
 provenance : `kit-owned` (digest au catalogue des fichiers livrés,
-`registry/kit-file-hashes.json`, embarqué dans la wheel), `project-owned`
+`registry/kit-file-hashes.json`, embarqué dans la wheel), `stamped`
+(hors catalogue mais empreinte intacte : rendu pour ce projet, non vérifiable
+puisque l'empreinte se recalcule), `project-owned`
 (suivi par git et propre, donc relu par un humain à un commit),
 `unrecognised` (non suivi, modifié depuis le dernier commit, ou dépôt sans
 git). Seul ce dernier cas passe par des motifs déterministes — annulation

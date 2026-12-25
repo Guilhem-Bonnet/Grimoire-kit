@@ -49,12 +49,14 @@ dependencies = [
     # révision que la spécification a déjà remplacée, et le jour du retrait de
     # Roots/Sampling (prévu à partir de 2027-07-28) découvrirait la dette d'un
     # coup. La borne haute reste `<3`, pour la raison ci-dessus.
-    "mcp>=2.0,<3",
+    # Sauf Mac Intel et Windows 32 bits : `cryptography`, que `mcp` entraîne, n'y publie plus de
+    # paquet prêt à l'emploi (la dernière version qui en a porte des failles connues). L'extra l'ajoute.
+    "mcp>=2.0,<3; (sys_platform != 'darwin' or platform_machine != 'x86_64') and platform_machine != 'x86'",
 ]
 
 [project.optional-dependencies]
-# Vide, gardé pour ne casser aucun `grimoire-kit[mcp]` déjà écrit : le SDK est une dépendance de base.
-mcp = []
+# Déjà compris dans l'installation simple, sauf sur Mac Intel et Windows 32 bits.
+mcp = ["mcp>=2.0,<3"]
 # Les extras ci-dessous restent volontairement sans borne haute. Audit du
 # 2026-08-15, mené après la panne mcp : chacun n'est utilisé qu'à travers un
 # point d'entrée canonique de haut niveau, celui qui survit aux majeures.

@@ -7,6 +7,7 @@ directive d'exfiltration, commande à exécuter à chaque démarrage — passait
 sans signal. Ce module énumère ces fichiers de façon déterministe, les classe,
 et ne passe par les motifs que ceux qu'aucune provenance ne couvre :
 
+- ``stamped`` : hors catalogue mais empreinte intacte (rendu pour ce projet, non vérifiable) ;
 - ``kit-owned`` : digest connu du catalogue (:mod:`grimoire.core.kit_hashes`),
   donc livré par le kit et non modifié — jamais scanné ;
 - ``project-owned`` : suivi par git et propre (committé tel quel), donc
@@ -33,7 +34,7 @@ from typing import Any, Literal
 
 from grimoire.core.kit_hashes import load_catalog
 
-Classification = Literal["kit-owned", "project-owned", "unrecognised"]
+Classification = Literal["kit-owned", "stamped", "project-owned", "unrecognised"]
 
 #: Fichiers à la racine que les hôtes chargent sans qu'on leur demande.
 ROOT_FILES: tuple[str, ...] = ("CLAUDE.md", "AGENTS.md", "GEMINI.md", ".cursorrules", ".windsurfrules")
@@ -147,7 +148,7 @@ class InstructionScan:
         return tuple(f for f in self.files if f.classification == "unrecognised" and f.patterns)
 
     def counts(self) -> dict[str, int]:
-        out = {"files": len(self.files), "kit-owned": 0, "project-owned": 0, "unrecognised": 0, "flagged": len(self.flagged)}
+        out = {"files": len(self.files), "kit-owned": 0, "stamped": 0, "project-owned": 0, "unrecognised": 0, "flagged": len(self.flagged)}
         for f in self.files:
             out[f.classification] += 1
         return out
@@ -233,16 +234,18 @@ def _git_dirty_or_untracked(project_root: Path, relpaths: list[str]) -> set[str]
 
 
 def classify_instruction_file(path: Path, *, project_root: Path, dirty: set[str] | None, raw: bytes) -> Classification:
-    """``kit-owned`` (catalogue ou empreinte intacte), ``project-owned`` (suivi et propre), sinon ``unrecognised``."""
+    """``kit-owned`` (catalogue), ``stamped`` (empreinte intacte), ``project-owned`` (suivi et propre), sinon ``unrecognised``."""
     catalog = load_catalog()
     if hashlib.sha256(raw).hexdigest() in catalog or normalised_digest(raw) in catalog:
         return "kit-owned"
     from grimoire.hosts.emitters.base import written_by_kit
 
-    # Un fichier rendu pour ce projet n'est dans aucun catalogue. Un motif repéré reste jugé comme avant.
-    text = raw.decode("utf-8", errors="replace").replace("\r\n", "\n")
-    if written_by_kit(text) and not find_patterns(text):
-        return "kit-owned"
+    # Un fichier rendu pour ce projet n'est dans aucun catalogue. Son empreinte est recalculable par
+    # n'importe qui : elle ne vaut pas « du kit ». Trop gros ou avec un motif repéré, il est jugé comme les autres.
+    if len(raw) <= MAX_BYTES:
+        text = raw.decode("utf-8", errors="replace").replace("\r\n", "\n")
+        if written_by_kit(text) and not find_patterns(text):
+            return "stamped"
     if dirty is None:
         return "unrecognised"
     relpath = path.relative_to(project_root).as_posix()
@@ -320,7 +323,7 @@ def doctor_check(project_root: Path) -> dict[str, Any]:
     flagged = scan.flagged
     detail = (
         f"{counts['files']} fichier(s) d'instructions : {counts['kit-owned']} du kit, "
-        f"{counts['project-owned']} du projet, {counts['unrecognised']} non reconnu(s)"
+        f"{counts['stamped']} à empreinte intacte, {counts['project-owned']} du projet, {counts['unrecognised']} non reconnu(s)"
     )
     if flagged:
         listed = "; ".join(f"{f.path} ({', '.join(PATTERN_LABELS[c] for c in f.patterns)})" for f in flagged[:5])

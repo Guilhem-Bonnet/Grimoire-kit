@@ -101,7 +101,7 @@ else:
         try:                                  # mcp 1.x
             from mcp.server.fastmcp import FastMCP as _Server
         except ImportError as _exc:
-            msg = "MCP SDK not installed. Reinstall grimoire-kit: it ships with it."
+            msg = "MCP SDK not installed. Run: pip install grimoire-kit[mcp]"
             raise ImportError(msg) from _exc
 
     # `mcp.types` n'a pas bougé entre les deux façades : c'est la couche

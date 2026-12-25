@@ -2069,8 +2069,11 @@ def self_diagnose(ctx: typer.Context) -> None:
     checks: list[dict[str, Any]] = []
 
     # Check core dependencies
-    required_deps = ("ruamel.yaml", "typer", "rich")
-    optional_deps = ("mcp",)
+    from grimoire.cli.doctor_mcp import mcp_sdk_is_bundled
+
+    bundled = mcp_sdk_is_bundled()
+    required_deps = ("ruamel.yaml", "typer", "rich", *(("mcp",) if bundled else ()))
+    optional_deps = () if bundled else ("mcp",)
 
     for dep in required_deps:
         try:
