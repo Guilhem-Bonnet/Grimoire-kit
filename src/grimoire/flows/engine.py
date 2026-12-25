@@ -708,7 +708,9 @@ class FlowEngine:
                     origin=ORIGIN_HUMAN, question_id=qid, attested_by_flow=True,
                 )
 
-    def _release_linked_question(self, run_id: str, order: list[str], wfi: WorkflowInstance) -> None:
+    def _release_linked_question(
+        self, run_id: str, order: list[str], wfi: WorkflowInstance, *, cause: str = "flow_aborted"
+    ) -> None:
         """Un run abandonné ne tranchera plus sa question de checkpoint : la tâche liée qu'elle garait se réveille (K6-S2-01).
 
         Meilleur effort, comme :meth:`_ask_linked_task` : l'abandon du run ne dépend pas du ledger.
@@ -722,7 +724,7 @@ class FlowEngine:
             return
         with contextlib.suppress(GrimoireError, OSError, ValueError):
             service.release_flow_question(
-                wfi.task_id, {_flow_question_id(run_id, node) for node in order}, self._actor_id, cause="flow_aborted"
+                wfi.task_id, {_flow_question_id(run_id, node) for node in order}, self._actor_id, cause=cause
             )
 
     def _authority(self, run_id: str) -> CheckpointJournal:
@@ -1115,6 +1117,12 @@ class FlowEngine:
             self, run_id, wfi, ctx, meta, blueprint, contracts, order, current_id, digest, gate, executor,
             repaired_notes, attestation, warnings,
         )
+
+    def close_if_nothing_to_remove(
+        self, run_id: str, *, executor: NodeExecutor | None = None
+    ) -> tuple[bool, dict[str, Any] | None]:
+        """Franchit un checkpoint qui ne retirerait rien — voir :func:`engine_resume.close_if_nothing_to_remove`."""
+        return engine_resume.close_if_nothing_to_remove(self, run_id, executor)
 
     def _record_accepted_contract(
         self, meta: FlowRunMeta, contracts: dict[str, NodeContract], order: list[str], node_id: str

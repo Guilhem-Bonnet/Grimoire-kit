@@ -250,6 +250,9 @@ sont refusés en `plan_drifted` avec les écarts, sans consommer le tour humain 
 le challenge suivant porte le plan courant et exige un nouveau tour. Limite :
 l'empreinte couvre la projection du fournisseur, pas ce qu'un exécuteur ferait
 après la décision. `grimoire upgrade-flow review` affiche le plan présenté.
+Seule exception, `grimoire upgrade-flow run` : si le plan relu au moment de
+franchir le checkpoint est vide et sans erreur, il le franchit sans rien
+demander et note `nothing_to_remove` (« rien à retirer ») au journal.
 
 **Octroi d'autonomie (`grimoire autonomy`, W5-06)** — la seule voie pour
 faire franchir un checkpoint destructif sans humain (CI, banc) ;

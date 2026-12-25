@@ -1195,8 +1195,8 @@ def test_upgrade_flow_run_verifies_against_a_suffixed_manifest_when_backup_is_pu
     (and `apply`) had both just succeeded. The whole run was left `failed`
     with `apply` genuinely applied. This asserts the fixed-path guess never
     resurfaces: `verify` must read the manifest `backup` actually wrote,
-    suffix included, and the run must reach the `destructive` checkpoint
-    like any other successful run."""
+    suffix included, and the run must reach its end like any other successful
+    run with nothing to remove."""
     root = tmp_path_factory.mktemp("upgrade-suffixed") / "projet"
     root.mkdir(parents=True)
     created = _grimoire(["init", ".", "-y", "--name", "upgrade-suffixed", "--backend", "local"], root)
@@ -1221,9 +1221,9 @@ def test_upgrade_flow_run_verifies_against_a_suffixed_manifest_when_backup_is_pu
     payload_json = json.loads(proc.stdout)
     assert payload_json["ok"] is True, payload_json
     assert payload_json["done"] == [
-        "backup", "preview", "orphans", "apply", "overrides", "memory", "needs-hosts", "verify",
+        "backup", "preview", "orphans", "apply", "overrides", "memory", "needs-hosts", "verify", "destructive",
     ]
-    assert payload_json["stopped_at"] == "destructive"
+    assert payload_json["stopped_at"] is None
 
     # `backup`'s real output landed on the suffixed pair, the hand-made
     # tarball untouched.

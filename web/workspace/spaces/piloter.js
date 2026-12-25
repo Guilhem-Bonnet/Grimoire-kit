@@ -2047,9 +2047,21 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
         preview.append(progress);
         const result = await ctx.api.updateProject(slug, true).catch((error) => ({ ok: false, error: error.message }));
         progress.remove();
-        preview.append(text('div', 'lbl', result.ok
-          ? "Mis à jour — le flow s'est arrêté au checkpoint final, jamais décidé à votre place."
-          : ('Échec de la mise à jour' + (result.error ? ` : ${result.error}` : '.'))));
+        // Sans rien à retirer, le flow se termine seul : aucun checkpoint à signaler.
+        const awaiting = result.state === 'upgraded-checkpoint-pending';
+        preview.append(text('div', 'lbl', !result.ok
+          ? ('Échec de la mise à jour' + (result.error ? ` : ${result.error}` : '.'))
+          : awaiting
+            ? "Mis à jour — le flow s'est arrêté au checkpoint final, jamais décidé à votre place."
+            : 'Mise à jour terminée.'));
+        if (awaiting && result.removals?.length) {
+          const list = document.createElement('ul');
+          for (const item of result.removals) {
+            const [kind, ...path] = item.split(':');
+            list.append(text('li', 'mono', path.join(':') + (kind === 'archived' ? ' (déjà mis de côté dans _archive/)' : '')));
+          }
+          preview.append(text('div', 'lbl', "Serait supprimé (rien ne l'est sans vous) :"), list);
+        }
         if (result.nodes) preview.append(renderNodeList(result.nodes));
         if (result.backupPath) preview.append(text('div', 'lbl', `Sauvegarde : ${result.backupPath}`));
         // `proposals` est joint par le backend dès que le run les connaît —
@@ -2069,11 +2081,15 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
         confirmBtn.remove();
         // La fiche réapparaît sous le déroulé : c'est là que vivent les Propositions.
         wrap.hidden = false;
-        if (result.ok) {
+        if (result.ok && !awaiting) {
+          kitRow.className = 'chip pill ok';
+          kitRow.textContent = 'à jour';
+          if (behindBlock) { behindBlock.remove(); behindBlock = null; }
+        }
+        if (awaiting) {
           markKitCheckpointPending(result.runId);
-          // Un run complet s'arrête toujours, non décidé, au checkpoint
-          // `destructive` (jamais un autre point d'arrêt pour un run mené à
-          // son terme) — le bouton « Revoir dans l'IDE » doit donc le
+          // Un run qui a quelque chose à retirer s'arrête, non décidé, au
+          // checkpoint `destructive` — le bouton « Revoir dans l'IDE » doit le
           // refléter tout de suite, sans attendre un rechargement complet
           // de la fiche. N'a de sens que sur un run qui a réellement atteint
           // ce checkpoint : jamais sur `upgraded-but-failed`, dont le nœud en

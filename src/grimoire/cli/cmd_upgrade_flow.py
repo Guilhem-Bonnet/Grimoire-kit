@@ -15,9 +15,10 @@ execute (the judgment is "which proposal to write", not "how to write a
 proposal"). ``--executor dispatch`` instead delegates every node to the
 provider cascade, exactly like ``grimoire flow run --executor dispatch``
 would for this same blueprint file — useful when a host wants a model to
-attempt ad hoc remediation beyond what the mechanical default does. The
-flow always stops, undecided, at the ``destructive`` checkpoint node: this
-command never submits a ``checkpoint_decision`` on anyone's behalf.
+attempt ad hoc remediation beyond what the mechanical default does. At the
+``destructive`` checkpoint node the flow stops, undecided, unless there is
+nothing to remove: this command never submits a ``checkpoint_decision`` on
+anyone's behalf.
 
 ``probe-hook``, ``orphans``, ``backup``, ``preview``, ``apply``, ``propose``
 and ``check`` are the utility subcommands the blueprint's own acceptance
@@ -52,8 +53,8 @@ upgrade_flow_app = typer.Typer(
         "V0 (mécanique, appliqué directement) : backup, preview, orphans, apply, verify.\n"
         "V1 (jugement, ne fait jamais qu'écrire une proposition — jamais l'artefact) : "
         "overrides, memory, needs-hosts.\n"
-        "V2 (checkpoint humain forcé) : destructive — `run` s'y arrête toujours, non "
-        "décidé ; personne ne soumet de décision à la place d'un humain.\n\n"
+        "V2 (checkpoint humain) : destructive — s'il y a quelque chose à retirer, `run` s'y "
+        "arrête, non décidé ; personne ne soumet de décision à la place d'un humain.\n\n"
         "Sauvegarde : tarball + manifeste mémoire sous "
         "`_archive/<date>-pre-<version>/` à la racine du projet (jamais écrasés — un "
         "second `backup` le même jour dont le contenu a changé prend un suffixe "
@@ -476,6 +477,63 @@ def upgrade_flow_review(
 # ── run — drives the real flow engine ────────────────────────────────────────
 
 
+def _pending_runs(engine: Any) -> list[tuple[str, bool]]:
+    """Les mises à jour restées ouvertes, la plus récente d'abord : ``(run_id, est_un_aperçu)``."""
+    found: list[tuple[str, str, bool]] = []
+    for run_id in engine.list_run_ids():
+        try:
+            meta = engine.run_meta(run_id)
+            waiting = engine.status(run_id, include_contract=False).current_node
+        except Exception:  # un run illisible reste tel quel, il ne bloque pas la mise à jour
+            waiting = None
+        if waiting and meta.blueprint_id == "project-upgrade" and not meta.parent_run_id:
+            found.append((meta.created_at, run_id, meta.preview))
+    return [(run_id, preview) for _, run_id, preview in sorted(found, reverse=True)]
+
+
+def _resumable_run(engine: Any, pending: list[tuple[str, bool]]) -> str | None:
+    """La plus récente qu'on peut reprendre : ni un aperçu, ni un run dont le parcours a changé depuis."""
+    for run_id, preview in pending:
+        try:
+            if not preview and engine.blueprint_drift(run_id) is None:
+                return run_id
+        except GrimoireRuntimeError:
+            continue
+    return None
+
+
+def _close_replaced(engine: Any, root: Path, run_ids: list[str]) -> None:
+    """Ferme les anciennes mises à jour ouvertes, seulement quand il n'y a rien à retirer."""
+    from grimoire.flows.attestation import project_plan
+
+    for run_id in run_ids:
+        plan = project_plan("upgrade-removals", root)  # relu à chaque fois : le disque a pu changer
+        if plan.get("error") or plan["items"]:
+            return
+        try:
+            engine.abort(run_id, reason="remplacée")
+        except GrimoireRuntimeError as exc:
+            console.print(f"[yellow]non fermée[/yellow] {run_id} : {exc}")
+
+
+def _print_decision(run_id: str, plan: dict[str, Any] | None) -> None:
+    """Ce qui serait supprimé, en entier, et le geste pour décider."""
+    if plan is None or plan.get("error"):
+        reason = (plan or {}).get("error") or "liste indisponible"
+        console.print(f"Impossible de lister ce qui serait supprimé ({reason}).", markup=False)
+    else:
+        console.print("Il reste une décision à prendre. Voici ce qui serait supprimé :")
+        for item in plan["items"]:
+            kind, _, path = str(item).partition(":")
+            note = " (déjà mis de côté dans _archive/)" if kind == "archived" else ""
+            console.print(f"  - {path}{note}", markup=False, highlight=False, soft_wrap=True)
+    console.print(
+        "Rien n'est supprimé sans toi. Pour décider, lance /grimoire-upgrade-review dans ton assistant "
+        f"(Claude Code, Copilot) et réponds toi-même. Mise à jour concernée : {run_id}",
+        soft_wrap=True,
+    )
+
+
 def _node_handlers(node_outputs: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """One handler per node this command can execute itself under ``--executor interactive``.
 
@@ -595,15 +653,16 @@ def upgrade_flow_run(
     6. memory       (V1) propose de raccorder les fiches mémoire orphelines.
     7. needs-hosts  (V1) propose de déclarer besoins/hôtes non résolus.
     8. verify       (V0) recompare le manifeste mémoire pris par `backup`.
-    9. destructive  (V2) checkpoint humain forcé — tout ce qui retirerait
-                     quelque chose s'arrête ici, non décidé.
+    9. destructive  (V2) checkpoint humain — s'il y a quelque chose à
+                     retirer, le flow s'arrête ici, non décidé ; sinon il se
+                     termine seul (« rien à retirer » au journal).
 
     V0 = mécanique, appliqué directement par cette commande. V1 = jugement,
     ne fait jamais qu'écrire une proposition (`grimoire proposals accept`
-    est la seule porte vers l'artefact). V2 = jamais soumis ici : `run`
-    s'arrête toujours au nœud `destructive`, non décidé — cette commande ne
-    soumet jamais de `checkpoint_decision` à la place d'un humain.
-    `--dry-run` s'arrête plus tôt encore, juste après `preview`.
+    est la seule porte vers l'artefact). V2 = jamais décidé ici : cette
+    commande ne soumet jamais de `checkpoint_decision` à la place d'un humain.
+    Une mise à jour restée ouverte est reprise au lieu d'en créer une autre.
+    `--dry-run` s'arrête plus tôt, juste après `preview`, et ferme son aperçu.
     """
     from grimoire.flows.engine import FlowEngine, log_repairs
     from grimoire.flows.executor import InteractiveNodeExecutor
@@ -655,18 +714,28 @@ def upgrade_flow_run(
     def _silent_executor() -> InteractiveNodeExecutor:
         return InteractiveNodeExecutor(json_output=False, stream=io.StringIO())
 
+    pending = [] if dry_run else _pending_runs(engine)
+    resumed = _resumable_run(engine, pending)
+    #: Les nœuds déjà franchis par le run repris : rejoués pour de vrai (sauvegarde, `up`…), pas resoumis.
+    replay: list[str] = []
     try:
-        wfi, contract = engine.run(blueprint, executor=_silent_executor(), preview=dry_run)
+        if resumed is None:
+            wfi, contract = engine.run(blueprint, executor=_silent_executor(), preview=dry_run)
+            run_id = wfi.id
+        else:
+            view = engine.status(resumed)
+            if view.contract is None:
+                raise GrimoireRuntimeError(f"mise à jour {resumed} en pause : `grimoire orchestrate resume`, puis relance")
+            run_id, contract, replay = resumed, view.contract, list(view.completed_nodes)
     except GrimoireRuntimeError as exc:
         _fail(ctx, str(exc), json_flag=json_flag)
         return
 
-    run_id = wfi.id
     done: list[str] = []
     stopped_at: str | None = None
     repairs_proposed = 0
     while True:
-        node_id = contract.node_id
+        node_id = replay[0] if replay else contract.node_id
         if node_id not in handlers:
             stopped_at = node_id
             break
@@ -726,6 +795,9 @@ def upgrade_flow_run(
         # dupliquer sa capture : la même clé, la même forme, que le chemin de
         # refus d'`apply` ci-dessus.
         node_outputs[node_id] = detail
+        if replay:
+            done.append(replay.pop(0))
+            continue
         output = _submit_envelope(contract, detail)
         outcome = engine.resume(run_id, output=output, executor=_silent_executor(), allow_replay=False)
         log_repairs(run_id, outcome.repaired)
@@ -750,12 +822,31 @@ def upgrade_flow_run(
         assert outcome.contract is not None
         contract = outcome.contract
 
+    plan: dict[str, Any] | None = None
+    try:
+        if dry_run:
+            engine.abort(run_id, reason="aperçu terminé")  # un aperçu n'attend aucune décision
+        elif stopped_at == "destructive":
+            closed, plan = engine.close_if_nothing_to_remove(run_id, executor=_silent_executor())
+            if closed:
+                done.append("destructive")
+                stopped_at = None
+    except GrimoireRuntimeError as exc:
+        _fail_run(
+            ctx, str(exc), json_flag=json_flag, run_id=run_id, done=done, failed_node=str(stopped_at),
+            backup_path=(node_outputs.get("backup") or {}).get("tarball"),
+        )
+        return
+    if not dry_run:
+        _close_replaced(engine, root, [other for other, _ in pending if other != run_id])
+
     if _fmt(ctx, json_flag=json_flag) == "json":
         typer.echo(json.dumps(
             {
                 "ok": True, "run_id": run_id, "done": done, "stopped_at": stopped_at,
                 "repairs_proposed": repairs_proposed,
                 "backup_path": (node_outputs.get("backup") or {}).get("tarball"),
+                "removals": (plan or {}).get("items") or [],
             },
             ensure_ascii=False,
         ))
@@ -763,9 +854,13 @@ def upgrade_flow_run(
     if repairs_proposed:
         console.print(
             f"[bold]{run_id}[/bold] — mis à niveau, {repairs_proposed} défaut(s) préexistant(s) en proposition "
-            f"(`grimoire proposals list`) — terminé : {', '.join(done)}"
+            f"(`grimoire proposals list`) — étapes faites : {', '.join(done)}"
         )
     else:
-        console.print(f"[bold]{run_id}[/bold] — terminé : {', '.join(done)}")
-    if stopped_at:
-        console.print(f"[yellow]en attente[/yellow] au nœud « {stopped_at} » — décision humaine requise")
+        console.print(f"[bold]{run_id}[/bold] — étapes faites : {', '.join(done)}")
+    if dry_run:
+        console.print("Aperçu terminé : rien n'a été mis à jour.")
+    elif stopped_at:
+        _print_decision(run_id, plan)
+    else:
+        console.print("Mise à jour terminée.")
