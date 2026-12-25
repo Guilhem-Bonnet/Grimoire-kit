@@ -817,10 +817,7 @@ _DISPENSES = {
     "cli/cmd_host.py:_brake_status": "probe_host contrôle avant de lancer l'hôte",
     "cli/cmd_task.py:task_dispatch": "run_dispatch contrôle avant chaque fournisseur",
     "hosts/capability_probe.py:_command": "compose la ligne de commande ; run_probe contrôle",
-    "hosts/capability_probe.py:run_probe": "contrôle par _held",
     "hosts/contract_probe.py:_leg": "atteinte par le seul probe_host, qui contrôle",
-    "hosts/contract_probe.py:probe_host": "contrôle par _held",
-    "hosts/contract_probe.py:ensure_probed": "contrôle par _held",
     "missions/arbiter.py:_resume_for_another_cycle": "ArbiterStage contrôle avant d'appliquer une décision qui reprend",
     "missions/digest.py:_call": "_run_provider_call contrôle",
     "missions/dispatch.py:run_dispatch": "_run_provider_call contrôle",
@@ -876,7 +873,10 @@ def test_tout_module_qui_lance_un_modele_passe_par_le_controle() -> None:
     for path in sorted(SRC.rglob("*.py")):
         for name, function in _fonctions(ast.parse(path.read_text(encoding="utf-8"))):
             nodes = list(ast.walk(function))
-            if not any(_lance(n) for n in nodes) or any(isinstance(n, ast.Call) and _nom(n.func) == "launch_refusal" for n in nodes):
+            appels = {_nom(n.func) for n in nodes if isinstance(n, ast.Call)}
+            if name == "_held":  # le relais des sondes d'hôte ne vaut contrôle que s'il contrôle vraiment
+                assert "launch_refusal" in appels, f"{path.name}:_held ne contrôle plus"
+            if not any(_lance(n) for n in nodes) or appels & {"launch_refusal", "_held"}:
                 continue
             key = f"{path.relative_to(SRC).as_posix()}:{name}"
             seen.add(key)
