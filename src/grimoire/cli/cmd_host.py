@@ -381,7 +381,7 @@ def host_sync(
             cause = _CONFLICT_TEXT.get(result.conflicts.get(label, ""), "conflit")
             console.print(f"    [yellow][!][/yellow] {label} — {cause}, préservé ({conflict_exits([label])})")
         for label in result.preserved:
-            console.print(f"    [dim]{label} — à l'utilisateur (hosts.preserve), non écrit[/dim]")
+            console.print(f"    [dim]{label} — à l'utilisateur, non écrit[/dim]")
         for label in result.removed:
             console.print(f"    [yellow][-][/yellow] {label} — {'retirerait' if dry_run else 'retiré'} : la règle source n'existe plus")
         for degradation in result.degradations:
@@ -779,7 +779,7 @@ def host_probe(
         console.print(f"[bold]{item.display_name}[/bold] {state}")
         for file in item.files:
             if file.state == "user-owned":
-                console.print(f"  [dim]{file.path} — à l'utilisateur (hosts.preserve), non livré par le kit[/dim]")
+                console.print(f"  [dim]{file.path} — à l'utilisateur, non livré par le kit[/dim]")
             elif not file.ok:
                 console.print(f"  [red][!][/red] {file.path} — {file.state}{f' ({file.cause})' if file.cause else ''}")
         for probed in item.cells:

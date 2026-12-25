@@ -40,7 +40,7 @@ from grimoire.hosts.capabilities import (
 )
 from grimoire.hosts.detection import preserved_paths
 from grimoire.hosts.emitters import emitter_for, supported_hosts
-from grimoire.hosts.emitters.base import Degradation, EmitPlan
+from grimoire.hosts.emitters.base import Degradation, EmitPlan, written_before_the_kit
 from grimoire.hosts.emitters.rules import renders_rule_files
 from grimoire.hosts.events import Enforcement
 from grimoire.hosts.surface import HookSpec, ProjectSurface
@@ -289,7 +289,7 @@ def _with_preserved(cells: list[Cell], host: HostId, plan: EmitPlan, preserved: 
     """Une cellule dont tous les fichiers porteurs sont à l'utilisateur n'est pas livrée ; chaque fichier gardé a sa ligne."""
     if not preserved:
         return cells
-    note = "fichier déclaré dans hosts.preserve : à l'utilisateur, l'élément du kit qu'il porterait n'est pas livré sur cet hôte"
+    note = "fichier à l'utilisateur (hosts.preserve, ou écrit avant le kit) : l'élément du kit qu'il porterait n'est pas livré sur cet hôte"
     out = [
         Cell(c.kind, c.subject, c.host, PRESERVED, carriers=c.carriers, reason=note)
         if c.carriers and all(p in preserved for p in c.carriers)
@@ -327,7 +327,7 @@ def build_matrix(
         texts = _texts(plan)
         host_cells = [_hook_cell(hook, host, profile, plan, texts) for hook in surf.hooks]
         host_cells.extend(_rule_cells(host, plan, texts, root))
-        cells.extend(_with_preserved(host_cells, host, plan, preserved))
+        cells.extend(_with_preserved(host_cells, host, plan, preserved | written_before_the_kit(plan, root)))
     functions = tuple(
         FunctionParityCell(function, GOVERNANCE_LABELS[function], host.value, state.level.value, state.reason)
         for host in hosts
