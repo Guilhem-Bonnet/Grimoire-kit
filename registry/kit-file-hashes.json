@@ -3506,6 +3506,10 @@
    "version": "3.4.2",
    "path": "framework/workflows/subagent-orchestration.md"
   },
+  "c89211891b26de8bfa16fec9604e947d2e8f26662660d9bb130368227dcc962b": {
+   "version": "3.139.0",
+   "path": "framework/glossary.yaml"
+  },
   "c8bd834f16209e3c5505585fb4820687e344560d4cca2ec460a12c1b58fcd6fb": {
    "version": "3.64.0",
    "path": "framework/tools/README.md"
