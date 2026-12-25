@@ -294,6 +294,16 @@ test('tant qu’une question attend, le flux reste ouvert, et se ferme quand ell
   assert.equal(live().closed, true);
 });
 
+test('une question par projet visité n’épuise pas les connexions : seule la dernière conversation affichée suit la sienne', () => {
+  const [stream] = streams;
+  stream.push({ type: 'question', ...TARGET, text: 'Bleu ?', seq: 1 });
+  session.leave();
+  assert.equal(stream.closed, false);
+  newSession().enter();
+  assert.equal(stream.closed, true);
+  assert.equal(signalOf(session.state), 'waiting');
+});
+
 test('un onglet masqué ne garde aucune connexion ; revenu, il retrouve la fin de la réponse', () => {
   startTurn();
   visible = false;

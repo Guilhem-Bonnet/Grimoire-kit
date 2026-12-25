@@ -320,6 +320,8 @@ def test_un_brouillon_survit_au_changement_de_page(page: Page) -> None:
 def test_en_vue_tous_les_projets_chacun_garde_sa_conversation(page: Page, cockpit: Cockpit) -> None:
     page.goto(f"{cockpit.url}/workspace/index.html?scope=all")
     expect(page.get_by_role("heading", name="On parle de quel projet ?")).to_be_visible()
+    choice = page.locator(".as-starters").bounding_box()
+    assert choice and choice["y"] < 700, "le choix tient au milieu de la page, pas au ras du bas"
     page.locator(".as-starters").get_by_role("button", name="recettes").click()
     _say(page, "lent, pour les recettes")
     page.get_by_role("button", name="Projet : recettes").click()
@@ -388,7 +390,7 @@ def test_une_demande_qui_ne_dit_pas_ce_qu_elle_fera_ne_peut_qu_etre_refusee(page
             {"type": "permission", "seq": 2, "request_id": "r1", "tool_call": call, "options": options}, busy=True)
     expect(page.locator(".as-ask h3")).to_contain_text("ma demande ne dit pas ce que je ferais")
     expect(page.locator(".as-ask")).to_contain_text("/etc/hosts")
-    expect(page.locator(".as-ask button")).to_have_text(["Refuser"])
+    expect(page.locator(".as-ask button:visible")).to_have_text(["Refuser"])  # « Écouter » se cache quand rien n'est à entendre
 
 
 def test_repondre_avec_ses_mots_vise_la_question_et_se_confirme(page: Page) -> None:

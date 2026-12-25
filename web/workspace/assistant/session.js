@@ -23,6 +23,9 @@ function createNotes(project) {
   };
 }
 
+/** Le `follow` de la conversation affichée en dernier : hors de la page, elle seule garde un flux pour une demande qui attend. */
+let latest = () => {};
+
 /** Des textes l'un sous l'autre ; un texte absent ne laisse pas de ligne vide. */
 const stacked = (...texts) => texts.filter(Boolean).join('\n');
 
@@ -120,8 +123,8 @@ export function createSession({
 
   /** Ouvre ou ferme le flux selon le besoin : le navigateur n'en accorde que six par serveur, tous onglets compris. */
   function follow() {
-    const useful = onScreen || answering || sending || isWaiting(state.thread); // une demande tranchée ailleurs se voit ainsi
-    const needed = Boolean(state.queued) || (useful && isVisible());
+    const watched = latest === follow && isWaiting(state.thread); // une demande tranchée ailleurs se voit ainsi
+    const needed = Boolean(state.queued) || ((onScreen || answering || sending || watched) && isVisible());
     if (needed && !stream) connect();
     if (!needed) disconnect();
     changed();
@@ -252,6 +255,9 @@ export function createSession({
       onScreen = true;
       state.unseen = '';
       if (!stream) state.lost = false;
+      const before = latest;
+      latest = follow;
+      before(); // celle d'avant rend le flux qu'elle ne gardait que pour sa demande
       follow();
     },
     /** La page est quittée : le flux ne reste ouvert que le temps de la réponse en cours, ou d'une demande qui attend. */

@@ -133,8 +133,8 @@ def test_un_hote_mort_detecte_n_est_pas_le_defaut_et_l_hote_vivant_repond(browse
     page, context = _open(browser, serve(True))
     try:
         pill = page.locator(".as-who")
+        pill.click()  # ce choix essaie les assistants installés ; regarder la page n'en lance aucun
         expect(pill).to_contain_text("opencode", ignore_case=True, timeout=60_000)
-        pill.click()
         missing = page.locator("details.as-missing")
         missing.locator("summary").click()
         expect(missing).to_contain_text("ne répond pas")
@@ -173,6 +173,7 @@ def test_sans_aucun_assistant_la_page_le_dit_et_propose_de_laisser_le_message_po
 ) -> None:
     page, context = _open(browser, serve(False))
     try:
+        _talk(page, "bonjour")  # c'est ce message qui essaie les assistants installés : aucun ne répond, il n'est pas parti
         expect(page.get_by_role("heading", name="Je n’ai personne pour te répondre ici.")).to_be_visible(timeout=60_000)
         expect(page.locator(".as-talk")).to_be_hidden()
         page.get_by_role("button", name="Pourquoi ?").click()
@@ -182,8 +183,9 @@ def test_sans_aucun_assistant_la_page_le_dit_et_propose_de_laisser_le_message_po
         expect(missing).to_contain_text("introuvable")
         expect(missing).to_contain_text("npm install -g")
         _capture(page, "chat-hote-03-aucun-hote")
-        page.locator(".as-option", has_text="Plus tard").click()  # le choix explicite : le champ revient
+        page.locator(".as-option", has_text="Plus tard").click()  # le choix explicite : le champ revient, avec le message
         expect(page.locator(".as-input")).to_be_visible(timeout=60_000)
+        expect(page.locator(".as-input")).to_have_value("bonjour")
     finally:
         context.close()
 

@@ -48,7 +48,8 @@ function chooseProject(canvas, ctx, projects) {
     el('div', { class: 'as-hello' }, el('h2', { text: projects.length ? 'On parle de quel projet ?' : 'Il n’y a pas encore de projet ici.' })),
     el('div', { class: 'as-starters' }, ...(projects.length
       ? choices
-      : [el('button', { type: 'button', class: 'btn pri', text: 'Ajouter un projet', on: { click: () => ctx.goto('projets') } })]))));
+      : [el('button', { type: 'button', class: 'btn pri', text: 'Ajouter un projet', on: { click: () => ctx.goto('projets') } })])),
+    el('p', { class: 'as-foot' }))); // vide : sa place garde le choix au milieu de la page, comme l'accueil
 }
 
 /** Passe à la conversation d'un autre projet ; vide : le choisir. Celle qu'on quitte continue. */
@@ -183,8 +184,9 @@ function converse(canvas, ctx, project) {
     asks.render(thread, mayTakeFocus);
     foot.textContent = footText(state);
 
-    mascot.set(lost ? 'sleep' : moodOf(thread, {
-      typing: composer.typing(), recording: composer.recording(), reading: Boolean(call.reading()), call: call.line().mode, seconds, now: at,
+    const reading = Boolean(call.reading()); // une lecture commencée va au bout, même sans le cockpit
+    mascot.set(lost && !reading ? 'sleep' : moodOf(thread, {
+      typing: composer.typing(), recording: composer.recording(), reading, call: call.line().mode, seconds, now: at,
     }));
     if (wasAnswering && !thread.busy && exchange && exchange.stop === 'end_turn') mascot.set('joy', 900);
     wasAnswering = thread.busy;
