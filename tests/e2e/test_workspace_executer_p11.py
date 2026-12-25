@@ -366,7 +366,7 @@ def test_un_refus_de_transition_se_lit_sur_place_avec_son_remede(
         inspector.locator("[data-role='transition-confirm-yes']").click()
     refusal = inspector.locator("[data-role='gate-card'] [data-role='refusal']")
     expect(refusal).to_be_visible()
-    assert "refusé par le gate" in refusal.inner_text()
+    assert "refusé par le contrôle" in refusal.inner_text()
     assert "review_gate" in refusal.inner_text() and "Remède :" in refusal.inner_text()
     assert TaskService(root).require(ids[REVIEW_TITLE]).status.value == "needs_verification"
 

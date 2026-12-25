@@ -49,7 +49,7 @@ test('les phrases : commande, confirmation, rappel, mention discrète', () => {
   assert.equal(approveCommand('REQ-001', 'principal'), 'grimoire cadrage approve REQ-001');
   assert.equal(approveCommand('REQ-001', 'un-chantier'), 'grimoire cadrage approve REQ-001 --chantier un-chantier');
   assert.match(confirmLine({ req: 'REQ-001', by: 'Ada', at: '2026-11-27T10:00:00+00:00' }), /^REQ-001 est validée par Ada le 27 novembre\. La modifier annule cette validation : il faudra la revalider\.$/);
-  assert.match(confirmLine({ req: 'REQ-001', by: '', at: '' }), /^REQ-001 est validée par la MOA\. La modifier/);
+  assert.match(confirmLine({ req: 'REQ-001', by: '', at: '' }), /^REQ-001 est validée par le côté métier\. La modifier/);
   assert.match(afterMessage(['REQ-001'], 'un'), /^REQ-001 n’est plus validée : revalide-la au terminal \(grimoire cadrage approve REQ-001 --chantier un\)\.$/);
   assert.match(afterMessage(['REQ-001', 'REQ-002'], 'principal'), /ne sont plus validées : revalide-les/);
   assert.match(unknownMessage(['REQ-001'], 'un'), /^État de validation inconnu pour REQ-001 : si elle était validée, elle devra être revalidée/);

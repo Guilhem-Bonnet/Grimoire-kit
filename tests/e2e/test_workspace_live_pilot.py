@@ -632,7 +632,7 @@ def test_le_premier_ledger_ouvert_hors_du_navigateur_apparait_sans_rechargement(
         opened, context = _open(browser, url)
         try:
             _goto(opened, "executer")
-            opened.wait_for_function("() => document.querySelector('.ex-wrap, #space-root, body').innerText.includes('Mission Ledger')")
+            opened.wait_for_function("() => document.querySelector('.ex-wrap, #space-root, body').innerText.includes('Aucune tâche')")
             assert opened.locator(".ex-card").count() == 0
             opened.evaluate("() => { window.__marqueur = 'jamais rechargee'; }")
             title = "Première carte née hors du navigateur"

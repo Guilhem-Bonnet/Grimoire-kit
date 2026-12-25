@@ -309,7 +309,7 @@ def test_la_proposition_ouvre_la_fiche_du_projet_sur_elle(page: Page, served_inb
 def test_etat_vide_dit_rien_n_attend_et_l_heure_de_verification(page: Page, served_inbox: dict[str, str]) -> None:
     _open(page, served_inbox, f"?project={served_inbox['calm']}#a-traiter")
     empty = page.locator("#canvas .empty")
-    assert empty.locator("h2").inner_text() == "Rien n'attend de décision"
+    assert empty.locator("h2").inner_text() == "Rien à décider."
     assert re.search(r"Dernière vérification : \d{2}:\d{2}\.", empty.inner_text())
     assert page.locator(".at-row").count() == 0
     assert page.locator(".at-partial").count() == 0

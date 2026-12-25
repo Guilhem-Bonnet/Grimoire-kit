@@ -92,9 +92,9 @@ function dayText(iso) {
 export function cardStateText(card) {
   if (card.validee === true) {
     const day = dayText(card.le);
-    return `Validée par ${card.par || 'la MOA'}${day ? ` le ${day}` : ''}`;
+    return `Validée par ${card.par || 'le côté métier'}${day ? ` le ${day}` : ''}`;
   }
-  if (card.validee === false) return card.moa === false ? 'Validation : aucune MOA déclarée' : 'Non validée';
+  if (card.validee === false) return card.moa === false ? 'Validation : personne côté métier' : 'Non validée';
   return 'État de validation indisponible';
 }
 

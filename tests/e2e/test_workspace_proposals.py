@@ -78,6 +78,8 @@ def test_lister_accepter_et_refuser_une_proposition(
     workspace.wait_for_selector(".pl-sheet")
     section = _proposals_section(workspace)
     section.wait_for()
+    # La section paraît avant ses lignes (« Chargement des propositions… ») : on attend la première.
+    section.locator(".pl-prop-row").first.wait_for()
 
     # ── Liste : les deux propositions et leurs faits sont visibles ────────
     assert ACCEPT_SPECIALTY in section.inner_text()

@@ -33,11 +33,12 @@
 // Concevoir) ni une trace d'exécution (Observer). Écritures désactivées
 // (`ctx.host.readOnly`) hors projet d'accueil, comme le reste de la fiche.
 
+import { FOURTH_SPACE } from '../glossary.js';
 import { renderMarkdown, truncateMarkdown } from '../markdown.js';
 import { renderCapacityPanel } from './capacite.js';
 import { renderFleetPilotage, renderPilotagePanel } from './pilotage.js';
 import {
-  actionStatus, badge, copyText, failureText, icon, kpiRow, listNav, rowActions, setActionStatus, spaceHead, STATE_ICON,
+  actionStatus, badge, copyText, failureText, icon, kpiRow, listNav, rowActions, setActionStatus, spaceHead, STATE_ICON, toType,
 } from '../shell.js';
 
 
@@ -394,7 +395,7 @@ function renderFleet(root, ctx, rows, attention, onSelect, onRefresh, { pending 
     const refreshBtn = document.createElement('button');
     refreshBtn.type = 'button';
     refreshBtn.className = 'btn pl-refresh';
-    refreshBtn.append(icon('refresh'), 'Rafraîchir la flotte');
+    refreshBtn.append(icon('refresh'), 'Rafraîchir les projets');
     refreshBtn.title = "Relit health() et memoryStatus() pour chaque projet, sans attendre le cache (60 s).";
     refreshBtn.addEventListener('click', () => {
       refreshBtn.disabled = true;
@@ -405,7 +406,7 @@ function renderFleet(root, ctx, rows, attention, onSelect, onRefresh, { pending 
   }
   const create = renderNewProject(ctx, onSelect);
   actions.push(create.button);
-  const head = spaceHead('Flotte', sub.join(' · '), ...actions);
+  const head = spaceHead('Projets', sub.join(' · '), ...actions);
   withViewSeg(head, viewSwitch);
   wrap.append(head, create.panel);
 
@@ -413,11 +414,11 @@ function renderFleet(root, ctx, rows, attention, onSelect, onRefresh, { pending 
   // flotte vide, pas une panne. Un tableau muet à zéro lignes se lisait comme
   // « le cockpit ne détecte rien » ; l'état vide nomme le geste attendu.
   if (!rows.length) {
-    wrap.append(text(
-      'p',
-      'lbl',
-      "Aucun projet enregistré. Ce cockpit lit un registre, il ne scanne pas le disque : "
-      + "grimoire cockpit add <chemin> pour un projet, ou grimoire cockpit scan <racine> pour explorer un dossier.",
+    wrap.append(ctx.empty(
+      'Aucun projet.',
+      'Ajoute le dossier d’un projet : il apparaîtra ici. Rien n’est cherché sur le disque sans ta demande.',
+      'grimoire cockpit add <chemin>',
+      { label: 'Ajouter un projet', run: () => ctx.goto('projets') },
     ));
     root.append(wrap);
     return;
@@ -513,7 +514,7 @@ function renderFleet(root, ctx, rows, attention, onSelect, onRefresh, { pending 
       { id: 'copy-path', label: `Copier le chemin de ${name}`, icon: 'copy', run: (b) => copyText(r.entry.path, b) },
       { id: 'open-work', label: `Voir le Travail de ${name}`, icon: 'board', run: () => ctx.scope.set(r.entry.slug, '#travail') },
       onRemove && r.entry.slug !== home
-        ? { id: 'remove', label: `Retirer ${name} de la flotte`, icon: 'cross', run: (b) => onRemove(r, b) }
+        ? { id: 'remove', label: `Retirer ${name} du cockpit`, icon: 'cross', run: (b) => onRemove(r, b) }
         : null,
     ], { label: `Plus d'actions pour ${name}` });
   };
@@ -724,7 +725,7 @@ const PROPOSAL_TYPE_LABEL = {
   agent: 'agent',
   'memory-link': 'lien mémoire',
   'override-migration': 'migration override',
-  'needs-hosts': 'besoins / hôtes',
+  'needs-hosts': 'besoins / outils',
 };
 const PROPOSAL_TYPE_DOT = {
   skill: 's2',
@@ -780,7 +781,7 @@ function renderProposalsSection(ctx, proposalsPayload, onChanged, slug) {
     // `.soft` (--ink2), pas `.lbl` (--ink3) : à cette taille de police, --ink3
     // ne tient pas le contraste 4.5:1 mesuré par
     // `tests/e2e/test_workspace_shell.py::test_aucune_encre_rendue_sous_45`.
-    section.append(text('p', 'soft', 'Aucune proposition en attente — le déclencheur agit sur les non-choix répétés (`grimoire agent-miss`).'));
+    section.append(text('p', 'soft', 'Aucune proposition en attente.'));
     return section;
   }
 
@@ -1473,7 +1474,7 @@ async function renderCreateProjectForm(ctx, onCreated) {
 
 const NODE_LABELS = {
   backup: 'Sauvegarde', preview: 'Aperçu', orphans: 'Orphelins', apply: 'Application',
-  overrides: 'Overrides', memory: 'Mémoire', 'needs-hosts': 'Besoins / hôtes',
+  overrides: 'Overrides', memory: FOURTH_SPACE.label, 'needs-hosts': 'Besoins / outils',
   verify: 'Vérification', destructive: 'Destructif (checkpoint)',
 };
 
@@ -1596,9 +1597,9 @@ function renderPreviewTables(table) {
     ]),
   ));
   if (table.hosts && table.hosts.length) {
-    card.append(text('h4', null, "Surfaces d'hôtes"));
+    card.append(text('h4', null, 'Surfaces des outils'));
     card.append(htmlTable(
-      ['Hôte', 'Écrirait', 'Inchangé'],
+      ['Outil', 'Écrirait', 'Inchangé'],
       table.hosts.map((h) => [
         document.createTextNode(h.host),
         document.createTextNode(String(h.wouldWrite)),
@@ -1627,7 +1628,7 @@ const CATEGORY_NOTE = {
   agents: 'agents fournis par le kit',
   kit: 'fichiers du kit sous _grimoire/',
   copilot: 'instructions et prompts Copilot',
-  hotes: "surfaces des hôtes et configuration MCP",
+  hotes: 'surfaces des outils et configuration MCP',
   autres: 'autres fichiers du projet',
 };
 
@@ -1850,7 +1851,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
   const memBlock = document.createElement('div');
   memBlock.className = 'pl-insp-block';
   memBlock.dataset.focus = 'memory';
-  memBlock.append(text('h4', null, 'Mémoire'));
+  memBlock.append(text('h4', null, FOURTH_SPACE.label));
   let memoryPayload = memory;
   let memPill = pill(memoryPayload?.state === 'ok' ? 'ok' : (memoryPayload?.state === 'unavailable' ? 'warn' : ''), memoryPayload?.configuredBackend ? `${memoryPayload.configuredBackend} · ${fmtInt(memoryPayload.entries)} entrée(s)` : 'non initialisée');
   memBlock.append(memPill);
@@ -1905,11 +1906,11 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
       // lecture seule : la Console ne lance jamais `grimoire init` à distance
       // sur un projet qu'on ne fait que regarder (#356).
       const initRow = document.createElement('div');
-      initRow.append(text('p', 'lbl', "Ce projet n'est pas initialisé. La Console ne lance jamais `grimoire init` à distance :"));
+      initRow.append(text('p', 'lbl', "Ce projet n'est pas initialisé. Il s'initialise depuis son dossier."));
       const code = document.createElement('code');
       code.className = 'mono';
       code.textContent = `grimoire init ${slug ? '(dans le dossier du projet)' : '.'}`;
-      initRow.append(code);
+      initRow.append(toType(code));
       actionsBlock.append(initRow);
     } else {
       const wizardHost = document.createElement('div');
@@ -1964,7 +1965,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
     title.append('Mise à jour du kit');
     if (versionDelta) title.append(' ', text('span', 'pl-up-delta', versionDelta));
     const left = document.createElement('div');
-    left.append(text('span', 'pl-up-crumb', `Flotte › ${displayName}`), title, headSub);
+    left.append(text('span', 'pl-up-crumb', `Projets › ${displayName}`), title, headSub);
     const aside = document.createElement('div');
     aside.className = 'pl-up-aside';
     if (checkpointPendingRunId || pendingRun) aside.append(badge('Décision en attente', 'warn'));
@@ -2206,7 +2207,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
     pasteCode.className = 'mono';
     pasteCode.textContent = toPaste;
     reviewPreview.append(pasteCode);
-    reviewPreview.append(text('div', 'lbl', "Aucun IDE ouvrable déclaré pour ce projet — collez ce texte dans l'hôte de votre choix, ou lancez directement dans le projet :"));
+    reviewPreview.append(text('div', 'lbl', "Aucun IDE ouvrable déclaré pour ce projet — collez ce texte dans l'outil de votre choix, ou lancez directement dans le projet :"));
     const cliCode = document.createElement('code');
     cliCode.className = 'mono';
     cliCode.textContent = 'grimoire upgrade-flow review';

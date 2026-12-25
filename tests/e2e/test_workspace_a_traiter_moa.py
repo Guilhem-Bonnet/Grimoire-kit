@@ -101,22 +101,22 @@ def test_a_traiter_dit_qui_valide_et_qui_recette(page: Page, served_moa: str) ->
     page.wait_for_selector(".at-row[data-kind='requirement_recette']")
 
     recette = page.locator(".at-row[data-kind='requirement_recette']")
-    expect(recette.locator(".at-chip")).to_have_text("À recetter par la MOA")
-    expect(recette.locator(".at-reason")).to_contain_text("La MOA recette depuis son terminal")
+    expect(recette.locator(".at-chip")).to_have_text("À recetter côté métier")
+    expect(recette.locator(".at-reason")).to_contain_text("Le côté métier recette depuis son terminal")
     recette.click()
     detail = page.locator(".at-detail [data-role='moa-guide']")
     expect(detail).to_have_attribute("data-stage", "recette")
-    expect(detail).to_contain_text("La MOA")
+    expect(detail).to_contain_text("Le côté métier")
     expect(detail.locator("[data-role='moa-command']")).to_have_text("grimoire cadrage recette REQ-001")
     expect(detail.locator("[data-action='copy-command']")).to_have_count(1)
 
     unvalidated = page.locator(".at-row[data-kind='requirement_unvalidated']")
-    expect(unvalidated.locator(".at-chip")).to_have_text("À valider par la MOA")
+    expect(unvalidated.locator(".at-chip")).to_have_text("À valider côté métier")
     unvalidated.click()
     detail = page.locator(".at-detail [data-role='moa-guide']")
     expect(detail).to_have_attribute("data-stage", "validation")
     expect(detail.locator("[data-role='moa-command']")).to_have_text("grimoire cadrage approve REQ-002")
-    expect(page.locator(".at-detail")).to_contain_text("seule la MOA le fait")
+    expect(page.locator(".at-detail")).to_contain_text("seul le côté métier le fait")
 
     # Aucun bouton ne valide ni ne recette depuis le cockpit.
     labels = " ".join(page.locator(".at-detail button, .at-detail a.btn").all_inner_texts()).lower()

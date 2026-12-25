@@ -220,7 +220,7 @@ function launchesCard(ctx, view, anchor, act) {
 
   append(section, toggle, el('p', 'dp-note', launches.sentence, { 'data-role': 'launch-sentence' }));
   if (state.elsewhere) {
-    const open = el('button', 'dp-link', 'Régler dans la Flotte', { type: 'button', 'data-control': 'fleet' });
+    const open = el('button', 'dp-link', 'Régler dans Projets', { type: 'button', 'data-control': 'fleet' });
     open.addEventListener('click', () => ctx.goto('flotte'));
     section.append(open);
   }

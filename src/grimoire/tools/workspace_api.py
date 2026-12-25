@@ -134,7 +134,7 @@ TIERS: tuple[dict[str, Any], ...] = (
     {
         "id": "projections",
         "term": "projection",
-        "label": "Projections des hôtes",
+        "label": "Projections des outils",
         "note": "régénérées depuis le kit",
         "roots": (".claude", ".github"),
         "editable": False,
@@ -447,12 +447,12 @@ def tasks_view(
         tu_status = tasks_unification_status(project_root)
         if tu_status["enrolled"] and tu_status["board_exists"]:
             payload["note"] = (
-                "le board du standard n'a pas encore de Mission Ledger — "
+                "les tâches déclarées par le standard ne sont pas encore dans la liste des tâches — "
                 "migrez les tâches déjà déclarées, ou ouvrez-en une nouvelle avec `grimoire task add`"
             )
             payload["migration_available"] = True
         else:
-            payload["note"] = "aucun Mission Ledger — `grimoire task add` en ouvre un"
+            payload["note"] = "aucune liste de tâches — `grimoire task add` en ouvre une"
         return payload
     tasks = service.list_tasks(mission or None, status or None)
     # ``fields`` sert la carte filtrée : le texte long et les dépendances ne sont

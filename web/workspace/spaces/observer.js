@@ -226,8 +226,8 @@ function renderSpanInspector(ctx, span) {
     ['gen_ai.system', attr(span, 'gen_ai.system')],
     ['gen_ai.request.model', attr(span, 'gen_ai.request.model')],
     ['gen_ai.agent.name', attr(span, 'gen_ai.agent.name')],
-    ['tokens entrée', attr(span, 'gen_ai.usage.input_tokens')],
-    ['tokens sortie', attr(span, 'gen_ai.usage.output_tokens')],
+    ['jetons reçus', attr(span, 'gen_ai.usage.input_tokens')],
+    ['jetons écrits', attr(span, 'gen_ai.usage.output_tokens')],
     ['source', attr(span, 'grimoire.source')],
     ['traceId', span.traceId],
   ];
@@ -275,7 +275,7 @@ const RUN_STATUS_WORD = {
 function runsBlockNode(runs, runsTotal) {
   const runsBlock = document.createElement('div');
   runsBlock.className = 'ob-runs';
-  runsBlock.append(text('h4', null, `Runs de flow (hors TraceLedger) · ${runsTotal}`));
+  runsBlock.append(text('h4', null, `Exécutions de parcours (hors journal des traces) · ${runsTotal}`));
   for (const run of runs.slice(0, 10)) {
     const line = document.createElement('div');
     line.className = 'row';
@@ -333,12 +333,12 @@ function renderRuntime(root, ctx, { spans, modelRates, runs, runsTotal, streams,
       'Observer',
       "Aucune trace : ce projet n'a pas encore exécuté de workflow instrumenté. "
       + 'La donnée viendra de _grimoire-runtime-output/hook-runtime/events.jsonl, '
-      + 'task-flow/events.jsonl et ledger/events.jsonl dès qu\'un blueprint ou une tâche aura tourné — '
+      + 'Les traces arrivent dès qu\'un parcours ou une tâche aura tourné — '
       + 'lancez-en un puis ouvrez cet espace à nouveau.',
       'grimoire task trace <id>',
     ));
     ctx.inspector.replaceChildren(text('p', 'lbl', 'Aucun span à inspecter.'));
-    ctx.dock.log('traces', 'Aucune trace dans le TraceLedger, le ledger ni les hooks de ce projet.');
+    ctx.dock.log('traces', 'Aucune trace dans le journal ni les hooks de ce projet.');
     ctx.dock.echo('grimoire task trace');
     return;
   }

@@ -10,7 +10,7 @@
 // Composants partagés (P21) : en-tête, badge, segments, tableau, formule. Le CSS
 // propre à cet espace tient en quelques lignes `cf-`, en tokens uniquement.
 
-import { badge, keyHelp, spaceHead } from '../shell.js';
+import { badge, keyHelp, spaceHead, toType } from '../shell.js';
 
 
 
@@ -159,7 +159,7 @@ function providerGovernanceCard(ctx, onChanged) {
     // Le registre visé est celui d'UN projet : écrire depuis « Tous les projets »
     // reviendrait à deviner la cible. Le corps d'écriture ne porte aucun slug
     // dans cette portée, l'hôte refuserait (400).
-    card.append(el('p', 'cf-note', 'Choisissez un projet dans la portée (en haut) : les fournisseurs sont propres à un projet.'));
+    card.append(el('p', 'cf-note', 'Choisissez un projet (en haut) : les fournisseurs sont propres à un projet.'));
     return card;
   }
   // Lot 3 : la cible est nommée AVANT la saisie de la clé, et le corps des
@@ -222,7 +222,7 @@ function providerGovernanceCard(ctx, onChanged) {
   });
 
   card.append(toggleLine, keyLine, keyInput, status);
-  card.append(formula('grimoire providers add <id> --invocation "<cmd> {model} {prompt}" --model <id:tier>'));
+  card.append(toType(formula('grimoire providers add <id> --invocation "<cmd> {model} {prompt}" --model <id:tier>')));
   return card;
 }
 
@@ -460,7 +460,7 @@ async function mountMandate(root, ctx) {
   if (ctx.scope.all) {
     root.replaceChildren(ctx.empty(
       'Choisissez un projet',
-      'Le mandat et le pilote sont propres à un projet : sélectionnez-en un dans la portée (en haut).',
+      'Le mandat et le pilote sont propres à un projet : sélectionnez-en un en haut.',
       'grimoire autonomy mandate status',
     ));
     return;
@@ -475,7 +475,7 @@ async function mountMandate(root, ctx) {
   }
   const source = data.escalation && data.escalation.error ? ` · politique : ${data.escalation.error}` : '';
   const wrap = el('div', 'cf-wrap');
-  wrap.append(spaceHead('Mandat et pilote', `Portée : ${ctx.scope.name}${source}`, formula('grimoire autonomy mandate status')));
+  wrap.append(spaceHead('Autonomie', `Projet affiché : ${ctx.scope.name}${source}`, formula('grimoire autonomy mandate status')));
   wrap.append(autonomyCard(ctx, data, pilot, () => { if (!ctx.signal.aborted) mountMandate(root, ctx); }));
   root.replaceChildren(wrap);
 }
@@ -509,7 +509,7 @@ async function mountHooks(root, ctx) {
 
   const wrap = el('div', 'cf-wrap');
   const sub = data.error || (data.registry ? hooksSub(data) : "Aucun registre de sûreté des hooks dans ce projet.");
-  wrap.append(spaceHead('Hôtes et hooks', sub, formula('grimoire hooks status')));
+  wrap.append(spaceHead('Outils reliés', sub, formula('grimoire hooks status')));
   if (!data.registry || data.error || !data.hooks.length) {
     if (data.registry && !data.error) {
       wrap.append(ctx.empty('Registre vide', 'Le registre de sûreté ne déclare aucun hook.', 'grimoire hooks status'));
@@ -527,7 +527,7 @@ async function mountHooks(root, ctx) {
     }
   };
   if (data.hosts.length) {
-    const seg = el('div', 'seg', null, { role: 'group', 'aria-label': 'Hôte' });
+    const seg = el('div', 'seg', null, { role: 'group', 'aria-label': 'Outil' });
     seg.style.alignSelf = 'flex-start';
     const choices = [{ id: 'all', label: 'Tous' }, ...data.hosts];
     for (const choice of choices) {

@@ -25,7 +25,7 @@ function el(tag, className, text, attrs) {
 
 /** Le moteur du panneau en mots simples : « Questions guidées, sans IA » ou « Avec l'agent <nom> ». */
 export function engineBadge(view) {
-  const label = (view.moteur && view.moteur.label) || (view.agent && view.agent.available ? 'Avec l’agent de l’hôte' : 'Questions guidées, sans IA');
+  const label = (view.moteur && view.moteur.label) || (view.agent && view.agent.available ? 'Avec l’agent de ton outil' : 'Questions guidées, sans IA');
   return el('p', 'at-asst-engine', label, { 'data-role': 'engine-label', 'data-engine': (view.moteur && view.moteur.id) || '' });
 }
 
@@ -160,7 +160,7 @@ export function createGuided(ctx, slug, hooks) {
       const off = el('div', 'at-muted at-asst-off', null, { 'data-role': 'assistant-off' });
       const more = el('details', 'at-asst-off-more', null, { 'data-role': 'assistant-off-detail' });
       const tech = el('p');
-      tech.append(`${v.agent.reason || 'Aucun agent d’hôte n’est joignable.'} Le même cadrage existe au terminal : `, el('code', null, v.equivalent), '.');
+      tech.append(`${v.agent.reason || 'Aucun agent de ton outil n’est joignable.'} Le même cadrage existe au terminal : `, el('code', null, v.equivalent), '.');
       more.append(el('summary', null, 'Détail technique'), tech);
       off.append(el('p', null, 'Les questions fonctionnent sans modèle : réponds une à une, le document se remplit.'), more);
       body.append(off);

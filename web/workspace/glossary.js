@@ -25,11 +25,11 @@
 // la bulle ne prend jamais le focus, il n'y a pas de focus à rendre. Sans
 // Popover API, la bulle reste un bloc en position fixe (shell.css, `.tip`).
 
-/** Le 4e espace de la coque (P31) : son nom n'est écrit qu'ici. « Savoir » ou
- *  « Historique » reste à trancher (décision D2) : changer ces deux chaînes
+/** Le 4e espace de la coque (P31) : son nom n'est écrit qu'ici (« Mémoire » ;
+ *  l'identifiant `savoir` des liens ne change pas). Changer cette chaîne
  *  suffit, la coque, le fil d'Ariane, la palette et les liens profonds les
  *  relisent. L'icône garde son nom de sprite, qui n'est pas un libellé. */
-export const FOURTH_SPACE = Object.freeze({ id: 'savoir', label: 'Savoir', icon: 'i-space-savoir' });
+export const FOURTH_SPACE = Object.freeze({ id: 'savoir', label: 'Mémoire', icon: 'i-space-savoir' });
 
 const MAX_DEPTH = 3;
 const HAS_POPOVER = typeof HTMLElement === 'function' && typeof HTMLElement.prototype.showPopover === 'function';

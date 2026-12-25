@@ -198,10 +198,10 @@ function renderDetail(ctx, session) {
   add('Tours', String((session.turns && session.turns.count) || 0));
   // null = inconnu (session Copilot sans arrêt : pas d'entrée connue), jamais « 0 ».
   if (session.usage) add('Jetons', `${session.usage.input == null ? 'inconnue' : session.usage.input} entrée, ${session.usage.output == null ? 'inconnue' : session.usage.output} sortie`);
-  if (session.host && session.host !== 'host-claude-code-cli') add('Hôte', session.host + (session.usage_verified === false ? ' (non vérifié)' : ''));
+  if (session.host && session.host !== 'host-claude-code-cli') add('Outil', session.host + (session.usage_verified === false ? ' (non vérifié)' : ''));
   if (session.usage) add('Coût', costText(session.usage.cost_usd !== undefined ? { status: session.usage.cost_usd === null ? 'unknown' : 'exact', usd: session.usage.cost_usd } : null));
   if (session.branch) add('Branche', session.branch);
-  if (session.worktree) add('Worktree', session.worktree);
+  if (session.worktree) add('Copie de travail', session.worktree);
   if (session.pr && safeWebUrl(session.pr.url)) {
     const link = el('a', null, `#${session.pr.number || ''}`);
     link.href = safeWebUrl(session.pr.url);
@@ -562,7 +562,7 @@ export async function mount(root, ctx) {
 
     if (error || !data) {
       const notice = el('div', 'fl-error');
-      notice.append(el('strong', null, 'Flotte en direct illisible'));
+      notice.append(el('strong', null, 'Activité en direct illisible'));
       notice.append(el('span', null, (error && error.message) || 'motif non communiqué'));
       const retry = el('button', 'btn', 'Réessayer');
       retry.type = 'button';

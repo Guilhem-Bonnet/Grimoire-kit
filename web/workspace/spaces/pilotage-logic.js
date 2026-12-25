@@ -41,8 +41,8 @@ export function availableGestures(state, scope = 'project') {
   }
   if (scope === 'project' && state.breaker) {
     out.push(state.breaker.open
-      ? { id: 'reset', label: 'Refermer le disjoncteur', icon: 'refresh' }
-      : { id: 'trip', label: 'Ouvrir le disjoncteur', icon: 'bolt', quiet: true });
+      ? { id: 'reset', label: 'Autoriser de nouveau les lancements', icon: 'refresh' }
+      : { id: 'trip', label: 'Bloquer les lancements', icon: 'bolt', quiet: true });
   }
   return out;
 }
@@ -51,12 +51,12 @@ export function availableGestures(state, scope = 'project') {
 export function confirmLines(gesture, state, name) {
   const mine = state && state.pause && state.pause.project;
   const lines = [];
-  if (gesture === 'drain') lines.push(`Rien de nouveau n’est admis dans « ${name} » ; les sessions en cours finissent leur tâche.`);
+  if (gesture === 'drain') lines.push(`Rien de nouveau n’est lancé dans « ${name} » ; les sessions en cours finissent leur tâche.`);
   if (gesture === 'hold') {
-    lines.push(`Rien de nouveau n’est admis dans « ${name} ». Sur un hôte dont le frein est prouvé, les outils qui modifient sont refusés aux sessions en cours (sauf le point de reprise) ; sur un hôte sans frein, le résultat est celui d’une pause.`);
+    lines.push(`Rien de nouveau n’est lancé dans « ${name} ». Sur un outil dont le frein est prouvé, les outils qui modifient sont refusés aux sessions en cours (sauf le point de reprise) ; sur un outil sans frein, le résultat est celui d’une pause.`);
   }
   if (gesture === 'resume' && mine) {
-    lines.push(`Cette pause est ${pauseMeta(mine)}. La lever rend l’admission à « ${name} ».`);
+    lines.push(`Cette pause est ${pauseMeta(mine)}. La lever permet de nouveau les lancements dans « ${name} ».`);
     if (mine.usage_rule) lines.push('La règle d’usage peut la reposer si son seuil est encore dépassé.');
   }
   if ((gesture === 'drain' || gesture === 'hold') && mine) {
@@ -64,10 +64,10 @@ export function confirmLines(gesture, state, name) {
   }
   if (gesture === 'reset') {
     const breaker = state.breaker;
-    lines.push(`Ouvert${breaker.source ? ` (${breaker.source})` : ''} : ${breaker.reason || 'motif non noté'}.`);
-    lines.push('Refermer remet le compteur d’échecs à zéro et autorise de nouveaux lancements.');
+    lines.push(`Lancements bloqués${breaker.source ? ` (${breaker.source})` : ''} : ${breaker.reason || 'motif non noté'}.`);
+    lines.push('Autoriser de nouveau les lancements remet le compteur d’échecs à zéro.');
   }
-  if (gesture === 'trip') lines.push(`Plus aucune session ne sera lancée dans « ${name} » jusqu’à ce que vous refermiez le disjoncteur.`);
+  if (gesture === 'trip') lines.push(`Plus aucune session ne sera lancée dans « ${name} » jusqu’à ce que vous autorisiez de nouveau les lancements.`);
   return lines;
 }
 

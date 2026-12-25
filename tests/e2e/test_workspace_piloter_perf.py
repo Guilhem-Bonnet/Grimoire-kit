@@ -266,7 +266,7 @@ def test_aucune_lecture_d_attention_ne_dispute_le_serveur_a_la_flotte(
 def test_refresh_de_la_flotte_ne_double_jamais_les_appels_en_vol(
     browser: Browser, served_cockpit_triple: tuple[str, str, str, str]
 ) -> None:
-    """Deux déclenchements de « Rafraîchir la flotte » qui se chevauchent ne
+    """Deux déclenchements de « Rafraîchir les projets » qui se chevauchent ne
     doivent produire qu'UN seul appel `/api/fleet` en vol — pas deux requêtes
     concurrentes pour le même rafraîchissement (#541 point 4, garde
     `inFlight` dans `mount()`/`draw()`).
@@ -304,7 +304,7 @@ def test_refresh_de_la_flotte_ne_double_jamais_les_appels_en_vol(
         page.route("**/api/fleet*", _slow_fleet)
 
         # Chevauchement volontaire et FORCÉ, reproduit au niveau DOM plutôt
-        # qu'au niveau Playwright : le clic sur « Rafraîchir la flotte »
+        # qu'au niveau Playwright : le clic sur « Rafraîchir les projets »
         # déclenche `draw({forceFleet: true})`, dont le tout premier effet
         # SYNCHRONE (hérité du code d'avant cette PR, pas nouveau ici) est
         # `root.replaceChildren(...)` — le bouton, enfant de `root`, est donc
@@ -318,7 +318,7 @@ def test_refresh_de_la_flotte_ne_double_jamais_les_appels_en_vol(
         page.evaluate(
             """() => {
                 const btn = [...document.querySelectorAll('button')]
-                    .find((b) => b.textContent.includes('Rafraîchir la flotte'));
+                    .find((b) => b.textContent.includes('Rafraîchir les projets'));
                 btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
                 btn.disabled = false;
                 btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));

@@ -219,11 +219,11 @@ export function createAssistant(ctx, slug, hooks) {
   /** Le moteur de chaque geste, dit en clair : l'agent de l'hôte (sans modèle du kit), ou le modèle optionnel du kit. */
   const engineNote = (v) => {
     const m = v.modele;
-    let text = 'Moteur : agent de l’hôte, sans modèle du kit.';
+    let text = 'Moteur : agent de ton outil, sans modèle du kit.';
     if (m && m.enabled && m.available) {
-      text = `Moteur : agent de l’hôte (sans modèle) ; modèle du kit actif sur les blocs, haiku ou sonnet au choix. Jetons du jour : ${m.budget.day} sur ${m.budget.day_cap}.`;
+      text = `Moteur : agent de ton outil (sans modèle) ; modèle du kit actif sur les blocs, haiku ou sonnet au choix. Jetons du jour : ${m.budget.day} sur ${m.budget.day_cap}.`;
     } else if (m && m.enabled) {
-      text = `Moteur : agent de l’hôte, sans modèle. Modèle du kit indisponible : ${m.reason}.`;
+      text = `Moteur : agent de ton outil, sans modèle. Modèle du kit indisponible : ${m.reason}.`;
     }
     return el('p', 'at-muted at-asst-engine', text, { 'data-role': 'engine-note' });
   };
@@ -370,7 +370,7 @@ export function createAssistant(ctx, slug, hooks) {
         event.stopPropagation();
         close();
         if (view && !view.agent.available) {
-          const message = `Challenge impossible : ${view.agent.reason || 'aucun agent d’hôte'}. Au terminal : ${view.equivalent}`;
+          const message = `Challenge impossible : ${view.agent.reason || 'aucun agent disponible dans ton outil'}. Au terminal : ${view.equivalent}`;
           hooks.say(message);
           if (hooks.blockError) hooks.blockError(block.id, message); // au pied du bloc visé, là où l'on a cliqué
           return;

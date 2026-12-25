@@ -204,7 +204,7 @@ def _read_project(entry: Mapping[str, Any], since: datetime) -> tuple[dict[str, 
     try:
         service = TaskService(Path(raw))
         if not service.has_ledger:
-            row.update(state="no_ledger", reason="aucun Mission Ledger")
+            row.update(state="no_ledger", reason="aucune liste de tâches")
             return row, empty
         lines = summarize(service.list_tasks(), service.ledger.list_events(), _read_traces(Path(raw)), since)
     except Exception as exc:  # frontière : un journal abîmé n'efface ni le projet ni les autres

@@ -4,11 +4,11 @@ import { MOA_KINDS, moaGuide, moaStage } from '../../web/workspace/spaces/a-trai
 
 const item = (kind, ref) => ({ id: `${kind}:p:x`, kind, project: { slug: 'p' }, ref });
 
-test('une exigence non validée se dit « À valider par la MOA » avec la commande approve', () => {
+test('une exigence non validée se dit « À valider côté métier » avec la commande approve', () => {
   const guide = moaGuide(item('requirement_unvalidated', { stage: 'validation', task_ids: ['T1', 'T2'], questions: [], postmortem: [], requirement_keys: ['REQ-002'] }));
   assert.equal(guide.stage, 'validation');
-  assert.equal(guide.word, 'À valider par la MOA');
-  assert.equal(guide.who, 'La MOA');
+  assert.equal(guide.word, 'À valider côté métier');
+  assert.equal(guide.who, 'Le côté métier');
   assert.match(guide.explain, /2 tâches sont passées/);
   assert.deepEqual(guide.commands, ['grimoire cadrage approve REQ-002']);
 });
@@ -21,7 +21,7 @@ test('sans exigence rattachée, l’entretien de cadrage vient d’abord', () =>
 
 test('un item mixte garde « À valider » et note les incidents et questions', () => {
   const guide = moaGuide(item('requirement_unvalidated', { task_ids: ['T1'], postmortem: ['I1'], questions: ['Q1', 'Q2'], requirement_keys: ['REQ-1'] }));
-  assert.equal(guide.word, 'À valider par la MOA');
+  assert.equal(guide.word, 'À valider côté métier');
   assert.deepEqual(guide.notes, ['1 incident exempté : post-mortem dû.', '2 questions exemptées.']);
 });
 
@@ -40,17 +40,17 @@ test('une question exemptée ne demande rien et n’affiche aucune commande', ()
   assert.deepEqual(guide.commands, []);
 });
 
-test('une exigence livrée se dit « À recetter par la MOA » avec la commande recette par clé', () => {
+test('une exigence livrée se dit « À recetter côté métier » avec la commande recette par clé', () => {
   const guide = moaGuide(item('requirement_recette', { stage: 'recette', requirements: ['REQ-001', 'REQ-003'] }));
-  assert.equal(guide.word, 'À recetter par la MOA');
-  assert.equal(guide.who, 'La MOA');
+  assert.equal(guide.word, 'À recetter côté métier');
+  assert.equal(guide.who, 'Le côté métier');
   assert.deepEqual(guide.commands, ['grimoire cadrage recette REQ-001', 'grimoire cadrage recette REQ-003']);
 });
 
 test('une recette sans tâche de suite se dit « Suite à créer » et porte la commande du serveur', () => {
   const guide = moaGuide(item('requirement_recette', { stage: 'suite', requirements: ['REQ-001'], commands: ["grimoire task add 'x' --requirement REQ-001"] }));
   assert.equal(guide.word, 'Suite à créer');
-  assert.match(guide.who, /MOE/);
+  assert.match(guide.who, /côté réalisation/);
   assert.deepEqual(guide.commands, ["grimoire task add 'x' --requirement REQ-001"]);
 });
 

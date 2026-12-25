@@ -618,6 +618,10 @@
    "version": "3.35.4",
    "path": "framework/tools/antifragile-score.py"
   },
+  "25e4bcce89eaf17b2d2fc33ad94d2a5d0a274fce2e017fdb9960e8af9f7522fb": {
+   "version": "3.138.0",
+   "path": "framework/glossary.yaml"
+  },
   "25ed6047240401cf79976a6de298ac7a9ddfdf462b238eb03c409519d88a3e26": {
    "version": "3.60.0",
    "path": "framework/agent-relationship-graph.md"

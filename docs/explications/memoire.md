@@ -532,7 +532,7 @@ d'écrire — `TestReadOnlyToolsWriteNothing` le vérifie. `grimoire memory read
 qui ont servi chaque souvenir sur les sept derniers jours.
 
 Le cockpit le rend lisible (P27) : l'inspecteur d'une tâche (espace Travail,
-bloc « Mémoire servie ») et Savoir › Rappel montrent, pour chaque lecture, la
+bloc « Mémoire servie ») et Mémoire › Rappel montrent, pour chaque lecture, la
 requête, l'heure et les souvenirs servis avec leur rang, leur score, leur portée
 et leur état et fraîcheur **d'aujourd'hui** — un souvenir servi puis remplacé
 depuis se lit « remplacée ». « Rejouer maintenant » relance la même lecture

@@ -35,7 +35,7 @@ import { groupSections } from './a-traiter-group.js';
 /** Chaque type d'élément (`workspace_attention.KINDS`) : son icône, son mot,
  *  le verbe de son action en ligne. Un type inconnu prend `FALLBACK`. */
 const KINDS = {
-  breaker: { word: 'disjoncteur ouvert', icon: 'stop', tone: 'bad', action: 'Refermer' },
+  breaker: { word: 'lancements bloqués après trop d’échecs', icon: 'stop', tone: 'bad', action: 'Refermer' },
   checkpoint: { word: 'checkpoint', icon: 'gate', tone: 'warn', action: 'Examiner' },
   question: { word: 'question', icon: 'chat', tone: 'warn', action: 'Répondre' },
   proposal: { word: 'proposition', icon: 'agent', tone: 'warn', action: 'Examiner' },
@@ -194,7 +194,7 @@ function open(ctx, item) {
 }
 
 function readOnlyReason(ctx) {
-  return `Lecture seule : ${ctx.scope.name} n’est pas enrôlé dans ce cockpit, ou son dossier a disparu. Le bandeau en tête dit comment l’enrôler.`;
+  return `Lecture seule : ${ctx.scope.name} n’est pas ajouté à ce cockpit, ou son dossier a disparu. Le bandeau en tête dit comment l’ajouter.`;
 }
 
 /** L'action en ligne : un vrai lien (copiable, ouvrable dans un autre onglet),
@@ -271,7 +271,7 @@ function moaBlock(moa) {
   for (const note of moa.notes) box.append(node('p', 'at-hint', note));
   if (moa.commands.length) {
     const cmds = node('div', 'at-moa-cmds');
-    cmds.append(node('span', 'at-eyebrow', 'À lancer dans un terminal'));
+    cmds.append(node('span', 'at-eyebrow', 'Dans un terminal, tape :'));
     for (const command of moa.commands) {
       const line = node('div', 'at-moa-cmd');
       const formula = node('span', 'at-formula', command);
@@ -332,7 +332,7 @@ function renderDetail(ctx, item) {
     for (const refusal of ref.refusals) {
       list.append(node('li', null, [refusal.evidence, refusal.reason, refusal.remedy && `remède : ${refusal.remedy}`].filter(Boolean).join(' — ')));
     }
-    box.append(node('span', 'at-eyebrow', 'Ce que le gate refuse'), list);
+    box.append(node('span', 'at-eyebrow', 'Ce que le contrôle refuse'), list);
   }
   const actions = node('div', 'at-actions');
   actions.append(actionNode(ctx, item, { primary: true }));
@@ -514,7 +514,7 @@ export async function mount(root, ctx) {
     if (!data.count) {
       const at = hm(data.generated_at);
       wrap.append(ctx.empty(
-        "Rien n'attend de décision",
+        'Rien à décider.',
         at ? `Dernière vérification : ${at}.` : 'Heure de la vérification inconnue.',
         null,
         { label: 'Ouvrir le Travail', run: () => ctx.goto('travail') },
@@ -587,7 +587,7 @@ export async function mount(root, ctx) {
       const fold = node('details', 'at-piloted');
       fold.append(
         node('summary', null, `Relues par le pilote : ${piloted} en cours`),
-        node('p', 'at-hint', 'Le relecteur du tick relit ces PR sous mandat, le merger les fusionne : rien à faire de ton côté.'),
+        node('p', 'at-hint', 'Un relecteur automatique relit ces PR avec ton autorisation, puis elles sont fusionnées : rien à faire de ton côté.'),
       );
       wrap.append(fold);
     }

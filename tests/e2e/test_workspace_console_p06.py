@@ -233,8 +233,8 @@ def test_le_rail_bibliotheque_n_est_visible_que_la_ou_il_agit(
     library = _library(workspace)
     assert library.is_visible()
     assert library.get_attribute("aria-disabled") == "true"
-    assert "blueprint" in (library.get_attribute("title") or "")
-    assert "blueprint" in (library.get_attribute("aria-description") or "")
+    assert "parcours" in (library.get_attribute("title") or "")
+    assert "parcours" in (library.get_attribute("aria-description") or "")
     workspace.locator("body").press("2")
     assert workspace.locator(".cv-palette[data-open='1']").count() == 0
 

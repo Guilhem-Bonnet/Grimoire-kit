@@ -92,11 +92,11 @@ test('exigenceCard : titre, priorité et validation d’après la trace ; inconn
 
 test('cardStateText : une mention vraie dans chaque cas, « Validée » seulement si le serveur l’atteste', () => {
   assert.equal(cardStateText({ validee: true, par: 'Ada', le: '2026-11-20T12:00:00Z' }), 'Validée par Ada le 20 novembre');
-  assert.equal(cardStateText({ validee: true, par: '', le: '' }), 'Validée par la MOA');
+  assert.equal(cardStateText({ validee: true, par: '', le: '' }), 'Validée par le côté métier');
   assert.equal(cardStateText({ validee: true, par: 'Ada', le: 'pas une date' }), 'Validée par Ada');
   assert.equal(cardStateText({ validee: false, moa: true }), 'Non validée');
   assert.equal(cardStateText({ validee: false, moa: null }), 'Non validée');
-  assert.equal(cardStateText({ validee: false, moa: false }), 'Validation : aucune MOA déclarée');
+  assert.equal(cardStateText({ validee: false, moa: false }), 'Validation : personne côté métier');
   assert.equal(cardStateText({ validee: null, moa: null }), 'État de validation indisponible');
   assert.equal(cardStateText({}), 'État de validation indisponible');
 });

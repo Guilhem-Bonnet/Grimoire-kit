@@ -631,6 +631,7 @@ def test_le_theme_et_la_densite_se_choisissent_et_survivent_au_rechargement(work
 
 def test_la_densite_se_choisit_et_survit_au_rechargement(workspace: Page, served: str) -> None:
     """Le second réglage de la spec §3.4, mémorisé comme le thème."""
+    workspace.evaluate("() => { localStorage.setItem('grimoire.workspace.technical-details', 'on'); document.documentElement.dataset.technical = 'on'; }")
     workspace.locator("#st-density").click()
     assert workspace.evaluate("() => window.GrimoireWorkspace.density") == "compacte"
     assert workspace.locator("#st-density").inner_text() == "Densité : compacte"
@@ -721,7 +722,7 @@ def test_le_survol_ouvre_une_bulle_apres_le_delai(workspace: Page) -> None:
 
     workspace.wait_for_selector(".tip", timeout=2_000)
     assert workspace.locator(".tip").count() == 1
-    assert workspace.locator(".tip .t").inner_text() == "Portée"
+    assert workspace.locator(".tip .t").inner_text() == "Projet affiché"
     assert workspace.locator(".tip .lbl").first.inner_text() == "Alt · épingler"
 
 

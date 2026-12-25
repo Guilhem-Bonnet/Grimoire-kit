@@ -260,7 +260,7 @@ function sessionLine(task, { full = false } = {}) {
   const id = full ? task.session_id : `${task.session_id.slice(0, 8)}…`;
   line.append(text('span', 'lbl ex-session-lbl', 'session'), Object.assign(document.createElement('code'), { textContent: id, title: task.session_id }));
   if (task.host) {
-    if (HOST_ICON[task.host]) line.append(glyph(HOST_ICON[task.host], 'hôte'));
+    if (HOST_ICON[task.host]) line.append(glyph(HOST_ICON[task.host], 'outil'));
     line.append(text('span', 'lbl', HOST_LABEL[task.host] || task.host));
   }
   return line;
@@ -315,13 +315,13 @@ const CATEGORY_HINTS = [
 ];
 function taskCategory(task) {
   const declared = TYPE_DECLARED_CATEGORY[task.type];
-  if (declared) return { category: declared, why: `type déclaré au ledger (${TYPE_LABEL[task.type] || task.type})` };
+  if (declared) return { category: declared, why: `type déclaré dans la liste des tâches (${TYPE_LABEL[task.type] || task.type})` };
   const content = [task.title || '', ...(task.acceptance || [])].join(' ');
   for (const [category, pattern] of CATEGORY_HINTS) {
     if (pattern.test(content)) return { category, why: 'type déduit du contenu (titre et critères)' };
   }
   const fallback = TYPE_FALLBACK_CATEGORY[task.type];
-  if (fallback) return { category: fallback, why: `type déclaré au ledger (${TYPE_LABEL[task.type] || task.type})` };
+  if (fallback) return { category: fallback, why: `type déclaré dans la liste des tâches (${TYPE_LABEL[task.type] || task.type})` };
   return { category: 'autre', why: 'type déduit du contenu (aucun indice : autre)' };
 }
 function typeBadge(task) {
@@ -350,7 +350,7 @@ function cardSessionLine(task) {
   line.dataset.role = 'card-session';
   line.title = "la session qui tient cette tâche — l'identifiant et la commande de reprise sont dans le détail";
   if (task.host) {
-    if (HOST_ICON[task.host]) line.append(glyph(HOST_ICON[task.host], 'hôte'));
+    if (HOST_ICON[task.host]) line.append(glyph(HOST_ICON[task.host], 'outil'));
     line.append(text('span', 'lbl', HOST_LABEL[task.host] || task.host));
   }
   const claim = task.claim || {};
@@ -400,7 +400,7 @@ function workLiveRow(task) {
   if (hasFoldedTokens(usage)) {
     const tokens = text('span', null, tokensText(usage.total_tokens || 0));
     tokens.dataset.role = 'work-tokens';
-    tokens.title = `${usage.input_tokens} in / ${usage.output_tokens} out, cache ${usage.cache_read_tokens} lu / ${usage.cache_creation_tokens} écrit — repliés des traces (grimoire task fold-usage)`;
+    tokens.title = `jetons : ${usage.input_tokens} reçus / ${usage.output_tokens} écrits, cache ${usage.cache_read_tokens} lu / ${usage.cache_creation_tokens} écrit — repliés des traces (grimoire task fold-usage)`;
     line.append(tokens);
   }
   if (work.skills && work.skills.length) {
@@ -424,7 +424,7 @@ function tokensText(total) {
   if (total < 1000) return `${total} tokens`;
   const k = total / 1000;
   const rounded = k >= 100 ? String(Math.round(k)) : (Math.round(k * 10) / 10).toFixed(1).replace(/\.0$/, '');
-  return `${rounded.replace('.', ',')} k tokens`;
+  return `${rounded.replace('.', ',')} k jetons`;
 }
 
 // Montant CAD : virgule décimale, l'unité écrite — jamais un symbole seul.
@@ -434,8 +434,8 @@ function cadText(cad) {
 
 // Statut d'usage en toutes lettres quand ce n'est pas le journal de l'hôte (P75).
 const USAGE_SOURCE_WORDS = {
-  none: 'aucun usage replié depuis le journal de l’hôte (none)',
-  unavailable: "l'hôte de la tâche n'expose pas de journal d'usage vérifié (unavailable)",
+  none: 'aucune consommation relevée dans le journal de l’outil (none)',
+  unavailable: "l'outil de la tâche ne tient pas de journal de consommation vérifié (unavailable)",
   reported: "coût rapporté par l'ouvrier seulement (reported)",
 };
 
@@ -533,7 +533,7 @@ function portfolioRow(task) {
   }
   if (task.unread_directives) {
     const pending = row(glyph('chat', 'messages'), text('span', null, `${task.unread_directives} message(s) en attente de la session`));
-    pending.title = 'Consigne posée au ledger, pas encore accusée par la session qui tient la tâche.';
+    pending.title = 'Consigne inscrite au journal, pas encore accusée par la session qui tient la tâche.';
     line.append(pending);
   }
   return line;
@@ -589,8 +589,8 @@ function costRow(task) {
   line.dataset.role = 'cost';
   line.dataset.costStatus = (task.cost && task.cost.status) || 'unknown';
   line.title = task.cost && task.cost.calls
-    ? `${task.cost.calls} tentative(s) de dispatch. Le coût de la session hôte n'est pas mesuré.`
-    : "Aucun dispatch : le kit n'a rien mesuré. Le coût de la session hôte n'est pas mesuré non plus.";
+    ? `${task.cost.calls} tentative(s) de lancement. Le coût de la session de l’outil n'est pas mesuré.`
+    : "Aucun lancement : le kit n'a rien mesuré. Le coût de la session de l’outil n'est pas mesuré non plus.";
   return line;
 }
 
@@ -694,7 +694,7 @@ function presenceLine(task) {
   if (p.state === 'working') {
     if (p.sign_at) line.append(text('span', null, '·'), sinceNode(p.sign_at));
   } else if (p.state === 'silent') {
-    line.append(text('span', null, '·'), text('span', null, p.sign_at ? `rien depuis ${ageWords(p.sign_at)}` : (p.cause || 'sans signal d’hôte')));
+    line.append(text('span', null, '·'), text('span', null, p.sign_at ? `rien depuis ${ageWords(p.sign_at)}` : (p.cause || 'sans signal de l’outil')));
     if (p.lease_left_s != null) sub.push(`reprise auto dans ${durationText(p.lease_left_s)} si ça continue`);
   } else if (p.state === 'resume') {
     if (p.attempt) line.append(text('span', null, '·'), text('span', null, `tentative ${p.attempt} sur ${RESUME_MAX_ATTEMPTS}`));
@@ -737,8 +737,10 @@ if (task.presence && !isClosed(task)) card.dataset.presence = task.presence.stat
   // Ligne du haut (artboard Travail) : identifiant, classe de route, anneau de preuve.
   const top = document.createElement('div');
   top.className = 'ex-card-top';
-  const cardId = text('span', 'ex-card-id mono', task.id);
+  // Le numéro de tâche est un détail technique : au survol de la carte, et dans l'inspecteur.
+  const cardId = text('span', 'ex-card-id mono tech-only', task.id);
   cardId.title = task.id;
+  card.title = task.id;
   top.append(cardId);
   appendIf(top, routeBadge(task));
   appendIf(top, proofRing(task));
@@ -778,7 +780,7 @@ if (task.presence && !isClosed(task)) card.dataset.presence = task.presence.stat
   if (task.directives_pending > 0) {
     const unread = badge(
       `message en attente de la session (${task.directives_pending})`, 'acc',
-      'Consigne posée au ledger, pas encore livrée à la session qui tient la tâche.',
+      'Consigne inscrite au journal, pas encore livrée à la session qui tient la tâche.',
     );
     unread.dataset.role = 'directive-badge';
     flags.append(unread);
@@ -844,7 +846,7 @@ if (task.presence && !isClosed(task)) card.dataset.presence = task.presence.stat
   if (task.feed_last && task.feed_last.label) {
     const feedLine = text('div', 'ex-card-feed lbl', '');
     feedLine.dataset.role = 'feed-last';
-    feedLine.title = `Dernière entrée du fil d'activité (ledger) : ${task.feed_last.label}`;
+    feedLine.title = `Dernière entrée du journal : ${task.feed_last.label}`;
     feedLine.append(icon('history'), text('span', 'ex-card-feed-text', task.feed_last.label));
     card.append(feedLine);
   }
@@ -1275,7 +1277,7 @@ async function renderTimeline(root, ctx, task) {
       lues.length || absentes.length
         ? `Aucun événement pour cette tâche. Sources lues : ${lues.join(', ') || 'aucune'}` +
           (absentes.length ? ` — absentes : ${absentes.join(', ')}.` : '.')
-        : "Aucun journal ne mentionne cette tâche : ni le Mission Ledger, ni le TraceLedger, ni le runtime.",
+        : "Aucun journal ne mentionne cette tâche : ni la liste des tâches, ni le journal des traces, ni le runtime.",
       `grimoire task trace ${task.id}`,
     ));
   } else {
@@ -1391,7 +1393,7 @@ function resumeSentence(task, q) {
       : "Cette tâche a épuisé ses tentatives automatiques : la relancer encore, ou l'abandonner ?";
   }
   if (q.kind === 'resume_branch') return `Le worker de cette tâche s'est arrêté${since} en laissant du travail local non poussé.`;
-  return `La session de ce worker ne donne plus signe de vie${since}. Son hôte n'a pas de frein vérifié : rien n'est relancé sans votre accord.`;
+  return `La session de ce worker ne donne plus signe de vie${since}. Son outil n'a pas de frein vérifié : rien n'est relancé sans votre accord.`;
 }
 
 function decisionChip(label, { icon: iconName = '', tone = '', title = '' } = {}) {
@@ -1477,7 +1479,7 @@ function decisionCard(ctx, task, portfolio, onWritten) {
     }
     appendQuestionForm(ctx, box, task, question, { portfolio, locked, onWritten, grouped: open.length > 1, ref });
   }
-  if (locked) node.append(text('div', 'ex-decision-note', "le cockpit est en lecture seule : ouvrez l'atelier de ce projet, ou la portée « Tous les projets »"));
+  if (locked) node.append(text('div', 'ex-decision-note', "le cockpit est en lecture seule : ouvrez l'atelier de ce projet, ou affichez « Tous les projets »"));
   return node;
 }
 
@@ -1524,6 +1526,7 @@ function decisionDetails(task, q, ref, { fullText }) {
     const box = document.createElement('div');
     box.className = 'ex-dec-cmd';
     const code = text('code', null, hint.resume_command);
+    box.append(text('p', 'to-type-say', 'Dans un terminal, tape :'));
     code.dataset.role = 'resume-command';
     const copy = document.createElement('button');
     copy.type = 'button';
@@ -2098,7 +2101,7 @@ function sessionBlock(session, { resume = true } = {}) {
     const cmd = document.createElement('pre');
     cmd.className = 'ex-session-cmd';
     cmd.textContent = session.resume_command;
-    block.append(cmd);
+    block.append(text('p', 'to-type-say', 'Dans un terminal, tape :'), cmd);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn';
@@ -2113,7 +2116,7 @@ function sessionBlock(session, { resume = true } = {}) {
     });
     block.append(btn);
   } else {
-    block.append(text('p', 'lbl', "cet hôte n'a pas de commande de reprise connue : reprenez la session par son identifiant"));
+    block.append(text('p', 'lbl', "cet outil n'a pas de commande de reprise connue : reprenez la session par son identifiant"));
   }
   block.append(feedback);
   return block;
@@ -2132,7 +2135,7 @@ function workBlock(task) {
   const claim = task.claim || {};
   const persona = claim.agent_id || claim.actor_id || '';
   block.append(text('div', 'lbl', `persona : ${persona || 'non rapportée'}`));
-  block.append(text('div', 'lbl', `hôte : ${task.host ? (HOST_LABEL[task.host] || task.host) : 'inconnu'}`));
+  block.append(text('div', 'lbl', `outil : ${task.host ? (HOST_LABEL[task.host] || task.host) : 'inconnu'}`));
   const session = work.session;
   const modelLine = text('div', 'lbl', '');
   modelLine.dataset.role = 'work-model-detail';
@@ -2151,7 +2154,7 @@ function workBlock(task) {
   const usageLine = text('div', 'lbl', '');
   usageLine.dataset.role = 'work-usage';
   if (hasFoldedTokens(usage)) {
-    usageLine.textContent = `tokens : ${usage.total_tokens} (${usage.input_tokens} in / ${usage.output_tokens} out, `
+    usageLine.textContent = `jetons : ${usage.total_tokens} (${usage.input_tokens} reçus / ${usage.output_tokens} écrits, `
       + `cache ${usage.cache_read_tokens} lu / ${usage.cache_creation_tokens} écrit, ${usage.calls} appel(s))`
       + (usage.verified === false ? ' — non vérifié sur un vrai Copilot' : '');
     block.append(usageLine);
@@ -2244,7 +2247,7 @@ function lastRefusalLine(refusal) {
   const missing = (refusal.missing || []).join(', ') || 'preuve non nommée';
   const who = refusal.actor ? ` par ${refusal.actor}` : '';
   line.append(stateIcon('bad'), text('span', null,
-    `Dernier refus le ${stamp(refusal.at)}${who} : gate « ${refusal.transition_id || '?'} », manque ${missing}`));
+    `Dernier refus le ${stamp(refusal.at)}${who} : contrôle « ${refusal.transition_id || '?'} », manque ${missing}`));
   return line;
 }
 
@@ -2253,7 +2256,7 @@ function refusalNode(refusals) {
   const box = document.createElement('div');
   box.className = 'ex-refusal';
   box.dataset.role = 'refusal';
-  box.append(text('div', 'ex-cond-strong', 'refusé par le gate :'));
+  box.append(text('div', 'ex-cond-strong', 'refusé par le contrôle :'));
   for (const r of refusals) {
     const item = text('div', null, `${r.evidence} — ${sentence(r.reason)}`);
     if (r.remedy) item.append(text('span', 'ex-cond-why', `Remède : ${r.remedy}`));
@@ -2417,7 +2420,7 @@ function assignPlanNode(ctx, plan, taskId, project, refresh, projectLabel = '') 
   const panel = document.createElement('div');
   panel.className = 'ex-assign-panel';
   panel.append(text('h4', null, 'Assigner une session'));
-  panel.append(text('p', 'ex-assign-sub', 'Tu lances, la session travaille dans son worktree, elle finit par une PR que tu fusionnes.'));
+  panel.append(text('p', 'ex-assign-sub', 'Tu lances, la session travaille dans sa copie de travail, elle finit par une PR que tu fusionnes.'));
 
   // Pas prêt : le dire clairement en tête, avec la raison du préflight (ton warn).
   if (plan.pret === false) {
@@ -2452,8 +2455,8 @@ function assignPlanNode(ctx, plan, taskId, project, refresh, projectLabel = '') 
     : text('span', 'lbl', worktree.detail || 'chemin inconnu');
   if (worktree.chemin) wtValue.title = worktree.chemin;
   const wtNodes = [wtValue];
-  if (worktree.existant) wtNodes.push(text('span', 'ex-cond-why', 'worktree déjà créé : la session le reprendrait'));
-  rows.append(kv('Worktree', 'assign-worktree', ...wtNodes));
+  if (worktree.existant) wtNodes.push(text('span', 'ex-cond-why', 'copie de travail déjà créée : la session la reprendrait'));
+  rows.append(kv('Copie de travail', 'assign-worktree', ...wtNodes));
   rows.append(kv('Branche', 'assign-branch', text('code', null, worktree.branche || '?')));
   panel.append(rows);
 
@@ -2521,7 +2524,7 @@ launch.textContent = project ? `Lancer la session dans ${projectLabel || project
       }
       if (result.lance) {
         // La tâche passe réclamée : le pouls fera disparaître le panneau.
-        setActionStatus(launchStatus, `Session ${result.session || '?'} lancée — ${result.detail || 'elle travaille dans son worktree.'}`, 'ok');
+        setActionStatus(launchStatus, `Session ${result.session || '?'} lancée — ${result.detail || 'elle travaille dans sa copie de travail.'}`, 'ok');
         return;
       }
       if (result.deja_lancee) {
@@ -2866,7 +2869,7 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
     btn.textContent = locked ? 'Écriture désactivée (cockpit)' : (target === 'blocked' ? 'Réaliser : bloquer' : `Réaliser : → ${COLUMN_LABEL[target] || target}`);
     btn.disabled = locked;
     if (locked) {
-      gateRow.append(text('div', 'lbl', "le cockpit est en lecture seule : ouvrez l'atelier de ce projet, ou la portée « Tous les projets »"));
+      gateRow.append(text('div', 'lbl', "le cockpit est en lecture seule : ouvrez l'atelier de ce projet, ou affichez « Tous les projets »"));
     }
     const send = (action, body) => (portfolio
       ? ctx.api.portfolioTaskAction(taskId, action, body, project)
@@ -2981,8 +2984,8 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
     routing.dataset.role = 'routing';
     routing.title = routeTitle(detail);
     const costNote = text('span', 'ex-cond-why', task.cost && task.cost.calls
-      ? `${task.cost.calls} tentative(s) de dispatch. Le coût de la session hôte n'est mesuré nulle part dans le kit.`
-      : "Aucun dispatch sur cette tâche : le kit n'a rien mesuré, ce qui n'est pas un coût nul.");
+      ? `${task.cost.calls} tentative(s) de lancement. Le coût de la session de l’outil n'est mesuré nulle part dans le kit.`
+      : "Aucun lancement pour cette tâche : le kit n'a rien mesuré, ce qui n'est pas un coût nul.");
     evidenceBlock.append(kv('Routage', routing, costNote));
   }
   const chips = document.createElement('div');
@@ -3012,6 +3015,7 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
     sessionHold.append(sessionLine(detail, { full: true }));
     if (detail.resume_command) {
       const resumeRow = row();
+      sessionHold.append(text('p', 'to-type-say', 'Dans un terminal, tape :'));
       resumeRow.append(Object.assign(document.createElement('code'), { textContent: detail.resume_command }));
       // Le dock n'est plus affiché hors atelier (P62) : y écrire seul laissait
       // ce bouton sans effet visible. Il copie, et le dit sous la commande.
@@ -3033,14 +3037,14 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
       resumeRow.append(resumeBtn);
       sessionHold.append(resumeRow, resumeStatus);
     } else {
-      sessionHold.append(text('p', 'lbl', 'aucune commande de reprise connue pour cet hôte'));
+      sessionHold.append(text('p', 'lbl', 'aucune commande de reprise connue pour cet outil'));
     }
     sessionWrap.append(sessionHold);
   }
   if (!sessionWrap.childElementCount) {
     const none = document.createElement('div');
     none.className = 'ex-insp-block';
-    none.append(text('h4', null, 'Session'), text('p', 'lbl', "aucune session d'hôte n'a encore travaillé sous ce claim"));
+    none.append(text('h4', null, 'Session'), text('p', 'lbl', "aucune session d'outil n'a encore travaillé sous ce claim"));
     sessionWrap.append(none);
   }
   ctx.inspector.append(sessionWrap);
@@ -3233,7 +3237,7 @@ function renderSteeringInto(container, ctx, detail, onWritten, target = null) {
     // c'est la session qui ne l'a pas encore reçue.
     const status = d.acknowledged_at ? 'accusée' : (d.delivered_at ? 'livrée' : 'en attente de la session');
     const metaLine = text('div', 'ex-directive-meta', `${d.kind} · ${d.author} · ${(d.created_at || '').slice(0, 16)} · ${status}`);
-    if (!d.delivered_at) metaLine.title = 'Consigne posée au ledger, pas encore livrée à la session qui tient la tâche.';
+    if (!d.delivered_at) metaLine.title = 'Consigne inscrite au journal, pas encore livrée à la session qui tient la tâche.';
     node.append(text('div', null, d.text));
     node.append(metaLine);
     dirBlock.append(node);
@@ -3507,6 +3511,12 @@ function restoreView(wrap, kept) {
   }
 }
 
+/** Aucune tâche : une phrase et le bouton qui mène à l'assistant. */
+function noTaskYet(ctx, command = '') {
+  return ctx.empty('Aucune tâche.', "Dis à l'assistant ce que tu veux faire.", command,
+    { label: "Parler à l'assistant", run: () => ctx.goto('assistant') }, { art: 'i-empty-tasks' });
+}
+
 export async function mount(root, ctx) {
   // Le bilan d'un lot de décisions ne survit pas à un retour sur l'espace (sauf lot en cours).
   if (decisionUi.bulk && !decisionUi.bulk.running) decisionUi.bulk = null;
@@ -3615,7 +3625,7 @@ export async function mount(root, ctx) {
       VIEW_LABELS.map((v) => ({
         ...v,
         disabled: true,
-        disabledReason: "Aucun Mission Ledger : ouvrez-en un d'abord.",
+        disabledReason: "Aucune liste de tâches : ouvrez-en une d'abord.",
       })),
       null,
       () => {},
@@ -3629,13 +3639,7 @@ export async function mount(root, ctx) {
       onChange: () => draw(),
     }));
     appendIf(wrap, newTask(false));
-    wrap.append(ctx.empty(
-      'Exécuter',
-      board.note || "Ce projet n'a pas encore de Mission Ledger.",
-      'grimoire task add "<titre>" --acceptance "<critère>"',
-      undefined,
-      { art: 'i-empty-tasks' },
-    ));
+    wrap.append(noTaskYet(ctx, 'grimoire task add "<titre>" --acceptance "<critère>"'));
     // ADR-007 (issue #559) : un board du standard scaffoldé avant le lot 4.1,
     // ou jamais migré, n'a pas encore de Mission Ledger — mais SES tâches
     // existent déjà dans `task-board.yaml`. Plutôt que le seul rappel de
@@ -3659,7 +3663,7 @@ export async function mount(root, ctx) {
         try {
           const report = await ctx.api.migrateStandardTasks();
           if (ctx.signal.aborted) return;
-          feedback.textContent = `${report.tasks_imported} tâche(s) migrée(s) vers le Mission Ledger.`;
+          feedback.textContent = `${report.tasks_imported} tâche(s) reprise(s) dans la liste des tâches.`;
           root.replaceChildren();
           await mount(root, ctx);
         } catch (error) {
@@ -3764,6 +3768,7 @@ export async function mount(root, ctx) {
     if (waitingHuman && view !== 'decisions' && view !== 'timeline') {
       wrap.append(decisionsBanner(waitingHuman, () => setView('decisions')));
     }
+    if (!everyTask.length && ['board4', 'board8', 'liste'].includes(view)) wrap.append(noTaskYet(ctx));
     if (view === 'decisions') {
       renderDecisions(wrap, ctx, tasks, portfolioMode, () => draw());
       // P83 : le journal du pilote se lit par projet ; en portée « Tous les projets » il n'y a pas de ledger unique.

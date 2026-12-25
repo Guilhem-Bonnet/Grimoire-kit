@@ -38,7 +38,7 @@ import { actionStatus, failureText } from '../shell.js';
 // (P31) : la portée de la coque les remplace. En portée « Tous les projets »,
 // la toile liste les projets (`state.zoom = 'flotte'`) sans zoom affiché.
 const ZOOM_LEVELS = [
-  { id: 'projet', label: 'Blueprints' },
+  { id: 'projet', label: 'Parcours' },
   { id: 'workflow', label: 'Workflow' },
   { id: 'noeud', label: 'Nœud' },
 ];
@@ -47,7 +47,7 @@ const VIEWS = [
   { id: 'board', label: 'Board' },
   { id: 'liste', label: 'Liste' },
 ];
-const GENRE_LABEL = { blueprint: 'Blueprint', studio: 'Studio' };
+const GENRE_LABEL = { blueprint: 'Parcours', studio: 'Studio' };
 // Badge de genre (revue 2026-09) : le genre ne portait qu'un mot en texte
 // brut — deux valeurs, deux couleurs de la même famille « série » que le
 // dot de validation (dot+word, jamais la couleur seule). `.dot.sX` vient de
@@ -238,7 +238,7 @@ export async function mount(root, ctx) {
   /** Pourquoi « 2 » ne peut rien ici, ou `''` quand le tiroir s'ouvre (P06). */
   function libraryUnavailable() {
     if (!graphAvailable) return "l'éditeur de graphe n'est pas disponible ici";
-    if (state.zoom !== 'workflow' || !state.selectedId) return 'ouvre un blueprint au niveau Workflow pour poser des nœuds';
+    if (state.zoom !== 'workflow' || !state.selectedId) return 'ouvre un parcours au niveau Workflow pour poser des nœuds';
     return '';
   }
 
@@ -385,7 +385,7 @@ export async function mount(root, ctx) {
       // Sans ce rattrapage, un blueprint illisible laissait le squelette de
       // chargement affiché pour toujours, sans un mot.
       if (aborted()) return;
-      root.replaceChildren(ctx.empty('Blueprint illisible', failureText(error), `grimoire blueprint validate ${id}`));
+      root.replaceChildren(ctx.empty('Parcours illisible', failureText(error), `grimoire blueprint validate ${id}`));
       return;
     }
     if (aborted()) return;
@@ -412,7 +412,7 @@ export async function mount(root, ctx) {
     root.replaceChildren();
     if (!projects.length) {
       root.append(ctx.empty(
-        'Blueprints — tous les projets',
+        'Parcours — tous les projets',
         "Aucun projet enregistré auprès du cockpit. Un projet s'enregistre au premier `grimoire init`.",
         'grimoire init',
         undefined,
@@ -432,7 +432,7 @@ export async function mount(root, ctx) {
       cards.append(card);
     }
     root.append(el('div', { class: 'cv-projet' },
-      el('p', { class: 'cv-msg' }, 'Sélectionnez un projet pour voir ses blueprints : en portée « Tous les projets », ', term('cockpit', 'le cockpit'), " n'en édite aucun."),
+      el('p', { class: 'cv-msg' }, 'Sélectionnez un projet pour voir ses parcours : avec « Tous les projets » affiché, ', term('cockpit', 'le cockpit'), " n'en édite aucun."),
       cards,
     ));
     ctx.inspector.replaceChildren(el('p', { class: 'cv-msg' }, 'Sélectionnez un projet pour voir ses blueprints.'));
@@ -476,7 +476,7 @@ export async function mount(root, ctx) {
     ctx.docbar.setViews(
       state.containers.length
         ? VIEWS
-        : VIEWS.map((v) => ({ ...v, disabled: true, disabledReason: "Aucun blueprint : rien à afficher." })),
+        : VIEWS.map((v) => ({ ...v, disabled: true, disabledReason: "Aucun parcours : rien à afficher." })),
       state.view,
       setView,
     );
@@ -742,14 +742,14 @@ export async function mount(root, ctx) {
       ctx.docbar.setValidation('atelier requis', 'warn');
       root.replaceChildren(ctx.empty(
         "L'éditeur de graphe n'est pas disponible ici",
-        "Le cockpit sert la Flotte en lecture seule ; ouvrir et éditer un blueprint se fait depuis l'atelier de ce projet.",
+        "Le cockpit sert les projets en lecture seule ; ouvrir et éditer un parcours se fait depuis l'atelier de ce projet.",
         'grimoire serve',
       ));
       ctx.inspector.replaceChildren();
       return;
     }
     if (!state.selectedId) {
-      root.replaceChildren(ctx.empty('Concevoir — Workflow', 'Aucun blueprint sélectionné : revenez au niveau Projet.', ''));
+      root.replaceChildren(ctx.empty('Concevoir — Workflow', 'Aucun parcours sélectionné : revenez au niveau Projet.', ''));
       return;
     }
     if (!state.blueprint) {
@@ -939,7 +939,7 @@ export async function mount(root, ctx) {
       } else {
         body.append(
           dotWord(pressure.verdict === 'ok' ? 'ok' : pressure.verdict === 'warn' ? 'warn' : 'bad', pressure.verdict),
-          el('p', { class: 'cv-msg', text: `${pressure.estimatedTokens} tokens estimés — ${pressure.windowPct}% de la fenêtre.` }),
+          el('p', { class: 'cv-msg', text: `${pressure.estimatedTokens} jetons estimés — ${pressure.windowPct}% de la fenêtre.` }),
         );
       }
     } else if (activeTab === 'preuves') {

@@ -80,7 +80,7 @@ test('restSummary : tout le nécessaire est là, le geste suivant est dit', () =
   assert.equal(s.ready, true);
   assert.match(s.headline, /Tout le nécessaire est rempli/);
   assert.match(s.next, /Valider et découper/);
-  assert.match(s.next, /MOA, la personne qui valide/);
+  assert.match(s.next, /côté métier, la personne qui valide/);
   assert.match(s.tail, /2 rubriques marquées sans objet/);
 });
 

@@ -14,7 +14,7 @@ audience: référence
 
 ## Espace de travail {: #espace-de-travail }
 
-Un des cinq regroupements de l'interface par intention, d'À traiter à Configuration, chacun avec sa toile, ses rubriques, sa barre de document et son inspecteur.
+Une des six entrées de la barre du haut, d'Assistant à Réglages, chacune avec sa page, ses rubriques et son panneau de détail.
 
 Raccourci : `⌘1 … ⌘5`
 
@@ -22,9 +22,9 @@ Termes liés : [Toile](#toile), [Inspecteur](#inspecteur), [Dock](#dock)
 
 ## Toile {: #toile }
 
-La surface centrale d'un espace, où le document de la portée courante se manipule directement.
+La surface centrale d'une page, où le document du projet affiché se manipule directement.
 
-Termes liés : [Portée](#portee), [Vue](#vue), [Niveau de zoom](#niveau-de-zoom)
+Termes liés : [Projet affiché](#portee), [Vue](#vue), [Niveau de zoom](#niveau-de-zoom)
 
 ## Rail {: #rail }
 
@@ -44,7 +44,7 @@ Termes liés : [Rail](#rail), [Plein écran](#plein-ecran), [Densité](#densite)
 
 ## Explorateur {: #explorateur }
 
-Le panneau gauche : l'arbre du projet servi — agents, workflows, blueprints, tâches, preuves, mémoire.
+Le panneau gauche : l'arbre du projet servi — agents, workflows, parcours, tâches, preuves, mémoire.
 
 Raccourci : `1`
 
@@ -78,7 +78,7 @@ Documentation : [reference/cli/index.md](/reference/cli/index.md)
 
 ## Orchestrateur {: #orchestrateur }
 
-L'agent de l'hôte (Claude Code d'abord), lancé dans le dossier du projet : la page « Assistant » lui relaie un tour humain, et c'est lui qui agit, avec ses permissions.
+L'agent de ton outil (Claude Code d'abord), lancé dans le dossier du projet : la page « Assistant » lui relaie un tour humain, et c'est lui qui agit, avec ses permissions.
 
 Termes liés : [Dock](#dock)
 
@@ -130,9 +130,9 @@ Termes liés : [Plein écran](#plein-ecran), [Infobulle épinglable](#infobulle)
 
 ## Niveau de zoom {: #niveau-de-zoom }
 
-Un des trois grains de la toile des blueprints — Blueprints, Workflow, Nœud — qui changent ce qui est montré, pas seulement sa taille.
+Un des trois grains de la page Parcours — Parcours, Workflow, Nœud — qui changent ce qui est montré, pas seulement sa taille.
 
-Termes liés : [Toile](#toile), [Workflow](#workflow), [Portée](#portee)
+Termes liés : [Toile](#toile), [Workflow](#workflow), [Projet affiché](#portee)
 
 ## Vue {: #vue }
 
@@ -144,7 +144,7 @@ Termes liés : [Toile](#toile), [Board gouverné](#board-gouverne)
 
 ## Atelier {: #atelier }
 
-L'hôte mono-projet servi par `grimoire cockpit serve` lancé depuis un projet : la vue de travail appliquée au projet courant.
+La vue d'un seul projet, servie par `grimoire cockpit serve` lancé depuis ce projet.
 
 Termes liés : [Cockpit](#cockpit), [Projet](#projet), [Kit](#kit)
 
@@ -152,47 +152,47 @@ Documentation : [reference/cli/index.md](/reference/cli/index.md)
 
 ## Cockpit {: #cockpit }
 
-L'hôte multi-projets servi par `grimoire cockpit serve` : la même coque que l'atelier, plus la portée « Tous les projets ».
+La page de tous les projets, servie par `grimoire cockpit serve` : la même que celle d'un projet, plus le choix « Tous les projets ».
 
-Termes liés : [Atelier](#atelier), [Flotte](#flotte), [Portée](#portee)
+Termes liés : [Atelier](#atelier), [Projets](#flotte), [Projet affiché](#portee)
 
 Documentation : [reference/cli/index.md](/reference/cli/index.md)
 
-## Flotte {: #flotte }
+## Projets {: #flotte }
 
-L'ensemble des projets enregistrés au registre local, et l'espace qui les liste en portée « Tous les projets » ou montre la fiche d'un seul.
+Les projets ajoutés au cockpit, et l'entrée qui les liste quand « Tous les projets » est affiché ou montre la fiche d'un seul.
 
 Raccourci : `⌘3`
 
-Termes liés : [Cockpit](#cockpit), [Projet](#projet), [Portée](#portee)
+Termes liés : [Cockpit](#cockpit), [Projet](#projet), [Projet affiché](#portee)
 
-## Portée {: #portee }
+## Projet affiché {: #portee }
 
-Le choix unique, en haut de la coque, entre « Tous les projets » et un projet, appliqué à tous les espaces et écrit dans l'URL.
+Le choix unique, en haut de la page, entre « Tous les projets » et un projet, appliqué à toutes les entrées et écrit dans l'adresse.
 
-Termes liés : [Projet](#projet), [Flotte](#flotte), [Lecture seule](#lecture-seule)
+Termes liés : [Projet](#projet), [Projets](#flotte), [Lecture seule](#lecture-seule)
 
 ## Lecture seule {: #lecture-seule }
 
 L'état d'un projet consulté depuis un cockpit ouvert ailleurs : la coque le dit en tête et offre de revenir au projet ouvert, seul à accepter une écriture.
 
-Termes liés : [Cockpit](#cockpit), [Portée](#portee)
+Termes liés : [Cockpit](#cockpit), [Projet affiché](#portee)
 
 ## À traiter {: #a-traiter }
 
-L'espace d'accueil, qui range par urgence ce qui attend une décision humaine dans la portée courante.
+La page qui range par urgence ce qui attend une décision humaine dans le projet affiché.
 
 Raccourci : `⌘1`
 
-Termes liés : [Portée](#portee), [Tâche](#tache), [Porte de preuve](#porte-de-preuve)
+Termes liés : [Projet affiché](#portee), [Tâche](#tache), [Porte de preuve](#porte-de-preuve)
 
-## Configuration {: #configuration }
+## Réglages {: #configuration }
 
-L'espace des réglages durables du projet et de l'écran : fichiers, blueprints, préférences.
+L'entrée des réglages durables du projet et de l'écran : modèles, dépenses, apparence, puis le groupe « Avancé ».
 
 Raccourci : `⌘5`
 
-Termes liés : [Étage](#etage), [Blueprint](#blueprint), [Densité](#densite)
+Termes liés : [Étage](#etage), [Parcours](#blueprint), [Densité](#densite)
 
 ## Projet {: #projet }
 
@@ -206,15 +206,15 @@ Le paquet `grimoire-kit` lui-même, dont la version décide de ce que `grimoire 
 
 Termes liés : [Étage](#etage), [Override](#override), [Empreinte](#empreinte)
 
-## Hôte {: #hote }
+## Outil {: #hote }
 
-Un runtime d'agents que le kit sait équiper — Claude Code, Copilot, Cursor — et vers lequel il projette agents, workflows et hooks.
+Un assistant de développement que le kit sait équiper — Claude Code, Copilot, Cursor — et vers lequel il copie agents, workflows et hooks.
 
 Termes liés : [Projection](#projection), [Agent](#agent)
 
 ## Étage {: #etage }
 
-Une des trois couches auxquelles appartient tout fichier d'un projet — kit régénéré, overrides possédés, projections d'hôtes — et qui décide qui a le droit de l'écrire.
+Une des trois couches auxquelles appartient tout fichier d'un projet — kit régénéré, overrides possédés, projections des outils — et qui décide qui a le droit de l'écrire.
 
 Termes liés : [Override](#override), [Projection](#projection), [Kit](#kit)
 
@@ -226,9 +226,9 @@ Termes liés : [Étage](#etage), [Kit](#kit), [Empreinte](#empreinte)
 
 ## Projection {: #projection }
 
-Un fichier écrit par le kit dans le format d'un hôte — `.claude/`, `.github/` — régénéré à chaque synchronisation et jamais édité à la main.
+Un fichier écrit par le kit dans le format d'un outil — `.claude/`, `.github/` — régénéré à chaque synchronisation et jamais édité à la main.
 
-Termes liés : [Hôte](#hote), [Étage](#etage)
+Termes liés : [Outil](#hote), [Étage](#etage)
 
 ## Empreinte {: #empreinte }
 
@@ -244,25 +244,25 @@ Termes liés : [Empreinte](#empreinte), [Kit](#kit)
 
 ## Tâche {: #tache }
 
-L'unité de travail du Mission Ledger, avec ses critères d'acceptation, son propriétaire et les portes de preuve qu'elle doit franchir.
+L'unité de travail de la liste des tâches, avec ses critères d'acceptation, son propriétaire et les contrôles de preuve qu'elle doit franchir.
 
-Termes liés : [Mission Ledger](#mission-ledger), [Porte de preuve](#porte-de-preuve), [Board gouverné](#board-gouverne), [Rappel de tâche](#rappel-de-tache)
+Termes liés : [Liste des tâches](#mission-ledger), [Porte de preuve](#porte-de-preuve), [Board gouverné](#board-gouverne), [Rappel de tâche](#rappel-de-tache)
 
 Documentation : [reference/cli/index.md](/reference/cli/index.md)
 
-## Mission Ledger {: #mission-ledger }
+## Liste des tâches {: #mission-ledger }
 
-Le journal en ajout seul qui est la source de vérité des missions, des tâches et de leurs transitions ; le board n'en est qu'une projection.
+Le journal en ajout seul qui est la source de vérité des missions, des tâches et de leurs transitions ; le tableau n'en est qu'une projection.
 
-Termes liés : [Tâche](#tache), [Board gouverné](#board-gouverne), [TraceLedger](#trace-ledger)
+Termes liés : [Tâche](#tache), [Board gouverné](#board-gouverne), [Journal des traces](#trace-ledger)
 
 Documentation : [explications/decisions/adr-005-mission-ledger-source-of-truth.md](/explications/decisions/adr-005-mission-ledger-source-of-truth.md)
 
 ## Board gouverné {: #board-gouverne }
 
-La projection du Mission Ledger en huit colonnes — proposed, ready, in_progress, blocked, review, accepted, released, archived — repliables en quatre.
+La projection de la liste des tâches en huit colonnes — proposed, ready, in_progress, blocked, review, accepted, released, archived — repliables en quatre.
 
-Termes liés : [Mission Ledger](#mission-ledger), [Tâche](#tache), [Porte de preuve](#porte-de-preuve)
+Termes liés : [Liste des tâches](#mission-ledger), [Tâche](#tache), [Porte de preuve](#porte-de-preuve)
 
 Documentation : [reference/cli/index.md](/reference/cli/index.md)
 
@@ -306,15 +306,15 @@ Termes liés : [Tâche](#tache), [Agent](#agent)
 
 ## Rappel de tâche {: #rappel-de-tache }
 
-Ce que le Mission Ledger et la mémoire du projet savent d'une tâche et de ses voisines au moment du claim — historique propre, cause d'arrêt d'une jumelle, mémoire consolidée à une clôture ou un blocage passés. Borné en tokens, injecté par le hook SessionStart pour une tâche réclamée seulement.
+Ce que la liste des tâches et la mémoire du projet savent d'une tâche et de ses voisines au moment où elle est prise — historique propre, cause d'arrêt d'une jumelle, mémoire consolidée à une clôture ou un blocage passés. Borné en jetons, injecté au début de la session pour une tâche réclamée seulement.
 
-Termes liés : [Tâche](#tache), [Mission Ledger](#mission-ledger), [Evidence pack](#evidence-pack)
+Termes liés : [Tâche](#tache), [Liste des tâches](#mission-ledger), [Evidence pack](#evidence-pack)
 
 Documentation : [reference/cli/index.md](/reference/cli/index.md)
 
 ## Standard agentique {: #standard-agentique }
 
-Le corps de règles que `_grimoire/standard/` déclare pour un projet — profil, gates, politique mémoire, registre de hooks.
+Le corps de règles que `_grimoire/standard/` déclare pour un projet — profil, contrôles, politique mémoire, registre de hooks.
 
 Termes liés : [Profil](#profil), [Porte de preuve](#porte-de-preuve), [Projet](#projet)
 
@@ -326,15 +326,15 @@ Termes liés : [Standard agentique](#standard-agentique), [Porte de preuve](#por
 
 ## Trace {: #trace }
 
-Un enregistrement d'exécution du runtime — appels d'outils, verdicts de policy, durées — écrit au TraceLedger.
+Un enregistrement d'exécution du runtime — appels d'outils, verdicts de policy, durées — écrit au journal des traces.
 
-Termes liés : [TraceLedger](#trace-ledger), [Span](#span), [Timeline](#timeline)
+Termes liés : [Journal des traces](#trace-ledger), [Span](#span), [Timeline](#timeline)
 
-## TraceLedger {: #trace-ledger }
+## Journal des traces {: #trace-ledger }
 
-Le journal d'observabilité du projet, sous `_grimoire/standard/traces/` : ce que les hooks ont autorisé ou refusé, et les portes rouges.
+Le journal d'observabilité du projet, sous `_grimoire/standard/traces/` : ce que les hooks ont autorisé ou refusé, et les contrôles rouges.
 
-Termes liés : [Trace](#trace), [Porte de preuve](#porte-de-preuve), [Mission Ledger](#mission-ledger)
+Termes liés : [Trace](#trace), [Porte de preuve](#porte-de-preuve), [Liste des tâches](#mission-ledger)
 
 ## Span {: #span }
 
@@ -344,9 +344,9 @@ Termes liés : [Trace](#trace), [Timeline](#timeline)
 
 ## Timeline {: #timeline }
 
-La chronologie unifiée d'une tâche, qui recoud Mission Ledger, TraceLedger, runtime et preuves en une seule suite d'événements datés.
+La chronologie unifiée d'une tâche, qui recoud liste des tâches, journal des traces, runtime et preuves en une seule suite d'événements datés.
 
-Termes liés : [Tâche](#tache), [Trace](#trace), [Mission Ledger](#mission-ledger)
+Termes liés : [Tâche](#tache), [Trace](#trace), [Liste des tâches](#mission-ledger)
 
 Documentation : [reference/cli/index.md](/reference/cli/index.md)
 
@@ -358,17 +358,17 @@ Termes liés : [Doctor](#doctor), [Dock](#dock), [Validation](#validation)
 
 ## Doctor {: #doctor }
 
-Le diagnostic du kit sur un projet : chemins qui ne se résolvent pas, hôtes désynchronisés, standard incomplet.
+Le diagnostic du kit sur un projet : chemins qui ne se résolvent pas, outils désynchronisés, standard incomplet.
 
-Termes liés : [Problème](#probleme), [Projet](#projet), [Hôte](#hote)
+Termes liés : [Problème](#probleme), [Projet](#projet), [Outil](#hote)
 
 Documentation : [reference/cli/index.md](/reference/cli/index.md)
 
 ## Validation {: #validation }
 
-Le verdict statique sur un workflow ou un blueprint : agents absents du manifeste, nœuds orphelins, portes sans preuve déclarée.
+Le verdict statique sur un workflow ou un parcours : agents absents du manifeste, nœuds orphelins, portes sans preuve déclarée.
 
-Termes liés : [Workflow](#workflow), [Blueprint](#blueprint), [Problème](#probleme)
+Termes liés : [Workflow](#workflow), [Parcours](#blueprint), [Problème](#probleme)
 
 ## Antifragilité {: #antifragilite }
 
@@ -378,7 +378,7 @@ Termes liés : [Projet](#projet), [Trace](#trace)
 
 ## Coût {: #cout }
 
-La dépense calculée par le modèle de coût unique du kit (`/api/cost-model`), par modèle et par tâche, plutôt qu'estimée dans chaque écran séparément.
+La dépense en jetons d'un span ou d'une trace, convertie en devise par le modèle de coût du projet — jamais estimée quand aucune trace n'existe.
 
 Termes liés : [Trace](#trace), [Série](#serie)
 
@@ -390,15 +390,15 @@ Termes liés : [Coût](#cout)
 
 ## Agent {: #agent }
 
-Une persona exécutable — rôle, outils autorisés, protocole d'activation — déployée dans les hôtes du projet.
+Une persona exécutable — rôle, outils autorisés, protocole d'activation — déployée dans les outils du projet.
 
-Termes liés : [Hôte](#hote), [Équipe](#equipe), [Workflow](#workflow)
+Termes liés : [Outil](#hote), [Équipe](#equipe), [Workflow](#workflow)
 
 ## Workflow {: #workflow }
 
 Un enchaînement de nœuds — agents, portes, décisions — que le projet peut valider, simuler puis compiler.
 
-Termes liés : [Nœud](#noeud), [Blueprint](#blueprint), [Validation](#validation)
+Termes liés : [Nœud](#noeud), [Parcours](#blueprint), [Validation](#validation)
 
 Documentation : [explications/taxonomie-des-workflows.md](/explications/taxonomie-des-workflows.md)
 
@@ -410,7 +410,7 @@ Raccourci : `Z puis N`
 
 Termes liés : [Workflow](#workflow), [Porte de preuve](#porte-de-preuve), [Équipe](#equipe)
 
-## Blueprint {: #blueprint }
+## Parcours {: #blueprint }
 
 La description éditable d'un système d'agents, d'où sont compilés agents, workflows et équipes.
 
@@ -420,7 +420,7 @@ Termes liés : [Workflow](#workflow), [Agent](#agent), [Pattern](#pattern)
 
 Une forme d'orchestration éprouvée et nommée, référencée par un nœud plutôt que recopiée.
 
-Termes liés : [Nœud](#noeud), [Blueprint](#blueprint), [Workflow](#workflow)
+Termes liés : [Nœud](#noeud), [Parcours](#blueprint), [Workflow](#workflow)
 
 ## Équipe {: #equipe }
 

@@ -14,7 +14,7 @@
 // s'écrit « état des PR inconnu », jamais une liste vide.
 
 import { safeWebUrl } from '../markdown.js';
-import { badge, glyph, icon, kpiRow, spaceHead } from '../shell.js';
+import { badge, glyph, icon, kpiRow, spaceHead, toType } from '../shell.js';
 
 
 
@@ -174,7 +174,7 @@ function renderAside(ctx, pr) {
   if (command) {
     const formula = node('span', 'rv-formula');
     formula.append(node('b', null, '›'), command);
-    box.append(formula);
+    box.append(pr.task ? toType(formula) : formula);
   }
   ctx.inspector.replaceChildren(box);
   ctx.dock.echo(command);

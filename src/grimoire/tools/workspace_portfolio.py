@@ -601,7 +601,7 @@ def _project_cards(
         service = TaskService(project_root)
         if not service.has_ledger:
             row["state"] = "no_ledger"
-            row["reason"] = "aucun Mission Ledger — `grimoire task add` en ouvre un"
+            row["reason"] = "aucune liste de tâches — `grimoire task add` en ouvre une"
             return []
         tasks = service.list_tasks()
         cards: list[dict[str, Any]] = []
@@ -625,7 +625,7 @@ def _project_cards(
     except Exception as exc:
         # Un ledger corrompu sur UN projet de la flotte ne doit pas faire
         # tomber le portefeuille entier : la ligne du projet porte la raison.
-        row["reason"] = f"ledger illisible : {exc}"
+        row["reason"] = f"liste des tâches illisible : {exc}"
         return []
     row["state"] = "ok"
     row["count"] = len(cards)

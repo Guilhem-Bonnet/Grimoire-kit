@@ -499,7 +499,7 @@ def test_restore_protects_a_validated_requirement(repo: Repo) -> None:
     before = repo.exig.read_bytes()
     # La version 1 dit « dicter » : restaurer modifierait la formulation validée.
     code, out = repo.restore(phase="exigences", expected=repo.fp(repo.exig), version=repo.shas[0])
-    assert code == 403 and "validée par la MOA" in out["error"] and key in out["error"]
+    assert code == 403 and "validée côté métier" in out["error"] and key in out["error"]
     assert repo.exig.read_bytes() == before
     info = next(p for p in repo.compare(repo.shas[0], "working")["phases"] if p["id"] == "exigences")
     assert info["restorable"] is False and key in info["refusal"]

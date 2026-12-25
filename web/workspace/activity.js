@@ -40,7 +40,7 @@ export function activityBlock(feed, { heading = 'Activité' } = {}) {
     const empty = document.createElement('p');
     empty.className = 'lbl';
     empty.dataset.role = 'activity-empty';
-    empty.textContent = (feed && feed.note) || 'aucun événement au ledger pour ce fil.';
+    empty.textContent = (feed && feed.note) || 'aucun événement dans le journal pour ce fil.';
     block.append(empty);
   } else {
     if (feed.total > entries.length) {

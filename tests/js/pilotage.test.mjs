@@ -15,7 +15,7 @@ const ids = (state, scope) => availableGestures(state, scope).map((g) => g.id);
 test('sans pause ni disjoncteur ouvert : mettre en pause, arrêter net, ouvrir le disjoncteur', () => {
   const state = { pause: { project: null, machine: null }, breaker: breaker() };
   assert.deepEqual(ids(state), ['drain', 'hold', 'trip']);
-  assert.deepEqual(ids(state, 'row'), ['drain'], 'la ligne de la Flotte ne propose que la pause simple');
+  assert.deepEqual(ids(state, 'row'), ['drain'], 'la ligne de Projets ne propose que la pause simple');
 });
 
 test('une pause du projet propose de reprendre, et d’arrêter net seulement si elle laisse finir', () => {
@@ -73,7 +73,7 @@ test('poser une pause sur une pause en place annonce qu’elle sera remplacée',
 test('refermer le disjoncteur affiche son motif d’ouverture ; l’ouvrir dit ce qui s’arrête', () => {
   const open = { pause: {}, breaker: breaker({ open: true, reason: '3 échecs consécutifs', source: 'count' }) };
   const lines = confirmLines('reset', open, 'Alpha');
-  assert.match(lines[0], /Ouvert \(count\) : 3 échecs consécutifs/);
+  assert.match(lines[0], /Lancements bloqués \(count\) : 3 échecs consécutifs/);
   assert.match(confirmLines('reset', { pause: {}, breaker: breaker({ open: true }) }, 'Alpha')[0], /motif non noté/);
   assert.match(confirmLines('trip', { pause: {}, breaker: breaker() }, 'Alpha')[0], /Plus aucune session/);
 });

@@ -199,7 +199,7 @@ def test_six_espaces_dans_l_ordre_et_la_memoire_nommee_par_glossary_js(page: Pag
     ]
     fourth = page.evaluate("async () => (await import('./glossary.js')).FOURTH_SPACE.label")
     labels = page.locator("#spaces [role='tab']").all_inner_texts()
-    assert [label.strip() for label in labels] == ["Assistant", "À traiter", "Travail", "Flotte", fourth, "Configuration"]
+    assert [label.strip() for label in labels] == ["Assistant", "À traiter", "Travail", "Projets", fourth, "Réglages"]
     # « Assistant » est l'accueil.
     assert page.evaluate("() => window.GrimoireWorkspace.space") == "assistant"
 
@@ -224,8 +224,8 @@ def test_un_lien_profond_rouvre_la_tache_dans_sa_portee_et_l_url_suit(page: Page
 
     # Changer d'espace réécrit l'URL sans perdre la portée…
     page.locator("#tab-space-configuration").click()
-    page.wait_for_function("() => window.GrimoireWorkspace.section === 'hotes'")
-    assert urlparse(page.url).fragment == "configuration/hotes"
+    page.wait_for_function("() => window.GrimoireWorkspace.section === 'modeles'")
+    assert urlparse(page.url).fragment == "configuration/modeles"
     assert _query(page)["project"] == [home]
 
     # … et « Précédent » ramène la tâche sélectionnée.
@@ -340,10 +340,11 @@ def test_aucun_espace_ne_porte_son_propre_zoom_flotte_projet(
 def test_densite_et_plein_ecran_sont_deux_reglages_distincts(page: Page, served_coque: dict[str, str]) -> None:
     _open(page, served_coque, "#configuration/preferences")
     page.wait_for_selector(".pref-group")
+    page.evaluate("() => { localStorage.setItem('grimoire.workspace.technical-details', 'on'); document.documentElement.dataset.technical = 'on'; }")
     assert page.locator("#st-density").inner_text() == "Densité : confortable"
     assert page.locator("#st-fullscreen").inner_text().startswith("Plein écran")
     titles = page.locator(".pref-title").all_inner_texts()
-    assert titles == ["Thème", "Densité", "Contraste", "Plein écran"]
+    assert titles == ["Thème", "Densité", "Contraste", "Plein écran", "Notifications", "Panneaux", "Détails techniques"]
     assert "concentration" not in page.locator("body").inner_text().lower()
 
     page.locator("[data-density-pref='compacte']").click()

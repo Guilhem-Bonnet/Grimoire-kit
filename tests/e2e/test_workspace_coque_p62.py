@@ -92,6 +92,7 @@ def test_la_barre_du_haut_porte_la_marque_la_portee_les_espaces_et_la_recherche(
 def test_la_bascule_rouvre_les_panneaux_d_atelier_et_se_souvient(cockpit_workspace: Page) -> None:
     page = cockpit_workspace
     _goto(page, "travail")
+    page.evaluate("() => { localStorage.setItem('grimoire.workspace.technical-details', 'on'); document.documentElement.dataset.technical = 'on'; }")
 
     page.keyboard.press("Control+Shift+L")
     page.wait_for_function("document.documentElement.dataset.atelier === 'on'")

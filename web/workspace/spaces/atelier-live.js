@@ -91,9 +91,9 @@ function detail(row, say) {
   }
   for (const gap of row.gaps) box.append(el('p', 'at-live-gap', `${gap.label}${gap.detail ? ` : ${gap.detail}` : ''}`));
   if (row.validated) {
-    box.append(el('p', 'at-muted', `Validée par ${row.validated_by || 'la MOA'}${day(row.validated_at) ? ` le ${day(row.validated_at)}` : ''}.`));
+    box.append(el('p', 'at-muted', `Validée par ${row.validated_by || 'le côté métier'}${day(row.validated_at) ? ` le ${day(row.validated_at)}` : ''}.`));
   } else if (row.drift) {
-    box.append(el('p', 'at-live-gap', `Modifiée depuis la validation (${row.drift.what}) : validée par ${row.drift.validated_by || 'la MOA'}${day(row.drift.validated_at) ? ` le ${day(row.drift.validated_at)}` : ''}, à revalider.`));
+    box.append(el('p', 'at-live-gap', `Modifiée depuis la validation (${row.drift.what}) : validée par ${row.drift.validated_by || 'le côté métier'}${day(row.drift.validated_at) ? ` le ${day(row.drift.validated_at)}` : ''}, à revalider.`));
     const rows = diffRows(row.drift);
     if (rows.length) { // le diff court « validé → courant » : ce qui a changé depuis la validation
       const diff = el('pre', 'at-live-diff', null, { 'data-role': 'drift-diff', 'aria-label': 'Ce qui a changé depuis la validation' });
@@ -324,7 +324,7 @@ export function createLiveDoc(ctx, slug, { sheet, status, comments = () => 0, on
     let text = missing.length
       ? `${plural(done, 'exigence Must validée', 'exigences Must validées')} sur ${must} : à valider d’abord ${missing.join(', ')}.`
       : (must ? (must > 1 ? `Les ${must} exigences Must sont validées.` : 'L’exigence Must est validée.') : 'Aucune exigence Must : le découpage est possible.');
-    if (!trace.moa.declared) text += ' Aucune MOA déclarée.';
+    if (!trace.moa.declared) text += ' Personne n’est déclaré côté métier.';
     setText(summary, text);
     summary.title = summary.textContent; // la barre est compacte : le texte entier reste lisible au survol
     lockSplit(missing.length > 0, `Valide d’abord les exigences Must : ${missing.join(', ')}.`);

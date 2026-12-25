@@ -254,7 +254,7 @@ def _unvalidated_musts(root: Path, plan: Any, slug: str) -> list[dict[str, str]]
     if not musts:
         return []
     if not mode.declared:
-        why = "aucune MOA déclarée : aucune exigence ne peut être validée"
+        why = "personne n'est déclaré côté métier : aucune exigence ne peut être validée"
         return [{"id": r.id, "reason": why} for r in musts]
     try:
         entries = AuthorityJournal().read()
@@ -395,7 +395,7 @@ def decoupage_apply(root: Path, slug: str, body: dict[str, Any]) -> dict[str, An
             blocked = _unvalidated_musts(root, plan, slug)
             if blocked:
                 raise _conflict(
-                    "exigences Must non validées par la MOA : " + ", ".join(b["id"] for b in blocked),
+                    "exigences Must non validées côté métier : " + ", ".join(b["id"] for b in blocked),
                     "exigences-non-validees",
                 )
             if not plan.requirements.identified:

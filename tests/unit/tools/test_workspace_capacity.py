@@ -142,7 +142,7 @@ def test_le_wip_compte_les_taches_tenues_et_la_file_porte_la_raison_du_defer(
     for ligne in view["file"]:
         assert ligne["verdict"] == "defer"
         assert ligne["raison"] == "wip"
-        assert ligne["raison_libelle"] == "WIP atteint"
+        assert ligne["raison_libelle"] == "trop de travaux en cours"
         assert "WIP global atteint (1/1)" in ligne["detail"]
     assert view["file"][0]["titre"] == "première prête"
     assert view["file"][0]["priorite"] == "high"
@@ -260,7 +260,7 @@ def test_le_pool_host_sature_passe_plein_et_defere_hote_charge(
     assert _reservoir(view, "host.charge")["etat"] == "plein"
     assert _reservoir(view, "host.memoire")["etat"] == "plein"
     (ligne,) = view["file"]
-    assert (ligne["verdict"], ligne["raison"], ligne["raison_libelle"]) == ("defer", "host", "hôte chargé")
+    assert (ligne["verdict"], ligne["raison"], ligne["raison_libelle"]) == ("defer", "host", "machine chargée")
 
 
 def test_une_seule_borne_host_laisse_l_autre_jauge_non_bornee(projet: Path) -> None:
