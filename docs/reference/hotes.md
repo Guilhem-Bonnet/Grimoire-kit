@@ -852,9 +852,9 @@ pas synchronisé : `grimoire up` (étape `host_sync`), `grimoire doctor` et
 `grimoire upgrade-flow apply` échouent, à chaque passage, et nomment les deux issues.
 
 Exception : un `CLAUDE.md`, un `GEMINI.md` ou un `AGENTS.md` que vous aviez avant
-le kit. Il reste tel quel, sans rien déclarer : ces commandes réussissent et le
-nomment comme un fichier à vous. `grimoire host sync --force` y ajoute le bloc du
-kit, à la fin, sans toucher à votre texte.
+le kit. Il reste tel quel, sans rien déclarer, et ces commandes réussissent ;
+`grimoire up` et `grimoire host sync` le nomment. `grimoire host sync --force` y
+ajoute le bloc du kit, à la fin, sans toucher à votre texte.
 
 - **Garder le fichier** (non destructif, durable) : le déclarer dans
   `project-context.yaml`.

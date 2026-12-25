@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import builtins
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -633,6 +634,13 @@ class TestCreateBackendBranches:
         assert call_kwargs.kwargs.get("embedding_model") == "all-MiniLM-L6-v2"
 
 
+def _write_store(folder: Path, collection: str) -> Path:
+    """Un stockage Qdrant local, réduit à ce que le kit en lit."""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "meta.json").write_text(json.dumps({"collections": {collection: {}}, "aliases": {}}), encoding="utf-8")
+    return folder
+
+
 class TestLocalVectorStoreLocation:
     """Le store vectoriel local est celui du projet, pas celui du dossier d'où part la commande."""
 
@@ -644,6 +652,8 @@ class TestLocalVectorStoreLocation:
 
         def _open(**kwargs: Any) -> MagicMock:
             calls.append(kwargs)
+            if "qdrant_path" in kwargs:
+                _write_store(Path(kwargs["qdrant_path"]), kwargs["collection"])
             return MagicMock(spec=MemoryBackend)
 
         for name in ("GRIMOIRE_QDRANT_URL", "GRIMOIRE_QDRANT_PATH"):
@@ -672,15 +682,69 @@ class TestLocalVectorStoreLocation:
 
         assert (Path(opened[0]["qdrant_path"]) / ".gitignore").read_text(encoding="utf-8") == "*\n"
 
-    def test_a_store_already_written_at_the_root_is_kept(self, tmp_path: Path, opened: list[dict[str, Any]]) -> None:
-        former = tmp_path / "qdrant_data"
-        former.mkdir()
-        (former / "meta.json").write_text("{}", encoding="utf-8")
+    def test_a_memory_already_written_at_the_root_is_kept(self, tmp_path: Path, opened: list[dict[str, Any]]) -> None:
+        cfg = _make_config("qdrant-local")
+        former = _write_store(tmp_path / "qdrant_data", cfg.memory.collection_prefix)
+
+        _create_backend(cfg, tmp_path)
+
+        assert opened[0]["qdrant_path"] == str(former) == store_identity(cfg, tmp_path)[0]
+
+    def test_a_store_that_appears_at_the_root_does_not_hide_the_memory(
+        self, tmp_path: Path, opened: list[dict[str, Any]]
+    ) -> None:
+        """Une ancienne version du kit, ou l'application du projet, ouvre ``qdrant_data`` : la mémoire reste où elle est."""
+        cfg = _make_config("qdrant-local")
+        _create_backend(cfg, tmp_path)
+        _write_store(tmp_path / "qdrant_data", cfg.memory.collection_prefix)
+        _create_backend(cfg, tmp_path)
+
+        assert opened[0]["qdrant_path"] == opened[1]["qdrant_path"] == str(tmp_path / "_grimoire" / "_memory" / "qdrant_data")
+
+    @pytest.mark.parametrize("meta", ['{"collections": {"app_catalogue": {}}}', "{}", "pas du JSON", "[]"])
+    def test_the_store_of_the_application_is_left_alone(
+        self, tmp_path: Path, opened: list[dict[str, Any]], meta: str
+    ) -> None:
+        theirs = tmp_path / "qdrant_data"
+        theirs.mkdir()
+        (theirs / "meta.json").write_text(meta, encoding="utf-8")
 
         _create_backend(_make_config("qdrant-local"), tmp_path)
 
-        assert opened[0]["qdrant_path"] == str(former)
-        assert (former / ".gitignore").is_file()
+        assert opened[0]["qdrant_path"] == str(tmp_path / "_grimoire" / "_memory" / "qdrant_data")
+        assert [p.name for p in theirs.iterdir()] == ["meta.json"]
+
+    def test_a_memory_left_in_another_folder_is_said(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, opened: list[dict[str, Any]], caplog: pytest.LogCaptureFixture
+    ) -> None:
+        cfg = _make_config("qdrant-local")
+        project = tmp_path / "projet"
+        left = _write_store(tmp_path / "qdrant_data", cfg.memory.collection_prefix)
+        monkeypatch.chdir(tmp_path)
+
+        _create_backend(cfg, project)
+        assert f"Une mémoire de ce projet est restée dans {left}." in caplog.text
+        assert opened[0]["qdrant_path"] == str(project / "_grimoire" / "_memory" / "qdrant_data")
+
+        caplog.clear()
+        _create_backend(cfg, project)
+        assert caplog.text == ""  # la mémoire du projet existe maintenant : rien à redire à chaque commande
+
+    def test_a_store_that_does_not_open_leaves_nothing(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Lire la mémoire sans le modèle d'embedding échoue ; cette lecture ne crée pas de dossier."""
+        from grimoire.memory.backends import qdrant
+
+        monkeypatch.setattr(qdrant, "QdrantBackend", MagicMock(side_effect=GrimoireMemoryError("modèle absent")))
+        with pytest.raises(GrimoireMemoryError):
+            _create_backend(_make_config("qdrant-local"), tmp_path)
+
+        assert list(tmp_path.iterdir()) == []
+
+    def test_a_server_without_address_opens_what_the_identity_says(self, tmp_path: Path, opened: list[dict[str, Any]]) -> None:
+        cfg = _make_config("qdrant-server")
+        _create_backend(cfg, tmp_path)
+
+        assert opened[0]["qdrant_path"] == store_identity(cfg, tmp_path)[0]
 
     def test_the_folder_of_a_qdrant_server_is_not_a_local_store(self, tmp_path: Path, opened: list[dict[str, Any]]) -> None:
         """Un projet qui lance son propre Qdrant garde souvent ses données dans ``qdrant_data`` : ce n'est pas à nous."""
@@ -702,7 +766,7 @@ class TestLocalVectorStoreLocation:
         _create_backend(cfg, tmp_path)
 
         assert opened[0]["qdrant_path"] == str(tmp_path / "ailleurs")
-        assert not (tmp_path / "ailleurs").exists()  # un dossier choisi par la personne : le kit n'y pose rien
+        assert not (tmp_path / "ailleurs" / ".gitignore").exists()  # un dossier choisi par la personne : le kit n'y pose rien
         assert opened[1]["qdrant_url"] == "http://qdrant:6333/" and "qdrant_path" not in opened[1]
         assert store_identity(cfg, tmp_path)[0] == "http://qdrant:6333"
 

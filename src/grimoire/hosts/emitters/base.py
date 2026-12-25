@@ -273,6 +273,19 @@ _BLOCK = re.compile(
 #: Toute ligne qui ouvre un bloc, qu'il soit bien formé ou non : un ``BEGIN`` sans ``END`` exact est un bloc abîmé.
 _BEGIN_LINE = re.compile(r"^<!-- grimoire:begin\b", re.MULTILINE)
 
+#: Le pointeur que les versions 3.9 à 3.33 écrivaient en entier, sans marqueur. Celui de ``CLAUDE.md`` est décrit
+#: par son émetteur (``legacy_pattern``).
+_OLD_POINTER = "Ce projet utilise **Grimoire Kit**"
+_CANONICAL = "[`.github/copilot-instructions.md`](.github/copilot-instructions.md)."
+_OLD_POINTERS = {
+    "AGENTS.md": "# .+ — Agent instructions\n\n" + re.escape(
+        f"{_OLD_POINTER}. Source de vérité des instructions agent : {_CANONICAL}\n\n"
+        "Tout assistant (Codex, Claude, Gemini, Copilot, Cursor) suit ce fichier : agents, workflows, mémoire "
+        "et standard agentique gouverné y sont décrits."
+    ),
+    "GEMINI.md": "# .+ — Gemini CLI\n\n" + re.escape(f"{_OLD_POINTER}. Instructions agent canoniques : {_CANONICAL}"),
+}
+
 #: Causes d'un conflit, telles que ``host status`` les expose.
 CONFLICT_EDITED = "edited"  # fichier du kit modifié depuis son émission
 CONFLICT_FOREIGN = "foreign"  # fichier que le kit n'a jamais écrit
@@ -375,25 +388,33 @@ def _block_ownership(text: str, emitted: EmittedFile) -> str | None:
         return None if _block_body_digest(found.group(2)) == found.group(1) else CONFLICT_EDITED
     if _BEGIN_LINE.search(text) is not None:
         return CONFLICT_EDITED  # un BEGIN sans END exact : bloc abîmé, rien de ce qui suit n'est au kit
-    if not text.strip() or _is_legacy_whole_file(text) or _is_legacy_seed(text, emitted):
+    if _is_legacy_whole_file(text) or _is_legacy_seed(text, emitted):
         return None
     return CONFLICT_FOREIGN
+
+
+def _is_blank(path: Path, text: str) -> bool:
+    """Un fichier vide n'a rien à préserver ; à travers un lien, il peut servir à autre chose que ce projet."""
+    return not text.strip() and not path.is_symlink()
 
 
 def written_before_the_kit(plan: EmitPlan, root: Path) -> frozenset[str]:
     """Fichiers d'instructions partagés (``CLAUDE.md``, ``GEMINI.md``, ``AGENTS.md``) que la personne avait déjà.
 
     Ils sont à elle comme s'ils figuraient dans ``hosts.preserve`` : le kit n'y écrit rien et les nomme, sans
-    échouer. Seul ``force`` y ajoute son bloc. Un marqueur du kit dans le texte dit l'inverse : c'est un ancien
-    fichier du kit complété à la main, donc un conflit à trancher.
+    échouer. Seul ``force`` y ajoute son bloc. Un marqueur ou une phrase du kit dans le texte dit l'inverse :
+    c'est un ancien fichier du kit complété à la main, donc un conflit à trancher.
     """
     theirs: set[str] = set()
     for emitted in plan.files:
         if not emitted.block:
             continue
         with contextlib.suppress(OSError, ValueError):
-            text = _read(_target(root / emitted.relpath), {}, raw=True)
-            if text is not None and MANAGED_MARKER not in text and _block_ownership(text, emitted) == CONFLICT_FOREIGN:
+            path = root / emitted.relpath
+            text = _read(_target(path), {}, raw=True)
+            if text is None or _is_blank(path, text) or MANAGED_MARKER in text or _OLD_POINTER in text:
+                continue
+            if _block_ownership(text, emitted) == CONFLICT_FOREIGN:
                 theirs.add(emitted.relpath.as_posix())
     return frozenset(theirs)
 
@@ -406,10 +427,11 @@ def _is_legacy_seed(text: str, emitted: EmittedFile) -> bool:
     correspond plus et reste à lui. C'est ce qui distingue une migration d'un
     écrasement.
     """
-    if not emitted.legacy_pattern:
+    pattern = emitted.legacy_pattern or _OLD_POINTERS.get(emitted.relpath.as_posix(), "")
+    if not pattern:
         return False
-    normalized = text.replace("\r\n", "\n").rstrip("\n")
-    return re.fullmatch(emitted.legacy_pattern, normalized) is not None
+    normalized = text.replace("\r\n", "\n").removeprefix("\ufeff").rstrip("\n")
+    return re.fullmatch(pattern, normalized) is not None
 
 
 def _kit_owns(path: Path, emitted: EmittedFile) -> bool:
@@ -496,6 +518,8 @@ def _decide_files(
             result.skip(label, CONFLICT_UNREADABLE)
             continue
         if emitted.block:
+            if current is not None and _is_blank(root / emitted.relpath, current):
+                current = None
             new, verdict = _decide_block(current, emitted, force)
         else:
             new, verdict = stamp(emitted.content), "written"

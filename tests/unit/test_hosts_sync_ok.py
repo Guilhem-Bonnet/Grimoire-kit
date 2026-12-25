@@ -29,6 +29,27 @@ def project(tmp_path: Path) -> Path:
     return tmp_path
 
 
+_CANONICAL = "[`.github/copilot-instructions.md`](.github/copilot-instructions.md)"
+#: Tels que la 3.32.0 les écrivait.
+_OLD_POINTERS = {
+    "CLAUDE.md": (
+        "# Demo Sync — Claude Code\n\n"
+        "Ce projet utilise **Grimoire Kit**. Les instructions agent canoniques sont dans "
+        "`.github/copilot-instructions.md` (importées ci-dessous).\n\n@.github/copilot-instructions.md\n"
+    ),
+    "AGENTS.md": (
+        "# Demo Sync — Agent instructions\n\n"
+        f"Ce projet utilise **Grimoire Kit**. Source de vérité des instructions agent : {_CANONICAL}.\n\n"
+        "Tout assistant (Codex, Claude, Gemini, Copilot, Cursor) suit ce fichier : agents, workflows, mémoire et "
+        "standard agentique gouverné y sont décrits.\n"
+    ),
+    "GEMINI.md": (
+        "# Demo Sync — Gemini CLI\n\n"
+        f"Ce projet utilise **Grimoire Kit**. Instructions agent canoniques : {_CANONICAL}.\n"
+    ),
+}
+
+
 def _hand_edit(project: Path) -> None:
     readme = project / ".claude" / "README.md"
     readme.write_text(readme.read_text(encoding="utf-8") + "\nnote perso\n", encoding="utf-8")
@@ -93,8 +114,7 @@ class TestHostSyncOk:
         self, project: Path, monkeypatch: pytest.MonkeyPatch, host: str, name: str
     ) -> None:
         """La personne avait déjà son ``CLAUDE.md`` : il reste tel quel, et ``up``, la sonde et la mise à jour passent."""
-        config = project / "project-context.yaml"
-        config.write_text(config.read_text(encoding="utf-8").replace('"claude"', f'"{host}"'), encoding="utf-8")
+        self._enable(project, host)
         (project / name).write_text("# À moi\n\nUtilise des tabulations.\n", encoding="utf-8")
 
         outcome = sync_host_surfaces(project)
@@ -107,6 +127,49 @@ class TestHostSyncOk:
         assert probe_hosts(project, tuple(selected_host_ids(project))).ok
         assert self._apply(project, monkeypatch).ok
         assert (project / name).read_text(encoding="utf-8") == "# À moi\n\nUtilise des tabulations.\n"
+
+    @pytest.mark.parametrize("ending", ["", "crlf", "bom"])
+    @pytest.mark.parametrize(("host", "name"), [("claude", "CLAUDE.md"), ("gemini", "GEMINI.md"), ("codex", "AGENTS.md")])
+    def test_un_ancien_pointeur_du_kit_intact_est_mis_a_jour(self, project: Path, host: str, name: str, ending: str) -> None:
+        """Écrit en entier, sans marqueur, par les versions 3.9 à 3.33 : il n'est pas à la personne."""
+        self._enable(project, host)
+        text = _OLD_POINTERS[name]
+        raw = {"": text, "crlf": text.replace("\n", "\r\n"), "bom": f"\ufeff{text}"}[ending]
+        (project / name).write_bytes(raw.encode())
+
+        outcome = sync_host_surfaces(project)
+
+        assert outcome.ok and name in outcome.written
+        assert "grimoire:begin" in (project / name).read_text(encoding="utf-8")
+        assert "Ce projet utilise **Grimoire Kit**" not in (project / name).read_text(encoding="utf-8")
+
+    @pytest.mark.parametrize(("host", "name"), [("claude", "CLAUDE.md"), ("gemini", "GEMINI.md"), ("codex", "AGENTS.md")])
+    def test_un_ancien_pointeur_du_kit_complete_a_la_main_se_tranche(self, project: Path, host: str, name: str) -> None:
+        self._enable(project, host)
+        (project / name).write_text(_OLD_POINTERS[name] + "\nUtilise des tabulations.\n", encoding="utf-8")
+
+        outcome = sync_host_surfaces(project)
+
+        assert outcome.conflicts == (name,) and outcome.preserved == ()
+
+    @staticmethod
+    def _enable(project: Path, host: str) -> None:
+        config = project / "project-context.yaml"
+        config.write_text(config.read_text(encoding="utf-8").replace('"claude"', f'"{host}"'), encoding="utf-8")
+
+    def test_un_fichier_vide_partage_par_un_lien_reste_vide(self, project: Path, tmp_path_factory: pytest.TempPathFactory) -> None:
+        """``CLAUDE.md`` -> un fichier hors du projet : y écrire toucherait d'autres projets."""
+        shared = tmp_path_factory.mktemp("ailleurs") / "commun.md"
+        shared.write_text("", encoding="utf-8")
+        try:
+            (project / "CLAUDE.md").symlink_to(shared)
+        except OSError:
+            pytest.skip("liens symboliques non permis ici")
+
+        outcome = sync_host_surfaces(project)
+
+        assert outcome.ok and outcome.preserved == ("CLAUDE.md",)
+        assert shared.read_text(encoding="utf-8") == ""
 
     def test_doctor_ne_reproche_pas_un_claude_md_personnel(self, project: Path) -> None:
         (project / "CLAUDE.md").write_text("# À moi\n", encoding="utf-8")
