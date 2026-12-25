@@ -81,7 +81,7 @@ class TestPluginsCommand:
         assert result.exit_code == 0
 
     def test_plugins_help(self) -> None:
-        result = runner.invoke(app, ["plugins", "--help"])
+        result = runner.invoke(app, ["plugins", "list", "--help"])
         assert result.exit_code == 0
         assert "list" in result.output
 

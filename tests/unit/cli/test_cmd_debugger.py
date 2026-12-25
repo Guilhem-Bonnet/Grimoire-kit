@@ -21,7 +21,6 @@ pytestmark = pytest.mark.covers(
 )
 
 runner = CliRunner()
-KIT_DIR = Path(__file__).resolve().parents[3]
 
 
 @dataclass
@@ -76,8 +75,13 @@ def _patch_project_root(tmp_path: Path):
 
 class TestDebuggerCli:
     def test_load_debugger_module_real(self) -> None:
-        mod = _load_debugger_module(KIT_DIR)
+        mod = _load_debugger_module()
         assert hasattr(mod, "build_snapshot")
+
+    def test_status_in_a_project_without_the_tool(self, tmp_path: Path) -> None:
+        with _patch_project_root(tmp_path):
+            result = runner.invoke(app, ["debugger", "status"])
+        assert result.exit_code == 0, result.output
 
     def test_status_text(self, tmp_path: Path) -> None:
         with _patch_debugger(), _patch_project_root(tmp_path):

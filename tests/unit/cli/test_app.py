@@ -4042,7 +4042,7 @@ class TestR36PluginsList:
         assert "no plugins" in result.output.lower() or "No plugins" in result.output
 
     def test_plugins_help(self) -> None:
-        result = runner.invoke(app, ["plugins", "--help"])
+        result = runner.invoke(app, ["plugins", "list", "--help"])
         assert result.exit_code == 0
         assert "list" in result.output
 

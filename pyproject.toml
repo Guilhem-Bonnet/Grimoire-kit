@@ -83,8 +83,7 @@ weaviate = ["fastembed>=0.8"]
 neo4j = ["neo4j>=5.0"]
 # Consommé par src/grimoire/memory/hot.py (RedisHotMemory, cache chaud du
 # Memory OS) via un import dynamique — invisible à un grep `import redis`,
-# d'où une affirmation erronée dans le commit d'audit initial. Également
-# utilisé par framework/tools/message-bus.py, en zone gelée. L'extra reste
+# d'où une affirmation erronée dans le commit d'audit initial. L'extra reste
 # nécessaire tant que la couche chaude existe.
 redis = ["redis>=5.0"]
 # Borne tenue, instruite le 2026-09-04 (#174) sur deux venv jetables, 0.6.3 et

@@ -50,6 +50,8 @@ _ROUTES: tuple[tuple[str, str], ...] = (
 )
 
 #: Individual legacy files that were kit code sitting in the memory store.
+#: A new project no longer receives ``session-save.py`` nor the backends, but the
+#: old copies still have to leave the store.
 _MEMORY_CODE_FILES = ("maintenance.py", "session-save.py")
 
 #: Build artifacts — deleted outright, never carried into overrides.

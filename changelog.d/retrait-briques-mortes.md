@@ -1,0 +1,2 @@
+- chore: un projet neuf ne reçoit plus les protocoles ni les fichiers de mémoire que rien n'y chargeait, et l'aide de `grimoire` ne montre plus les commandes `gates`, `plugins` et `ceremony budget`, réservées au développement du kit
+- fix: `grimoire debugger` fonctionne dans un projet, au lieu de chercher un fichier qu'aucun projet ne reçoit

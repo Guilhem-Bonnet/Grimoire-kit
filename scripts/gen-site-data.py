@@ -325,8 +325,8 @@ _DEMO_TRACES = [
 ]
 
 # Spans causaux représentatifs (3 arbres parent→enfant) — surfacés sur la page
-# observability. Le mode vue local remplace par `synapse-trace export`.
-_COST_PER_1K = 0.003  # USD / 1k tokens (estimation indicative, cf. synapse-trace.py)
+# observability.
+_COST_PER_1K = 0.003  # USD / 1k tokens (estimation indicative)
 _DEMO_SPANS = [
     # trace « main » — orchestration d'une action dev
     {"span_id": "a1", "parent_span_id": "", "trace_id": "a1", "tool": "orchestrator", "operation": "execute", "agent": "dev", "duration_ms": 4200, "tokens": 1800, "retries": 0, "status": "ok"},
@@ -346,7 +346,7 @@ _DEMO_SPANS = [
 ]
 
 
-# Prix indicatif par modèle (USD/1k) : (input, output) — miroir de synapse-trace.py.
+# Prix indicatif par modèle (USD/1k) : (input, output).
 _MODEL_PRICING = {
     "claude-opus": (0.015, 0.075), "claude-sonnet": (0.003, 0.015), "claude-haiku": (0.0008, 0.004),
     "gpt-5": (0.005, 0.015), "gpt-": (0.005, 0.015), "o3": (0.01, 0.04),
@@ -369,7 +369,7 @@ def _cost_io(input_tokens: int, output_tokens: int, model: str) -> float:
 
 
 def _norm_span(e: dict) -> dict:
-    """Normalise une entrée (synapse export ou démo) au schéma de la page."""
+    """Normalise un span de démo au schéma de la page."""
     in_tok = e.get("input_tokens", 0) or 0
     out_tok = e.get("output_tokens", 0) or 0
     tokens = e.get("tokens", e.get("tokens_estimated", 0)) or (in_tok + out_tok)
@@ -530,22 +530,6 @@ def _graph_stats(rels: list[dict], agent_ids: list[str]) -> dict:
     }
 
 
-def _live_spans(root: Path) -> list[dict]:
-    """Spans réels via `synapse-trace.py export` (best-effort)."""
-    syn = root / "framework/tools/synapse-trace.py"
-    if not syn.is_file():
-        return []
-    try:
-        r = subprocess.run(
-            [sys.executable, str(syn), "--project-root", str(root), "export", "--format", "json"],
-            cwd=root, capture_output=True, text=True, timeout=60,
-        )
-        raw = json.loads(r.stdout) if r.stdout.strip().startswith("[") else []
-        return [_norm_span(e) for e in raw]
-    except Exception:
-        return []
-
-
 def build_observatory(root: Path, *, demo: bool = False) -> dict | None:
     """Runtime data for observability/game-ui — from `observatory.py export`.
 
@@ -572,7 +556,7 @@ def build_observatory(root: Path, *, demo: bool = False) -> dict | None:
     if has_runtime:
         out = data
         out["is_demo"] = False
-        out["spans"] = _live_spans(root)
+        out["spans"] = []
     elif not demo:
         out = {
             "is_demo": False,

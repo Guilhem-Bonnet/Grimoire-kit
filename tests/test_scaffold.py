@@ -120,7 +120,10 @@ class TestProjectScaffolder:
         labels = [fc.label for fc in plan.copies]
         assert "framework/agent-base.md" in labels
         assert "framework/cc-verify.sh" in labels
-        assert "framework/agentic-industry-reference.md" in labels
+        # Rien dans un projet ne charge ces fichiers : ils ne sont plus copiés.
+        assert not {"framework/agentic-industry-reference.md", "framework/orchestrator-gateway.md",
+                    "memory/session-save.py", "memory/backends/"} & set(labels)
+        assert "memory/maintenance.py" in labels
 
     def test_plan_includes_project_context(self, tmp_path: Path) -> None:
         s = _scaffolder(tmp_path)

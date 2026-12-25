@@ -17,12 +17,11 @@ Tools legacy (Lot 1) :
   - grimoire_memory_push, grimoire_memory_diff
 
 Tools auto-discovered (Lots 2-4) :
-  - grimoire_context_budget, grimoire_orchestrate, grimoire_agent_worker
-  - grimoire_message_bus_send, grimoire_message_bus_status
+  - grimoire_context_budget, grimoire_orchestrate
   - grimoire_conversation_branch, grimoire_conversation_history
   - grimoire_context_merge, grimoire_background_task
   - grimoire_validate_contract, grimoire_list_contracts
-  - grimoire_synapse_config, grimoire_synapse_trace
+  - grimoire_synapse_config
   - grimoire_synapse_dashboard
 
 Transport : stdio (standard MCP)

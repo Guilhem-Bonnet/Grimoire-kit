@@ -1025,19 +1025,9 @@ class ProjectScaffolder:
         "github-cc-check.yml.tpl",
     })
 
-    _PROTOCOL_DOCS: ClassVar[tuple[str, ...]] = (
-        "agentic-industry-reference.md",
-        "agent-mesh-network.md",
-        "agent-relationship-graph.md",
-        "cc-reference.md",
-        "cross-validation-trust.md",
-        "event-log-shared-state.md",
-        "honest-uncertainty-protocol.md",
-        "hybrid-parallelism-engine.md",
-        "orchestrator-gateway.md",
-        "question-escalation-chain.md",
-        "selective-huddle-protocol.md",
-    )
+    #: Vide : plus rien dans un projet ne chargeait les protocoles « à la demande ».
+    #: Les sources restent dans ``framework/``.
+    _PROTOCOL_DOCS: ClassVar[tuple[str, ...]] = ()
 
     @staticmethod
     def _extract_tool_description(path: Path) -> str:
@@ -1109,18 +1099,9 @@ class ProjectScaffolder:
 
         # Memory system — kit code lives in the kit tier so updates reach it.
         code_dst = self._memory_code_dir()
-        for name in ("maintenance.py", "session-save.py"):
-            src = fw / "memory" / name
-            if src.is_file():
-                p.copies.append(FileCopy(src=src, dst=code_dst / name, label=f"memory/{name}"))
-
-        backends_src = fw / "memory" / "backends"
-        if backends_src.is_dir():
-            p.copies.append(FileCopy(
-                src=backends_src,
-                dst=code_dst / "backends",
-                label="memory/backends/",
-            ))
+        src = fw / "memory" / "maintenance.py"
+        if src.is_file():
+            p.copies.append(FileCopy(src=src, dst=code_dst / src.name, label=f"memory/{src.name}"))
 
         # Memory logs — seeded once, then owned and written by the project.
         mem_dst = self._memory_dir()

@@ -12,6 +12,8 @@ from typing import cast
 import typer
 from rich.console import Console
 
+from grimoire.data import framework_path
+
 debugger_app = typer.Typer(help="Inspect and visualize agent reality/debug state.")
 console = Console(stderr=True)
 OUTPUT_OPTION = typer.Option(None, "--output", "-o", help="Output HTML path.")
@@ -37,8 +39,9 @@ def _project_root(path: Path = Path()) -> Path:
         raise typer.Exit(1) from None
 
 
-def _load_debugger_module(project_root: Path) -> ModuleType:
-    tool = project_root / "framework" / "tools" / "agent-debugger.py"
+def _load_debugger_module() -> ModuleType:
+    # L'outil voyage dans le paquet : aucun projet n'en reçoit de copie.
+    tool = framework_path() / "tools" / "agent-debugger.py"
     if not tool.exists():
         console.print(f"[red]Debugger tool not found:[/red] {tool}")
         raise typer.Exit(1)
@@ -55,7 +58,7 @@ def _load_debugger_module(project_root: Path) -> ModuleType:
 @debugger_app.command("status")
 def debugger_status(ctx: typer.Context) -> None:
     root = _project_root()
-    mod = _load_debugger_module(root)
+    mod = _load_debugger_module()
     snapshot = mod.build_snapshot(root)
     if _get_fmt(ctx) == "json":
         typer.echo(json.dumps(snapshot.to_dict(), indent=2, ensure_ascii=False))
@@ -66,7 +69,7 @@ def debugger_status(ctx: typer.Context) -> None:
 @debugger_app.command("claims")
 def debugger_claims(ctx: typer.Context) -> None:
     root = _project_root()
-    mod = _load_debugger_module(root)
+    mod = _load_debugger_module()
     snapshot = mod.build_snapshot(root)
     if _get_fmt(ctx) == "json":
         typer.echo(json.dumps([claim.__dict__ for claim in snapshot.claims], indent=2, ensure_ascii=False))
@@ -77,7 +80,7 @@ def debugger_claims(ctx: typer.Context) -> None:
 @debugger_app.command("plan")
 def debugger_plan(ctx: typer.Context) -> None:
     root = _project_root()
-    mod = _load_debugger_module(root)
+    mod = _load_debugger_module()
     snapshot = mod.build_snapshot(root)
     if _get_fmt(ctx) == "json":
         typer.echo(json.dumps(snapshot.plan.__dict__ if snapshot.plan else {}, indent=2, ensure_ascii=False, default=str))
@@ -88,7 +91,7 @@ def debugger_plan(ctx: typer.Context) -> None:
 @debugger_app.command("generate")
 def debugger_generate(output: Path | None = OUTPUT_OPTION) -> None:
     root = _project_root()
-    mod = _load_debugger_module(root)
+    mod = _load_debugger_module()
     target = mod.write_dashboard(root, output)
     typer.echo(str(target))
 
@@ -100,5 +103,5 @@ def debugger_serve(
     open_browser: bool = OPEN_BROWSER_OPTION,
 ) -> None:
     root = _project_root()
-    mod = _load_debugger_module(root)
+    mod = _load_debugger_module()
     raise typer.Exit(mod.serve_dashboard(root, output, port, open_browser))

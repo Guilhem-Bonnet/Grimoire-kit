@@ -1301,7 +1301,7 @@ LazyTyperGroup.configure(
         "orchestrate": LazyGroupSpec("grimoire.cli.cmd_orchestrate", "orchestrate_app", rich_help_panel="Project"),
         "needs": LazyGroupSpec("grimoire.cli.cmd_needs", "needs_app", rich_help_panel="Project"),
         "evidence": LazyGroupSpec("grimoire.cli.cmd_evidence", "evidence_app", rich_help_panel="Project"),
-        "gates": LazyGroupSpec("grimoire.cli.cmd_gates", "gates_app", rich_help_panel="Utilities"),
+        "gates": LazyGroupSpec("grimoire.cli.cmd_gates", "gates_app", hidden=True),
         "policies": LazyGroupSpec("grimoire.cli.cmd_policies", "policies_app", rich_help_panel="Project"),
         "proposals": LazyGroupSpec("grimoire.cli.cmd_proposals", "proposals_app", rich_help_panel="Agents"),
         "upgrade-flow": LazyGroupSpec("grimoire.cli.cmd_upgrade_flow", "upgrade_flow_app", rich_help_panel="Project"),
@@ -2139,10 +2139,10 @@ def self_diagnose(ctx: typer.Context) -> None:
 # ── grimoire plugins ──────────────────────────────────────────────────────────────
 
 plugins_app = typer.Typer(help="Discover installed plugins.")
-app.add_typer(plugins_app, name="plugins", rich_help_panel="Utilities")
+app.add_typer(plugins_app, name="plugins", hidden=True)
 
 
-@plugins_app.command("list")
+@plugins_app.command("list", hidden=True)
 def plugins_list(ctx: typer.Context) -> None:
     """List discovered tools and backend plugins."""
     from grimoire.registry.discovery import discover_backends, discover_tools

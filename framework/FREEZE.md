@@ -55,20 +55,20 @@ Deux pièges vérifiés sur cet inventaire, encodés dans
   chargé par un outil référencé n'est pas supprimable même s'il n'a que des
   tests.
 
-## Décisions par outil (2026-10-26)
+## Décisions par outil (2026-12-24)
 
-L'inventaire régénéré le 2026-10-26 (47 fichiers `.py`, 35 369 lignes ; les 55
-fichiers suivis sous `framework/tools/` comptent aussi 8 non-`.py`) porte, pour
+L'inventaire régénéré le 2026-12-24 (39 fichiers `.py` ; 47 fichiers suivis sous
+`framework/tools/` avec les 8 non-`.py`) porte, pour
 chaque outil, la décision de la politique ci-dessus dans sa colonne `décision` :
 
-- 47 REFERENCED : **geler**, porter vers `src/` à la demande ; « geler » est leur
+- 34 REFERENCED : **geler**, porter vers `src/` à la demande ; « geler » est leur
   état présent, la suppression de l'original suit le portage (tableau
-  ci-dessus), pas avant. Les 6 outils classés TRANSITIVE le 2026-10-25
-  (`rag-indexer.py`, `rag-retriever.py`, `memory-sync.py`, `llm-router.py`,
-  `token-budget.py`, `incubator.py`) ont désormais une référence runtime directe
-  et passent REFERENCED : même décision, geler ;
-- aucun outil UNREFERENCED, INTERNAL, DOCS_ONLY, TEST_ONLY ni TRANSITIVE : **aucun
-  outil à supprimer** à cette date.
+  ci-dessus), pas avant ;
+- 5 TRANSITIVE (`rag-indexer.py`, `rag-retriever.py`, `memory-sync.py`,
+  `llm-router.py`, `incubator.py`) : geler, drainer l'appelant d'abord.
+
+Depuis le 2026-12-24, un `.md` ne compte comme appel que s'il fait exécuter
+l'outil : une documentation qui le cite ne le garde plus en vie.
 
 ### Fichiers non-`.py` de `framework/tools/` (8)
 
@@ -92,10 +92,11 @@ soit une documentation qui les cite et aucun remplaçant SDK.
 
 ### Suppressions
 
-Aucune suppression en attente au 2026-10-26. Les retraits déjà faits sont ceux du
-drainage du 2026-08-10 (voir ci-dessous) et de #111 (128 fichiers de
-`framework/` drainés). Toute suppression future s'inscrit ici avec sa date et
-son outil.
+Retirés le 2026-12-24, avec leurs tests, faute d'appelant : `agent-caller.py`,
+`agent-worker.py`, `message-bus.py`, `swarm-consensus.py`, `synapse-trace.py`,
+`distill.py`, `context-summarizer.py`, `token-budget.py`. Avant eux : le drainage
+du 2026-08-10 (voir ci-dessous) et #111 (128 fichiers de `framework/`). Toute
+suppression future s'inscrit ici avec sa date et son outil.
 
 ## État de la résorption
 

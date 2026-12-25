@@ -22,8 +22,6 @@
 3. Afficher `&#x2713; CC PASS — [stack] — [date]` ou ` CC FAIL`
 4. Si FAIL → corriger immédiatement, relancer, ne rendre la main qu'une fois CC PASS
 
-> Détails complets des commandes par stack : voir `{project-root}/_grimoire/kit/framework/cc-reference.md` (charger à la demande).
-
 <img src="../docs/assets/divider.svg" width="100%" alt="">
 
 ## Sans contournement (Règle Absolue)
@@ -40,10 +38,6 @@ N'écris pas de code taillé pour faire passer un test ; une demande impossible 
 - Une information manquante qui empêche de livrer devient un **Uncertainty Report** (ce que je comprends, ce qui manque, ce que j'ai tenté, options fondées) escaladé via la **Question Escalation Chain** — jamais une réponse inventée. Le « je ne sais pas » sans preuve d'effort est interdit.
 
 **Retiré le 2026-09-26** : l'échelle de confiance VERT / JAUNE / ROUGE et les pre-flight / post-flight « ma confiance est… ». Aucun code ne la calculait ; la sonde d'ancrage a mesuré qu'elle n'empêchait rien.
-
-> Détails complets du protocole : voir `{project-root}/_grimoire/kit/framework/honest-uncertainty-protocol.md` (charger à la demande).
-> Protocole de remontée des questions : voir `{project-root}/_grimoire/kit/framework/question-escalation-chain.md`.
-> Protocole de vérification croisée : voir `{project-root}/_grimoire/kit/framework/cross-validation-trust.md`.
 
 <img src="../docs/assets/divider.svg" width="100%" alt="">
 
@@ -66,11 +60,6 @@ N'écris pas de code taillé pour faire passer un test ; une demande impossible 
 **Huddles :**
 - Quand un besoin de concertation émerge (conflit, incertitude multi-domaine) → proposer un huddle sélectif
 - 2-4 agents ciblés, time-boxé, livrable structuré
-
-> Détails complets du réseau : voir `{project-root}/_grimoire/kit/framework/agent-mesh-network.md` (charger à la demande).
-> Huddles sélectifs : voir `{project-root}/_grimoire/kit/framework/selective-huddle-protocol.md`.
-> Graphe relationnel : voir `{project-root}/_grimoire/kit/framework/agent-relationship-graph.md`.
-> État partagé : voir `{project-root}/_grimoire/kit/framework/event-log-shared-state.md`.
 
 <img src="../docs/assets/divider.svg" width="100%" alt="">
 
@@ -639,18 +628,6 @@ Types : `agent-learnings` | `decisions` | `shared-context` | `failures`
 - Ce dont je doute est dans le bloc ```grimoire-uncertainties``` ; ce qui me bloque est un Uncertainty Report, pas une réponse.
 
 > Aucun signal de confiance : il n'est pas une preuve et ne remplace jamais la source. Retiré le 2026-09-26 avec l'échelle du HUP.
-
-<img src="../docs/assets/divider.svg" width="100%" alt="">
-
-## <img src="../docs/assets/icons/search.svg" width="28" height="28" alt=""> Référence industrielle
-
-> Avant de dessiner un workflow, d'arbitrer mono-agent contre multi-agent, d'ajouter un
-> outil, un serveur MCP, un hook ou un sous-agent, ou quand une revue demande « est-ce
-> l'état de l'art ? », charger `{project-root}/_grimoire/kit/framework/agentic-industry-reference.md`
-> (chargé à la demande). Il condense les docs officielles des laboratoires, les
-> spécifications MCP, A2A, AGENTS.md, Agent Skills et OpenTelemetry GenAI, les cadres
-> OWASP et NIST, et la recherche chiffrée, avec pour chaque affirmation son niveau de
-> preuve. Sa section 10 dit où Grimoire est aligné, en avance ou en retard.
 
 <img src="../docs/assets/divider.svg" width="100%" alt="">
 
