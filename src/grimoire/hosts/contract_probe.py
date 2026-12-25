@@ -362,7 +362,7 @@ def ensure_probed(
     if project_root is not None and _held(project_root):
         return None
     try:
-        return probe_host(host_id, wanted, binary=binary)
+        return probe_host(host_id, wanted, binary=binary, project_root=project_root)
     except Exception:
         return None  # fail-closed : pas de frein, jamais d'erreur pour l'utilisateur
 

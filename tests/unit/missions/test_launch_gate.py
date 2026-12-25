@@ -779,6 +779,16 @@ def test_un_resume_et_une_sonde_sont_comptes(tmp_path: Path, monkeypatch: pytest
     assert launch_gate.day_use(tmp_path, datetime.now(UTC)).tokens == first + 4000
 
 
+def test_la_sonde_controle_le_projet_qu_on_lui_donne(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from grimoire.bridges.schemas import HostId
+    from grimoire.hosts import contract_probe
+
+    seen: dict[str, Any] = {}
+    monkeypatch.setattr(contract_probe, "probe_host", lambda *a, **k: seen.update(k))
+    contract_probe.ensure_probed(HostId.CLAUDE_CODE_CLI, "9.9.9", enabled=True, project_root=tmp_path)
+    assert seen["project_root"] == tmp_path
+
+
 # ── Le garde : aucun chemin de lancement sans contrôle ───────────────────────
 
 _BINAIRES = {"claude", "opencode", "gemini", "codex", "ollama"}

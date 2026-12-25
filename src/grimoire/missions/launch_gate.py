@@ -9,6 +9,8 @@ sous ``on_unknown: refuse``), règle d'usage. Tout ce qui ne se lit pas refuse. 
 ledger (écrit par le tick) et les journaux des sessions lancées par Grimoire, sous-agents compris, sont lus ensemble ;
 pour chaque session le plus grand des deux comptes fait foi.
 
+La limite protège contre l'oubli et l'accident, pas contre un agent qui falsifierait ses propres journaux.
+
 Les conversations de la personne, l'assistant du cockpit et les gestes de l'Atelier ne passent pas par ici.
 """
 

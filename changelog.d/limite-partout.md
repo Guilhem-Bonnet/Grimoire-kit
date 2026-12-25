@@ -1,3 +1,5 @@
 - feat(missions): la limite de jetons par jour et la pause retiennent tout ce que Grimoire lance (relecture, reprises, `task dispatch` compris) ; une étape retenue attend, sans échec ni tentative
 - feat(missions): la consommation est lue au moment du lancement, sans attendre le tick, et la page « Dépenses » affiche le même nombre
-- fix(upgrade): une réparation acceptée n'écrit que la correction que Grimoire calcule
+- feat(missions): un `task dispatch` est compté, ou estimé (« environ ») ; `digest` et les sondes d'hôte aussi ; sous une limite, Grimoire ne lance pas un outil dont il ne sait pas compter les jetons (opencode, gemini)
+- feat(missions): une limite atteinte dit jusqu'à quand, à l'heure de la machine, et quel geste la lève
+- fix(upgrade): une réparation acceptée n'écrit que la correction que Grimoire calcule, et seulement dans le projet
