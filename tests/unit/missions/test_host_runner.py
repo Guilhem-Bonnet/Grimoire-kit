@@ -93,6 +93,11 @@ emit({"type": "result", "status": "success", "stats": {"total_tokens": 10}})
 time.sleep(2)
 """.replace("__VERSION__", VERSION)
 
+#: Le Python « framework » de macOS se remplace par celui de ``Python.app`` juste après son départ : lancer
+#: directement ce dernier évite de lire l'identité d'un processus en plein échange.
+_FRAMEWORK_PYTHON = Path(sys.base_prefix) / "Resources/Python.app/Contents/MacOS/Python"
+PYTHON = str(_FRAMEWORK_PYTHON) if _FRAMEWORK_PYTHON.is_file() else sys.executable
+
 KIT_SETTINGS = {
     "hooks": {
         "BeforeTool": [
@@ -125,7 +130,7 @@ def gemini_bin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path = bin_dir / "gemini"
     script = FAKE_GEMINI.replace("__SEEN__", repr(str(tmp_path / "argv.jsonl")))
     path.write_text(
-        f"#!{sys.executable}\n{script.replace('__ENV__', repr(str(tmp_path / 'env.jsonl')))}", encoding="utf-8"
+        f"#!{PYTHON}\n{script.replace('__ENV__', repr(str(tmp_path / 'env.jsonl')))}", encoding="utf-8"
     )
     path.chmod(0o755)
     return path
@@ -563,7 +568,7 @@ def _is_this_python(exe: str) -> bool:
 
 @POSIX_ONLY
 def test_l_identite_d_un_processus_est_son_heure_de_demarrage_et_son_executable(tmp_path: Path) -> None:
-    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    proc = subprocess.Popen([PYTHON, "-c", "import time; time.sleep(30)"])
     try:
         identity = process_identity(proc.pid)
         assert identity and identity == process_identity(proc.pid)  # stable tant que le processus vit
@@ -677,7 +682,7 @@ def test_l_identite_par_ps_hors_linux(monkeypatch: pytest.MonkeyPatch) -> None:
     if shutil.which("ps") is None:
         pytest.skip("ps absent")
     monkeypatch.setattr(module, "_has_proc", lambda: False)
-    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    proc = subprocess.Popen([PYTHON, "-c", "import time; time.sleep(30)"])
     try:
         identity = process_identity(proc.pid)
         started, sep, exe = identity.partition("|")
