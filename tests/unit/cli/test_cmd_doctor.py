@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from rich.console import Console
@@ -12,6 +13,7 @@ from typer.testing import CliRunner
 
 from grimoire.cli.app import app
 from grimoire.cli.cmd_doctor import CHECKS, render
+from grimoire.core.exceptions import GrimoireAgentError
 
 runner = CliRunner()
 
@@ -77,3 +79,25 @@ def test_render_shows_the_remedy_only_when_asked_and_needed() -> None:
     render(result, Console(file=shown, width=200), remedy=True)
     render(result, Console(file=hidden, width=200))
     assert "remedy: grimoire up" in shown.getvalue() and "remedy" not in hidden.getvalue()
+
+
+def test_rarely_reached_findings_keep_their_shape(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    drifts = [SimpleNamespace(name="a", status="fresh"), SimpleNamespace(name="b", status="stale")]
+    monkeypatch.setattr("grimoire.core.override_drift.project_override_drift", lambda _t: drifts)
+    monkeypatch.setattr("grimoire.core.override_drift.describe_drift", lambda _d: ("warn", "b a bougé"))
+    monkeypatch.setattr("grimoire.tools.cost_model.rate_card_age_warning", lambda _d: "tarifs anciens")
+    monkeypatch.setattr("grimoire.core.config.GrimoireConfig.validate", lambda _s: ["clé douteuse"])
+    monkeypatch.setattr(
+        "grimoire.core.agent_freshness.project_agent_freshness",
+        lambda *_a: (_ for _ in ()).throw(GrimoireAgentError("illisible")),
+    )
+
+    result = runner.invoke(app, ["doctor", str(project), "-o", "json"])
+
+    checks = {c["name"]: c for c in json.loads(result.stdout)["checks"]}
+    assert checks["override_drift_b"] == {"name": "override_drift_b", "passed": True, "detail": "b a bougé", "level": "warn"}
+    assert "override_drift_a" not in checks
+    assert checks["model_rates_dated"]["detail"] == "avertissement : tarifs anciens"
+    assert checks["semantic"] == {"name": "semantic", "passed": False, "detail": "clé douteuse"}
+    assert checks["agent_freshness"]["detail"] == "Fraîcheur des agents non évaluée : illisible"
+    assert checks["agent_freshness"]["level"] == "info"
