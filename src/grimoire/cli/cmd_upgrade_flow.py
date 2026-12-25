@@ -495,10 +495,11 @@ def _resumable_run(engine: Any, pending: list[tuple[str, bool]]) -> str | None:
     """La plus récente qu'on peut reprendre : ni un aperçu, ni un run dont le parcours a changé depuis."""
     for run_id, preview in pending:
         try:
-            if not preview and engine.blueprint_drift(run_id) is None:
-                return run_id
-        except GrimoireRuntimeError:
-            continue
+            usable = not preview and engine.blueprint_drift(run_id) is None
+        except Exception:  # parcours disparu ou illisible : on ne le reprend pas
+            usable = False
+        if usable:
+            return run_id
     return None
 
 
@@ -847,6 +848,7 @@ def upgrade_flow_run(
                 "repairs_proposed": repairs_proposed,
                 "backup_path": (node_outputs.get("backup") or {}).get("tarball"),
                 "removals": (plan or {}).get("items") or [],
+                "removals_error": (plan or {}).get("error"),
             },
             ensure_ascii=False,
         ))

@@ -256,6 +256,7 @@ def _run_upgrade_flow(root: Path, *, dry_run: bool) -> dict[str, Any]:
         ),
         "backupPath": payload.get("backup_path"),
         "removals": payload.get("removals") or [],
+        "removalsError": payload.get("removals_error"),
         "repairsProposed": payload.get("repairs_proposed") or 0,
         # Le compte rendu brut tient en quelques lignes ; on borne quand
         # même, une UI n'a pas à recevoir un journal entier.

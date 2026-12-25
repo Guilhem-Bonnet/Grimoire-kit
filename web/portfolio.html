@@ -577,12 +577,13 @@
     ov.querySelector('#pf-up-close').addEventListener('click', closeUpdate);
     ov.querySelector('#pf-up-go').addEventListener('click', async () => {
       updateModal(`<h2 style="margin:0 0 6px">Mise à jour de ${esc(name)}</h2>
-        <p style="font-size:0.78rem;color:var(--ink-soft,#aab);margin:0">En cours — le flow s'arrête toujours au checkpoint final, jamais décidé à votre place…</p>`);
+        <p style="font-size:0.78rem;color:var(--ink-soft,#aab);margin:0">En cours — rien n'est supprimé sans votre accord…</p>`);
       try {
         const done = await callUpdate(slug, true);
         updateModal(`<h2 style="margin:0 0 6px">${done.ok ? 'Projet aligné' : 'Mise à jour refusée'}</h2>
           <p style="font-size:0.78rem;color:${done.ok ? 'var(--data-green,#34d399)' : 'var(--data-red,#f87171)'};margin:0">
             ${esc(done.ok ? name + ' est aligné sur le kit installé.' : (done.error || 'échec'))}</p>
+          ${done.removals?.length ? `<p style="font-size:0.78rem">Une décision reste à prendre. Serait supprimé :<br>${done.removals.map(esc).join('<br>')}</p>` : ''}
           ${updateOutput(done.report || done.output)}
           ${proposalsNote(slug, done.proposals)}
           <div style="margin-top:16px;display:flex;justify-content:flex-end">

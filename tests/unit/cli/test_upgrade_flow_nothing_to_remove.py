@@ -189,3 +189,25 @@ def test_a_preview_leaves_nothing_waiting(tmp_path: Path, played: list[str]) -> 
     payload = json.loads(_run(tmp_path, "--dry-run", "--json").strip().splitlines()[-1])
 
     assert _engine(tmp_path).status(payload["run_id"]).current_node is None
+
+
+@pytest.mark.parametrize("change", ["contrat modifié", "fichier disparu"])
+def test_an_update_left_by_another_kit_version_is_replaced_not_resumed(
+    tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    _removals(monkeypatch, ["orphan:a.md"])
+    old = _run_json(tmp_path)["run_id"]  # arrêtée au checkpoint, des nœuds déjà franchis
+    _removals(monkeypatch, [])
+    meta_path = tmp_path / "_grimoire-runtime-output" / "flows" / f"{old}.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    if change == "contrat modifié":
+        meta["node_digests"] = dict.fromkeys(meta["node_digests"], "0" * 64)
+    else:
+        meta["blueprint_path"] = str(tmp_path / "parti.blueprint.json")
+    meta_path.write_text(json.dumps(meta), encoding="utf-8")
+
+    payload = _run_json(tmp_path)
+
+    assert payload["run_id"] != old
+    assert payload["stopped_at"] is None
+    assert _engine(tmp_path).status(old, include_contract=False).status == "aborted"

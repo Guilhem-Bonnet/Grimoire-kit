@@ -325,9 +325,10 @@ def close_if_nothing_to_remove(
         return False, plan
 
     ctx = engine._ctx_for(wfi)
-    if wfi.status is WorkflowStatus.PAUSED:
+    resumed_from_pause = wfi.status is WorkflowStatus.PAUSED
+    if resumed_from_pause:
         wfi = engine._kernel.unpause(wfi.id, ctx)
-    if wfi.status is not WorkflowStatus.RUNNING:
+    if wfi.status is not WorkflowStatus.RUNNING or resumed_from_pause:
         wfi = engine._kernel.advance_step(wfi.id, ctx, step_id=current_id)
     journal = engine._authority(run_id)
     session_id = current_session(None)[0]

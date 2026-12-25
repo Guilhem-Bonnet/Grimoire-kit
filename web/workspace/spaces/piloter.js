@@ -2062,6 +2062,9 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
           }
           preview.append(text('div', 'lbl', "Serait supprimé (rien ne l'est sans vous) :"), list);
         }
+        if (awaiting && result.removalsError) {
+          preview.append(text('div', 'lbl', `Impossible de lister ce qui serait supprimé (${result.removalsError}).`));
+        }
         if (result.nodes) preview.append(renderNodeList(result.nodes));
         if (result.backupPath) preview.append(text('div', 'lbl', `Sauvegarde : ${result.backupPath}`));
         // `proposals` est joint par le backend dès que le run les connaît —
@@ -2084,6 +2087,13 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
         if (result.ok && !awaiting) {
           kitRow.className = 'chip pill ok';
           kitRow.textContent = 'à jour';
+          const kitCell = kpi.querySelector('.kpi-item .kpi-val');
+          if (kitCell) {
+            kitCell.textContent = 'à jour';
+            kitCell.title = 'à jour';
+            const tile = kitCell.closest('.kpi-item');
+            if (tile) { tile.dataset.kind = 'word'; tile.dataset.tone = 'ok'; }
+          }
           if (behindBlock) { behindBlock.remove(); behindBlock = null; }
         }
         if (awaiting) {
