@@ -404,7 +404,7 @@
   .at-sheet { padding: var(--sp-4); }
 }
 /* Sur téléphone, l'inspecteur et le dock ne prennent aucune largeur : rien à replier, et une ligne rendue au document. */
-@media (max-width: 900px) { .at-test .at-width { display: none; } }
+@container canvas (max-width: 520px) { .at-test .at-width { display: none; } }
 @media (prefers-reduced-motion: reduce) { .at-phasebar, .at-link, .at-loop-todo { transition: none; animation: none; } }
 
 /* ── Lecture et navigation : plan du document, recherche, menu « Document » (lecture seule) ── */
