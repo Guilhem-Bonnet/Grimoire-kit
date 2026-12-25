@@ -12,8 +12,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
+from typer.testing import CliRunner
 
 from grimoire.cli import cmd_migrate
+from grimoire.cli.app import app
 from grimoire.core import layout
 
 LEGACY_CUSTOM = "_grimoire/_config/custom"
@@ -196,3 +198,16 @@ def test_a_file_the_kit_no_longer_ships_is_announced_as_removed(project: Path, m
     plan = cmd_migrate.plan_migration(project)
     assert [v.relative for v in plan.retired] == ["_grimoire/_memory/session-save.py"]
     assert len(plan.regenerate) == 2
+
+
+def test_the_plan_says_a_retired_file_is_removed_not_regenerated(project: Path, monkeypatch) -> None:
+    retired = project / "_grimoire" / "_memory" / "session-save.py"
+    retired.parent.mkdir(parents=True, exist_ok=True)
+    retired.write_text("session save", encoding="utf-8")
+    _as_kit_content(monkeypatch, retired)
+    monkeypatch.setenv("COLUMNS", "200")
+    result = CliRunner().invoke(app, ["migrate", str(project)])
+    text = " ".join(result.output.split())
+    assert result.exit_code == 0, result.output
+    assert "removed: the kit no longer writes it" in text
+    assert "0 kit file(s) will be regenerated, 1 no longer written by the kit will be removed" in text

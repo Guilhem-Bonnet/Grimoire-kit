@@ -5,8 +5,8 @@ Capacité produit rapatriée d'un hook d'atelier : produire un ``handoff-packet`
 SubagentStop, de façon **déterministe** — sans moteur LLM. Les champs dérivables
 de la capsule (``task_id``, ``summary``, ``evidence``, ``next_trigger``) sont
 remplis ; ceux qui exigent une analyse (``changes``, ``assumptions``, ``risks``,
-``memory_candidates``) sont marqués comme à enrichir (par ``context-summarizer``
-plus tard) plutôt qu'inventés. Le contrat est honoré, jamais défini ici.
+``memory_candidates``) sont marqués comme à compléter
+plus tard plutôt qu'inventés. Le contrat est honoré, jamais défini ici.
 """
 
 from __future__ import annotations
