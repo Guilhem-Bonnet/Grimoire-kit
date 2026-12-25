@@ -331,7 +331,8 @@ def test_une_decision_d_arbitrage_qui_reprend_le_worker_attend(tmp_path: Path) -
     assert outcome.status == "done"
 
 
-def test_la_reprise_apres_erreur_du_fournisseur_garde_la_tache_et_repart(tmp_path: Path) -> None:
+@pytest.mark.parametrize("frein", ["pause", "limite"])
+def test_la_reprise_apres_erreur_du_fournisseur_garde_la_tache_et_repart(tmp_path: Path, frein: str) -> None:
     root, host = make_repo(tmp_path), FakeHost()
     tr.write_policy(root)
     tid = tr.ready(TaskService(root))
@@ -342,13 +343,19 @@ def test_la_reprise_apres_erreur_du_fournisseur_garde_la_tache_et_repart(tmp_pat
              "message": {"role": "assistant", "content": [{"type": "text", "text": "API Error: 529 overloaded_error"}]}}
     path.write_text(json.dumps(error) + "\n", encoding="utf-8")
     host.bg[0].update(status="idle", state="done")
-    write_pause(root, mode=DRAIN, scope=SCOPE_PROJECT, actor="t", origin="human")
+    if frein == "pause":
+        write_pause(root, mode=DRAIN, scope=SCOPE_PROJECT, actor="t", origin="human")
+    else:
+        reach(root)
     for _ in range(3):
         tr.tick(root, host)
     task = TaskService(root).require(tid)
     assert bg(host) == 1 and task.status in (TaskState.CLAIMED, TaskState.RUNNING)
     assert TaskService(root).ledger.attempts(tid) == 0
-    (root / PAUSE_RELPATH).unlink()
+    if frein == "pause":
+        (root / PAUSE_RELPATH).unlink()
+    else:
+        lift(root)
     tr.tick(root, host)
     assert len(host.of("claude", "--bg", "--resume")) == 1
 
