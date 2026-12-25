@@ -54,8 +54,8 @@ def render_report(
     if failed_steps:
         console.print("\n[bold]Next actions:[/bold]")
         for step in failed_steps:
-            console.print(f"  [red]FAIL[/red] {step.step}: {step.detail}")
+            console.print(f"  [red]FAIL[/red] {step.step}: {escape(step.detail)}")
         for chk in checks:
             if not chk.passed and chk.remedy:
-                console.print(f"       remedy: [cyan]{chk.remedy}[/cyan]")
+                console.print(f"       remedy: [cyan]{escape(chk.remedy)}[/cyan]")
         console.print("  Run [cyan]grimoire doctor .[/cyan] for the full diagnosis.")

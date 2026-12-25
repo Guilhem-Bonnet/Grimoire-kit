@@ -16,6 +16,7 @@ from typing import Any, cast
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from grimoire.__version__ import __version__
@@ -442,7 +443,7 @@ def doctor(
         results.append({"name": name, "passed": passed, "detail": detail})
         if fmt != "json":
             tag = "[green]OK[/green]" if passed else "[red]FAIL[/red]"
-            console.print(f"  {tag}  {detail or name}")
+            console.print(f"  {tag}  {escape(detail or name)}")
 
     if fmt != "json":
         console.print(f"[bold]Grimoire Doctor[/bold] — grimoire-kit {__version__}")
@@ -708,7 +709,7 @@ def doctor(
         from importlib.metadata import PackageNotFoundError
         from importlib.metadata import version as pkg_version
 
-        for _use_case, pkg_name in (("qdrant", "qdrant-client"), ("ollama", "ollama"), ("mcp", "mcp")):
+        for _use_case, pkg_name in (("qdrant", "qdrant-client"), ("ollama", "ollama")):
             try:
                 ver = pkg_version(pkg_name)
                 _record(f"optional_{pkg_name}", passed=True, detail=f"Optional: {pkg_name} {ver}")
@@ -734,15 +735,15 @@ def doctor(
             results.append(entry)
             if fmt != "json":
                 if not chk.passed:
-                    console.print(f"  [red]FAIL[/red]  {chk.detail}")
+                    console.print(f"  [red]FAIL[/red]  {escape(chk.detail)}")
                 elif chk.level == "warn":
-                    console.print(f"  [yellow]WARN[/yellow]  {chk.detail}")
+                    console.print(f"  [yellow]WARN[/yellow]  {escape(chk.detail)}")
                 elif chk.level == "info":
-                    console.print(f"  [dim]○[/dim]  {chk.detail}")
+                    console.print(f"  [dim]○[/dim]  {escape(chk.detail)}")
                 else:
-                    console.print(f"  [green]OK[/green]  {chk.detail}")
+                    console.print(f"  [green]OK[/green]  {escape(chk.detail)}")
                 if chk.remedy and (not chk.passed or chk.level == "warn"):
-                    console.print(f"        [dim]remedy:[/dim] [cyan]{chk.remedy}[/cyan]")
+                    console.print(f"        [dim]remedy:[/dim] [cyan]{escape(chk.remedy)}[/cyan]")
 
     # 7bis. Agent freshness (issue #396) — jamais FAIL : une dette de dette
     # d'usage, pas une panne. L'absence de données (journal absent ou plus

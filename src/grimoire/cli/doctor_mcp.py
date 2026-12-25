@@ -7,11 +7,17 @@ serveurs stdio tournent sur le poste.
 
 from __future__ import annotations
 
+import json
+import os
+import shutil
+import subprocess
+import sysconfig
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 from grimoire.cli.env_checks import EnvCheck
+from grimoire.cli.updater import extras_install_hint
 from grimoire.core.safe_sources import Exclusion, describe_exclusions, exclusion_lines
 
 
@@ -112,6 +118,64 @@ def check_project_sources(target: Path) -> list[EnvCheck]:
         return []
     detail = f"{header} {', '.join(lines)}"
     return [EnvCheck("project_sources", passed=True, level="warn", detail=detail)]
+
+
+def launcher_name(command: str) -> str:
+    """Base executable name for *command*, lowercased and without extension."""
+    name = Path(command).name.lower()
+    for suffix in (".exe", ".cmd", ".bat"):
+        if name.endswith(suffix):
+            return name[: -len(suffix)]
+    return name
+
+
+#: Secondes laissées au serveur pour répondre à ``--help``. Au-delà, rien n'est prouvé : on avertit.
+BOOT_TIMEOUT = 10.0
+
+
+def check_grimoire_boot(target: Path, checks: list[EnvCheck]) -> list[EnvCheck]:
+    """Démarre le serveur ``grimoire`` déclaré : une commande qui existe peut planter à l'import."""
+    return [_boot(target, c) if c.name == "mcp_grimoire" and c.level == "ok" else c for c in checks]
+
+
+def _boot(target: Path, check: EnvCheck) -> EnvCheck:
+    from grimoire.hosts.hook_launcher import MCP_SCRIPT, expand_project_dir, path_without_active_venv
+
+    spec = json.loads((target / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]["grimoire"]
+    command = expand_project_dir(str(spec.get("command", "")).strip(), target)
+    # ``.mcp.json`` vient du dépôt : on n'exécute que le serveur du kit, jamais une commande quelconque.
+    if launcher_name(command) != MCP_SCRIPT:
+        return check
+    exe = shutil.which(command, path=path_without_active_venv()) or str(target / command)
+    env = {**os.environ, **{str(k): str(v) for k, v in (spec.get("env") or {}).items()}}
+    try:
+        done = subprocess.run(
+            [exe, *map(str, spec.get("args") or []), "--help"],
+            cwd=target, env=env, stdin=subprocess.DEVNULL, capture_output=True,
+            text=True, encoding="utf-8", errors="replace", timeout=BOOT_TIMEOUT, check=False,
+        )
+    except subprocess.TimeoutExpired:
+        detail = f".mcp.json : le serveur 'grimoire' n'a pas répondu en {BOOT_TIMEOUT:g} s, démarrage non vérifié"
+        return EnvCheck(check.name, passed=True, level="warn", detail=detail, remedy=f"essaie à la main : {exe} --help")
+    except OSError as exc:
+        cause = str(exc)
+    else:
+        if done.returncode == 0:
+            return EnvCheck(check.name, passed=True, level="ok", detail=f".mcp.json : le serveur 'grimoire' démarre ({exe})")
+        lines = done.stderr.strip().splitlines()
+        cause = lines[-1] if lines else f"code de sortie {done.returncode}"
+    return EnvCheck(
+        check.name, passed=False, level="fail", optional=False,
+        detail=f".mcp.json : le serveur 'grimoire' ne démarre pas : {cause}",
+        remedy=_repair(exe),
+    )
+
+
+def _repair(exe: str) -> str:
+    """La commande qui réinstalle le kit, seulement si *exe* est bien celui de cette installation."""
+    if Path(exe).resolve().parent != Path(sysconfig.get_path("scripts")).resolve():
+        return f"réinstalle grimoire-kit là où se trouve {exe} (uv tool, pipx ou pip)"
+    return extras_install_hint(["mcp"])
 
 
 def check_mcp_processes() -> EnvCheck:

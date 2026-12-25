@@ -1,0 +1,3 @@
+- fix(mcp): après `pip install grimoire-kit`, le serveur MCP déclaré par `grimoire init` démarre, sans extra à ajouter
+- fix(doctor): `doctor` et `up` lancent le serveur `grimoire` et disent la cause et la réparation s'il ne démarre pas ; les fichiers que `init` vient de créer sont reconnus comme ceux du kit
+- fix(cli): les conseils d'installation gardent leurs crochets à l'écran (`grimoire-kit[voice]`)

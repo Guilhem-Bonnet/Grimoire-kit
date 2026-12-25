@@ -9,7 +9,7 @@ audience: utilisateur
 ## Prérequis
 
 ```bash
-pip install grimoire-kit[mcp]
+pip install grimoire-kit   # le serveur MCP est compris
 ```
 
 ## Démarrage rapide

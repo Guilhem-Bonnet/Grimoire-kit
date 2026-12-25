@@ -233,6 +233,26 @@ class EmitResult:
 #: première synchronisation le migre sans conflit.
 _STAMP = re.compile(re.escape(MANAGED_MARKER) + r" sha256=([0-9a-f]{16})")
 
+#: Empreinte d'un fichier que le kit écrit dans le projet hors ``host sync`` : sans ``grimoire:managed``,
+#: il n'est jamais traité comme émis, mais ``doctor`` le reconnaît tant que personne n'y a touché.
+_SEED_STAMP = re.compile(r"\n<!-- grimoire:seed sha256=([0-9a-f]{16}) -->\n\Z")
+
+
+def seed_stamp(content: str) -> str:
+    """*content* suivi de son empreinte de graine."""
+    return f"{content}\n<!-- grimoire:seed sha256={_digest(content)} -->\n"
+
+
+def written_by_kit(text: str) -> bool:
+    """*text* porte une empreinte du kit qui correspond toujours à son contenu."""
+    if seed := _SEED_STAMP.search(text):
+        return _digest(text[: seed.start()]) == seed.group(1)
+    if block := _BLOCK.fullmatch(text):
+        return _block_body_digest(block.group(2)) == block.group(1)
+    found = _STAMP.search(text)
+    return found is not None and _digest(_unstamped(text)) == found.group(1)
+
+
 #: Bloc géré d'un fichier que l'utilisateur partage avec le kit (``AGENTS.md``,
 #: ``GEMINI.md``) : tout ce qui est hors des bornes lui appartient.
 BLOCK_BEGIN = "<!-- grimoire:begin sha256={digest} -->"

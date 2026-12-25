@@ -83,6 +83,8 @@ jobs:
               case "$p" in "$HOME"/*) ;; *) echo "$t hors du dossier utilisateur"; exit 1 ;; esac
             done
             [ -z "$VIRTUAL_ENV" ]
+            # Présent ne suffit pas : le serveur doit démarrer.
+            grimoire-mcp --help
             got="$(grimoire --version)"; echo "$got"
             [ "$got" = "grimoire-kit $EXPECTED" ]
           '
@@ -101,6 +103,9 @@ jobs:
             $c = Get-Command $t -ErrorAction Stop
             Write-Host "$t -> $($c.Source)"
           }
+          # Présent ne suffit pas : le serveur doit démarrer.
+          grimoire-mcp --help
+          if ($LASTEXITCODE -ne 0) { throw "grimoire-mcp ne démarre pas" }
           $got = (& grimoire --version | Out-String).Trim()
           Write-Host $got
           if ($got -ne "grimoire-kit $env:VERSION") { throw "version inattendue : $got" }

@@ -43,10 +43,7 @@ pipx install grimoire-kit
 python3 -m venv .venv && source .venv/bin/activate
 pip install grimoire-kit
 
-# Avec le support MCP (Model Context Protocol)
-pip install grimoire-kit[mcp]
-
-# Toutes les extensions (MCP + Qdrant + Ollama)
+# Toutes les extensions (le serveur MCP est déjà dans l'installation simple)
 pip install grimoire-kit[all]
 ```
 
@@ -331,7 +328,7 @@ for agent in project.status().agents:
 
 ## Serveur MCP
 
-Si vous avez installé `grimoire-kit[mcp]` :
+Il est livré avec l'installation simple :
 
 ```bash
 grimoire-mcp

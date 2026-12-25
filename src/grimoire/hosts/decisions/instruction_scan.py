@@ -233,9 +233,15 @@ def _git_dirty_or_untracked(project_root: Path, relpaths: list[str]) -> set[str]
 
 
 def classify_instruction_file(path: Path, *, project_root: Path, dirty: set[str] | None, raw: bytes) -> Classification:
-    """``kit-owned`` (digest du catalogue), ``project-owned`` (suivi et propre), sinon ``unrecognised``."""
+    """``kit-owned`` (catalogue ou empreinte intacte), ``project-owned`` (suivi et propre), sinon ``unrecognised``."""
     catalog = load_catalog()
     if hashlib.sha256(raw).hexdigest() in catalog or normalised_digest(raw) in catalog:
+        return "kit-owned"
+    from grimoire.hosts.emitters.base import written_by_kit
+
+    # Un fichier rendu pour ce projet n'est dans aucun catalogue. Un motif repéré reste jugé comme avant.
+    text = raw.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    if written_by_kit(text) and not find_patterns(text):
         return "kit-owned"
     if dirty is None:
         return "unrecognised"
