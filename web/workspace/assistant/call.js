@@ -56,6 +56,7 @@ export function createCall({ session, voice, place, send, onChange, onEnd, onTro
   function begin() {
     const { thread, queued } = session.state;
     player.stop();
+    voice.forget(); // une transcription demandée avant cet appel ne s'y invite pas
     told = thread.busy ? null : lastExchange(thread);
     sentAfter = queued ? thread.exchanges.length : null;
     const asked = firstAsk(thread);

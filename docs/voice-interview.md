@@ -4,27 +4,18 @@ audience: utilisateur
 
 # Vocal : questions et entretien de cadrage
 
-Cette page décrit le comportement de la boîte vocale quand l'orchestrateur pose une question (lot V4).
+Cette page décrit ce que la page « Assistant » du cockpit montre quand l'orchestrateur pose une question.
 
-## Ce que la boîte affiche
+## Ce que la page affiche
 
-- Une question de l'orchestrateur est un message distinct, marqué « Question », en tête de la boîte tant
-  qu'elle n'a pas de réponse. Un compte rendu suivant ne la remplace jamais.
-- Le cockpit affiche le texte complet d'origine de la question, avec la raison pour laquelle elle vous
-  revient. Le texte parlé (bref, sans code ni chemin) ne sert qu'à l'audio.
-- La raison pour laquelle la question vous revient est placée avant le texte. Si la question est trop longue
-  (plus de 4000 caractères), seule la question est coupée, avec la marque « texte tronqué : la question complète
-  est dans le fil », et aucune option n'est cliquable.
-- Les boutons d'option n'apparaissent que lorsque le texte est entièrement visible (non replié, ou déplié par
-  « Tout afficher »). Une option contenant un caractère de contrôle ou de direction, coupée à 200 caractères, ou
-  au-delà de huit options, n'a pas de bouton : la boîte indique « N autres options dans le fil ».
-- Une question est réservée à l'humain sauf si le serveur dit explicitement le contraire.
-- Un clic sur une option ne répond pas : il cible la question dans le fil et préremplit la saisie. L'envoi
-  reste un geste explicite.
-- Une question de catégorie réservée à l'humain (permission, fusion, action destructive) n'a aucune option
-  cliquable dans la boîte : elle se traite dans le fil.
-- Au-delà de vingt questions sans réponse, la plus ancienne quitte la boîte ; elle reste dans le fil, et la boîte
-  indique combien.
+- Une question de l'orchestrateur est une carte : son texte d'origine, la raison pour laquelle elle vous
+  revient, et le choix recommandé quand il y en a un. « Écouter » la dit à voix haute ; le texte parlé
+  (bref, sans code ni chemin) ne sert qu'à l'audio.
+- Une question réservée à l'humain (permission, fusion, action destructive) n'a aucun bouton d'option : les
+  choix se lisent, et la réponse s'écrit avec « Répondre avec mes mots ». Une question est réservée sauf si le
+  serveur dit explicitement le contraire.
+- Sinon, un clic sur une option l'envoie comme réponse.
+- Pendant un appel, la carte ferme le micro ; il se rouvre une fois la demande tranchée à l'écran.
 
 ## Entretien de cadrage
 
@@ -32,5 +23,6 @@ Cette page décrit le comportement de la boîte vocale quand l'orchestrateur pos
 - Un message de la personne pendant un entretien marque les questions d'entretien en attente comme répondues,
   à l'affichage seulement : rien n'est consigné dans le cadrage par ce geste. C'est l'orchestrateur qui consigne
   la réponse transcrite avec `grimoire cadrage interview answer`.
-- L'état des angles (ouvert, couvert, écarté) vient de `GET voice/interview`, en lecture seule. Un état
+- L'état des angles (ouvert, couvert, écarté) se lit par `GET voice/interview`, en lecture seule ; la page ne
+  l'affiche pas. Un état
   d'entretien illisible, de plus de 1 Mio, hors du projet ou qui n'est pas un fichier ordinaire (lien, FIFO, périphérique) donne une ligne d'erreur, sans jamais bloquer. Seuls les dossiers à nom de chantier sûr qui portent un `entretien.json` comptent dans la limite de cinquante.

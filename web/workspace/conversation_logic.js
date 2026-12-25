@@ -176,10 +176,12 @@ export function step(model, event) {
       if (m.mode === 'ask' && event.text) return { model: holding(m, now), effects: [] };
       if (m.mode !== 'transcribe' && m.mode !== 'listen') return none;
       if (event.text === null) return { model: closed(m, 'error'), effects: [{ do: 'close', reason: 'error' }] };
-      if (String(event.text).trim()) return { model: to(m, 'review', now, { empties: 0 }), effects: [] };
+      // En quittant l'écoute le micro se ferme : sans cela, il garderait ce qui se dit pendant « Je réfléchis ».
+      const shut = m.mode === 'listen' ? [{ do: 'abort-recording' }] : [];
+      if (String(event.text).trim()) return { model: to(m, 'review', now, { empties: 0 }), effects: shut };
       const empties = m.empties + 1;
       if (empties >= EMPTY_LIMIT) return { model: closed(m, 'silence'), effects: [{ do: 'close', reason: 'silence' }] };
-      return { model: listening({ ...m, empties }, now), effects: [{ do: 'record' }] };
+      return { model: listening({ ...m, empties }, now), effects: [...shut, { do: 'record' }] };
     }
     case 'sent': {
       // Un message parlé d'avant l'envoi n'est pas la réponse : on ne retient que ce qui arrive ensuite.

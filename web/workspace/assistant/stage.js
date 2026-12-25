@@ -127,7 +127,9 @@ export function createStage(mascot, call) {
         ...(end ? [el('p', { class: 'as-remark', text: end })] : []));
       cost.textContent = thread.busy ? '' : bill(exchange, billing);
       hear.show(thread.busy ? null : exchange.voice);
-      const aloud = phrase || (thread.busy ? '' : lines.textContent);
+      // À la fin, la réponse et ce qui a mal tourné : un échec ne se voit pas seulement.
+      const aloud = phrase || (thread.busy ? '' : [lines.textContent, ...[...remarks.children].map((node) => node.textContent)]
+        .filter(Boolean).join(' '));
       if (aloud && spoken.textContent !== aloud) spoken.textContent = aloud;
     },
   };

@@ -15,6 +15,8 @@
 .as > [hidden], .as [hidden] { display: none; }
 /* La dernière ligne garde la place de sa phrase : sur un petit écran la page défile plutôt que de la poser sur les boutons. */
 .as[data-view="home"] { grid-template-rows: auto minmax(110px, 1fr) auto auto auto minmax(min-content, .7fr); overflow-y: auto; }
+/* Le choix du projet n’a pas d’en-tête : la mascotte prend la première rangée. */
+.as[data-view="choose"] { grid-template-rows: minmax(160px, 1fr) auto auto .7fr; overflow-y: auto; }
 /* Pendant l'échange, si la place manque, le texte cède le premier, puis la demande défile : la barre du bas reste entière. */
 .as:is([data-view="call"], [data-view="reading"]) { display: flex; flex-direction: column; align-items: center; }
 .as > * { flex: none; }

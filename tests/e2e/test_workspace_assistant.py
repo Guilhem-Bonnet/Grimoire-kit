@@ -222,7 +222,7 @@ def test_sans_assistant_la_page_propose_ceux_de_la_machine(browser: Browser, coc
 
     page.route("**/chat/hosts*", answer)
     page.goto(f"{cockpit}/workspace/index.html")
-    expect(page.get_by_role("heading", name="Je n’ai pas encore de voix ici.")).to_be_visible()
+    expect(page.get_by_role("heading", name="Je n’ai personne pour te répondre ici.")).to_be_visible()
     expect(page.get_by_role("button", name="Parler avec Codex")).to_be_visible()
     expect(page.locator(".as-talk")).to_be_hidden()
     page.wait_for_timeout(2900)
@@ -313,3 +313,49 @@ def test_un_projet_sans_grimoire_le_dit_et_mene_au_guide(browser: Browser, page:
     context.close()
     line.get_by_role("link", name="Voir comment démarrer").click()
     expect(page).to_have_url(re.compile(r"#a-traiter\?view=demarrer$"))
+
+
+def test_un_double_clic_n_accorde_pas_la_demande_suivante(page: Page) -> None:
+    page.locator(".as-input").fill("fais-moi deux accords")
+    page.keyboard.press("Enter")
+    command = page.locator(".as-ask [data-role=command]")
+    trust = page.get_by_role("button", name="Oui, j'ai confiance")
+    expect(trust.or_(command)).to_be_visible(timeout=15_000)
+    if trust.is_visible():
+        trust.click()
+    expect(command).to_have_text("ls", timeout=15_000)
+    allow = page.locator(".as-ask [data-decision=allow_once]")
+    box = allow.bounding_box()
+    assert box
+    at = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.click(*at)
+    expect(command).to_have_text("rm -rf photos", timeout=15_000)
+    box = allow.bounding_box()
+    assert box
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)  # la carte vient d'apparaître
+    page.wait_for_timeout(500)
+    expect(command).to_have_text("rm -rf photos")
+    expect(allow).to_be_enabled()
+    page.wait_for_timeout(500)
+    allow.click()
+    expect(page.locator(".as-ask")).to_have_count(0)
+
+
+def test_une_demande_et_un_echec_s_annoncent_et_le_clavier_ne_se_perd_pas(page: Page) -> None:
+    announced = page.locator(".as [role=status]")
+    _say(page, "demande ta permission")
+    expect(page.locator(".as-ask")).to_be_visible(timeout=15_000)
+    page.locator(".as-ask [data-decision=reject]").press("Enter")
+    expect(page.locator(".as-ask")).to_have_count(0)
+    expect(page.locator(".as-input")).to_be_focused()
+
+    page.locator(".as-input").fill("demande ta permission")
+    page.keyboard.press("Enter")
+    page.locator(".as-input").fill("pendant ce temps j'écris")
+    expect(page.locator(".as-ask")).to_be_visible(timeout=15_000)
+    expect(announced.filter(has_text="Je voudrais modifier notes.md")).to_have_count(1)
+    page.locator(".as-ask [data-decision=reject]").click()
+    expect(page.locator(".as-ask")).to_have_count(0)
+
+    _say(page, "meurs maintenant")
+    expect(announced.filter(has_text="Ça n’a pas marché")).to_have_count(1, timeout=15_000)

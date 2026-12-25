@@ -7,11 +7,20 @@ import { el, listenButton } from './dom.js';
 import { wants } from './phrases.js';
 import { firstAsk } from './thread.js';
 
-/** `inOwnWords(question)` : la personne préfère écrire sa réponse ; `call` : ce qui se dit à voix haute. */
-export function createAsks({ inOwnWords, call }) {
+/** Une carte qui en remplace une autre à peine tranchée n'a pas encore été lue : ses boutons attendent ce temps-là. */
+const READ_MS = 600;
+
+/**
+ * `inOwnWords(question)` : la personne préfère écrire sa réponse ; `call` : ce qui se dit à voix haute ; `onDone()` : plus
+ * rien à trancher après une réponse donnée au clavier.
+ */
+export function createAsks({ inOwnWords, call, onDone }) {
   const element = el('div', { class: 'as-asks' });
+  const said = el('p', { class: 'sr-only', role: 'status' }); // la demande qui arrive sans prendre le focus
   const hear = listenButton(call);
   let shown = '';
+  let replacing = false; // la prochaine carte arrive après un clic : elle n'a pas encore été lue
+  let byKeyboard = false;
 
   /** Une carte et ses boutons ; `send` part au clic, et un échec se dit sur la carte, qui reste ouverte. */
   function card(title, details, answers, more) {
@@ -19,9 +28,12 @@ export function createAsks({ inOwnWords, call }) {
     const buttons = answers.map(({ name, main, send, data }) => el('button', {
       type: 'button', class: `btn${main ? ' pri' : ''}`, text: name, ...data,
       on: {
-        async click() {
+        async click(event) {
+          replacing = true;
+          byKeyboard = event.detail === 0;
           for (const button of buttons) button.disabled = true;
           try { await send(); } catch (error) {
+            replacing = false;
             for (const button of buttons) button.disabled = false;
             result.textContent = `Ta réponse n’est pas partie : ${error.message}`;
           }
@@ -51,13 +63,24 @@ export function createAsks({ inOwnWords, call }) {
     const answers = (reserved ? [] : options).map((option) => ({
       name: option, main: option === question.recommended, send: () => api.chatSend(option, target),
     }));
-    answers.push({ name: 'Répondre avec mes mots', send: async () => { shown = ''; inOwnWords(question); } });
-    const details = [question.kept, reserved && options.length && `Choix proposés : ${options.join(', ')}`];
+    answers.push({ name: 'Répondre avec mes mots', send: async () => { shown = ''; byKeyboard = false; replacing = false; inOwnWords(question); } });
+    const details = [question.kept, reserved && options.length && `Choix proposés : ${options.join(', ')}`,
+      question.recommended && `Recommandé : ${question.recommended}`];
     return card(question.text, details.filter(Boolean).map((text) => el('p', { text })), answers, more);
+  }
+
+  /** Retient un instant les boutons d'une carte apparue là où la personne vient de cliquer, même longtemps après. */
+  function holdBack(shownCard) {
+    if (!replacing) return;
+    replacing = false;
+    const buttons = [...shownCard.querySelectorAll('.as-ask-answers button')];
+    for (const button of buttons) button.disabled = true;
+    setTimeout(() => { for (const button of buttons) button.disabled = false; }, READ_MS);
   }
 
   return {
     element,
+    said,
     /** Montre la première demande ; `mayFocus()` dit si elle peut prendre le focus sans couper la personne. */
     render(thread, mayFocus) {
       const { permissions, questions } = thread;
@@ -68,7 +91,13 @@ export function createAsks({ inOwnWords, call }) {
       if (key === shown) return;
       shown = key;
       element.replaceChildren(...(asked ? [permissions.length ? permissionCard(asked, more) : questionCard(asked, more)] : []));
-      if (asked && mayFocus()) element.firstElementChild.focus({ preventScroll: true });
+      const next = element.firstElementChild;
+      if (next) holdBack(next);
+      const focused = next && mayFocus();
+      if (focused) next.focus({ preventScroll: true });
+      else if (!next && byKeyboard) onDone(); // le bouton pressé a disparu : le clavier ne se perd pas
+      if (!next) byKeyboard = false;
+      said.textContent = next && !focused ? next.getAttribute('aria-label') : '';
     },
   };
 }

@@ -21,6 +21,7 @@ import {
 } from './conversation_logic.js';
 
 const POLL_MS = 100;
+const START_GRACE_MS = 2000;
 const registry = new Set();
 let shortcutBound = false;
 let startedAt = -1e9; // le dernier démarrage, pour ne pas confondre l'invite du micro avec une perte de focus
@@ -52,8 +53,10 @@ function bindShortcut() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) lost(); });
   // L'invite d'autorisation du micro prend le focus le temps d'y répondre : la fenêtre qui s'ouvre n'arrête pas le mode.
   window.addEventListener('blur', () => {
-    if (asking || performance.now() - startedAt < 2000) return;
-    lost();
+    if (asking) return; // `record()` revérifie le focus une fois le micro ouvert
+    const early = START_GRACE_MS - (performance.now() - startedAt);
+    if (early <= 0) lost();
+    else setTimeout(() => { if (!asking && !document.hasFocus()) lost(); }, early); // partie pour de bon ?
   });
 }
 
@@ -213,6 +216,8 @@ export function createConversation({
     api.event({ type: 'start', ...(call ? { call: true, ...call.begin() } : { read: Boolean(firstRead()) }) });
     clearInterval(timer);
     timer = setInterval(() => {
+      // Avant le reste : derrière une fenêtre ni « Attends » ni le compte à rebours ne se voient, rien ne doit partir.
+      if (call && document.querySelector('dialog[open]')) { api.stop('dialog'); return; }
       if (micOpen) api.event({ type: 'level', level: sampleLevel() });
       api.event({ type: 'tick' });
     }, POLL_MS);

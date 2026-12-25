@@ -21,7 +21,6 @@ import { createAssistant } from './atelier-assistant.js';
 import { stable } from './atelier-focus.js';
 import { createHistory } from './atelier-historique.js';
 import { createLoopPanel, phaseState, progressCell, waitingBadges } from './atelier-avancement.js';
-import { currentChatTarget } from '../api.js';
 import { setAtelierContext, setAtelierOutline } from '../atelier-context.js';
 import { createNotifier } from './atelier-notify.js';
 import { createRefs, flash } from './atelier-liens.js';
@@ -503,7 +502,10 @@ function documentView(ctx, root, slug, doc, phaseFocus, chantiers = null) {
   const narrow = () => root.clientWidth < WIDE_MIN;
   // Lot 5 : le chat sait quel chantier est ouvert (et quelle phase) ; la barre de l'assistant guide le cadrage.
   const tellAssistant = () => setAtelierContext({
-    slug, phase: focusId, titre: doc.chantier.titre, project: ctx.scope.all ? currentChatTarget() : ctx.host.project,
+    slug, phase: focusId, titre: doc.chantier.titre,
+    // Le projet que l'Atelier affiche. En vue globale il n'y en a pas de courant : les lectures vont au projet servi, que
+    // `status` nomme ; celui choisi dans l'Assistant n'y est pour rien.
+    project: ctx.host.project || ctx.host.status?.project || ctx.host.status?.slug,
   });
   tellAssistant();
   // Le document suit son fichier : l'empreinte que porte chaque réponse du pouls de l'assistant décide (voir `atelier-synchro.js`).

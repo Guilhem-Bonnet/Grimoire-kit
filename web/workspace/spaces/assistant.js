@@ -43,7 +43,7 @@ async function chooseProject(canvas, ctx) {
   if (projects.length === 1) { setChatTarget(projects[0].slug); return true; }
   const pick = (slug) => { setChatTarget(slug); converse(canvas, ctx); };
   const mascot = createMascot(ctx.signal);
-  canvas.replaceChildren(el('section', { class: 'as', 'data-view': 'home', 'aria-label': 'Assistant' },
+  canvas.replaceChildren(el('section', { class: 'as', 'data-view': 'choose', 'aria-label': 'Assistant' },
     el('div', { class: 'as-face' }, mascot.element),
     el('div', { class: 'as-hello' }, el('h2', { text: projects.length ? 'On parle de quel projet ?' : 'Il n’y a pas encore de projet ici.' })),
     el('div', { class: 'as-starters' }, ...(projects.length
@@ -67,6 +67,7 @@ async function sayWhichProject(label, ctx, slug) {
 function converse(canvas, ctx) {
   const slug = ctx.scope.all ? currentChatTarget() : ctx.host.project;
   const mascot = createMascot(ctx.signal);
+  session.enter(slug); // d'abord : la saisie lit le brouillon de ce projet, pas celui d'avant
   const about = createAbout({ project: () => slug, onRemove: () => { composer.focus(); draw(); } });
   const composer = createComposer({
     session, readOnly: () => ctx.host.readOnly, about, onActivity: draw, onTrouble: (text) => { trouble = text; draw(); },
@@ -74,7 +75,7 @@ function converse(canvas, ctx) {
   const { call } = composer;
   const stage = createStage(mascot.element, call);
   const who = createWho({ onChange: draw, voiceMissing: call.missing });
-  const asks = createAsks({ inOwnWords: composer.aim, call });
+  const asks = createAsks({ inOwnWords: composer.aim, call, onDone: () => composer.focus() });
   const history = createHistory({ session, billing: who.billing });
 
   const review = el('button', { type: 'button', class: 'btn', text: 'Notre échange', on: { click: history.open } });
@@ -87,7 +88,7 @@ function converse(canvas, ctx) {
   const starters = el('div', { class: 'as-starters' }, ...STARTERS.map(([name, text]) => el('button', {
     type: 'button', class: 'btn', text: name, on: { click: () => composer.suggest(text) },
   })));
-  const nobody = el('div', { class: 'as-hello' }, el('h2', { text: 'Je n’ai pas encore de voix ici.' }),
+  const nobody = el('div', { class: 'as-hello' }, el('h2', { text: 'Je n’ai personne pour te répondre ici.' }),
     el('p', { text: 'Il me faut un assistant installé sur cette machine, comme Claude Code.' }), el('div', { class: 'as-starters' }));
   const news = el('div', { class: 'as-news' });
   const guide = remarkWithLink('Grimoire n’est pas installé dans ce projet.', 'Voir comment démarrer', '#a-traiter?view=demarrer');
@@ -100,7 +101,7 @@ function converse(canvas, ctx) {
   const foot = el('p', { class: 'as-foot', role: 'status' });
   const root = el('section', { class: 'as', 'aria-label': 'Assistant' },
     el('header', { class: 'as-top' }, who.pill, el('div', { class: 'as-top-more' }, whom || null, otherProject || null, review, restart), guide, news),
-    stage.face, hello, nobody, stage.text, asks.element, composer.element, starters, foot, stage.spoken, who.element, history.element);
+    stage.face, hello, nobody, stage.text, asks.element, asks.said, composer.element, starters, foot, stage.spoken, who.element, history.element);
 
   let wasAnswering = false;
   let trouble = ''; // ce qui n'a pas marché : « Nouvelle conversation », une lecture à voix haute
@@ -118,7 +119,8 @@ function converse(canvas, ctx) {
     if (ctx.host.readOnly) return 'Lecture seule : tu peux relire notre échange, pas m’écrire.';
     const limit = limitNotice(thread.limits);
     if (limit) return limit;
-    const asleep = thread.agent === 'asleep' && !thread.busy && call.line().mode === 'off';
+    // Sans champ à l'écran, « quand tu m'écris » n'aurait pas de sens.
+    const asleep = thread.agent === 'asleep' && !thread.busy && call.line().mode === 'off' && !who.isMissing();
     return asleep ? `Rien ne tourne. Je ne démarre que quand tu m’écris${call.available() ? ' ou me parles' : ''}.` : '';
   }
 
@@ -167,7 +169,7 @@ function converse(canvas, ctx) {
     composer.release();
     session.leave();
   }, { once: true });
-  session.enter(slug);
+  draw();
   who.refresh();
   sayIfNotInstalled(guide, ctx, slug);
   if (whom) sayWhichProject(whom, ctx, slug);

@@ -24,10 +24,12 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Browser, Page, expect
 
+from grimoire.core.chantiers import new_chantier
 from grimoire.missions import mandate as md
 from grimoire.missions.autopilot import AutopilotStore
 from grimoire.missions.mandate import MandateRequest, MandateStore
 from grimoire.missions.schemas import ORIGIN_HUMAN
+from grimoire.tools import workspace_atelier
 
 from .conftest import open_scope_all
 
@@ -180,6 +182,12 @@ def test_la_conversation_de_la_vue_globale_n_ecrit_a_personne_tant_que_le_projet
     expect(page.get_by_role("heading", name="On parle de quel projet ?")).to_be_visible()
     expect(page.locator(".as-input")).to_have_count(0)
     _capture(page, "pilotage-globale-04-assistant-sans-projet")
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.emulate_media(color_scheme="dark")
+    assert page.locator(".as .mascot").bounding_box()["height"] > 100, "sur l'écran de choix aussi, la mascotte se voit"
+    _capture(page, "pilotage-globale-04b-assistant-sans-projet-telephone-sombre")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.emulate_media(color_scheme="light")
     assert chat_requests == [], chat_requests
 
     page.get_by_role("button", name="projet-beta").click()
@@ -216,3 +224,51 @@ def test_deux_onglets_sur_deux_projets_parlent_chacun_au_sien(
             assert len(urls) == 1 and f"project={slug}" in urls[0], sent
     finally:
         context.close()
+
+
+def _talk_to(page: Page, slug: str) -> None:
+    page.evaluate("() => window.GrimoireWorkspace.goto('assistant')")
+    change = page.get_by_role("button", name="Changer de projet")
+    expect(page.get_by_role("button", name=slug).or_(change)).to_be_visible()
+    if change.is_visible():
+        change.click()
+    page.get_by_role("button", name=slug).click()
+    expect(page.locator(".as-whom")).to_have_text(f"Tu parles à « {slug} »")
+
+
+def test_ce_qui_est_ecrit_pour_un_projet_ne_passe_pas_a_l_autre(page_globale: Page) -> None:
+    page = page_globale
+    open_scope_all(page, "#flotte")
+    _talk_to(page, "projet-alpha")
+    page.locator(".as-input").fill("pour alpha seulement")
+    _talk_to(page, "projet-beta")
+    expect(page.locator(".as-input")).to_have_value("")
+    _talk_to(page, "projet-alpha")
+    expect(page.locator(".as-input")).to_have_value("pour alpha seulement")
+
+
+def test_le_chantier_de_l_atelier_n_est_pas_prete_a_un_autre_projet(
+    page_globale: Page, served_globale: dict[str, object]
+) -> None:
+    """En vue globale l'Atelier montre le projet servi : son chantier ne se dit ni ne part à un autre."""
+    roots = served_globale["roots"]
+    for name in ("alpha", "beta"):
+        context = roots[name] / "project-context.yaml"  # type: ignore[index]
+        context.write_text(f"project:\n  name: {name}\n", encoding="utf-8")
+        workspace_atelier.set_atelier(roots[name], True)  # type: ignore[index]
+    slug = new_chantier(roots["alpha"], "Refaire la page des photos").slug  # type: ignore[index]
+    page = page_globale
+    open_scope_all(page, "#flotte")
+    _talk_to(page, "projet-beta")
+    page.evaluate("(slug) => window.GrimoireWorkspace.goto('atelier', { chantier: slug })", slug)
+    expect(page.locator("#canvas")).to_contain_text("Refaire la page des photos", timeout=15_000)
+    page.evaluate("() => window.GrimoireWorkspace.goto('assistant')")
+    expect(page.locator(".as-whom")).to_have_text("Tu parles à « projet-beta »")
+    expect(page.locator(".as-about")).to_be_hidden()
+    _talk_to(page, "projet-alpha")  # le projet que l'Atelier affiche : là, le chantier se dit et part
+    expect(page.locator(".as-about")).to_contain_text("Refaire la page des photos")
+    page.locator(".as-input").fill("rends-la plus rapide")
+    with page.expect_request(lambda r: "/chat/send" in r.url) as sent:
+        page.locator(".as-input").press("Enter")
+    assert "project=projet-alpha" in sent.value.url
+    assert sent.value.post_data_json["chantier"]["slug"] == slug

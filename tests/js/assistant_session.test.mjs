@@ -124,3 +124,34 @@ test('un flux refusé se rouvre, et la page le dit en attendant', () => {
   live().handlers.open();
   assert.equal(session.state.lost, false);
 });
+
+test('deux messages écrits pendant une réponse partent tous les deux', async () => {
+  startTurn();
+  await session.say('garde les photos de 2019');
+  await session.say('et trie-les par date');
+  endTurn();
+  assert.deepEqual(sent.map(([text]) => text), ['garde les photos de 2019\n\net trie-les par date']);
+});
+
+test('changer de projet garde à chacun son brouillon et son message en attente', async () => {
+  startTurn();
+  await session.say('suite pour le premier');
+  session.state.draft = 'brouillon du premier';
+  session.leave();
+  session.enter('autre');
+  assert.equal(session.state.draft, '');
+  assert.equal(session.state.returned, null);
+  session.leave();
+  session.enter('projet');
+  assert.equal(session.state.draft, 'brouillon du premier');
+  assert.equal(session.state.returned.text, 'suite pour le premier');
+});
+
+test('tant qu’une question attend, le flux reste ouvert, et se ferme quand elle est tranchée', () => {
+  live().push({ type: 'question', task_id: 't', question_id: 'q', text: 'Bleu ?', seq: 1 });
+  session.leave();
+  assert.equal(live().closed, false);
+  live().push({ type: 'question_resolved', task_id: 't', question_id: 'q', seq: 2 });
+  assert.equal(live().closed, true);
+});
+

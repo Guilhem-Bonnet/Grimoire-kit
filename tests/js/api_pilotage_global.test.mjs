@@ -56,12 +56,12 @@ test('le chat n’a aucune cible tant que la personne n’en a pas choisi une', 
   await assert.rejects(api.chatSend('bonjour'), /Tous les projets/);
   await assert.rejects(api.chatCancel(), /Tous les projets/);
   assert.equal(writes().length, 0);
-  assert.ok(!api.chatStreamUrl(true).includes('project='));
+  assert.ok(!api.chatStreamUrl().includes('project='));
 });
 
 test('le chat vise le projet choisi, et lui seul : flux, envoi, arrêt, hôte', async () => {
   setChatTarget('projet-b');
-  assert.ok(api.chatStreamUrl(true).includes('project=projet-b'));
+  assert.ok(api.chatStreamUrl().includes('project=projet-b'));
   await api.chatSend('bonjour');
   await api.chatCancel();
   assert.equal(writes().length, 2);

@@ -240,27 +240,6 @@ function put(path, body) {
   return request(path, { method: 'PUT', body: JSON.stringify(body || {}) });
 }
 
-// ── Nom d'un projet du registre, pour nommer la cible dans l'UI ─────────────
-//
-// Plus de modale de confirmation nommée depuis le lot 5 (2026-11-12) : tout
-// projet enrôlé se pilote comme le projet d'ouverture. Ce cache ne sert plus
-// qu'à afficher un nom lisible (chat, bandeaux).
-const projectNames = new Map();
-
-export async function projectName(slug) {
-  if (projectNames.has(slug)) return projectNames.get(slug);
-  let name = slug;
-  try {
-    const payload = await api.projects();
-    const entry = (payload.projects || []).find((p) => p.slug === slug);
-    if (entry && entry.name) name = entry.name;
-  } catch {
-    // Le registre illisible n'empêche pas de nommer la cible : le slug suffit.
-  }
-  projectNames.set(slug, name);
-  return name;
-}
-
 /** Amorçage : résout l'hôte et le projet ciblé. À appeler une fois. */
 export async function boot() {
   const params = new URLSearchParams(location.search);
@@ -354,7 +333,7 @@ export const api = {
   // Chat de l'orchestrateur (ACP2). Le flux passe par `EventSource` (pas par `fetch`) : seule
   // l'URL vit ici, avec la même cible que toute lecture. Un message est un tour humain : le
   // cockpit le relaie à l'agent et n'écrit rien lui-même (ADR-007).
-  chatStreamUrl: (resume) => withProject(WS + 'chat/stream' + (resume ? '?resume=1' : '')),
+  chatStreamUrl: () => withProject(WS + 'chat/stream'),
   chatSend: (text, answerTo, { dictation = false, tokens = [], chantier = null } = {}) =>
     post(WS + 'chat/send', {
       text,

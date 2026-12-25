@@ -6,7 +6,7 @@ import { el } from './dom.js';
 /** `project()` : le projet à qui l'on parle ; `onRemove()` : redessiner. */
 export function createAbout({ project, onRemove }) {
   const title = el('strong');
-  const remove = el('button', { type: 'button', class: 'as-link', text: 'Enlever', 'aria-label': 'Ne plus parler de ce chantier',
+  const remove = el('button', { type: 'button', class: 'as-link', text: 'Enlever', 'aria-label': 'Enlever ce chantier de la conversation',
     on: { click: () => { setAtelierContext(null); onRemove(); } } });
   const element = el('p', { class: 'as-about', hidden: true }, el('span', {}, 'On parle de : ', title), remove);
 

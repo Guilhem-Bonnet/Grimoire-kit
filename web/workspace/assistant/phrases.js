@@ -1,6 +1,8 @@
 // Les mots de l'assistant : ce qu'il fait, ce qu'il demande, ce que ça a coûté. Des phrases simples, à la première
 // personne. Aucun DOM : chaque phrase se teste.
 
+import { VOICE_OFF } from '../voice.js';
+
 /** Au-delà, la question est grosse, et il le dit. */
 export const LONG_THOUGHT_S = 12;
 
@@ -74,13 +76,15 @@ export function onCall({ mode, left = 0, again = false, micOpen = false }) {
 const HUNG_UP = {
   focus: 'J’ai raccroché quand tu as quitté la fenêtre : le micro ne reste pas ouvert sans toi.',
   silence: 'J’ai raccroché : je n’entendais plus rien.',
+  dialog: 'J’ai raccroché quand une fenêtre s’est ouverte : rien ne part derrière elle.',
 };
 
 /** Pourquoi l'appel s'est fini, quand ce n'est pas la personne qui a raccroché. */
 export const hungUp = (reason) => HUNG_UP[reason] || '';
 
 /** Pourquoi « Parler » n'est pas proposé. `reason` vient du serveur : elle dit aussi quoi faire sur cette machine. */
-export const noVoice = (reason) => `Tu ne peux pas encore me parler à voix haute : ${reason}.`;
+export const noVoice = (reason) => `Tu ne peux pas encore me parler à voix haute : ${reason}.${reason === VOICE_OFF
+  ? ' Pour l’activer, demande-moi de le faire, ou écris « interaction.mode: voice » dans son fichier project-context.yaml.' : ''}`;
 
 const STOPS = {
   cancelled: 'Tu m’as arrêté.',

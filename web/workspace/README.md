@@ -383,7 +383,7 @@ n'a rien écrit ni dit ; la page le dit. Le serveur est décrit dans la section 
 |---|---|
 | `thread.js` | les événements du serveur deviennent un état ; aucun DOM |
 | `phrases.js` | les mots de l'assistant : ce qu'il fait, ce qu'il demande, ce que ça a coûté ; aucun DOM |
-| `session.js` | le flux, unique ; un message écrit pendant une réponse attend son tour ; quitter la page ne coupe rien |
+| `session.js` | le flux, unique ; les messages écrits pendant une réponse attendent leur tour, ensemble ; quitter la page ne coupe rien, et le flux reste ouvert tant qu'une demande attend |
 | `mascot.js` | la goutte et son humeur, déduite de l'état ; ses mouvements sont dans `assistant.css` |
 | `about.js` | « On parle de : … » : le chantier ouvert dans l'Atelier, qui part avec le message tant qu'on ne l'enlève pas |
 | `call.js` | l'appel : ce que le fil apprend au mode conversation, et tout ce qui se dit à voix haute, une seule voix à la fois |
@@ -392,7 +392,8 @@ n'a rien écrit ni dit ; la page le dit. Le serveur est décrit dans la section 
 `spaces/assistant.js` les assemble et redessine tout à partir de l'état. Une réponse courte s'affiche en grand (`call`),
 une longue se lit en colonne (`reading`). Une demande montre l'action exacte et prend le focus sur sa carte, jamais sur un
 bouton. Une question réservée à la personne (mot de passe, publication) ne s'accorde pas d'un clic : ses choix se lisent,
-la réponse s'écrit. Preuves : `tests/js/assistant_*.test.mjs`, `tests/e2e/test_workspace_assistant.py` (faux `claude`, aucun
+la réponse s'écrit. Quand il recommande un choix, la carte le dit. Une carte apparue là où la personne vient de cliquer n'obéit
+qu'après un instant : un double clic n'accorde pas la demande suivante. Preuves : `tests/js/assistant_*.test.mjs`, `tests/e2e/test_workspace_assistant.py` (faux `claude`, aucun
 modèle).
 
 ### Ce qui mène à la page, et ce qu'elle retire autour d'elle
@@ -405,7 +406,9 @@ première visite de la page : au démarrage, rien ne lit la conversation.
 - Grimoire absent du projet (`/api/health`, `kit.scaffolded` faux) : une ligne le dit et mène au guide.
 - Sur cette page seulement, la barre du bas ne garde que le thème, et « Pilote automatique » n'apparaît dans la barre du haut
   que si un mandat existe.
-- Ce qui est écrit sans être envoyé reste, d'une visite à l'autre du même projet.
+- Ce qui est écrit sans être envoyé reste, d'une visite à l'autre du même projet ; il ne passe jamais à un autre. Un message
+  encore en attente quand on change de projet revient dans le champ du sien, avec la mention qu'il n'est pas parti.
+- Le chantier de « On parle de » est celui du projet que l'Atelier affiche : il ne se prête pas à un autre.
 
 ### L'appel
 
@@ -415,12 +418,14 @@ la lecture existante (`createPlayer`, dans `voice_outbox.js`) : pas d'autre modu
 de `conversation_logic.js`, que seule cette page active, en change trois règles :
 
 - **Ce qui est dicté part seul** après trois secondes, le temps de le lire. « Attends », ou une correction au clavier, le
-  retient. Dans l'Atelier, l'envoi reste un geste de la personne.
+  retient ; juste après, « Envoyer » et Entrée sont sourds un instant, et une touche tenue ne compte qu'une fois. Dans
+  l'Atelier, l'envoi reste un geste de la personne.
 - **Parler coupe la lecture**, comme « Couper ». Pas quand c'est la voix du navigateur qui lit : elle s'entendrait elle-même.
 - **Un accord ne se donne jamais à la voix.** Une permission, une question ou la confiance dans le dossier ferme le micro et sa
   carte prend le focus. L'appel attend, et reprend quand un clic l'a tranchée.
 
-Échap, la fenêtre quittée ou un long silence raccrochent ; ce qui était dans le champ y reste. « Écouter », sous une réponse ou
+Échap, la fenêtre quittée, une fenêtre ouverte par-dessus la page (« Notre échange », « Qui répond ? », ⌘K) ou un long silence
+raccrochent ; ce qui était dans le champ y reste, et une transcription d'avant ne s'invite pas dans l'appel suivant. « Écouter », sous une réponse ou
 sur une demande, la dit à voix haute, hors appel aussi, tant que le serveur s'en souvient : un cockpit redémarré a tout oublié.
 Sans le vocal, « Parler » n'est pas là : « Voix », dans « Qui répond ? », dit pourquoi et comment l'activer. Preuves :
 `tests/js/conversation_call.test.mjs`, `tests/js/voice_player.test.mjs`, `tests/e2e/test_workspace_assistant_appel.py` (faux

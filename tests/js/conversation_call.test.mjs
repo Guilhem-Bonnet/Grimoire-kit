@@ -56,7 +56,7 @@ test('sans l’appel (chat, Atelier), le texte dicté attend toujours l’envoi 
   ]);
   assert.equal(model.mode, 'review');
   assert.equal(secondsLeft(model, 1500), 0);
-  assert.deepEqual(names(effects), ['record']);
+  assert.deepEqual(names(effects), ['record', 'abort-recording']);
 });
 
 test('« Attends » garde le texte ; chaque correction redonne du temps, l’oubli raccroche', () => {
@@ -73,7 +73,7 @@ test('reparler complète le texte retenu, puis le compte à rebours recommence',
   const { model, effects } = run([
     { type: 'wait', now: 2000 }, { type: 'talk', now: 5000 }, { type: 'transcribed', now: 8000, text: 'et bonsoir' }, { type: 'tick', now: 10999 },
   ], heard());
-  assert.deepEqual(names(effects), ['hush', 'record'], 'une réponse qui se lisait se tait d’abord');
+  assert.deepEqual(names(effects), ['hush', 'record', 'abort-recording'], 'une réponse qui se lisait se tait d’abord');
   assert.equal(secondsLeft(model, 8000), 3);
   assert.deepEqual(names(run([{ type: 'tick', now: 11000 }], model).effects), ['send']);
 });
@@ -164,3 +164,10 @@ test('une demande laissée sans réponse finit par raccrocher', () => {
   const { effects } = run([dial(), { type: 'permission', now: 0 }, { type: 'tick', now: THINK_MAX_MS }]);
   assert.deepEqual(effects.at(-1), { do: 'close', reason: 'silence' });
 });
+
+test('un texte arrivé pendant l’écoute referme le micro : rien de la suite n’est gardé', () => {
+  const late = run([{ type: 'transcribed', now: 500, text: 'bonjour' }], run([dial()]).model);
+  assert.equal(late.model.mode, 'review');
+  assert.deepEqual(names(late.effects), ['abort-recording']);
+});
+

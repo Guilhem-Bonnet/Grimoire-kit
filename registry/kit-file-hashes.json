@@ -2718,6 +2718,10 @@
    "version": "3.16.0",
    "path": "framework/tools/grimoire-completion.zsh"
   },
+  "a4a9e4ffd7fdb2c4334ae7e47dc98c0c92a0f51d0dc39665e7336a1f46f8c863": {
+   "version": "3.137.0",
+   "path": "framework/hosts/skills/grimoire-cadrage.md"
+  },
   "a4ae3b69ee2e9e4b66795f2f2434af74a429773234a149dd3dac8915db401c29": {
    "version": "3.81.0",
    "path": "framework/agentic-standard/templates/context-contract.yaml"

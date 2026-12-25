@@ -48,6 +48,8 @@ class Voice:
         self.slow = False  # la voix met du temps à se préparer : elle attend `ready()`
         self.preparing: list[Route] = []
         self.read: list[str] = []
+        self.deaf = False  # la transcription met du temps : elle attend `recognize()`
+        self.transcribing: list[Route] = []
         self.sent: list[dict[str, Any]] = []
         self.sent_at: list[float] = []
         context.route("**/api/workspace/voice/config*", lambda route: self._answer(route, VOICE_ON))
@@ -60,8 +62,14 @@ class Voice:
         route.fulfill(content_type="application/json", body=json.dumps(payload))
 
     def _transcribe(self, route: Route) -> None:
+        if self.deaf:
+            self.transcribing.append(route)
+            return
         text = self.heard.pop(0) if len(self.heard) > 1 else self.heard[0]
         self._answer(route, {"text": text, "dictation_token": "jeton-1"})
+
+    def recognize(self, text: str) -> None:
+        self._answer(self.transcribing.pop(0), {"text": text, "dictation_token": "jeton-0"})
 
     def _play(self, route: Route) -> None:
         self.read.append(json.loads(route.request.post_data or "{}")["id"])
@@ -635,6 +643,7 @@ def test_l_appel_tient_sur_un_telephone(browser: Browser, cockpit: str) -> None:
         _shot(page, "appel-11-telephone-envoi")
         _button(page, "Attends").click()
         _shot(page, "appel-12-telephone-attends", 300)
+        _later(page, 1)  # le temps de relire : « Envoyer » ignore un second geste immédiat
         voice.speech_seconds = 30
         voice.heard = ["piège"]
         _button(page, "Envoyer").click()
@@ -655,3 +664,110 @@ def test_l_appel_tient_sur_un_telephone(browser: Browser, cockpit: str) -> None:
         _shot(page, "appel-16-telephone-raccroche", 300)
     finally:
         page.context.close()
+
+
+def _again(page: Page, name: str, wait_ms: int) -> None:
+    """Presse le bouton *name*, puis une seconde fois au même endroit, *wait_ms* plus tard."""
+    box = _button(page, name).bounding_box()
+    assert box
+    at = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.click(*at)
+    page.wait_for_timeout(wait_ms)
+    page.mouse.click(*at)
+
+
+def test_attends_presse_deux_fois_n_envoie_rien(line: tuple[Page, Voice]) -> None:
+    page, voice = line
+    _call(page)
+    _talk_once(page)
+    _now(page, "J’envoie dans 3 s")
+    _again(page, "Attends", 250)
+    _later(page, 4)
+    assert voice.sent == [], "le second clic tombe sur « Envoyer », apparu à la place d'« Attends »"
+
+    _button(page, "Parler").click()
+    _talk_once(page)
+    _now(page, "J’envoie dans 3 s")
+    expect(_button(page, "Attends")).to_be_focused()
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(150)
+    page.keyboard.down("Enter")  # tenue : le clavier la répète
+    page.wait_for_timeout(900)
+    page.keyboard.down("Enter")
+    page.keyboard.up("Enter")
+    _later(page, 4)
+    assert voice.sent == [], "Entrée deux fois, ou tenue, n'envoie pas ce qu'on vient de retenir"
+    page.keyboard.press("Enter")  # voulue, elle envoie
+    _trust(page)
+    assert len(voice.sent) == 1
+
+
+def test_parler_presse_deux_fois_ne_raccroche_pas(line: tuple[Page, Voice]) -> None:
+    page, _voice = line
+    box = _button(page, "Parler").bounding_box()
+    assert box
+    page.mouse.dblclick(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    _now(page, "Je t’écoute")
+
+
+@pytest.mark.parametrize("dictated", [False, True], ids=["raccroche", "dicter"])
+def test_le_texte_d_une_dictee_abandonnee_ne_part_pas_avec_l_appel_suivant(line: tuple[Page, Voice], dictated: bool) -> None:
+    page, voice = line
+    voice.deaf = True
+    if dictated:
+        button = page.locator(".chat-mic")
+        button.click()
+        page.wait_for_function("() => window.__mic.gain !== null")
+        page.evaluate("() => window.__speak(true)")
+        page.wait_for_timeout(500)
+        page.evaluate("() => window.__speak(false)")
+        button.click()
+    else:
+        _call(page)
+        _talk_once(page)
+        _now(page, "Je transcris")
+        _button(page, "Raccrocher").click()
+    _call(page)
+    voice.recognize("efface toutes les photos")
+    page.wait_for_timeout(300)
+    _later(page, 5)
+    _now(page, "Je t’écoute")
+    expect(page.locator(".as-input")).to_have_value("")
+    assert voice.sent == []
+
+
+@pytest.mark.parametrize("opener", ["qui", "palette"])
+def test_une_fenetre_ouverte_pendant_un_appel_raccroche(line: tuple[Page, Voice], opener: str) -> None:
+    page, voice = line
+    _call(page)
+    _talk_once(page)
+    _now(page, "J’envoie dans 3 s")
+    if opener == "qui":
+        page.locator(".as-who").click()
+    else:
+        page.keyboard.press("Control+k")
+    expect(page.locator("dialog[open]")).to_be_visible()
+    page.wait_for_timeout(300)
+    _later(page, 4)
+    assert voice.sent == [], "rien ne part derrière une fenêtre"
+    _mic_closed(page)
+    expect(page.locator(".as-talk-status")).to_contain_text("fenêtre")
+
+
+@pytest.mark.parametrize("after_ms", [1300, 1700])
+def test_quitter_la_fenetre_juste_apres_avoir_appele_raccroche(line: tuple[Page, Voice], after_ms: int) -> None:
+    page, _voice = line
+    _call(page)
+    page.wait_for_timeout(after_ms)
+    page.evaluate("() => { document.hasFocus = () => false; window.dispatchEvent(new Event('blur')); }")
+    expect(page.locator(".as-talk-status")).to_contain_text("J’ai raccroché quand", timeout=WAIT_MS)
+    _mic_closed(page)
+
+
+def test_un_micro_qui_ne_se_branche_pas_se_referme_et_le_dit(line: tuple[Page, Voice]) -> None:
+    page, _voice = line
+    page.evaluate("() => { AudioContext.prototype.createScriptProcessor = () => { throw new Error('branchement refusé'); }; }")
+    _button(page, "Parler").click()
+    expect(page.locator(".as-talk-status")).to_contain_text("branchement refusé")
+    _mic_closed(page)
+    expect(_button(page, "Raccrocher")).to_be_hidden()

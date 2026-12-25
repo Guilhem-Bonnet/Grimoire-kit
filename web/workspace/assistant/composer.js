@@ -8,8 +8,11 @@ import { createCall } from './call.js';
 import { el } from './dom.js';
 import { hungUp, onCall } from './phrases.js';
 
+/** Après « Attends », « Envoyer » prend sa place et le champ prend le focus : un second geste dans ce délai n'est pas voulu. */
+const HELD_GUARD_MS = 700;
+
 export function createComposer({ session, readOnly, about, onActivity, onTrouble }) {
-  let aimed = null; // la question à laquelle le prochain message répond
+  let heldAt = -HELD_GUARD_MS; // quand la personne a retenu le texte
   let step = ''; // l'étape de l'appel déjà annoncée au lecteur d'écran
 
   const status = el('p', { class: 'as-talk-status', role: 'status' });
@@ -26,9 +29,11 @@ export function createComposer({ session, readOnly, about, onActivity, onTrouble
     title: 'Comme au téléphone : tu parles, je te réponds (Alt+Maj+V)', on: { click: () => call.talk() } });
   const wait = el('button', { type: 'button', class: 'btn', text: 'Attends', title: 'Garder le texte pour le corriger', on: { click: correct } });
   const cut = el('button', { type: 'button', class: 'btn', text: 'Couper', on: { click: () => call.cut() } });
-  const hangUp = el('button', { type: 'button', class: 'btn as-call-end', text: 'Raccrocher', title: 'Revenir à l’écrit (Échap)', on: { click: () => call.hangUp() } });
+  // `detail` compte les clics : le second d'un double clic sur « Parler » tombe ici, il ne raccroche pas.
+  const hangUp = el('button', { type: 'button', class: 'btn as-call-end', text: 'Raccrocher', title: 'Revenir à l’écrit (Échap)',
+    on: { click: (event) => { if (event.detail < 2) call.hangUp(); } } });
 
-  const element = el('form', { class: 'as-talk', 'aria-label': 'Parler à l’assistant', on: { submit: (event) => { event.preventDefault(); submit(); } } },
+  const element = el('form', { class: 'as-talk', 'aria-label': 'Parler à l’assistant', on: { submit: (event) => { event.preventDefault(); sendByHand(); } } },
     waiting, about.element,
     el('label', { class: 'sr-only', for: input.id, text: 'Ton message' }), input,
     el('div', { class: 'as-talk-row' }, status, now, micOpen, aloud, micSlot, stop, wait, cut, talk, send, hangUp));
@@ -41,6 +46,11 @@ export function createComposer({ session, readOnly, about, onActivity, onTrouble
 
   function say(text) { status.textContent = text; }
 
+  /** « Envoyer » ou Entrée ; l'appel, lui, passe par `submit`. */
+  function sendByHand() {
+    if (performance.now() - heldAt >= HELD_GUARD_MS) submit();
+  }
+
   /** Rend `text` au champ, devant ce que la personne a commencé d'écrire. */
   function giveBack(text, reason = '') {
     input.value = [text, input.value].filter(Boolean).join('\n');
@@ -50,6 +60,7 @@ export function createComposer({ session, readOnly, about, onActivity, onTrouble
   async function submit() {
     const text = input.value.trim();
     if (!text) { call.unsent(); return; }
+    const { aimed } = session.state;
     const spoken = voice.dictationPending(text) ? { dictation: true, tokens: voice.dictationTokens(text) } : {};
     input.value = '';
     say('');
@@ -69,14 +80,20 @@ export function createComposer({ session, readOnly, about, onActivity, onTrouble
     try { await api.chatCancel(); } catch (error) { say(`Je n’ai pas pu m’arrêter : ${error.message}`); } finally { stop.disabled = false; }
   }
 
+  /** La question à laquelle le prochain message répond ; la session la garde d'une visite à l'autre, avec le brouillon. */
   function aim(question) {
-    aimed = question;
-    input.placeholder = question ? 'Ta réponse à cette question' : 'Par exemple : « je voudrais que… »';
+    session.state.aimed = question;
+    showAim();
     if (question) { call.hangUp(); input.focus({ preventScroll: true }); }
+  }
+
+  function showAim() {
+    input.placeholder = session.state.aimed ? 'Ta réponse à cette question' : 'Par exemple : « je voudrais que… »';
   }
 
   /** « Attends » : le message ne part plus, la personne le corrige puis l'envoie. */
   function correct() {
+    heldAt = performance.now();
     call.hold();
     say('Corrige, puis envoie.');
     input.focus({ preventScroll: true });
@@ -135,12 +152,14 @@ export function createComposer({ session, readOnly, about, onActivity, onTrouble
     else if (!focused.getClientRects().length) (line.mode === 'off' ? writing : hangUp).focus({ preventScroll: true });
   }
 
-  aim(null);
+  showAim();
   input.value = session.state.draft;
   input.addEventListener('input', () => { call.hold(); onActivity(); });
   input.addEventListener('pointerdown', () => { if (call.line().left) correct(); });
   input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); submit(); }
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    if (!event.repeat) sendByHand(); // une touche tenue ne dit pas « envoie » une seconde fois
   });
   call.refresh();
 
@@ -156,14 +175,15 @@ export function createComposer({ session, readOnly, about, onActivity, onTrouble
       input.focus();
       onActivity();
     },
-    focus: () => input.focus({ preventScroll: true }),
+    /** Là où la personne agit : le champ, ou la barre d'appel. */
+    focus: () => (input.hidden ? hangUp : input).focus({ preventScroll: true }),
     render(state) {
       if (state.returned) {
         giveBack(state.returned.text, state.returned.reason);
         state.returned = null;
         call.unsent();
       }
-      if (aimed && !state.thread.questions.some((asked) => asked.id === aimed.id)) aim(null); // tranchée ailleurs
+      showAim(); // la question visée a pu être tranchée ailleurs
       const line = call.line();
       const focused = document.activeElement;
       renderRow(line, state.thread.busy);

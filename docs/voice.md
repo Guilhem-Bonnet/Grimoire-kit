@@ -11,7 +11,7 @@ Le mode vocal (`interaction: {mode: voice}` dans `project-context.yaml`) ajoute 
 - **Dicter un message** : l'enregistrement est transcrit localement, le texte s'affiche dans la saisie, corrigeable, puis part à l'orchestrateur avec la mention « dictée vocale, erreurs de reconnaissance possibles ». La mention n'est ajoutée que si le texte envoyé contient encore la dictée : un texte entièrement retapé au clavier part sans elle. Un envoi refusé rend le texte à la saisie avec sa mention.
 - **Répondre à une question que le pilote a reportée** : la réponse dictée part telle quelle, sans mention collée, pour que l'option soit reconnue.
 - **Écouter un résumé** : l'orchestrateur termine sa réponse par un message parlé court ; le détail reste à l'écran.
-- **Tenir une conversation** (« Parler », page « Assistant ») : comme au téléphone, le micro s'ouvre, la réponse est lue, puis il se rouvre. Le texte transcrit s'affiche et part seul après trois secondes ; « Attends » le retient, corrigeable. Partout ailleurs, une dictée ne part qu'au clic ou avec Entrée. « Raccrocher », Échap, la fenêtre quittée ou un long silence ferment le micro.
+- **Tenir une conversation** (« Parler », page « Assistant ») : comme au téléphone, le micro s'ouvre, la réponse est lue, puis il se rouvre. Le texte transcrit s'affiche et part seul après trois secondes ; « Attends » le retient, corrigeable. Partout ailleurs, une dictée ne part qu'au clic ou avec Entrée. « Raccrocher », Échap, la fenêtre quittée, une fenêtre ouverte par-dessus la page ou un long silence ferment le micro.
 
 ## Ce que la voix ne fait jamais
 

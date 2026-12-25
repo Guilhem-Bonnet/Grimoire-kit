@@ -134,6 +134,10 @@ def test_une_question_reservee_apparait_et_la_reponse_tapee_la_tranche(
         expect(card).to_contain_text("mot de passe", timeout=15_000)
         card.get_by_role("button", name="Répondre avec mes mots").click()
         page.locator(".as-input").fill("utilise le coffre du projet")
+        page.evaluate("() => window.GrimoireWorkspace.goto('a-traiter')")
+        expect(page.locator(".as-input")).to_have_count(0)
+        page.evaluate("() => window.GrimoireWorkspace.goto('assistant')")
+        expect(page.locator(".as-input")).to_have_attribute("placeholder", "Ta réponse à cette question")
         page.locator(".as-input").press("Enter")
         expect(card).to_have_count(0, timeout=15_000)
         from grimoire.missions.service import TaskService

@@ -105,15 +105,16 @@ def account() -> dict:
     return {"apiProvider": "firstParty", "apiKeySource": "ANTHROPIC_API_KEY", **({"tokenSource": login} if login else {})}
 
 
-def ask_permission(name: str, given: dict, suggestions: list[dict]) -> None:
-    tool("m-perm", "t-perm", name, given)
-    send({"type": "control_request", "request_id": "perm-1", "request": {
-        "subtype": "can_use_tool", "tool_name": name, "input": given, "tool_use_id": "t-perm",
+def ask_permission(name: str, given: dict, suggestions: list[dict], rank: int = 1) -> None:
+    call = "t-perm" if rank == 1 else f"t-perm-{rank}"
+    tool("m-perm", call, name, given)
+    send({"type": "control_request", "request_id": f"perm-{rank}", "request": {
+        "subtype": "can_use_tool", "tool_name": name, "input": given, "tool_use_id": call,
         "permission_suggestions": suggestions,
     }})
     answer = (read() or {}).get("response", {}).get("response", {})
     granted = answer.get("behavior") == "allow"
-    tool_result("t-perm", "écrit" if granted else answer.get("message", ""), failed=not granted)
+    tool_result(call, "écrit" if granted else answer.get("message", ""), failed=not granted)
     say("m-apres", f"Permission reçue : {answer.get('behavior')}")
 
 
@@ -172,7 +173,10 @@ def main() -> int:
 def answer_message(message: dict) -> None:
     text, turn = message["message"]["content"][0]["text"], message["uuid"]
     send({"type": "system", "subtype": "init", "model": "claude-grand"})
-    if "permission" in text:
+    if "deux accords" in text:
+        ask_permission("Bash", {"command": "ls", "description": "Lister"}, [])
+        ask_permission("Bash", {"command": "rm -rf photos", "description": "Ranger"}, [], rank=2)
+    elif "permission" in text:
         rules = [{"toolName": "Write", "ruleContent": "notes.md"}]
         ask_permission("Write", {"file_path": str(Path.cwd() / "notes.md"), "content": "bonjour"}, [
             {"type": "addRules", "rules": rules, "behavior": "allow", "destination": "session"},

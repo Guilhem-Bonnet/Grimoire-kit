@@ -173,7 +173,7 @@ def test_sans_aucun_assistant_la_page_le_dit_et_propose_de_laisser_le_message_po
 ) -> None:
     page, context = _open(browser, serve(False))
     try:
-        expect(page.get_by_role("heading", name="Je n’ai pas encore de voix ici.")).to_be_visible(timeout=60_000)
+        expect(page.get_by_role("heading", name="Je n’ai personne pour te répondre ici.")).to_be_visible(timeout=60_000)
         expect(page.locator(".as-talk")).to_be_hidden()
         page.get_by_role("button", name="Pourquoi ?").click()
         missing = page.locator("details.as-missing")

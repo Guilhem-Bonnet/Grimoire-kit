@@ -285,7 +285,7 @@ def test_la_conversation_libre_porte_le_chantier_ouvert_tant_qu_on_ne_l_enleve_p
         assert f"chantier: {slug}\n" in sent
         expect(page.get_by_role("button", name="Arrêter", exact=True)).to_be_hidden(timeout=APPEAR_MS)
 
-        page.get_by_role("button", name="Ne plus parler de ce chantier").click()
+        page.get_by_role("button", name="Enlever ce chantier de la conversation").click()
         expect(about).to_be_hidden()
         page.locator(".as-input").fill("Sans le chantier")
         page.locator(".as-input").press("Enter")
