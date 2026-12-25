@@ -13,6 +13,7 @@ from grimoire.cli.app import app
 from grimoire.core.config import GrimoireConfig
 from grimoire.memory.manager import MemoryManager
 from grimoire.missions.recall import task_recall_entries
+from grimoire.tools.workspace_memory import memory_search
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 runner = CliRunner()
@@ -52,8 +53,10 @@ def test_the_readme_command_works_in_a_new_project(
     assert [(t, e.text) for t, e in task_recall_entries(manager, "SQLite volume", limit=3)] == [
         ("shared-context", text),
     ]
-    # La lecture du cockpit (et de `grimoire memory search`).
-    assert text in [entry.text for entry in manager.hybrid_search("SQLite volume", limit=3)]
+    # La recherche mémoire du cockpit (`GET /api/workspace/memory/search`).
+    cockpit = memory_search(tmp_path, "SQLite volume", None)
+    assert cockpit["count"] == 1
+    assert text in json.dumps(cockpit["results"], ensure_ascii=False)
 
 
 def test_explicit_type_and_agent_still_win(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
