@@ -111,8 +111,9 @@ export function countedLine(cap, kit = 0) {
     return 'Compté pour cette limite aujourd’hui : on ne sait pas encore.';
   }
   if (kit > cap.used) {
-    const counted = cap.used > 0 ? `n’en a compté que ${tokensText(cap.used)}` : 'n’en a encore rien compté';
-    return `Les agents de Grimoire ont consommé au moins ${tokensText(kit)}, mais la limite ${counted} : elle peut ne rien retenir.`;
+    const counted = cap.used > 0 ? `n’en a compté que ${tokensText(cap.used)}` : 'n’en a rien compté';
+    const tail = cap.reached || cap.holds_on_unknown ? '' : ' : elle peut ne rien retenir';
+    return `Les agents de Grimoire ont consommé au moins ${tokensText(kit)}, mais la limite ${counted}${tail}.`;
   }
   const floor = cap.status === 'partial' || cap.status === 'unknown';
   return `Compté pour cette limite aujourd’hui : ${floor ? 'au moins ' : ''}${tokensText(cap.used)}.`;

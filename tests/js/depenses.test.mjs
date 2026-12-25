@@ -105,8 +105,13 @@ test('un compteur en retard sur les agents de Grimoire se dit', () => {
   const cap = { tokens_per_day: 1_000_000, used: 0, status: 'lower_bound', error: '' };
   assert.equal(
     plain(countedLine(cap, 1_200_000)),
-    'Les agents de Grimoire ont consommé au moins 1,2 million de jetons, mais la limite n’en a encore rien compté : elle peut ne rien retenir.',
+    'Les agents de Grimoire ont consommé au moins 1,2 million de jetons, mais la limite n’en a rien compté : elle peut ne rien retenir.',
   );
+  // Limite qui retient déjà : les deux nombres restent, sans dire qu'elle ne retient rien.
+  for (const holding of [{ reached: true }, { holds_on_unknown: true }]) {
+    const said = plain(countedLine({ ...cap, used: 1_100_000, ...holding }, 1_500_000));
+    assert.match(said, /1,5 million de jetons, mais la limite n’en a compté que 1,1 million de jetons\.$/);
+  }
   assert.match(plain(countedLine({ ...cap, used: 500 }, 1_200_000)), /n’en a compté que 500 jetons/);
   assert.equal(plain(countedLine({ ...cap, used: 500 }, 500)), 'Compté pour cette limite aujourd’hui : 500 jetons.');
 });
