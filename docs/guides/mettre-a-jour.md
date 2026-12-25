@@ -189,7 +189,7 @@ Un `run` qui s'arrête (checkpoint `destructive` ou propositions V1 en attente) 
 un état à décider, pas cassé. Trois façons de revoir ce contexte sans le reconstituer à la main
 (issues #490/#506/#510) :
 
-- **Le skill `upgrade-review`** (archétype `meta`, attaché au concierge) : lit, explique et
+- **Le skill `upgrade-review`** (archétype `meta`) : lit, explique et
   recommande une ligne par proposition, pose les questions par lot, n'applique qu'une réponse
   explicite via `grimoire proposals accept|reject`/`grimoire flow resume`.
 - **Le prompt `/grimoire-upgrade-review`** (projeté par `grimoire host sync` — commande Claude Code,

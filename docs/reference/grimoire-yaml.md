@@ -101,6 +101,7 @@ agents:
 | Clé | Type | Défaut | Description |
 |-----|------|--------|-------------|
 | `archetype` | string | `"minimal"` | Archétype de base |
+| `delegation` | string | `"demander"` | Sous-agents en parallèle : `demander`, `auto` ou `jamais` |
 | `custom_agents` | list[string] | `[]` | Noms suivis par `grimoire add`/`grimoire remove` — une liste de bookkeeping, pas un mécanisme de chargement. Les fichiers d'agent réels vivent dans `_grimoire/overrides/agents/` (voir [Créer un agent](../guides/creer-un-agent.md)) |
 
 ### Archétypes

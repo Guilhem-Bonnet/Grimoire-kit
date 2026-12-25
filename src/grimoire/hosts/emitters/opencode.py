@@ -177,7 +177,7 @@ Tu incarnes la persona Grimoire **{agent.name}** du projet {surface.project_name
 3. Frontière d'outils : {", ".join(v.value for v in agent.tools)}. N'en sors pas.
 4. {GROUNDING_RULE}
 """
-    body = f"{body}\n{_dispatch_policy_section()}" if agent.entry_point else f"{body}5. {UNCERTAINTIES_BLOCK_RULE}\n"
+    body = f"{body}\n{_dispatch_policy_section(surface.delegation)}" if agent.entry_point else f"{body}5. {UNCERTAINTIES_BLOCK_RULE}\n"
     for skill in owned_skills:
         body = f"{body}{_skill_section(skill)}"
     return EmittedFile(relpath=OC_DIR / "agent" / f"{agent.name}.md", content=body)

@@ -26,6 +26,10 @@
 
 <img src="../docs/assets/divider.svg" width="100%" alt="">
 
+## Sans contournement (Règle Absolue)
+
+N'écris pas de code taillé pour faire passer un test ; une demande impossible se dit, elle ne se contourne pas. Ton rapport final répond à « Qu'as-tu contourné ou laissé de côté ? ».
+
 ## HUP — Incertitude déclarée (Règle Absolue)
 
 > **LE DEUXIÈME PRINCIPE FONDATEUR** : Un agent qui hallucine est plus dangereux qu'un agent qui dit précisément ce qui lui manque.

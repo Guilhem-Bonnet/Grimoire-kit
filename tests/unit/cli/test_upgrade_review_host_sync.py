@@ -64,26 +64,15 @@ def test_the_upgrade_review_prompt_is_projected_for_copilot(tmp_path: Path) -> N
     assert "upgrade-flow review" in copilot_prompt.read_text(encoding="utf-8")
 
 
-def test_the_upgrade_review_skill_is_attached_to_the_concierge(tmp_path: Path) -> None:
-    """Un skill déclaré dans le frontmatter `skills:` d'un agent Claude Code est plié
-    inline dans le fichier de CET agent (`_attached_skill_section`, `claude_code.py`) —
-    jamais un `.claude/skills/<slug>/SKILL.md` séparé, réservé aux skills transversaux
-    qu'aucun agent ne revendique (issue #375/#406)."""
+def test_the_concierge_points_to_the_review_without_carrying_the_skill(tmp_path: Path) -> None:
+    """La commande existe déjà : le concierge la nomme au lieu d'embarquer tout le mode d'emploi."""
     project = _init_meta_project(tmp_path)
 
     result = runner.invoke(app, ["host", "sync", "--project-root", str(project), "--host", "all"])
     assert result.exit_code == 0, result.output
 
-    concierge_source = project / "_grimoire" / "kit" / "agents" / "concierge.md"
-    assert concierge_source.is_file(), "agent concierge absent de l'archétype meta scaffoldé"
-    assert "upgrade-review" in concierge_source.read_text(encoding="utf-8"), (
-        "le concierge ne déclare pas le skill upgrade-review dans son frontmatter"
-    )
-
-    concierge_claude = project / ".claude" / "agents" / "concierge.md"
-    assert concierge_claude.is_file()
-    projected = concierge_claude.read_text(encoding="utf-8")
-    assert "## Compétence attachée : upgrade-review" in projected
+    projected = (project / ".claude" / "agents" / "concierge.md").read_text(encoding="utf-8")
+    assert "## Compétence attachée : upgrade-review" not in projected
     assert "upgrade-flow review" in projected
 
 
