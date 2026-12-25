@@ -18,7 +18,7 @@ import hashlib
 import os
 import re
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -161,6 +161,27 @@ def day_use(root: Path, now: datetime) -> admission.TokenUse:
     return admission._consumed_today(events, now, _live_sessions(home, launches, now) if launches else {})
 
 
+def _reset_hour(now: datetime) -> str:
+    """L'heure de cette machine à laquelle la journée (UTC) repart de zéro."""
+    local = datetime.combine(now.astimezone(UTC).date() + timedelta(days=1), datetime.min.time(), UTC).astimezone()
+    return f"{local.hour} h" + (f" {local.minute:02d}" if local.minute else "")
+
+
+def reached_message(tokens_per_day: int, now: datetime) -> str:
+    """Ce qui retient, jusqu'à quand, et le geste qui débloque : la même phrase au terminal et sur la page."""
+    return (
+        f"Limite du jour atteinte ({f'{tokens_per_day:,}'.replace(',', ' ')} jetons). Elle repart de zéro à "
+        f"{_reset_hour(now)}, heure de cette machine. Pour continuer avant : relève-la dans le cockpit, page Dépenses."
+    )
+
+
+def unknown_message(now: datetime) -> str:
+    return (
+        "Consommation du jour inconnue : la limite du jour retient les lancements jusqu'à "
+        f"{_reset_hour(now)}, heure de cette machine. Pour continuer avant : retire la limite dans le cockpit, page Dépenses."
+    )
+
+
 def limit_state(capacity: admission.Capacity, used: admission.TokenUse) -> tuple[bool, bool]:
     """``(limite atteinte, retenu parce que la consommation est inconnue)`` : la lecture de la page et du contrôle."""
     if capacity.unlimited:
@@ -195,9 +216,9 @@ def launch_refusal(root: Path, *, task_id: str = "", now: datetime | None = None
                 )
             reached, unknown = limit_state(capacity, day_use(home, moment))
             if reached:
-                return f"limite du jour atteinte ({capacity.tokens_per_day} jetons), remise à zéro à minuit UTC.{_LIFT}"
+                return reached_message(int(capacity.tokens_per_day), moment)
             if unknown:
-                return f"consommation du jour inconnue et `quota.on_unknown: refuse` : aucun lancement.{_LIFT}"
+                return unknown_message(moment)
         return kit_call_refusal(home, now=moment)
     except Exception as exc:  # une garde qui ne sait pas lire refuse
         return f"contrôle avant lancement impossible ({type(exc).__name__}) : aucun lancement."

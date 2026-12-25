@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -130,7 +131,7 @@ def test_le_disjoncteur_retient(tmp_path: Path) -> None:
 def test_la_limite_atteinte_retient(tmp_path: Path) -> None:
     root = make_repo(tmp_path)
     reach(root)
-    assert "limite du jour atteinte" in launch_gate.launch_refusal(root)
+    assert "Limite du jour atteinte" in launch_gate.launch_refusal(root)
 
 
 @pytest.mark.parametrize(("on_unknown", "retenu"), [("refuse", True), ("count_known", False)])
@@ -170,6 +171,26 @@ def test_une_lecture_impossible_retient(tmp_path: Path, monkeypatch: pytest.Monk
     assert "impossible (OSError)" in launch_gate.launch_refusal(root)
 
 
+@pytest.mark.parametrize(("fuseau", "heure"), [("Etc/GMT+5", "19 h"), ("Asia/Kolkata", "5 h 30")])
+def test_le_message_dit_ce_qui_retient_jusqu_a_quand_et_le_geste(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fuseau: str, heure: str
+) -> None:
+    root = make_repo(tmp_path)
+    capacity(root, "quota:\n  tokens_per_day: 1000000\n")
+    TaskService(root).ledger.append_event("task.dispatched", "x", "task", "t", {"tokens": 1000000})
+    monkeypatch.setenv("TZ", fuseau)
+    time.tzset()
+    try:
+        assert launch_gate.launch_refusal(root) == (
+            f"Limite du jour atteinte (1 000 000 jetons). Elle repart de zéro à {heure}, heure de cette machine. "
+            "Pour continuer avant : relève-la dans le cockpit, page Dépenses."
+        )
+        assert page.depenses_view(root, probe={})["launches"]["sentence"] == launch_gate.launch_refusal(root)
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+
 # ── La consommation lue au moment du contrôle ────────────────────────────────
 
 
@@ -188,7 +209,7 @@ def test_les_journaux_comptent_sans_attendre_le_tick_sous_agents_et_worktree_com
     assert (use.tokens, use.status) == (1000, "lower_bound")
     capacity(root, "quota:\n  tokens_per_day: 1000\n")
     assert page._cap_view(root, datetime.now(UTC))["used"] == 1000
-    assert "limite du jour atteinte" in launch_gate.launch_refusal(root)
+    assert "Limite du jour atteinte" in launch_gate.launch_refusal(root)
     view = page.depenses_view(root, probe={})
     assert next(s for s in view["sources"] if s["id"] == "grimoire")["tokens"] == 1000
 
@@ -259,7 +280,7 @@ def test_le_relecteur_attend_puis_part(tmp_path: Path) -> None:
     reach(root)
     report = tr.tick(root, host)
     assert bg(host) == 1 and [o.status for o in report.reviews] == ["skipped"]
-    assert "limite du jour" in report.reviews[0].detail and not read_breaker(root).open
+    assert "Limite du jour" in report.reviews[0].detail and not read_breaker(root).open
     lift(root)
     tr.tick(root, host)
     assert bg(host) == 2
@@ -325,7 +346,7 @@ def test_l_orchestrateur_attend(tmp_path: Path) -> None:
     reach(root)
     avant = bg(host)
     report = tos.tick(root, host)
-    assert bg(host) == avant and "limite du jour" in str(report.to_dict())
+    assert bg(host) == avant and "Limite du jour" in str(report.to_dict())
     lift(root)
     tos.tick(root, host)
     assert bg(host) == avant + 1
@@ -404,7 +425,7 @@ def test_task_dispatch_retenu_n_appelle_personne(tmp_path: Path, sortie: str) ->
     avant = len(TaskService(tmp_path).ledger.events_for(tid))
     argv = ["-o", sortie, "task", "dispatch", tid, "--check", "true", "--provider", "faux", "--project-root", str(tmp_path)]
     result = CliRunner().invoke(app, argv)
-    assert result.exit_code == 1 and "limite du jour" in result.output, result.output
+    assert result.exit_code == 1 and "Limite du jour" in result.output, result.output
     assert not marker.exists()
     ecrits = [e.event_type for e in TaskService(tmp_path).ledger.events_for(tid)][avant:]
     assert "task.dispatched" not in ecrits and "task.transitioned" not in ecrits

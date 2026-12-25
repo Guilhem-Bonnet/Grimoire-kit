@@ -708,11 +708,14 @@ def test_a_pause_on_one_task_does_not_block_the_project(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "capacity",
-    ["quota:\n  tokens_per_day: 100\n", "quota:\n  tokens_per_day: 0\n"],
+    ("capacity", "start"),
+    [
+        ("quota:\n  tokens_per_day: 100\n", "Limite du jour atteinte"),
+        ("quota:\n  tokens_per_day: 0\n", "Autorisés, mais retenus"),
+    ],
     ids=["atteinte", "illisible"],
 )
-def test_allowed_launches_say_when_the_limit_holds_them(tmp_path: Path, capacity: str) -> None:
+def test_allowed_launches_say_when_the_limit_holds_them(tmp_path: Path, capacity: str, start: str) -> None:
     root = _project(tmp_path, "alpha")
     (root / CAPACITY_FILE).write_text(capacity, encoding="utf-8")
     TaskService(root).ledger.append_event(
@@ -722,7 +725,7 @@ def test_allowed_launches_say_when_the_limit_holds_them(tmp_path: Path, capacity
     launches = workspace_depenses.depenses_view(root, probe={})["launches"]
 
     assert launches["allowed"] is True
-    assert launches["sentence"].startswith("Autorisés, mais retenus")
+    assert launches["sentence"].startswith(start)
 
 
 def test_a_project_whose_name_starts_another_one_keeps_its_own_tokens(tmp_path: Path) -> None:

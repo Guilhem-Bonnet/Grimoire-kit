@@ -363,8 +363,10 @@ def depenses_view(
     if cap and launches["allowed"]:
         if cap["error"]:
             launches["sentence"] = "Autorisés, mais retenus : le réglage de la limite est illisible."
-        elif cap["reached"] or cap["holds_on_unknown"]:
-            launches["sentence"] = "Autorisés, mais retenus par la limite du jour."
+        elif cap["reached"]:
+            launches["sentence"] = launch_gate.reached_message(cap["tokens_per_day"], moment)
+        elif cap["holds_on_unknown"]:
+            launches["sentence"] = launch_gate.unknown_message(moment)
     return {
         "day_start": day_start.isoformat(),
         "resets_at": (day_start + timedelta(days=1)).isoformat(),
