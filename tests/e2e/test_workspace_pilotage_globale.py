@@ -191,7 +191,7 @@ def test_la_conversation_de_la_vue_globale_n_ecrit_a_personne_tant_que_le_projet
     assert chat_requests == [], chat_requests
 
     page.get_by_role("button", name="projet-beta").click()
-    expect(page.locator(".as-whom")).to_have_text("Tu parles à « projet-beta »")
+    expect(page.get_by_role("button", name="Projet : projet-beta")).to_be_visible()
     page.locator(".as-input").fill("bonjour beta")
     page.locator(".as-input").press("Enter")
     expect(page.locator(".as-you")).to_have_text("Toi : bonjour beta")
@@ -214,7 +214,7 @@ def test_deux_onglets_sur_deux_projets_parlent_chacun_au_sien(
             tab.on("request", lambda r, mine=slug: sent[mine].append(r.url) if "/chat/send" in r.url else None)
             tab.goto(f"{served_globale['url']}/workspace/index.html?scope=all#assistant", wait_until="domcontentloaded")
             tab.get_by_role("button", name=slug).click()
-            expect(tab.locator(".as-whom")).to_have_text(f"Tu parles à « {slug} »")
+            expect(tab.get_by_role("button", name=f"Projet : {slug}")).to_be_visible()
             tabs[slug] = tab
         for slug, tab in tabs.items():
             tab.locator(".as-input").fill(f"bonjour {slug}")
@@ -228,12 +228,12 @@ def test_deux_onglets_sur_deux_projets_parlent_chacun_au_sien(
 
 def _talk_to(page: Page, slug: str) -> None:
     page.evaluate("() => window.GrimoireWorkspace.goto('assistant')")
-    change = page.get_by_role("button", name="Changer de projet")
-    expect(page.get_by_role("button", name=slug).or_(change)).to_be_visible()
-    if change.is_visible():
-        change.click()
-    page.get_by_role("button", name=slug).click()
-    expect(page.locator(".as-whom")).to_have_text(f"Tu parles à « {slug} »")
+    choice, current = page.locator(".as-starters").get_by_role("button", name=slug), page.get_by_role("button", name="Projet : ")
+    expect(choice.or_(current)).to_be_visible()
+    if current.is_visible():
+        current.click()
+    choice.click()
+    expect(page.get_by_role("button", name=f"Projet : {slug}")).to_be_visible()
 
 
 def test_ce_qui_est_ecrit_pour_un_projet_ne_passe_pas_a_l_autre(page_globale: Page) -> None:
@@ -263,7 +263,7 @@ def test_le_chantier_de_l_atelier_n_est_pas_prete_a_un_autre_projet(
     page.evaluate("(slug) => window.GrimoireWorkspace.goto('atelier', { chantier: slug })", slug)
     expect(page.locator("#canvas")).to_contain_text("Refaire la page des photos", timeout=15_000)
     page.evaluate("() => window.GrimoireWorkspace.goto('assistant')")
-    expect(page.locator(".as-whom")).to_have_text("Tu parles à « projet-beta »")
+    expect(page.get_by_role("button", name="Projet : projet-beta")).to_be_visible()
     expect(page.locator(".as-about")).to_be_hidden()
     _talk_to(page, "projet-alpha")  # le projet que l'Atelier affiche : là, le chantier se dit et part
     expect(page.locator(".as-about")).to_contain_text("Refaire la page des photos")

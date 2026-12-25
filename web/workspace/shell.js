@@ -57,7 +57,7 @@
 import { api, boot, host, rememberProject } from './api.js';
 import glossary, { FOURTH_SPACE } from './glossary.js';
 import { agoText, createLive, refreshSince } from './live.js';
-import { factsOf, session as assistantSession, signalOf } from './assistant/session.js';
+import { elsewhere, factsOf, watchSessions } from './assistant/session.js';
 import { publish } from './mascotte_bus.js';
 import { createNotify } from './notify.js';
 import { createAutopilot } from './autopilot.js';
@@ -2156,18 +2156,19 @@ function buildSpaces() {
 }
 
 /** Ce que l'assistant fait pendant qu'on est sur une autre page, écrit sur son onglet. */
-const ASSISTANT_SIGNAL = { answering: 'répond', waiting: 't’attend', unseen: 'a répondu' };
+const ASSISTANT_SIGNAL = { answering: 'répond', waiting: 't’attend', done: 'a répondu', stopped: 's’est arrêté' };
 
-function markAssistant(state) {
-  const signal = current === 'assistant' ? '' : ASSISTANT_SIGNAL[signalOf(state)] || '';
+function markAssistant() {
+  const [urgent] = elsewhere();
+  const signal = current === 'assistant' || !urgent ? '' : ASSISTANT_SIGNAL[urgent.signal];
   $('assistant-signal').textContent = signal;
   $('assistant-signal').hidden = !signal;
   $('tab-space-assistant').setAttribute('aria-label', signal ? `Assistant, ${signal}` : 'Assistant');
 }
 
-assistantSession.subscribe(markAssistant);
-// La mascotte permanente n'apprend que ce que la conversation de la page sait déjà : rien ne s'ouvre pour elle.
-assistantSession.subscribe((state) => publish('orchestrator', factsOf(state)));
+watchSessions(markAssistant);
+// La mascotte permanente n'apprend que ce que les conversations de la page savent déjà : rien ne s'ouvre pour elle.
+watchSessions(() => publish('orchestrator', factsOf()));
 
 /** Les rubriques de l'espace courant ; masquées quand il n'en a qu'une. */
 /** Le compte d'une rubrique (« Agents 3 ») : lu une fois par portée, jamais

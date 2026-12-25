@@ -837,6 +837,12 @@ Le contexte déclaré (`context:` dans la fiche) n'est plus un ordre de lecture 
 la définition le présente « à consulter au besoin », avec la taille de chaque
 document, pour que le sous-agent juge ce qui sert à sa tâche.
 
+### Sous-agents en parallèle : `agents.delegation`
+
+Dans `project-context.yaml`, sous le bloc `agents:` existant, ajoute `delegation: demander` (défaut :
+proposer et attendre le oui), `auto` (lancer sans demander) ou `jamais`. Plusieurs agents coûtent plusieurs contextes.
+Après un changement, relance `grimoire host sync`.
+
 ### Un fichier hôte qui est à vous : `hosts.preserve`
 
 Le kit n'écrase jamais un fichier de chemin géré qu'il n'a pas écrit (un
@@ -931,7 +937,9 @@ fichiers d'instructions que l'hôte charge sans qu'on le lui demande —
 tout `.md`/`.mdc` sous `.claude/`, `.cursor/`, `.codex/`, `.gemini/`,
 `.windsurf/` (400 fichiers et 256 Ko par fichier au plus) — et les classe par
 provenance : `kit-owned` (digest au catalogue des fichiers livrés,
-`registry/kit-file-hashes.json`, embarqué dans la wheel), `project-owned`
+`registry/kit-file-hashes.json`, embarqué dans la wheel), `stamped`
+(hors catalogue mais empreinte intacte : rendu pour ce projet, non vérifiable
+puisque l'empreinte se recalcule), `project-owned`
 (suivi par git et propre, donc relu par un humain à un commit),
 `unrecognised` (non suivi, modifié depuis le dernier commit, ou dépôt sans
 git). Seul ce dernier cas passe par des motifs déterministes — annulation

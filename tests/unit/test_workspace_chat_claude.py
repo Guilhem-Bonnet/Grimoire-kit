@@ -99,6 +99,57 @@ def test_claude_code_installe_suffit_le_chat_repond(page: Page, claude: FakeClau
     assert argv[argv.index("--append-system-prompt") + 1] == workspace_chat.ASSISTANT_BRIEF
 
 
+def test_regarder_la_page_et_qui_repond_ne_lance_aucun_programme(
+    root: Path, claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(acp_hosts.HOST_ENV)  # aucun choix : l'assistant se déduit de ce qui est installé
+    (root / ".claude").mkdir()
+    opened = Page(root)
+    glance = workspace_chat.chat_hosts(root, {"quick": ["1"]})
+    assert glance["chosen"] == "claude" and glance["models"] == [] and glance["fallback"] is False
+    assert claude.received() == [], "rien ne démarre tant que la personne n'a rien écrit"
+    tried = workspace_chat.chat_hosts(root, {})
+    assert [m["id"] for m in tried["models"]] == ["default", "petit", "grand"] and len(claude.launches()) == 1
+    assert workspace_chat.chat_hosts(root, {"quick": ["1"]})["paid_by"] == "quota", "ce qu'on sait déjà se redit"
+    opened.close()
+
+
+def test_reessayer_oublie_ce_qu_on_savait(root: Path, claude: FakeClaude) -> None:
+    workspace_chat.chat_hosts(root, {})
+    workspace_chat.chat_hosts(root, {})
+    assert len(claude.launches()) == 1
+    workspace_chat.chat_hosts(root, {"fresh": ["1"]})
+    assert len(claude.launches()) == 2
+
+
+def test_un_message_a_un_assistant_absent_ne_devient_pas_une_consigne(
+    root: Path, claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(acp_hosts.HOST_ENV, "codex")  # choisi, mais pas installé
+    with pytest.raises(ValueError, match="aucun assistant n'est prêt"):
+        workspace_chat.chat_send(root, {"text": "bonjour", "fallback": False})
+    assert workspace_chat._conversation(root)._log == []
+    monkeypatch.setenv(acp_hosts.HOST_ENV, acp_hosts.KANBAN)  # « Plus tard » : la personne l'a choisi
+    with pytest.raises(ValueError, match="aucune tâche n'est tenue"):
+        workspace_chat.chat_send(root, {"text": "bonjour", "fallback": False})
+
+
+def test_chaque_reponse_dit_qui_la_paie(page: Page, claude: FakeClaude) -> None:
+    (started,) = [e for e in page.say("bonjour") if e["type"] == "turn_started"]
+    assert started["paid_by"] == "quota"
+
+
+def test_un_fil_trop_long_dit_que_son_debut_manque(root: Path, claude: FakeClaude, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace_chat, "_LOG_MAX", 3)
+    conversation = workspace_chat._conversation(root)
+    for text in ("un", "deux", "trois"):
+        conversation._emit({"type": "user", "text": text})
+    assert conversation.state()["cut"] is False
+    conversation._emit({"type": "user", "text": "quatre"})
+    assert conversation.state()["cut"] is True
+    assert workspace_chat.Conversation(root).state()["cut"] is True, "relu sur le poste, il le dit aussi"
+
+
 def test_la_permission_se_donne_dans_la_page(page: Page, claude: FakeClaude) -> None:
     workspace_chat.chat_send(page.root, {"text": "permission"})
     asked = page.until(lambda e: e["type"] == "permission")
@@ -138,6 +189,17 @@ def test_changer_d_agent_remet_le_modele_par_defaut(root: Path, claude: FakeClau
     assert acp_hosts.chosen_model(root) == ("petit", "")
     workspace_chat.chat_host(root, {"host": "claude"})
     assert acp_hosts.chosen_model(root) == ("", "")
+
+
+def test_changer_d_assistant_se_dit_dans_le_fil_et_arrete_l_ancien(
+    page: Page, claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (ready,) = [e for e in page.say("bonjour") if e["type"] == "ready"]
+    assert ready["host"] == "claude"
+    monkeypatch.delenv(acp_hosts.HOST_ENV)
+    workspace_chat.chat_host(page.root, {"host": "kanban"})
+    assert page.until(lambda e: e["type"] == "host")["host"] == "kanban"
+    assert workspace_chat.chat_state(page.root, {})["running"] is False
 
 
 def test_sans_message_l_agent_s_arrete_page_ouverte_puis_reprend(
@@ -316,7 +378,9 @@ def test_premier_message_dans_un_dossier_inconnu_la_confiance_se_demande_une_foi
 ) -> None:
     workspace_chat.chat_send(unknown.root, {"text": "bonjour"})
     asked = unknown.until(lambda e: e["type"] == "permission")
-    assert "confiance" in asked["tool_call"]["title"] and claude.launches() == [], "rien n'est lancé avant la réponse"
+    assert claude.launches() == [], "rien n'est lancé avant la réponse"
+    assert asked["tool_call"]["title"] == "Fais-tu confiance au dossier « projet » ?"
+    assert str(unknown.root.resolve()) in asked["tool_call"]["content"][0]["content"]["text"]
     workspace_chat.chat_permission(unknown.root, {"request_id": asked["request_id"], "decision": "allow_always"})
     unknown.until(lambda e: e["type"] == "turn_ended")
     assert claude.prompts() == ["bonjour"] and _applies_folder_settings(claude)

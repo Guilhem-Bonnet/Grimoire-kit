@@ -34,6 +34,7 @@ from __future__ import annotations
 import atexit
 import contextlib
 import json
+import logging
 import os
 import shlex
 import threading
@@ -73,6 +74,8 @@ __all__ = [
     "chat_stream",
     "shutdown_all",
 ]
+
+_log = logging.getLogger(__name__)
 
 #: Hôte de l'orchestrateur (alias de ``grimoire chat --host``) ; Claude Code par défaut.
 HOST_ENV = acp_hosts.HOST_ENV
@@ -118,8 +121,10 @@ def _grace() -> float:
         return DEFAULT_GRACE_SECONDS
 
 
-def chat_mode(root: Path | None = None) -> tuple[str, tuple[str, ...], str]:
+def chat_mode(root: Path | None = None, *, launch: bool = True) -> tuple[str, tuple[str, ...], str]:
     """``(mode, commande, raison)`` du chat : ``acp`` avec la commande de l'hôte choisi, sinon ``kanban``.
+
+    ``launch=False`` : d'après ce qui est installé et déjà su, sans lancer aucun programme.
 
     Le repli kanban vaut pour l'hôte choisi sans mode ACP lançable (Copilot dans VS Code, hôte non
     installé) ; la raison dit pourquoi, pour que le fil ne bascule pas en silence.
@@ -131,13 +136,13 @@ def chat_mode(root: Path | None = None) -> tuple[str, tuple[str, ...], str]:
     from grimoire.hosts.acp_hosts import KANBAN, acp_availability, chat_command, chosen_alias
     from grimoire.hosts.capabilities import profile_for, resolve_host
 
-    alias = chosen_alias(root) if root is not None else (os.environ.get(HOST_ENV, "").strip() or "claude")
+    alias = chosen_alias(root, launch=launch) if root is not None else (os.environ.get(HOST_ENV, "").strip() or "claude")
     if alias == KANBAN:
         return "kanban", (), "repli choisi : le chat écrit dans le kanban"
     if not alias:  # aucun choix explicite et aucun hôte utilisable : repli Kanban, DIT (bandeau), jamais un hôte mort
         from grimoire.hosts.acp_hosts import no_host_reason
 
-        return "kanban", (), no_host_reason(root)  # type: ignore[arg-type]
+        return "kanban", (), no_host_reason(root, launch=launch)  # type: ignore[arg-type]
     host_id = resolve_host(alias)
     if host_id is None:
         raise AcpError(f"hôte inconnu pour l'orchestrateur : {alias!r}")
@@ -187,8 +192,10 @@ class Conversation:
         self.root = root
         self._cond = threading.Condition()
         self._journal = ChatJournal(root)
-        self._log = [{**event, "seq": seq} for seq, event in enumerate(self._journal.read()[-_LOG_MAX:], start=1)]
+        kept = self._journal.read()
+        self._log = [{**event, "seq": seq} for seq, event in enumerate(kept[-_LOG_MAX:], start=1)]
         self._seq = len(self._log)
+        self._cut = len(kept) > _LOG_MAX  # le début du fil n'est plus là : la page le dit
         #: Change quand le fil repart de zéro (serveur relancé, nouvelle conversation) : la page sait qu'elle doit le relire.
         self.thread = uuid.uuid4().hex
         self.retired = False
@@ -223,6 +230,7 @@ class Conversation:
                 return
             self._seq += 1
             self._log.append({**event, "seq": self._seq})
+            self._cut = self._cut or len(self._log) > _LOG_MAX
             del self._log[:-_LOG_MAX]
             if keep:
                 self._journal.record(event)
@@ -242,6 +250,7 @@ class Conversation:
                 "subscribers": self._subscribers,
                 "stored_session": self._journal.session,
                 "seq": self._seq,
+                "cut": self._cut,
                 "thread": self.thread,
             }
 
@@ -290,6 +299,11 @@ class Conversation:
         with self._cond:
             client = self._detach_locked()
         self._release(client)
+
+    def change_host(self, alias: str) -> None:
+        """Un autre agent répondra : celui en marche s'arrête, et la page oublie ce qui ne valait que pour lui."""
+        self.close()
+        self._emit({"type": "host", "host": alias})
 
     def retire(self) -> None:
         """La personne en commence une autre : celle-ci se tait et s'efface du poste (:meth:`close` arrête son agent)."""
@@ -386,7 +400,8 @@ class Conversation:
             with self._cond:
                 self._starting = False
                 self._cond.notify_all()
-        self._emit({"type": "ready", "session_id": self.session_id, "resumed": self.resumed})
+        host = acp_hosts.chosen_alias(self.root, launch=False)
+        self._emit({"type": "ready", "session_id": self.session_id, "resumed": self.resumed, "host": host})
         if notice:
             self._emit({"type": "notice", "text": notice})
 
@@ -434,7 +449,7 @@ class Conversation:
             return True
         if self._distrusted:
             return False
-        answer = self._put_to_person("folder-trust", folder_trust.QUESTION, folder_trust.OPTIONS)
+        answer = self._put_to_person("folder-trust", folder_trust.question(self.root), folder_trust.OPTIONS)
         if answer is None:
             raise _StoppedError
         if answer == "trust":
@@ -454,8 +469,12 @@ class Conversation:
         *,
         dictation: bool = False,
         context: dict[str, str] | None = None,
+        fallback: bool = True,
     ) -> dict[str, Any]:
         """Un message de la personne. ``dictation`` : le texte vient d'une dictée vocale (lot V5).
+
+        ``fallback=False`` : un message écrit à un assistant ne devient jamais une consigne sur une tâche parce que cet
+        assistant manque ; la personne choisit elle-même « Plus tard ».
 
         ``context`` : le chantier ouvert dans l'Atelier (déjà validé côté serveur, voir
         :func:`grimoire.tools.workspace_atelier_assistant.resolve_context`) ; le tour en porte le contexte de forme fixe.
@@ -474,6 +493,8 @@ class Conversation:
             text = f"{text.rstrip()}\n\n{DICTATION_NOTICE}"
         mode, _command, reason = chat_mode(self.root)
         if mode == "kanban":
+            if not fallback and acp_hosts.chosen_alias(self.root) != acp_hosts.KANBAN:
+                raise ValueError("aucun assistant n'est prêt à répondre ici : choisis qui répond, puis renvoie-le")
             return self._send_kanban(text, task_id, reason, context)
         shown: dict[str, Any] = {"type": "user", "text": text, "turn": True}  # une réponse va suivre
         if context:
@@ -485,7 +506,7 @@ class Conversation:
             while self._starting and not self._busy and time.monotonic() < deadline:
                 self._cond.wait(timeout=0.5)
             if self._busy or self._starting:
-                raise ValueError("un tour est déjà en cours : attendez sa fin ou arrêtez-le")
+                raise ValueError("une réponse est déjà en cours : attends sa fin ou arrête-la")
             self._busy, self._stop_asked = True, self.retired
             self._atelier = dict(context) if context else None
             if context:
@@ -495,8 +516,9 @@ class Conversation:
         except Exception:
             self._busy = False
             raise
+        seq = self._seq  # le numéro du message : la page sait si son flux le lui a déjà raconté
         threading.Thread(target=self._run_turn, args=(text,), name="chat-turn", daemon=True).start()
-        return {"ok": True, "accepted": True}
+        return {"ok": True, "accepted": True, "seq": seq}
 
     def atelier_facts(self, slug: str) -> tuple[dict[str, Any], dict[str, str] | None]:
         """Faits lisibles du chat pour l'Atelier : le tour en cours (et son geste) et la dernière question du chantier."""
@@ -585,12 +607,12 @@ class Conversation:
         """Sans agent à qui parler : la consigne part au kanban, la réponse viendra par les notes de la session."""
         from grimoire.tools import workspace_chat_kanban
 
-        directive, shown = text, {"type": "user", "text": text}
+        shown: dict[str, Any] = {"type": "user", "text": text}
         if context:  # la page dit « On parle de : … » : la session qui lira la consigne doit le savoir aussi
             # Le slug seul, comme le contexte de tour : le titre a pu être écrit par un agent, et la consigne est signée humain.
-            directive = f"{text}\n(Chantier ouvert dans l’Atelier : {context['slug']}.)"
+            text = f"{text}\n(Chantier ouvert dans l’Atelier : {context['slug']}.)"
             shown["chantier"] = {"slug": context["slug"], "titre": context["titre"], "phase": context.get("phase", "")}
-        posted = workspace_chat_kanban.post(self.root, directive, task_id)
+        posted = workspace_chat_kanban.post(self.root, text, task_id)
         self._kanban_seen.add(posted["directive_id"])
         self._emit(shown, keep=False)
         self._emit({"type": "kanban_sent", "task_id": posted["task_id"], "reason": reason}, keep=False)
@@ -603,7 +625,7 @@ class Conversation:
             return
         self._kanban_polled = now
         try:
-            if chat_mode(self.root)[0] != "kanban":
+            if chat_mode(self.root, launch=False)[0] != "kanban":  # une page ouverte ne lance aucun programme
                 return
             from grimoire.tools import workspace_chat_kanban
 
@@ -632,7 +654,7 @@ class Conversation:
                 from grimoire.tools.workspace_atelier_assistant import brief
 
                 prompt = f"{prompt}\n\n{brief(self._atelier['slug'], self._atelier.get('phase', ''))}"
-            started: dict[str, Any] = {"type": "turn_started"}
+            started: dict[str, Any] = {"type": "turn_started", "paid_by": client.offer.paid_by if isinstance(client, ClaudeCliClient) else ""}
             if self._spoken_token:  # le navigateur masque cette balise-là, et elle seule
                 started["spoken_token"] = self._spoken_token
             if self._stop_asked:
@@ -646,6 +668,8 @@ class Conversation:
                     stop_reason = event["stop_reason"]
                 elif event["type"] == "error":
                     self._emit({"type": "error", "message": event.get("message", "")})
+            if self._stop_asked:
+                stop_reason = "cancelled"  # l'agent finissait quand on l'a arrêté : pour la personne, c'est un arrêt
             self._propose_gestures()
         except _StoppedError:
             stop_reason = "cancelled"
@@ -654,6 +678,10 @@ class Conversation:
                 self._emit({"type": "error", "message": str(exc)})
             if self._client is not None and self._client.state == "closed":
                 self.close()
+        except Exception as exc:  # imprévue : la réponse ne meurt pas en silence, et l'agent resté au milieu ne sert plus
+            _log.exception("réponse interrompue par une erreur imprévue")
+            self._emit({"type": "error", "message": f"erreur imprévue ({type(exc).__name__}). Renvoie ton message : je repars."})
+            self.close()
         finally:
             with self._cond:  # la fin du tour et le droit d'en ouvrir un autre ne font qu'un pour la page
                 self._busy = False
@@ -915,7 +943,7 @@ def chat_send(root: Path, body: dict[str, Any]) -> dict[str, Any]:
         context["geste"] = "libre"
     result = _conversation(root).send(
         text, task_id if isinstance(task_id, str) and task_id else None, answer_to, dictation=dictation,
-        context=context,
+        context=context, fallback=body.get("fallback") is not False,
     )
     transcriptions.consume(recognized.keys)  # consommées par un envoi accepté seulement : un refus les laisse vivantes
     return result
@@ -947,16 +975,29 @@ def chat_state(root: Path, _query: dict[str, list[str]]) -> dict[str, Any]:
     return _conversation(root).state()
 
 
-def chat_hosts(root: Path, _query: dict[str, list[str]]) -> dict[str, Any]:
-    """Les hôtes que le chat sait parler : disponibles, ou grisés avec leur raison, et celui en vigueur."""
-    from grimoire.hosts.acp_hosts import chosen_alias, chosen_model, host_choices, offer_of, other_usable_hosts
+def chat_hosts(root: Path, query: dict[str, list[str]]) -> dict[str, Any]:
+    """Les hôtes que le chat sait parler : disponibles, ou grisés avec leur raison, et celui en vigueur.
+
+    ``quick`` : ce qui est installé et déjà su, sans lancer aucun programme. ``fresh`` : oublie ce qu'on savait (« Réessayer »).
+    """
+    from grimoire.hosts.acp_hosts import (
+        chosen_alias,
+        chosen_model,
+        clear_probe_cache,
+        host_choices,
+        offer_of,
+        other_usable_hosts,
+    )
     from grimoire.hosts.detection import alias_for_host
 
-    mode, _command, reason = chat_mode(root)
-    chosen = chosen_alias(root)
+    if query.get("fresh"):
+        clear_probe_cache()
+    launch = not query.get("quick")
+    mode, _command, reason = chat_mode(root, launch=launch)
+    chosen = chosen_alias(root, launch=launch)
     model, effort = chosen_model(root)
     fallback = mode == "kanban" and not chosen and not os.environ.get(AGENT_COMMAND_ENV, "").strip()
-    hosts = [c.to_dict() for c in host_choices(root)]  # sonde les agents : leur offre se lit ensuite
+    hosts = [c.to_dict() for c in host_choices(root, launch=launch)]  # sonde les agents : leur offre se lit ensuite
     offer = offer_of(chosen)
     return {
         "chosen": chosen,
@@ -966,14 +1007,15 @@ def chat_hosts(root: Path, _query: dict[str, list[str]]) -> dict[str, Any]:
         "fallback": fallback,
         # Les autres hôtes de la machine qui répondent : proposés comme un choix explicite, jamais pris d'office.
         "offers": (
-            [{"alias": alias_for_host(p.host_id), "display_name": p.display_name} for p in other_usable_hosts(root)]
+            [{"alias": alias_for_host(p.host_id), "display_name": p.display_name}
+             for p in other_usable_hosts(root, launch=launch)]
             if fallback
             else []
         ),
         "hosts": hosts,
         # Ce que l'agent annonce (vide s'il ne le dit pas), et le modèle qui servira au prochain message.
         "models": [m.to_dict() for m in offer.models],
-        "billing": offer.billing,
+        "paid_by": offer.paid_by,
         "model": model,
         "effort": effort,
     }
@@ -985,12 +1027,12 @@ def chat_host(root: Path, body: dict[str, Any]) -> dict[str, Any]:
     ``host`` (``""`` : revenir à l'hôte détecté) arrête l'agent en cours, le suivant ne connaît pas sa session.
     ``model`` et ``effort`` (``""`` : le défaut de l'agent) valent dès le prochain message, conversation gardée.
     """
-    from grimoire.hosts.acp_hosts import set_chosen_alias, set_chosen_model
+    from grimoire.hosts.acp_hosts import chosen_alias, set_chosen_alias, set_chosen_model
 
     alias, model, effort = body.get("host"), body.get("model"), body.get("effort", "")
     if isinstance(alias, str):
         set_chosen_alias(root, alias)
-        _conversation(root).close()
+        _conversation(root).change_host(chosen_alias(root, launch=False))
     if isinstance(model, str) and isinstance(effort, str):
         set_chosen_model(root, model, effort)
     elif not isinstance(alias, str):

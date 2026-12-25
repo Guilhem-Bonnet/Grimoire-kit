@@ -17,7 +17,8 @@ from typing import Any
 import pytest
 from playwright.sync_api import Browser, BrowserContext, Page, Route, expect
 
-from .test_workspace_assistant import serve_project
+from .test_workspace_assistant import Cockpit, _start_over
+from .test_workspace_assistant import cockpit as silent  # noqa: F401  (fixture réutilisée)
 from .test_workspace_chat_acp2 import _capture
 from .test_workspace_conversation import (
     FAKE_MIC,
@@ -89,12 +90,14 @@ class Voice:
 
 
 @pytest.fixture(scope="module")
-def cockpit(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
-    with serve_project(tmp_path_factory.mktemp("appel"), "\ninteraction:\n  mode: voice\n") as url:
-        yield url
+def cockpit(silent: Cockpit) -> Cockpit:  # noqa: F811
+    """Le cockpit de la page écrite, où « recettes » a allumé le vocal."""
+    with (silent.log.parent / "recettes" / "project-context.yaml").open("a", encoding="utf-8") as settings:
+        settings.write("\ninteraction:\n  mode: voice\n")
+    return silent
 
 
-def _open(browser: Browser, cockpit: str, **options: Any) -> tuple[Page, Voice]:
+def _open(browser: Browser, cockpit: Cockpit, **options: Any) -> tuple[Page, Voice]:
     """La page d'accueil sur une conversation neuve, avec un faux micro."""
     context = browser.new_context(**{"viewport": {"width": 1440, "height": 900}, "color_scheme": "light", **options})
     for script in (FAKE_MIC, FAKE_SPEECH, KEPT_SOUNDS):
@@ -102,17 +105,16 @@ def _open(browser: Browser, cockpit: str, **options: Any) -> tuple[Page, Voice]:
     server = Voice(context)
     page = context.new_page()
     page.clock.install()  # elle suit l'heure, et `_later` la fait avancer d'un coup
-    page.goto(f"{cockpit}/workspace/index.html")
+    page.goto(f"{cockpit.url}/workspace/index.html?project=recettes")
     expect(page.locator(".as-who")).to_contain_text("Claude Code")
-    restart = page.get_by_role("button", name="Nouvelle conversation")
-    if restart.is_visible():
-        restart.click()
+    if page.get_by_role("button", name="Nouvelle conversation").is_visible():
+        _start_over(page)
     expect(page.locator(".as")).to_have_attribute("data-view", "home")
     return page, server
 
 
 @pytest.fixture
-def line(browser: Browser, cockpit: str) -> Iterator[tuple[Page, Voice]]:
+def line(browser: Browser, cockpit: Cockpit) -> Iterator[tuple[Page, Voice]]:
     page, server = _open(browser, cockpit)
     yield page, server
     page.context.close()
@@ -185,7 +187,7 @@ def test_le_premier_appel_attend_le_clic_de_confiance_puis_continue(line: tuple[
     _talk_once(page)
 
     card = page.locator(".as-ask")
-    expect(card.locator("h3")).to_have_text("Fais-tu confiance à ce dossier ?", timeout=WAIT_MS)
+    expect(card.locator("h3")).to_have_text("Fais-tu confiance au dossier « recettes » ?", timeout=WAIT_MS)
     expect(card).to_be_focused()
     _now(page, "J’attends ta réponse")
     _mic_closed(page)
@@ -334,7 +336,7 @@ def test_raccrocher_rend_le_champ_et_ce_qui_etait_ecrit(line: tuple[Page, Voice]
 
 
 def test_appeler_pendant_une_reponse_attend_son_tour(line: tuple[Page, Voice]) -> None:
-    """L'appel ouvert pendant une réponse n'ouvre pas le micro ; le message qui attendait revient au clic, ou part à la fin."""
+    """L'appel ouvert pendant une réponse n'ouvre pas le micro ; le message qui attendait revient au clic, ou à « Arrêter »."""
     page, voice = line
     voice.speech_seconds = 30
     _prompt(page)
@@ -358,7 +360,10 @@ def test_appeler_pendant_une_reponse_attend_son_tour(line: tuple[Page, Voice]) -
     leaving: list[Route] = []
     page.route("**/api/workspace/chat/send*", lambda route: leaving.append(route))
     _button(page, "Arrêter").click()
-    expect(page.locator(".as-queued")).to_be_hidden()
+    expect(field).to_have_value("et après ?")  # elle voulait que ça s'arrête : rien ne repart tout seul
+    page.wait_for_timeout(500)
+    assert (leaving, _mic_calls(page)) == ([], 0)
+    field.press("Enter")
     page.wait_for_timeout(500)
     _now(page, "Je réfléchis")
     assert (voice.read, _mic_calls(page)) == ([], 0), "la réponse arrêtée n'est pas celle qu'on attend"
@@ -622,7 +627,7 @@ def test_une_question_qui_arrive_retient_le_texte_dicte(line: tuple[Page, Voice]
     expect(_button(page, "Parler")).to_be_visible()
 
 
-def test_l_appel_tient_sur_un_telephone(browser: Browser, cockpit: str) -> None:
+def test_l_appel_tient_sur_un_telephone(browser: Browser, cockpit: Cockpit) -> None:
     page, voice = _open(browser, cockpit, viewport={"width": 390, "height": 844}, color_scheme="dark", has_touch=True, is_mobile=True)
 
     def fits() -> None:

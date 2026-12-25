@@ -1,4 +1,2 @@
-- feat(cockpit): un seul assistant : l'onglet « Orchestrateur » du dock disparaît, et la mascotte permanente, l'Atelier et la palette (« chat », « orchestrateur ») mènent à la page « Assistant »
-- feat(cockpit): la page dit de quel chantier de l'Atelier on parle (« On parle de : … ») et permet de l'enlever ; ce que tu as commencé d'écrire reste quand tu changes de page
-- feat(cockpit): l'accueil ne garde en bas que le thème, ne montre « Pilote automatique » que s'il y a un mandat, et dit quand Grimoire n'est pas installé dans le projet
-- fix(cockpit): une question réservée à toi (mot de passe, fusion, publication) n'a plus de bouton qui y réponde en un clic
+- feat(cockpit): on peut appeler l'assistant comme au téléphone : « Parler » t'écoute, écrit ce qu'il a compris, l'envoie après trois secondes et te répond à voix haute ; « Attends » garde le texte pour le corriger, « Raccrocher » revient à l'écrit, et un accord se donne toujours d'un clic, jamais à la voix
+- feat(cockpit): il n'y a plus qu'un endroit pour parler à l'assistant, la page « Assistant » : l'ancien chat du panneau du bas est retiré, tout y mène, et elle dit quel document de l'Atelier accompagne ton message

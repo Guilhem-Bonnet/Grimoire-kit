@@ -16,10 +16,13 @@ export function createThread() {
     replayUntil: 0, // l'historique annoncé à la connexion : il se relit d'un coup, il ne se revit pas
     openedAt: 0, // les questions posées avant ce numéro sont données à part, à l'ouverture
     agent: 'asleep',
+    cut: false, // le serveur n'a plus le début de la conversation
     busy: false, // il répond, ou s'apprête à répondre : un nouveau message attendrait la fin
     heardAt: 0, // la dernière fois qu'il a dit quelque chose
+    quietSince: 0, // depuis quand rien de neuf ne se voit : ni mot, ni action, ni réponse de la personne
+    host: '', // qui répond : son modèle et sa limite d'utilisation ne sont pas ceux d'un autre
     model: '',
-    limits: null,
+    limits: {}, // ce que chacun a dit de sa limite, par assistant
     exchanges: [],
     permissions: [],
     questions: [],
@@ -28,11 +31,12 @@ export function createThread() {
 }
 
 /**
- * Un échange : ce que la personne a dit, puis tout ce que l'assistant a dit et fait, dans l'ordre (`parts`). `voice` : ce
- * qu'il en dirait à voix haute, préparé par le serveur en mode vocal (`lived` : reçu en direct, pas relu dans l'historique).
+ * Un échange : ce que la personne a dit, puis tout ce que l'assistant a dit et fait, dans l'ordre (`parts`). `paidBy` : qui
+ * paie cette réponse-là (`quota`, `overage` au-delà de l'abonnement, `api`, ou vide si on l'ignore). `voice` : ce qu'il en
+ * dirait à voix haute, préparé par le serveur en mode vocal (`lived` : reçu en direct, pas relu dans l'historique).
  */
 function newExchange(text = '') {
-  return { text, chantier: '', parts: [], plan: [], tokens: 0, cost: null, startedAt: null, endedAt: null, stop: '', spokenToken: '', gesture: '', voice: null };
+  return { text, chantier: '', parts: [], plan: [], tokens: 0, cost: null, paidBy: '', startedAt: null, endedAt: null, stop: '', spokenToken: '', gesture: '', voice: null };
 }
 
 export const lastExchange = (thread) => thread.exchanges.at(-1) || null;
@@ -42,7 +46,7 @@ export const isWaiting = (thread) => firstAsk(thread) !== null;
 
 /** Applique un événement du flux. Un événement déjà vu (page reconnectée) ne change rien. */
 export function apply(thread, event, now) {
-  if (event.type === 'hello') { hello(thread, event.state || {}); return; }
+  if (event.type === 'hello') { hello(thread, event.state || {}, now); return; }
   if (event.seq) {
     if (event.seq <= thread.seq) return;
     thread.seq = event.seq;
@@ -50,39 +54,52 @@ export function apply(thread, event, now) {
   const lived = !(event.seq && event.seq <= thread.replayUntil); // sinon : l'historique, relu d'un coup
   const handle = HANDLERS[event.type];
   if (handle) handle(thread, event, lived ? now : null);
-  if (event.seq === thread.replayUntil) endOfReplay(thread);
+  if (event.seq === thread.replayUntil) endOfReplay(thread, now);
 }
 
-function hello(thread, state) {
+function hello(thread, state, now) {
   if (thread.id !== state.thread) Object.assign(thread, createThread(), { id: state.thread || '' });
   thread.replayUntil = state.seq || 0;
+  thread.cut = Boolean(state.cut);
   if (!thread.seq) thread.openedAt = thread.replayUntil;
   thread.busy = Boolean(state.busy);
   thread.agent = state.running ? 'ready' : 'asleep';
-  if (thread.seq >= thread.replayUntil) endOfReplay(thread);
+  if (thread.seq >= thread.replayUntil) endOfReplay(thread, now);
 }
 
 /** Le cockpit s'est arrêté pendant une réponse : elle n'a pas de fin, il faut la dire, et plus rien n'est demandé. */
-function endOfReplay(thread) {
-  if (thread.busy) return;
+function endOfReplay(thread, now) {
+  if (thread.busy) { thread.quietSince = now; return; }
   thread.permissions = [];
   const exchange = lastExchange(thread);
-  if (exchange && exchange.parts.length && !exchange.stop) exchange.stop = 'interrupted';
+  if (exchange && exchange.parts.length && !exchange.stop) finish(exchange, 'interrupted');
+}
+
+/** L'échange est fini ; une action qui tournait encore a été interrompue avec lui. */
+function finish(exchange, stop) {
+  exchange.stop = stop;
+  for (const { call } of stepsOf(exchange)) if (RUNNING.has(call.status)) call.status = 'interrupted';
 }
 
 const HANDLERS = {
   status(thread, event) { thread.agent = event.state; },
-  ready(thread) { thread.agent = 'ready'; },
+  ready(thread, event) { answeredBy(thread, event.host); thread.agent = 'ready'; },
+  host(thread, event) { answeredBy(thread, event.host); thread.agent = 'asleep'; },
   user(thread, event, now) {
     const chantier = (event.chantier && event.chantier.titre) || '';
     thread.exchanges.push({ ...newExchange(event.text.replace(DICTATED, '')), chantier, startedAt: now });
     if (event.turn && now !== null) thread.busy = true;
+    thread.quietSince = now || 0;
   },
-  turn_started(thread, event) { answering(thread).spokenToken = event.spoken_token || ''; },
+  turn_started(thread, event) {
+    const exchange = answering(thread);
+    exchange.spokenToken = event.spoken_token || '';
+    exchange.paidBy = event.paid_by || '';
+  },
   update(thread, event, now) { onUpdate(thread, event.update || {}, now); },
   turn_ended(thread, event, now) {
     const exchange = answering(thread);
-    exchange.stop = event.stop_reason || 'end_turn';
+    finish(exchange, event.stop_reason || 'end_turn');
     exchange.endedAt = now;
     if (now !== null) thread.busy = false;
     thread.permissions = [];
@@ -90,15 +107,18 @@ const HANDLERS = {
   notice(thread, event) { addText(answering(thread), 'notice', event.text); },
   error(thread, event) { addText(answering(thread), 'error', event.message || 'Erreur inconnue.'); },
   permission(thread, event) {
-    thread.permissions.push({ id: String(event.request_id), call: event.tool_call || {}, options: event.options || [] });
+    // `key` : un agent relancé réemploie ses numéros ; celui de l'événement, lui, ne sert qu'une fois.
+    thread.permissions.push({ id: String(event.request_id), key: event.seq, call: event.tool_call || {}, options: event.options || [] });
   },
-  permission_resolved(thread, event) {
+  permission_resolved(thread, event, now) {
     thread.permissions = thread.permissions.filter((asked) => asked.id !== String(event.request_id));
+    thread.quietSince = now || 0;
   },
   question(thread, event) {
     if (event.seq && event.seq <= thread.openedAt) return;
     const id = `${event.task_id}/${event.question_id}`;
-    if (!thread.questions.some((asked) => asked.id === id)) thread.questions.push({ ...event, id });
+    const reserved = event.reserved !== false; // au moindre doute, la réponse se confirme
+    if (!thread.questions.some((asked) => asked.id === id)) thread.questions.push({ ...event, id, key: id, reserved });
   },
   question_resolved(thread, event) {
     thread.questions = thread.questions.filter((asked) => asked.id !== `${event.task_id}/${event.question_id}`);
@@ -116,11 +136,20 @@ const HANDLERS = {
   kanban_sent(thread) { answering(thread).stop = 'left'; },
   // La réponse d'une session à un message laissé : on dit qui répond, et sur quelle tâche.
   reply(thread, event) {
-    addText(answering(thread), 'text', event.task_id ? `**${event.actor || 'session'}** (${event.task_id}) : ${event.text}` : event.text);
+    const exchange = answering(thread);
+    const from = event.task_id ? `**${event.actor || 'session'}** (${event.task_id}) : ` : '';
+    exchange.parts.push({ kind: 'text', text: from + event.text }); // chaque réponse est entière : elle ne suit pas la précédente
+    exchange.stop = 'answered';
   },
 };
 
 const askedAs = (thread, ref) => thread.questions.find((asked) => asked.id === `${ref.task_id}/${ref.question_id}`);
+
+/** Un assistant démarre, ou vient d'être choisi : il dira son modèle. */
+function answeredBy(thread, host = '') {
+  thread.host = host;
+  thread.model = '';
+}
 
 /** L'échange auquel l'assistant répond ; il parle parfois sans qu'on lui ait rien dit. */
 function answering(thread) {
@@ -131,6 +160,7 @@ function answering(thread) {
 function onUpdate(thread, update, now) {
   const exchange = answering(thread);
   const text = update.content && update.content.type === 'text' ? update.content.text : '';
+  if (update.sessionUpdate !== 'agent_thought_chunk') thread.quietSince = now || 0;
   switch (update.sessionUpdate) {
     case 'agent_message_chunk':
       if (text) addText(exchange, 'text', text);
@@ -141,10 +171,11 @@ function onUpdate(thread, update, now) {
     case 'tool_call_update': addStep(exchange, update); break;
     case 'plan': exchange.plan = update.entries || []; break;
     case 'current_model_update': thread.model = update.model || ''; break;
-    case 'limits_update': thread.limits = update; break;
+    case 'limits_update': thread.limits[thread.host] = update; break;
     case 'usage_update':
       exchange.tokens += Object.values(update.tokens || {}).reduce((sum, count) => sum + count, 0);
       if (update.cost) exchange.cost = (exchange.cost || 0) + update.cost.amount;
+      if (update.overage) exchange.paidBy = 'overage';
       break;
     default:
   }
@@ -178,6 +209,9 @@ export const stepsOf = (exchange) => exchange.parts.filter((part) => part.kind =
 export const doneSteps = (exchange) => stepsOf(exchange).filter((step) => !RUNNING.has(step.call.status));
 export const remarksOf = (exchange) => exchange.parts.filter((part) => part.kind === 'notice' || part.kind === 'error');
 
+/** Ce que l'assistant en place a dit de sa limite d'utilisation, ou `null`. */
+export const limitsOf = (thread) => thread.limits[thread.host] || null;
+
 /** L'action en cours : la dernière commencée qui n'a pas fini. */
 export function runningStep(exchange) {
   return stepsOf(exchange).filter((step) => RUNNING.has(step.call.status)).at(-1) || null;
@@ -185,3 +219,6 @@ export function runningStep(exchange) {
 
 /** Est-il en train de parler ? Du texte vient d'arriver ; un silence plus long, c'est qu'il cherche. */
 export const isSpeaking = (thread, now) => thread.busy && now - thread.heardAt < 1500;
+
+/** Depuis combien de secondes on attend la suite, sans compter le temps où c'est lui qui attend la personne. */
+export const waitedFor = (thread, now) => (thread.busy && !isWaiting(thread) && thread.quietSince ? (now - thread.quietSince) / 1000 : 0);

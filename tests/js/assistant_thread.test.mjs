@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { apply, createThread, doneSteps, firstAsk, isSpeaking, isWaiting, lastExchange, passages, remarksOf, runningStep } from '../../web/workspace/assistant/thread.js';
+import {
+  apply, createThread, doneSteps, firstAsk, isSpeaking, isWaiting, lastExchange, limitsOf, passages, remarksOf, runningStep, waitedFor,
+} from '../../web/workspace/assistant/thread.js';
 
 /** Rejoue `events` à la suite ; chacun arrive une seconde après le précédent. */
 function play(events, { thread = createThread(), hello = { thread: 'a', seq: 0 } } = {}) {
@@ -36,6 +38,23 @@ test('un message qui n’ouvre pas de tour (consigne, décision) ne le dit pas o
   assert.equal(play([{ type: 'user', text: 'oui' }]).busy, false);
 });
 
+test('un assistant qui démarre dira son modèle : celui d’avant ne vaut plus', () => {
+  const thread = play([{ type: 'ready' }, update('current_model_update', { model: 'grand' })]);
+  assert.equal(thread.model, 'grand');
+  apply(thread, { seq: 9, type: 'ready' }, 9000);
+  assert.equal(thread.model, '');
+});
+
+test('la limite et le modèle d’un assistant ne valent pas pour un autre, et se retrouvent quand il revient', () => {
+  const limit = update('limits_update', { overage: true });
+  const thread = play([{ type: 'ready', host: 'claude' }, update('current_model_update', { model: 'grand' }), limit]);
+  assert.equal(limitsOf(thread).overage, true);
+  apply(thread, { seq: 9, type: 'host', host: 'copilot' }, 9000);
+  assert.deepEqual([limitsOf(thread), thread.model, thread.agent], [null, '', 'asleep']);
+  apply(thread, { seq: 10, type: 'ready', host: 'claude' }, 10000);
+  assert.deepEqual([limitsOf(thread).overage, thread.agent], [true, 'ready']);
+});
+
 test('une action coupe la phrase : la suite est un nouveau passage', () => {
   const thread = play([user('va'), said('Je regarde.'), update('tool_call', { toolCallId: 't1', kind: 'read' }), said('Voilà.')]);
   assert.deepEqual(passages(lastExchange(thread)), ['Je regarde.', 'Voilà.']);
@@ -48,6 +67,33 @@ test('une action suit son cours, et seules les actions finies se comptent', () =
   apply(thread, { seq: 9, ...update('tool_call_update', { toolCallId: 't1', status: 'completed' }) }, 9000);
   assert.equal(runningStep(lastExchange(thread)), null);
   assert.equal(doneSteps(lastExchange(thread))[0].call.kind, 'read');
+});
+
+test('une action interrompue avec la réponse reste dans la liste, et le dit', () => {
+  const thread = play([user('va'), update('tool_call', { toolCallId: 't1', kind: 'execute', status: 'in_progress' }), end('cancelled')]);
+  assert.equal(doneSteps(lastExchange(thread))[0].call.status, 'interrupted');
+});
+
+test('chaque réponse garde qui l’a payée, même si l’abonnement s’épuise en route', () => {
+  const thread = play([user('un'), { type: 'turn_started', paid_by: 'quota' }, update('usage_update', { tokens: {} }), end(),
+    user('deux'), { type: 'turn_started', paid_by: 'quota' }, update('usage_update', { tokens: {}, overage: true }), end()]);
+  assert.deepEqual(thread.exchanges.map(({ paidBy }) => paidBy), ['quota', 'overage']);
+});
+
+test('l’attente ne compte ni ses mots, ni le temps où c’est lui qui attend la personne', () => {
+  const thread = play([user('va'), said('Alors'), { type: 'permission', request_id: 1, tool_call: {}, options: [] }]);
+  assert.equal(waitedFor(thread, 90000), 0);
+  apply(thread, { seq: 9, type: 'permission_resolved', request_id: 1 }, 90000);
+  assert.equal(waitedFor(thread, 95000), 5);
+});
+
+test('les réponses laissées par les agents restent entières et séparées', () => {
+  const thread = play([{ type: 'user', text: 'range' }, { type: 'reply', text: 'Je range.' }, { type: 'reply', text: 'C’est rangé.' }],
+    { hello: { thread: 'a', seq: 3 } });
+  assert.deepEqual(passages(lastExchange(thread)), ['Je range.', 'C’est rangé.']);
+  assert.equal(lastExchange(thread).stop, 'answered', 'relue plus tard, elle ne passe pas pour coupée');
+  apply(thread, { seq: 9, type: 'reply', actor: 'codeur', task_id: 'T-1', text: 'Et testé.' }, 9000);
+  assert.equal(passages(lastExchange(thread)).at(-1), '**codeur** (T-1) : Et testé.', 'on sait qui répond, et sur quelle tâche');
 });
 
 test('un événement déjà vu ne compte pas deux fois (page reconnectée)', () => {
@@ -81,6 +127,12 @@ test('une demande attend la personne jusqu’à sa réponse ou la fin du tour', 
   assert.equal(isWaiting(thread), true);
   apply(thread, { seq: 9, type: 'permission_resolved', request_id: '7' }, 9000);
   assert.equal(isWaiting(thread), false);
+});
+
+test('une question dont on ne sait pas si elle est réservée à la personne se confirme', () => {
+  const asked = (question_id, fields) => ({ type: 'question', task_id: 'T', question_id, text: 'Bleu ?', ...fields });
+  const { questions } = play([asked('dite libre', { reserved: false }), asked('réservée', { reserved: true }), asked('sans le dire')]);
+  assert.deepEqual(questions.map(({ reserved }) => reserved), [false, true, true]);
 });
 
 test('les questions relues de l’historique ne reviennent pas : celles qui attendent sont données à l’ouverture', () => {
@@ -147,8 +199,11 @@ test('ce que la mascotte permanente reçoit : occupé, demandes en attente, erre
   apply(thread, { type: 'user', seq: 1, text: 'salut', turn: true, chantier: { titre: 'Dicter une idée' } }, 1000);
   assert.equal(thread.exchanges[0].chantier, 'Dicter une idée');
   apply(thread, { type: 'permission', seq: 2, request_id: 'r', options: [] }, 1000);
-  assert.deepEqual(factsOf({ thread, noAgent: false }), { busy: true, waiting: 1, error: false, noAgent: false });
+  assert.deepEqual(factsOf([{ thread, noAgent: false }]), { busy: true, waiting: 1, error: false, noAgent: false });
   apply(thread, { type: 'error', seq: 3, message: 'panne' }, 1000);
   apply(thread, { type: 'turn_ended', seq: 4, stop_reason: 'error' }, 1000);
-  assert.deepEqual(factsOf({ thread, noAgent: true }), { busy: false, waiting: 0, error: true, noAgent: true });
+  assert.deepEqual(factsOf([{ thread, noAgent: true }]), { busy: false, waiting: 0, error: true, noAgent: true });
+  const other = { thread: { ...createThread(), questions: [{ id: 'T/q' }] }, noAgent: false };
+  assert.deepEqual(factsOf([{ thread, noAgent: true }, other]), { busy: false, waiting: 1, error: false, noAgent: false },
+    'la demande d’un projet passe avant l’erreur d’un autre');
 });

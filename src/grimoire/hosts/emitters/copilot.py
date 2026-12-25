@@ -97,7 +97,7 @@ def _attached_skill_section(skill: SkillSpec) -> str:
 {skill.body}"""
 
 
-def _dispatch_policy_section() -> str:
+def _dispatch_policy_section(delegation: str) -> str:
     """Ce que l'agent d'entrée exige des personas qu'il route.
 
     Même politique que `.github/hooks/README.md`, portée dans le seul fichier
@@ -121,7 +121,7 @@ vérifiable, elle a rendu une opinion. Un chiffre ou un verdict qu'elle ne
 relie à aucune commande exécutée ni à aucun fichier:ligne se relit comme
 non vérifié, quel que soit son ton.
 
-{parallel_brainstorm_section("résultat relu selon la classe ci-dessus")}"""
+{parallel_brainstorm_section("résultat relu selon la classe ci-dessus", delegation)}"""
 
 
 def _agent_model(agent: AgentSpec, copilot_models: dict[str, str]) -> str:
@@ -245,7 +245,7 @@ Tu actives la persona Grimoire **{agent.name}** du projet {surface.project_name}
 4. {GROUNDING_RULE}
 """
     content = (
-        f"{content}\n{_dispatch_policy_section()}" if agent.entry_point else f"{content}5. {UNCERTAINTIES_BLOCK_RULE}\n"
+        f"{content}\n{_dispatch_policy_section(surface.delegation)}" if agent.entry_point else f"{content}5. {UNCERTAINTIES_BLOCK_RULE}\n"
     )
     for skill in owned_skills:
         content = f"{content}\n{_attached_skill_section(skill)}"

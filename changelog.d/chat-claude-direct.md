@@ -5,3 +5,4 @@
 - fix(chat): Stop arrête aussi un message envoyé pendant que l'agent démarre, et une nouvelle conversation ne reçoit plus la fin du tour précédent
 - fix(chat): une clé `ANTHROPIC_API_KEY` présente dans l'environnement ne fait plus payer à l'usage une personne connectée avec son abonnement
 - fix(chat): un agent qui meurt au démarrage donne sa cause, et il est relancé au message suivant ; un message envoyé dès la fin d'un tour n'est plus refusé
+- fix(chat): un agent ACP qui ne rappelle que le numéro d'une action déjà annoncée la montre quand même en entier ; si rien ne dit ce qu'il fera, la demande ne peut qu'être refusée

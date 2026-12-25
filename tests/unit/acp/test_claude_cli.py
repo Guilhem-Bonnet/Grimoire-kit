@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from grimoire.acp import AcpClient, AcpError, ClaudeCliClient, PermissionRequest, open_client, probe_agent
-from grimoire.acp.claude_events import lasting_grants, permission_options
+from grimoire.acp.claude_events import Translator, lasting_grants, permission_options
 from grimoire.acp.client import in_plain_sight
 from grimoire.acp.process import STDERR_SHOWN
 
@@ -64,7 +64,7 @@ def test_ouvrir_une_session_n_envoie_aucun_message(client: ClaudeCliClient, clau
 def test_la_sonde_ne_laisse_rien_et_n_applique_aucun_reglage_du_dossier(claude: FakeClaude, tmp_path: Path) -> None:
     """Ouvrir la page sonde l'agent : un dépôt cloné ne doit rien pouvoir lancer à ce moment-là."""
     offer = probe_agent(("claude",), tmp_path, 15)
-    assert [m.id for m in offer.models] == ["default", "petit", "grand"] and offer.billing == "quota"
+    assert [m.id for m in offer.models] == ["default", "petit", "grand"] and offer.paid_by == "quota"
     (argv,) = claude.launches()
     assert "--no-session-persistence" in argv and "--session-id" not in argv
     assert " ".join(UNTRUSTED) in " ".join(argv) and '{"disableAllHooks": true}' in argv
@@ -99,16 +99,16 @@ def test_l_agent_du_chat_n_herite_pas_de_la_session_qui_a_lance_le_cockpit(
     assert env["FAKE_CLAUDE_LOG"], "le reste de l'environnement passe"
 
 
-@pytest.mark.parametrize(("login", "billing", "launches"), [("claude.ai", "quota", 2), ("", "api", 1)])
+@pytest.mark.parametrize(("login", "paid_by", "launches"), [("claude.ai", "quota", 2), ("", "api", 1)])
 def test_une_cle_d_api_qui_traine_ne_fait_pas_payer_un_abonne(
-    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, login: str, billing: str, launches: int
+    claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, login: str, paid_by: str, launches: int
 ) -> None:
     """La clé de l'environnement ne sert que sans abonnement ; dans les deux cas, on sait qui paie."""
     monkeypatch.setenv("ANTHROPIC_API_KEY", "cle-de-test")
     monkeypatch.setenv("FAKE_CLAUDE_LOGIN", login)
     with ClaudeCliClient(("claude",), tmp_path, request_timeout=15) as agent:
         agent.new_session()
-        assert agent.offer.billing == billing and len(claude.launches()) == launches
+        assert agent.offer.paid_by == paid_by and len(claude.launches()) == launches
     assert claude.received()[-1].get("type") == "control_request"
     keys = [entry["env"]["ANTHROPIC_API_KEY"] for entry in claude.received() if "env" in entry]
     assert keys == ["cle-de-test", None][:launches]
@@ -212,6 +212,49 @@ def test_la_reponse_de_la_personne_revient_telle_quelle(
     answer = claude.answers()[0]["response"]
     assert answer["behavior"] == behavior and ("updatedPermissions" in answer) is (kind == "allow_always")
     assert f"Permission reçue : {behavior}" in _text(seen)
+
+
+def test_un_fichier_remplace_montre_ce_qu_il_perd(client: ClaudeCliClient, tmp_path: Path) -> None:
+    asked: list[PermissionRequest] = []
+    list(client.prompt("permission", on_permission=_choose("reject_once", asked)))
+    notes = client.cwd / "notes.md"
+    notes.write_text("une vie de notes\n", encoding="utf-8")
+    list(client.prompt("permission", on_permission=_choose("reject_once", asked)))
+    created, replaced = (request.tool_call for request in asked)
+    assert "replaces" not in created and created["content"][0]["oldText"] is None
+    assert replaced["replaces"] is True and replaced["content"][0]["oldText"] == "une vie de notes\n"
+
+
+@pytest.mark.parametrize("hidden", ["ailleurs", "binaire", "enorme"])
+def test_un_fichier_remplace_qui_ne_se_montre_pas_se_dit(tmp_path: Path, hidden: str) -> None:
+    project = tmp_path / "projet"
+    project.mkdir()
+    target = (tmp_path if hidden == "ailleurs" else project) / "cible"
+    target.write_bytes({"ailleurs": b"secret", "binaire": b"\xff\xfe\x00", "enorme": b"a" * 200_001}[hidden])
+    call = Translator(project.resolve()).tool_call("Write", {"file_path": str(target), "content": "neuf"}, "t")
+    assert call["replaces"] is True and call["content"][0]["oldText"] is None
+
+
+@pytest.mark.parametrize(("failure", "replaces"), [(PermissionError(13, "Permission denied"), True), (NotADirectoryError(20, "x"), False)])
+def test_un_dossier_ferme_s_annonce_comme_un_remplacement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: OSError, replaces: bool
+) -> None:
+    """Le système refuse de dire si le fichier existe : la demande annonce le pire au lieu de se perdre."""
+    def refuse(*_: object, **__: object) -> None:
+        raise failure
+
+    translator = Translator(tmp_path)
+    monkeypatch.setattr(Path, "stat", refuse)
+    call = translator.tool_call("Write", {"file_path": str(tmp_path / "ferme" / "notes.md"), "content": "neuf"}, "t")
+    assert call.get("replaces", False) is replaces and call["content"][0]["oldText"] is None
+
+
+def test_au_dela_de_l_abonnement_chaque_reponse_le_dit(tmp_path: Path) -> None:
+    translator = Translator(tmp_path)
+    (included,) = translator.updates({"type": "result"})
+    (limits,) = translator.updates({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "isUsingOverage": True}})
+    (extra,) = translator.updates({"type": "result"})
+    assert "overage" not in included and limits["overage"] is True and extra["overage"] is True
 
 
 def test_la_demande_porte_la_vraie_commande_et_toujours_n_accorde_que_ce_qu_il_nomme(

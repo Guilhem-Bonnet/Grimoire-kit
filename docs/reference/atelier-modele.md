@@ -22,8 +22,8 @@ cockpit:
     max_output_tokens: 1024
     models:                # facultatif : surcharge par alias (haiku, sonnet) ou par geste
       haiku: claude-haiku-5-5
-      sonnet: claude-sonnet-5-5
-      modele-suggerer: claude-sonnet-5-5
+      sonnet: claude-sonnet-5-6
+      modele-suggerer: claude-sonnet-5-6
 ```
 
 La clé se lit dans la variable d'environnement `ANTHROPIC_API_KEY`, sinon dans le magasin de clés du kit

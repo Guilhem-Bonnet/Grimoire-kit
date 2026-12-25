@@ -817,6 +817,12 @@ def served_cockpit_upgrade(
     # Un projet à jour n'a rien à écrire (#908) : ce manifeste d'une version passée donne à `up` un vrai changement.
     manifest = root / "_grimoire" / "kit" / "agent-manifest.csv"
     manifest.write_text(manifest.read_text(encoding="utf-8") + "ancien-agent,ancien-agent.md,meta,retiré,\n", encoding="utf-8")
+    # Un agent que le kit ne livre plus : sans rien à retirer, le flow se terminerait seul.
+    agents = root / "_grimoire" / "kit" / "agents"
+    template = sorted(agents.glob("*.md"))[0]
+    (agents / "retired-specialist.md").write_text(
+        template.read_text(encoding="utf-8").replace(template.stem, "retired-specialist"), encoding="utf-8"
+    )
 
     port = _free_port()
     cockpit_home = tmp_path_factory.mktemp("cockpit-upgrade-home")

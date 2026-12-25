@@ -7,8 +7,6 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
-- feat(cockpit): un seul assistant, la page « Assistant » : parler comme au téléphone ou écrire ; l'onglet « Orchestrateur » du dock est retiré
-
 ## [3.137.0] - 2026-11-28
 
 - feat(cadrage): le document à la fin de la conversation de l'Atelier, côté serveur : la mascotte propose une rédaction d'une rubrique à partir des seuls éléments confirmés (chaque phrase cite ses fondements, le gardien refuse toute phrase sans fondement, tout identifiant inconnu ou non confirmé, toute rubrique hors cadre ; sans modèle, la liste fidèle des éléments) ; la proposition n'écrit rien, l'humain l'accepte sur le texte exact, l'écarte ou demande d'y revenir ; l'acceptation ne remplace que les lignes que la conversation possède (trace de l'entretien), jamais une ligne de l'humain, et refuse si le document a changé ; chaque passage écrit dit de quels éléments et tours il vient (`GET …/conversation/redaction`) (#1477) (#1504)

@@ -21,11 +21,11 @@ BRAINSTORM = "02-brainstorm.md"
 
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
-    (tmp_path / "project-context.yaml").write_text("project:\n  name: demo\n", encoding="utf-8")
+    (tmp_path / "project-context.yaml").write_text("project:\n  name: demo\n", encoding="utf-8", newline="\n")
     workspace_post(tmp_path, f"{P}features", {"atelier": True})
     workspace_post(tmp_path, f"{P}atelier/chantiers", {"titre": "Un"})
     path = tmp_path / "_grimoire/cadrage/un" / BRAINSTORM
-    path.write_text(path.read_text(encoding="utf-8") + "\n- Une piste\n- Une autre\n", encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8") + "\n- Une piste\n- Une autre\n", encoding="utf-8", newline="\n")
     return tmp_path
 
 
@@ -111,7 +111,7 @@ def test_rows_with_unknown_phase_or_state_are_ignored_not_fatal(project: Path) -
     path = _dir(project) / store.FILENAME
     data = json.loads(path.read_text(encoding="utf-8"))
     data["suggestions"] += [{**good, "id": "sug-p", "phase": "zzz"}, {**good, "id": "sug-e", "etat": "zz"}]
-    path.write_text(json.dumps(data), encoding="utf-8")
+    path.write_text(json.dumps(data), encoding="utf-8", newline="\n")
     assert [s["id"] for s in _phase(project)["suggestions"]] == [good["id"]]
     assert workspace_get(project, f"{P}atelier/chantiers", {})["chantiers"][0]["suggestions"] == 1
     listing = workspace_get(project, f"{P}atelier/chantiers/un/suggestions", {})
@@ -166,7 +166,7 @@ def test_a_lock_timeout_is_a_clean_503(project: Path, monkeypatch: pytest.Monkey
 def test_duplicate_blocks_are_not_confused_after_the_first_is_edited(project: Path) -> None:
     """Deux blocs au texte identique : l'id du second devient celui du premier quand celui-ci change."""
     path = _path(project)
-    path.write_text(path.read_text(encoding="utf-8") + "\n- Doublon\n\n- Doublon\n", encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8") + "\n- Doublon\n\n- Doublon\n", encoding="utf-8", newline="\n")
     ids = [b["id"] for b in _phase(project)["blocks"] if b["text"] == "- Doublon"]
     assert len(ids) == 2 and ids[0] != ids[1]
     made = _post(project, "", {"block_id": ids[0], "texte": "- Proposé pour le premier"})[1]["suggestion"]
@@ -198,7 +198,7 @@ def test_a_homonym_appearing_before_a_unique_block_stales_the_suggestion(project
     assert store.load(_dir(project))[0].homonymes == 1
     path = _path(project)
     path.write_text(
-        path.read_text(encoding="utf-8").replace("- Une piste\n", "- Une piste\n\n- Une piste\n", 1), encoding="utf-8"
+        path.read_text(encoding="utf-8").replace("- Une piste\n", "- Une piste\n\n- Une piste\n", 1), encoding="utf-8", newline="\n"
     )
     before = path.read_bytes()
     code, out = _post(project, f"/{made['id']}", {"decision": "accept"})

@@ -92,5 +92,5 @@ export function createMascot(signal) {
   document.addEventListener('pointermove', look, { passive: true, signal });
   signal.addEventListener('abort', () => { clearTimeout(brief); clearTimeout(nap); }, { once: true });
   wake();
-  return { element: svg, set, wake };
+  return { element: svg, set };
 }

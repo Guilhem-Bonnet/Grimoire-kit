@@ -15,6 +15,34 @@ Nommée `upgrade-flow` et non `upgrade` : ce dernier nom est déjà pris par `gr
 migration de structure v2 → v3 (`grimoire.cli.cmd_upgrade`). Deux sens différents de « upgrade »
 avaient besoin de deux commandes, pas d'une seule surchargée.
 
+## Ce que tu vois à la fin
+
+```bash
+grimoire upgrade-flow run --project-root .
+```
+
+La commande finit sur l'une de ces deux réponses :
+
+- **« Mise à jour terminée. »** : il n'y avait rien à retirer.
+- **La liste de ce qui serait supprimé**, fichier par fichier. La mise à jour est appliquée, seule la
+  décision sur cette liste reste à prendre : lance `/grimoire-upgrade-review` dans Claude Code et
+  réponds toi-même. Rien n'est supprimé sans toi.
+
+Dans les deux cas, s'il reste des propositions à accepter ou refuser, la commande en donne le nombre :
+`grimoire proposals list` les montre.
+
+Si la liste ne peut pas être lue (dossier interdit, lien cassé), la mise à jour reste en attente et dit
+pourquoi : corrige, puis relance. Une pause `hold` l'arrête aussi.
+
+Les fichiers déjà mis de côté dans `_archive/…/orphans/` restent dans la liste tant qu'ils y sont : la
+question revient, même après ta réponse. Déplace-les ou supprime-les toi-même pour qu'elle cesse.
+
+Si tu relances la commande alors qu'une mise à jour attend, elle est reprise : la sauvegarde, `up` et
+les vérifications sont rejoués, sans créer une nouvelle attente. S'il en restait plusieurs, la plus
+récente est reprise. Les autres sont fermées avec le motif « remplacée », seulement s'il n'y a rien à
+retirer. Un aperçu (`--dry-run`) se ferme tout seul. Une seule mise à jour tourne à la fois sur un
+projet : un second lancement s'arrête sans rien toucher.
+
 ## Les nœuds, dans l'ordre
 
 1. **backup** (V0, mécanique) — tarball de `_grimoire/`, `.claude/`, `.github/{agents,prompts,
@@ -101,11 +129,13 @@ avaient besoin de deux commandes, pas d'une seule surchargée.
 8. **verify** (V0) — recompare le manifeste pris par `backup`. Seul `_grimoire/_memory/config.yaml`
    (en-tête de version, réécrit par l'étape `identity` de `up`) peut différer sans que ce soit une
    anomalie. Rapport final : `_grimoire-output/upgrade/<date>/report.md`.
-9. **destructive** (V2, `kind: "checkpoint"`) — point de passage humain forcé, jamais auto-décidé par
-   la cascade (`--executor dispatch` s'arrête ici en `waiting_host`) : tout retrait réel de mémoire ou
+9. **destructive** (V2, `kind: "checkpoint"`) — point de passage humain, jamais auto-décidé par
+   la cascade (`--executor dispatch` s'arrête ici en `waiting_host`). Avec `--executor interactive`, si
+   la liste des retraits, relue à cet instant, est vide et sans erreur, le nœud se termine seul : le
+   journal note `nothing_to_remove` (« rien à retirer »), ce qui n'est ni un `approve` ni une décision
+   humaine. Sinon : tout retrait réel de mémoire ou
    d'override — au-delà d'un déplacement vers `_archive/` — doit être décidé nommément par un humain.
-   Ce nœud n'exécute rien lui-même ; sa seule présence dans le blueprint est le refus tracé que
-   l'issue #490 demande.
+   Ce nœud n'exécute rien lui-même : il porte la décision que l'issue #490 demande.
 
 ## Ce qui est proposé, et jamais appliqué
 
@@ -159,7 +189,7 @@ aussi.
 # Aperçu seul (s'arrête après `preview`, rien d'autre ne tourne)
 grimoire upgrade-flow run --project-root . --dry-run
 
-# Le flow complet, mécanique (aucun appel à un fournisseur), s'arrête au checkpoint
+# Le flow complet, mécanique (aucun appel à un fournisseur) ; s'arrête au checkpoint s'il y a à retirer
 grimoire upgrade-flow run --project-root . --json
 
 # Les mêmes nœuds, mais délégués à la cascade de dispatch (comme `grimoire flow run
@@ -189,7 +219,7 @@ Un `run` qui s'arrête (checkpoint `destructive` ou propositions V1 en attente) 
 un état à décider, pas cassé. Trois façons de revoir ce contexte sans le reconstituer à la main
 (issues #490/#506/#510) :
 
-- **Le skill `upgrade-review`** (archétype `meta`, attaché au concierge) : lit, explique et
+- **Le skill `upgrade-review`** (archétype `meta`) : lit, explique et
   recommande une ligne par proposition, pose les questions par lot, n'applique qu'une réponse
   explicite via `grimoire proposals accept|reject`/`grimoire flow resume`.
 - **Le prompt `/grimoire-upgrade-review`** (projeté par `grimoire host sync` — commande Claude Code,
@@ -203,7 +233,7 @@ grimoire upgrade-flow review --project-root . --json
 ```
 
 Rend `tool_version` (l'écart outil/kit, ou `null`), `last_run` (id, statut, nœud courant du dernier
-run `project-upgrade` — `grimoire.tools.flow_runs.list_flow_runs`), `checkpoint_pending` (booléen) et
+run `project-upgrade`, ou de celui qui attend une décision s'il y en a un — `grimoire.tools.flow_runs.list_flow_runs`), `checkpoint_pending` (booléen) et
 `pending_proposals` (le même contenu que `grimoire proposals list -o json`, filtré sur `status ==
 "pending"`). Aucune de ces trois portes n'écrit ni ne décide à la place de l'humain — la décision
 reste `grimoire proposals accept|reject <slug>` et `grimoire flow resume <run-id> --result
@@ -222,7 +252,8 @@ exception non attrapée). Même contrat qu'en CLI :
   jamais un résumé reformulé ; l'espace Piloter l'affiche tel quel sous le bouton « Mettre à jour —
   aperçu » (spec §4), qui garde son nom malgré le changement de commande sous-jacente.
 - **`confirm: true`** — le flow complet sous `--executor interactive` (mécanique, jamais un
-  fournisseur), arrêté au checkpoint `destructive` comme en CLI. La réponse porte `report["report"]`
+  fournisseur), arrêté au checkpoint `destructive` comme en CLI s'il y a quelque chose à retirer
+  (`report["removals"]`). La réponse porte `report["report"]`
   (le `report.md` final) et `report["proposals"]` (les propositions encore `pending`, slug/type/
   spécialité — jamais leur contenu détaillé, que `GET /api/workspace/proposals` rend déjà).
 - **projet non enregistré ou chemin hors registre** : refusé (`404`), comme toute autre cible du

@@ -71,29 +71,11 @@ class ApiError extends Error {
 }
 export { ApiError };
 
-// Le chat en portée « Tous les projets » : la seule cible ambiante tolérée est celle que la personne a CHOISIE dans
-// le sélecteur du chat (`setChatTarget`), et elle ne vaut que pour les routes `chat/…` — jamais pour une autre
-// écriture. Sans choix, aucune route de chat ne reçoit de projet et les écritures sont refusées plus bas.
-let chatTarget = null;
-
-/** Fixe (ou efface, `null`) le projet que le chat de la vue globale vise. Sans effet hors portée globale. */
-export function setChatTarget(slug) { chatTarget = slug || null; }
-export function currentChatTarget() { return chatTarget; }
-
-function withChatTarget(path) {
-  const [base, query = ''] = path.split('?');
-  if (!chatTarget || !base.startsWith(WS + 'chat/')) return path;
-  const params = new URLSearchParams(query);
-  if (!params.has('project')) params.set('project', chatTarget);
-  return `${base}?${params.toString()}`;
-}
-
 function withProject(path) {
   // Portée « Tous les projets » : le projet servi n'est la cible de rien. Une
   // requête qui veut un projet le nomme elle-même ; sinon elle part sans (une
   // lecture retombe sur le repli du serveur, une écriture est refusée plus bas).
-  if (host.scopeAll) return withChatTarget(path);
-  if (!host.project) return path;
+  if (host.scopeAll || !host.project) return path;
   // N'ajoute `project` que s'il est absent : un appel qui cible déjà un AUTRE
   // projet explicitement (`agents(project)`, `proposals(project)`, la Flotte
   // qui interroge chaque projet du registre l'un après l'autre) portait déjà
@@ -175,9 +157,8 @@ function untargetedError() {
 }
 
 async function request(path, options = {}) {
-  // La cible est jugée sur l'URL FINALE : celle du chat choisi dans le sélecteur y est déjà posée.
   const target = withProject(liveMark(path, options));
-  // La voix n'a pas de cible : le chat de la vue globale est texte seul, aucun appel `voice/…` n'y part (lecture ou écriture).
+  // La voix n'a pas de cible : en vue globale, l'assistant s'écrit, et aucun appel `voice/…` ne part (lecture ou écriture).
   if (host.scopeAll && host.kind === 'cockpit' && path.split('?')[0].startsWith(WS + 'voice/')) {
     throw new ApiError('Voix indisponible dans la vue « Tous les projets » : ouvrez un projet.', 400, { noTarget: true });
   }
@@ -275,6 +256,40 @@ export async function boot() {
 
 // ── Lectures partagées par les deux hôtes ───────────────────────────────────
 
+/**
+ * Les routes du chat. `project` : le projet que chaque appel nomme, quoi que vise la page entre-temps ; sans lui, celui de
+ * la page. Le flux passe par `EventSource` (pas par `fetch`) : seule son URL vit ici. Un message est un tour humain : le
+ * cockpit le relaie à l'agent et n'écrit rien lui-même (ADR-007).
+ */
+function chatRoutes(project = '') {
+  const route = (name, params = {}) => {
+    const query = new URLSearchParams({ ...params, ...(project ? { project } : {}) }).toString();
+    return WS + 'chat/' + name + (query ? '?' + query : '');
+  };
+  return {
+    chatStreamUrl: () => withProject(route('stream')),
+    /** `fallback: false` : si personne ne peut répondre, refuser au lieu d'en faire une consigne sur une tâche. */
+    chatSend: (text, answerTo, { dictation = false, tokens = [], chantier = null, fallback = true } = {}) =>
+      post(route('send'), {
+        text,
+        ...(chantier ? { chantier } : {}), // chantier ouvert dans l'Atelier (revalidé par le serveur)
+        ...(answerTo ? { answer_to: answerTo } : {}),
+        ...(dictation ? { dictation: true } : {}),
+        ...(tokens.length ? { dictation_tokens: tokens } : {}),
+        ...(fallback ? {} : { fallback: false }),
+      }),
+    chatPermission: (requestId, decision) => post(route('permission'), { request_id: requestId, decision }),
+    chatCancel: () => post(route('cancel'), {}),
+    /** Les assistants possibles ; les absents reviennent grisés, avec leur raison. `quick` : sans lancer aucun programme. */
+    chatHosts: ({ quick = false, fresh = false } = {}) => get(route('hosts', { ...(quick ? { quick: '1' } : {}), ...(fresh ? { fresh: '1' } : {}) })),
+    chatHost: (host) => post(route('host'), { host }),
+    /** Le modèle du prochain message ; la conversation continue. Vide : celui que l'agent prend de lui-même. */
+    chatModel: (model, effort = '') => post(route('host'), { model, effort }),
+    /** Une conversation neuve ; celle d'avant s'efface. */
+    chatNew: () => post(route('stop'), {}),
+  };
+}
+
 export const api = {
   status: () => get('/api/status'),
   // `project` cible un AUTRE projet que celui déjà résolu par l'hôte — c'est ce
@@ -330,18 +345,8 @@ export const api = {
     const query = params.toString();
     return withProject(WS + 'stream' + (query ? '?' + query : ''));
   },
-  // Chat de l'orchestrateur (ACP2). Le flux passe par `EventSource` (pas par `fetch`) : seule
-  // l'URL vit ici, avec la même cible que toute lecture. Un message est un tour humain : le
-  // cockpit le relaie à l'agent et n'écrit rien lui-même (ADR-007).
-  chatStreamUrl: () => withProject(WS + 'chat/stream'),
-  chatSend: (text, answerTo, { dictation = false, tokens = [], chantier = null } = {}) =>
-    post(WS + 'chat/send', {
-      text,
-      ...(chantier ? { chantier } : {}), // chantier ouvert dans l'Atelier (revalidé par le serveur)
-      ...(answerTo ? { answer_to: answerTo } : {}),
-      ...(dictation ? { dictation: true } : {}),
-      ...(tokens.length ? { dictation_tokens: tokens } : {}),
-    }),
+  ...chatRoutes(),
+  chatOf: chatRoutes,
   // Lot V2 : le message vocal. Le serveur local transcrit un WAV 16 kHz mono (base64) ; sans l'extra
   // `voice`, `voiceConfig` le dit (`available: false`, avec la raison) et le bouton n'existe pas.
   voiceConfig: () => get(WS + 'voice/config'),
@@ -366,15 +371,6 @@ export const api = {
     post(WS + 'autonomy/mandate/grant', { ...request, control_key: controlKey, ...projectBody() }),
   mandateRevoke: (reason) =>
     post(WS + 'autonomy/mandate/revoke', { reason: reason || 'manual', ...projectBody() }),
-  chatPermission: (requestId, decision) => post(WS + 'chat/permission', { request_id: requestId, decision }),
-  chatCancel: () => post(WS + 'chat/cancel', {}),
-  // ACP3 : l'hôte du chat, par projet. Les hôtes absents reviennent grisés, avec leur raison.
-  chatHosts: () => get(WS + 'chat/hosts'),
-  chatHost: (host) => post(WS + 'chat/host', { host }),
-  /** Le modèle du prochain message ; la conversation continue. Vide : celui que l'agent prend de lui-même. */
-  chatModel: (model, effort = '') => post(WS + 'chat/host', { model, effort }),
-  /** Une conversation neuve ; celle d'avant s'efface. */
-  chatNew: () => post(WS + 'chat/stop', {}),
   glossary: () => get(WS + 'glossary'),
   // Ce qui attend une décision humaine (P22), rangé par urgence. `portfolio`
   // lit tout le registre — la portée « Tous les projets » ; `probe` relance
@@ -810,8 +806,9 @@ export const api = {
   // propositions (overrides/mémoire/besoins), vérification. Disponible sur
   // les deux hôtes : `confirm: false` (par défaut) s'arrête après l'aperçu
   // (`report.preview`, jamais réécrit) ; `confirm: true` lance le flow
-  // complet, mécanique, arrêté au checkpoint final (`report.report`,
-  // `report.proposals` — jamais décidé à la place de qui que ce soit).
+  // complet, mécanique (`report.report`, `report.proposals`). Il ne s'arrête
+  // au checkpoint final que s'il y a quelque chose à retirer (`report.removals`),
+  // jamais décidé à la place de qui que ce soit.
   // `project` est le slug ciblé (portefeuille) ; omis, la cible est le
   // projet déjà servi par l'atelier.
   updateProject: (project, confirm = false) =>

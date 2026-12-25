@@ -1,4 +1,0 @@
-- feat(cockpit): en mode vocal, « Parler » appelle l'assistant : tu parles, ce qu'il a compris s'affiche et part seul après trois secondes, il te répond à voix haute, puis il t'écoute de nouveau ; « Attends » garde le texte pour le corriger, « Raccrocher » ou Échap revient à l'écrit sans rien perdre
-- feat(cockpit): parler ou « Couper » arrête sa voix, et « Écouter » redit une réponse ou une demande quand tu veux, hors appel aussi ; un accord ne se donne jamais à la voix, le micro se ferme et la demande attend ton clic
-- feat(cockpit): quand la voix manque, « Qui répond ? » dit pourquoi et comment l'activer
-- fix(chat): prendre le temps de répondre au navigateur, qui demande l'accès au micro, n'arrête plus le mode conversation du chat et de l'Atelier

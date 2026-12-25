@@ -50,8 +50,9 @@ def test_une_longue_question_se_lit_en_entier_et_seul_un_clic_repond(
     try:
         card = page.locator(".as-ask")
         expect(card.locator("h3")).to_contain_text("DERNIÈRE LIGNE DANGEREUSE", timeout=15_000)
-        page.keyboard.press("Enter")  # la carte a le focus : Entrée ne choisit rien
         expect(card.locator("button:disabled")).to_have_count(0)
+        page.keyboard.press("Enter")  # la carte a le focus : Entrée ne choisit rien
+        page.wait_for_timeout(300)
         assert sent == []
         card.get_by_role("button", name="Non", exact=True).click()
         expect(card.locator("button:disabled").first).to_be_visible()
@@ -60,17 +61,22 @@ def test_une_longue_question_se_lit_en_entier_et_seul_un_clic_repond(
         context.close()
 
 
-def test_une_question_reservee_n_a_aucun_bouton_d_option(
+def test_une_question_reservee_se_relit_avant_que_la_reponse_parte(
     browser: Browser, pilot_url: str, pilot_project: tuple[Path, dict[str, str]]
 ) -> None:
     page, context, sent = _open(browser, pilot_url, _question(True))
     try:
         card = page.locator(".as-ask")
-        expect(card).to_contain_text("Choix proposés : Oui, Non", timeout=15_000)
-        expect(card).to_contain_text("Reste à toi : publication.")
-        expect(card.get_by_role("button", name="Oui", exact=True)).to_have_count(0)
-        card.get_by_role("button", name="Répondre avec mes mots").click()
-        expect(page.locator(".as-input")).to_be_focused()
+        expect(card).to_contain_text("Reste à toi : publication.", timeout=15_000)
+        expect(card).to_contain_text("Recommandé : Non")
+        card.get_by_role("button", name="Oui", exact=True).click()
+        expect(card.get_by_role("heading")).to_have_text("Tu confirmes ta réponse ?")
+        expect(card).to_contain_text("DERNIÈRE LIGNE DANGEREUSE")
+        card.get_by_role("button", name="Revenir").click()
         assert sent == []
+        card.get_by_role("button", name="Oui", exact=True).click()
+        card.get_by_role("button", name="Oui, je confirme").click()
+        expect(card.locator("button:disabled").first).to_be_visible()
+        assert [(body["text"], body["answer_to"]["question_id"]) for body in sent] == [("Oui", "q-1")]
     finally:
         context.close()

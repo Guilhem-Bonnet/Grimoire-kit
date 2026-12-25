@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 
 import typer
+from rich.markup import escape
 
 from grimoire.cli.cmd_memory import _get_fmt, _load_config_context, console, memory_app
 from grimoire.core.layered_rules import LAYERS, RuleRefusedError, add_rule, analyze
@@ -49,7 +50,7 @@ def rules_add(ctx: typer.Context, layer: str = _layer_arg, text: str = _text_arg
         if fmt == "json":
             typer.echo(json.dumps(exc.to_dict(), indent=2, ensure_ascii=False))
         else:
-            console.print(f"[red]{exc}[/red]")
+            console.print(f"[red]{escape(str(exc))}[/red]")
             if exc.remedy:
                 console.print(f"[dim]{exc.remedy}[/dim]")
         raise typer.Exit(1) from None
@@ -121,7 +122,7 @@ def rules_explain(ctx: typer.Context, path: str = typer.Argument(..., help="Chem
     try:
         target = normalize_path(path)
     except ValueError as exc:
-        console.print(f"[red]{exc}[/red]")
+        console.print(f"[red]{escape(str(exc))}[/red]")
         raise typer.Exit(2) from None
     _, root = _load_config_context()
     report = analyze(root)
@@ -153,7 +154,7 @@ def _learned_failure(ctx: typer.Context, exc: Exception) -> typer.Exit:
     if _get_fmt(ctx) == "json":
         typer.echo(json.dumps(payload, indent=2, ensure_ascii=False))
     else:
-        console.print(f"[red]{exc}[/red]")
+        console.print(f"[red]{escape(str(exc))}[/red]")
         if isinstance(exc, RuleRefusedError) and exc.remedy:
             console.print(f"[dim]{exc.remedy}[/dim]")
     return typer.Exit(1)

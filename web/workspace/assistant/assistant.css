@@ -6,24 +6,25 @@
 .as {
   position: absolute;
   inset: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: center;
-  overflow: hidden;
+  container: assistant / size; /* les panneaux du cockpit changent sa taille autant que la fenêtre */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden auto;
   background: radial-gradient(60% 50% at 50% 36%, var(--m-glow), transparent 70%);
 }
-.as > [hidden], .as [hidden] { display: none; }
-/* La dernière ligne garde la place de sa phrase : sur un petit écran la page défile plutôt que de la poser sur les boutons. */
-.as[data-view="home"] { grid-template-rows: auto minmax(110px, 1fr) auto auto auto minmax(min-content, .7fr); overflow-y: auto; }
-/* Le choix du projet n’a pas d’en-tête : la mascotte prend la première rangée. */
-.as[data-view="choose"] { grid-template-rows: minmax(160px, 1fr) auto auto .7fr; overflow-y: auto; }
-/* Pendant l'échange, si la place manque, le texte cède le premier, puis la demande défile : la barre du bas reste entière. */
-.as:is([data-view="call"], [data-view="reading"]) { display: flex; flex-direction: column; align-items: center; }
+.as [hidden] { display: none; }
+/* Si la place manque, le texte cède le premier (la mascotte, devant une demande), puis la page défile ; la saisie et les
+ * demandes restent entières. */
 .as > * { flex: none; }
+.as > .as-face { flex: 1 0 110px; }
 .as > .as-text { flex: 0 9999 auto; }
-.as > .as-asks { flex: 0 1 auto; }
-.as[data-view="call"] > .as-face { flex: 1 0 110px; }
-.as[data-view="reading"] > .as-text { flex: 1 0 0; }
+.as:has(.as-ask) > .as-face { flex-shrink: 99999; }
+.as:has(.as-ask) > :is(.as-hello, .as-starters) { display: none; } /* une seule chose à la fois : ce qu'elle demande */
+.as[data-view="home"] > .as-face { flex-basis: 140px; }
+.as[data-view="home"] > .as-foot { flex: .7 0 auto; }
+.as[data-view="reading"] > .as-face { flex: none; }
+.as[data-view="reading"] > .as-text { flex: 1 9999 0; }
 
 /* La mascotte permanente du cockpit ferait double emploi ici. */
 body[data-active-space="assistant"] .mascotte-launcher { display: none; }
@@ -49,7 +50,6 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
 .as-news { flex-basis: 100%; text-align: center; }
 .as-news:empty { display: none; }
 .as-setup { flex-basis: 100%; margin: 0; text-align: center; }
-.as-whom { align-self: center; font-size: var(--t-s); color: var(--ink3); }
 .as-who {
   display: inline-flex;
   align-items: center;
@@ -98,7 +98,7 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
 .as-text {
   width: 100%;
   max-width: 820px;
-  min-height: 0;
+  min-height: 2.6em;
   padding: var(--sp-2) var(--sp-5) var(--sp-4);
   box-sizing: border-box;
   overflow-y: auto;
@@ -124,7 +124,6 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
 [data-view="call"] > .as-text { text-align: center; }
 [data-view="call"] > .as-text .as-line { font-size: clamp(20px, 2.5vw, 30px); line-height: 1.35; text-wrap: balance; }
 [data-view="call"] > .as-text .as-line:not(:last-child) { font-size: var(--t-l); color: var(--ink3); }
-[data-view="call"] > .as-text .as-line:nth-last-child(n + 4) { display: none; }
 .as-line p { margin: 0 0 .7em; }
 .as-line > :last-child { margin-bottom: 0; }
 .as-line + .as-line { margin-top: var(--sp-3); }
@@ -156,7 +155,7 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
 .as[data-call="speak"] .as-listen { visibility: hidden; } /* « Couper » est dans la barre ; la place reste, rien ne bouge */
 
 /* ── Ce qu'elle demande ── */
-.as-asks { width: 100%; max-width: 760px; min-height: 0; padding: 0 var(--sp-5); box-sizing: border-box; overflow-y: auto; }
+.as-asks { width: 100%; max-width: 760px; padding: 0 var(--sp-5); box-sizing: border-box; }
 .as-ask {
   margin: var(--sp-1) 0 var(--sp-3); /* en haut, la place de l'anneau de focus */
   padding: var(--sp-4) var(--sp-5);
@@ -168,16 +167,24 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
 .as-ask-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
 .as-ask-top > .btn { flex: none; }
 .as-ask-title { margin: 0; font: 500 clamp(18px, 1.8vw, 22px)/1.35 var(--voice); }
-.as-ask-what { max-height: 26vh; margin-top: var(--sp-3); overflow: auto; font-size: var(--t-m); color: var(--ink2); }
-.as-ask-what p { margin: 0; }
+/* Un détail long défile dans sa carte, haute de ce que laissent le titre, les réponses et la saisie (420px), jamais moins de cinq lignes. */
+.as-ask-what { max-height: clamp(120px, 100cqh - 420px, 36cqh); margin-top: var(--sp-3); overflow: auto; font-size: var(--t-m); color: var(--ink2); }
+.as-ask-end { display: block; height: 1px; }
+.as-ask-what p { margin: 0 0 var(--sp-2); }
+.as-ask-what [data-role="warning"] { color: var(--bad); }
+.as-ask-rest { margin: var(--sp-2) 0 0; font-size: var(--t-s); color: var(--ink2); }
 .as :is(.chat-tool-text, .chat-diff) { margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r); font: var(--t-s)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .as-ask-what [data-role="text"] { padding: 0; border: 0; font: inherit; }
+.as .chat-diff .is-count { color: var(--ink3); }
 .as-ask-answers { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
 .as-ask-more, .as-ask-result { margin: var(--sp-2) 0 0; font-size: var(--t-s); color: var(--ink3); }
 .as-ask-result:empty { display: none; }
 
 /* ── La parole de la personne ── */
 .as-talk {
+  position: sticky; /* la page défile quand elle est trop basse : la saisie, elle, reste à l'écran */
+  bottom: var(--sp-2);
+  z-index: 1;
   width: calc(100% - 2 * var(--sp-5));
   max-width: 720px;
   margin-top: var(--sp-3);
@@ -193,7 +200,7 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
   display: block;
   width: 100%;
   min-height: 52px;
-  max-height: 34vh;
+  max-height: 34cqh;
   padding: var(--sp-3) var(--sp-4) 0;
   box-sizing: border-box;
   field-sizing: content;
@@ -209,15 +216,14 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
 .as-input::placeholder { color: var(--ink3); }
 .as-talk-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3) var(--sp-3); }
 .as-talk-status { flex: 1; min-width: 0; margin: 0; font-size: var(--t-s); color: var(--ink3); }
-.as-about { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin: 0; padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--line); font-size: var(--t-s); color: var(--ink2); }
-.as-about span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.as-queued { display: flex; justify-content: space-between; gap: var(--sp-3); margin: 0; padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--line); font-size: var(--t-s); color: var(--ink2); }
-.as-queued span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-beside { display: flex; justify-content: space-between; gap: var(--sp-3); margin: 0; padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--line); font-size: var(--t-s); color: var(--ink2); }
+.as-beside span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-beside .as-link { flex: none; }
 .as-link { padding: 0; border: 0; background: none; color: var(--ink2); font: inherit; font-size: var(--t-s); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .as-link:hover { color: var(--acc); }
-.as-starters { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-self: start; gap: var(--sp-2); margin-top: var(--sp-4); padding: 0 var(--sp-5); }
+.as-starters { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2); margin-top: var(--sp-4); padding: 0 var(--sp-5); }
 .as-foot { min-height: 1.4em; margin: var(--sp-2) 0 var(--sp-3); padding: 0 var(--sp-4); font-size: var(--t-s); color: var(--ink3); text-align: center; text-wrap: balance; }
-[data-view="home"] > .as-foot { align-self: end; }
+[data-view="home"] > .as-foot { display: flex; align-items: flex-end; }
 
 /* ── L'appel : le même cadre, une barre à la place du champ ── */
 .as-call-now { flex: 1 1 9em; min-width: 0; margin: 0; font: 500 20px/1.35 var(--voice); font-variant-numeric: tabular-nums; }
@@ -226,7 +232,7 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
 .as-call-end { min-height: 46px; padding-inline: var(--sp-5); border-color: var(--bad); background: var(--bad); color: var(--onfill); font-size: var(--t-l); font-weight: 600; }
 .as-call-end:hover { background: color-mix(in srgb, var(--bad) 88%, var(--ink)); }
 .as-talk:not([data-call="off"]) .as-talk-row { padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4); }
-.as-talk:not([data-call="off"]) .as-input { max-height: 20vh; } /* un long message défile : « Attends » et « Raccrocher » restent là */
+.as-talk:not([data-call="off"]) .as-input { max-height: 20cqh; } /* un long message défile : « Attends » et « Raccrocher » restent là */
 
 /* ── Fenêtres : qui répond, notre échange ── */
 .as-sheet { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 64px); padding: 0; border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--panel); color: var(--ink); box-shadow: var(--shadow-tip); }
@@ -240,7 +246,8 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
 .as-option { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r); background: var(--card); color: var(--ink); font: inherit; font-size: var(--t-m); text-align: left; cursor: pointer; }
 .as-option strong { font-weight: 600; }
 .as-option span { font-size: var(--t-s); color: var(--ink3); }
-.as-option:hover { background: var(--hover); }
+.as-option:not(:disabled):hover { background: var(--hover); }
+.as-option:disabled { opacity: .6; cursor: default; }
 .as-option[aria-pressed="true"] { border-color: var(--acc); background: var(--acc-soft); }
 .as-voice { margin: 0; font-size: var(--t-s); color: var(--ink2); }
 .as-paid, .as-missing { margin: var(--sp-3) 0 0; font-size: var(--t-s); color: var(--ink3); }
@@ -324,18 +331,27 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
   .mascot, .mascot *, .as-call-mic::before { animation: none !important; transition: none !important; }
 }
 
-@media (max-height: 620px) {
-  .as-face .mascot { max-height: 160px; }
-}
-@media (max-width: 640px) {
+@container assistant (max-width: 640px) {
   .as-text, .as-asks, .as-hello, .as-starters { padding-inline: var(--sp-4); }
   .as-talk { width: calc(100% - 2 * var(--sp-3)); }
   .as-talk-status:not(:empty) { flex-basis: 100%; }
   .as-call-now { font-size: 18px; }
   /* En appel, la mascotte, ses mots et la barre : le reste revient en raccrochant. */
   .as[data-call]:not([data-call="off"]) .as-top-more, .as[data-call="review"] > .as-hello { display: none; }
-  .as[data-view="home"][data-call="review"] { grid-template-rows: auto minmax(100px, 1fr) auto auto auto minmax(var(--sp-3), .7fr); }
+}
+@container assistant (max-height: 560px) {
+  .as-face .mascot { max-height: 160px; }
+  .as > .as-face { flex-basis: 72px; }
+  .as-hello h2 { font-size: 22px; }
+  .as-hello p { font-size: var(--t-m); }
+  [data-view="home"] .as-input, .as-input { min-height: 44px; }
+  .as:has(.as-ask) > .as-talk { position: static; } /* la réponse aux boutons passe avant la saisie */
   /* La demande d'abord, entière : ce qu'on a dit se relit dans « Notre échange ». */
-  .as:has(.as-ask) :is(.as-you, .as-doing, .as-hello) { display: none; }
-  .as:has(.as-ask) > .as-text { padding-block: 0; }
+  .as:has(.as-ask) > :is(.as-face, .as-text, .as-foot:empty) { display: none; }
+  [data-view="reading"] > .as-face { display: none; } /* ce qu'elle dit passe avant sa figure */
+}
+@container assistant (max-height: 380px) {
+  .as-top { padding-block: var(--sp-1); }
+  .as-hello p { display: none; }
+  .as-ask { padding: var(--sp-2) var(--sp-4); }
 }

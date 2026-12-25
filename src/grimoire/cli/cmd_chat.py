@@ -47,8 +47,9 @@ def _asks_trust(root: Path) -> bool:
     """La question de confiance que Claude Code ne pose plus quand un programme le lance ; un non ou un EOF : non."""
     if folder_trust.is_trusted(root):
         return True
-    console.print(f"\n[bold yellow]{folder_trust.QUESTION['title']}[/bold yellow] {root.resolve()}")
-    console.print(folder_trust.QUESTION["content"][0]["content"]["text"])
+    question = folder_trust.question(root)
+    console.print(f"\n{question['title']}", style="bold yellow", markup=False, highlight=False)
+    console.print(question["content"][0]["content"]["text"], markup=False, highlight=False)
     try:
         yes = input("[o/N] : ").strip().lower() in ("o", "oui", "y", "yes")
     except EOFError:

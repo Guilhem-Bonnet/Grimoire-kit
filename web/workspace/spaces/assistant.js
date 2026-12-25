@@ -1,17 +1,16 @@
 // « Assistant » : parler avec son projet, de face, comme dans un appel. La mascotte et ce qu'elle dit tiennent la page ;
 // rien ne démarre tant que la personne n'a rien écrit ni dit.
 
-import { currentChatTarget, setChatTarget } from '../api.js';
 import { createAbout } from '../assistant/about.js';
 import { createAsks } from '../assistant/asks.js';
 import { createComposer } from '../assistant/composer.js';
-import { el, remarkWithLink } from '../assistant/dom.js';
+import { el, fillWhenNew, remarkWithLink, sheet } from '../assistant/dom.js';
 import { createHistory } from '../assistant/history.js';
 import { createMascot, moodOf } from '../assistant/mascot.js';
-import { limitNotice, needsReading, pilotDecided } from '../assistant/phrases.js';
-import { session } from '../assistant/session.js';
+import { limitNotice, needsReading, pilotDecided, sayElsewhere } from '../assistant/phrases.js';
+import { elsewhere, sessionOf, watchSessions } from '../assistant/session.js';
 import { createStage } from '../assistant/stage.js';
-import { lastExchange, passages } from '../assistant/thread.js';
+import { lastExchange, limitsOf, passages, waitedFor } from '../assistant/thread.js';
 import { createWho } from '../assistant/who.js';
 
 /** Des débuts de phrase : ils remplissent le champ, la personne complète et envoie. */
@@ -21,157 +20,204 @@ const STARTERS = [
   ['Explique-moi ce projet', 'Explique-moi ce projet en quelques phrases simples.'],
 ];
 
+/** En vue « Tous les projets », celui dont on parle (`slug`), gardé d'une visite à l'autre ; vide tant qu'il n'est pas choisi. */
+let chosen = '';
+/** Le nom des projets, par `slug` : c'est lui qui se lit. */
+const names = new Map();
+const nameOf = (slug) => names.get(slug) || slug;
+
 export async function mount(canvas, ctx) {
-  if (ctx.scope.all && !await aimedProject(ctx) && !await chooseProject(canvas, ctx)) return;
-  if (!ctx.signal.aborted) converse(canvas, ctx);
-}
-
-/** Le projet retenu en vue « Tous les projets », s'il est encore au registre ; sinon le choix est oublié. */
-async function aimedProject(ctx) {
-  const slug = currentChatTarget();
-  if (!slug) return null;
-  const { projects = [] } = await ctx.api.projects().catch(() => ({}));
-  if (!projects.length || projects.some((project) => project.slug === slug)) return slug;
-  setChatTarget(null);
-  return null;
-}
-
-/** En vue « Tous les projets », un seul est concerné : la personne le choisit. Vrai si la conversation peut commencer. */
-async function chooseProject(canvas, ctx) {
+  if (!ctx.scope.all) { converse(canvas, ctx, ctx.host.project); return; }
   const { projects = [] } = await ctx.api.projects();
-  if (ctx.signal.aborted) return false;
-  if (projects.length === 1) { setChatTarget(projects[0].slug); return true; }
-  const pick = (slug) => { setChatTarget(slug); converse(canvas, ctx); };
+  if (ctx.signal.aborted) return;
+  for (const { slug, name } of projects) names.set(slug, name || slug);
+  if (projects.length === 1) chosen = projects[0].slug;
+  if (chosen && names.has(chosen)) converse(canvas, ctx, chosen);
+  else chooseProject(canvas, ctx, projects);
+}
+
+/** Un seul projet est concerné : la personne le choisit. Deux projets du même nom se distinguent par leur dossier. */
+function chooseProject(canvas, ctx, projects) {
   const mascot = createMascot(ctx.signal);
-  canvas.replaceChildren(el('section', { class: 'as', 'data-view': 'choose', 'aria-label': 'Assistant' },
+  const twins = (name) => projects.filter((project) => (project.name || project.slug) === name).length > 1;
+  const choices = projects.map(({ slug, path }) => el('button', {
+    type: 'button', class: 'btn', text: twins(nameOf(slug)) ? `${nameOf(slug)} (${path || slug})` : nameOf(slug), on: { click: () => goTo(ctx, slug) },
+  }));
+  canvas.replaceChildren(el('section', { class: 'as', 'data-view': 'home', 'aria-label': 'Assistant' },
     el('div', { class: 'as-face' }, mascot.element),
     el('div', { class: 'as-hello' }, el('h2', { text: projects.length ? 'On parle de quel projet ?' : 'Il n’y a pas encore de projet ici.' })),
     el('div', { class: 'as-starters' }, ...(projects.length
-      ? projects.map(({ slug, name }) => el('button', { type: 'button', class: 'btn', text: name || slug, on: { click: () => pick(slug) } }))
+      ? choices
       : [el('button', { type: 'button', class: 'btn pri', text: 'Ajouter un projet', on: { click: () => ctx.goto('projets') } })]))));
-  return false;
+}
+
+/** Passe à la conversation d'un autre projet ; vide : le choisir. Celle qu'on quitte continue. */
+function goTo(ctx, slug) {
+  chosen = slug;
+  ctx.goto('assistant', {});
 }
 
 /** Grimoire n'est pas installé dans ce projet : une ligne le dit et mène au guide. Sans réponse, on n'affirme rien. */
-async function sayIfNotInstalled(line, ctx, slug) {
-  const health = await ctx.api.health(ctx.scope.all ? slug : undefined).catch(() => null);
+async function sayIfNotInstalled(line, ctx, project) {
+  const health = await ctx.api.health(project).catch(() => null);
   line.hidden = health?.kit?.scaffolded !== false;
 }
 
-/** En vue « Tous les projets », à qui l'on parle se lit ; le nom vient du registre, le slug à défaut. */
-async function sayWhichProject(label, ctx, slug) {
-  const { projects = [] } = await ctx.api.projects().catch(() => ({}));
-  label.textContent = `Tu parles à « ${projects.find((project) => project.slug === slug)?.name || slug} »`;
-}
-
-function converse(canvas, ctx) {
-  const slug = ctx.scope.all ? currentChatTarget() : ctx.host.project;
+function converse(canvas, ctx, project) {
+  const session = sessionOf(project);
   const mascot = createMascot(ctx.signal);
-  session.enter(slug); // d'abord : la saisie lit le brouillon de ce projet, pas celui d'avant
-  const about = createAbout({ project: () => slug, onRemove: () => { composer.focus(); draw(); } });
+  // `grimoire serve` n'a qu'un projet et ne le vise pas : l'Atelier retient alors celui que nomme `status`.
+  const about = createAbout({ project: project || ctx.host.status?.slug, onRemove: () => { composer.focus(); draw(); } });
   const composer = createComposer({
-    session, readOnly: () => ctx.host.readOnly, about, onActivity: draw, onTrouble: (text) => { trouble = text; draw(); },
+    session, readOnly: () => ctx.host.readOnly, about, onActivity: draw, onRefused: () => who.glance(),
+    toConfirm: (...reply) => asks.confirm(...reply), onTrouble: sayTrouble,
   });
   const { call } = composer;
   const stage = createStage(mascot.element, call);
-  const who = createWho({ onChange: draw, voiceMissing: call.missing });
-  const asks = createAsks({ inOwnWords: composer.aim, call, onDone: () => composer.focus() });
-  const history = createHistory({ session, billing: who.billing });
+  const who = createWho({ session, onChange: draw, voiceMissing: call.missing });
+  const asks = createAsks({ session, call, inOwnWords: composer.aim, onSettled: takeFocus });
+  const history = createHistory({ session });
+  const again = sheet({ title: 'On repart de zéro ?', name: 'restart', fill: restartQuestion });
 
   const review = el('button', { type: 'button', class: 'btn', text: 'Notre échange', on: { click: history.open } });
-  const restart = el('button', { type: 'button', class: 'btn', text: 'Nouvelle conversation', on: { click: startOver } });
-  const otherProject = ctx.scope.all && el('button', {
-    type: 'button', class: 'btn', text: 'Changer de projet', on: { click: () => { setChatTarget(null); ctx.goto('assistant', {}); } },
+  const restart = el('button', { type: 'button', class: 'btn', text: 'Nouvelle conversation', on: { click: again.open } });
+  const subject = ctx.scope.all && el('button', {
+    type: 'button', class: 'btn', text: `Projet : ${nameOf(project)}`, title: 'Parler d’un autre projet', on: { click: () => goTo(ctx, '') },
   });
   const hello = el('div', { class: 'as-hello' }, el('h2', { text: 'Salut. Qu’est-ce que tu voudrais faire ?' }),
     el('p', { text: 'Dis-le avec tes mots, même si c’est flou. On va y voir clair ensemble.' }));
   const starters = el('div', { class: 'as-starters' }, ...STARTERS.map(([name, text]) => el('button', {
     type: 'button', class: 'btn', text: name, on: { click: () => composer.suggest(text) },
   })));
+  const remedies = el('div', { class: 'as-starters' });
   const nobody = el('div', { class: 'as-hello' }, el('h2', { text: 'Je n’ai personne pour te répondre ici.' }),
-    el('p', { text: 'Il me faut un assistant installé sur cette machine, comme Claude Code.' }), el('div', { class: 'as-starters' }));
+    el('p', { text: 'Il me faut un assistant installé sur cette machine, comme Claude Code.' }), remedies);
   const news = el('div', { class: 'as-news' });
   const guide = remarkWithLink('Grimoire n’est pas installé dans ce projet.', 'Voir comment démarrer', '#a-traiter?view=demarrer');
   guide.classList.add('as-setup');
   guide.hidden = true;
   if (ctx.scope.all) {
-    guide.querySelector('a').addEventListener('click', (event) => { event.preventDefault(); ctx.scope.set(slug, '#a-traiter?view=demarrer'); });
+    guide.querySelector('a').addEventListener('click', (event) => { event.preventDefault(); ctx.scope.set(project, '#a-traiter?view=demarrer'); });
   }
-  const whom = ctx.scope.all && el('span', { class: 'as-whom' });
   const foot = el('p', { class: 'as-foot', role: 'status' });
-  const root = el('section', { class: 'as', 'aria-label': 'Assistant' },
-    el('header', { class: 'as-top' }, who.pill, el('div', { class: 'as-top-more' }, whom || null, otherProject || null, review, restart), guide, news),
-    stage.face, hello, nobody, stage.text, asks.element, asks.said, composer.element, starters, foot, stage.spoken, who.element, history.element);
+  // `aria-live` : la zone de travail du cockpit relirait toute la page à chaque mot ; ici, seul ce qui compte s'annonce.
+  const root = el('section', { class: 'as', 'aria-label': 'Assistant', 'aria-live': 'off' },
+    el('header', { class: 'as-top' }, who.pill, el('div', { class: 'as-top-more' }, subject || null, review, restart), guide, news),
+    stage.face, hello, nobody, stage.text, asks.element, asks.said, composer.element, starters, foot, stage.spoken,
+    who.element, history.element, again.element);
 
   let wasAnswering = false;
-  let trouble = ''; // ce qui n'a pas marché : « Nouvelle conversation », une lecture à voix haute
+  let trouble = { why: '', during: null }; // ce qui n'a pas marché (recommencer, lire à voix haute), tant que rien d'autre ne s'est dit
+
+  function sayTrouble(why) {
+    trouble = { why, during: lastExchange(session.state.thread) };
+    draw();
+  }
+
+  function restartQuestion() {
+    return [
+      el('p', { text: 'Notre échange s’efface de cette machine et je ne m’en souviendrai plus. Ce qui a changé dans tes fichiers reste.' }),
+      el('div', { class: 'as-ask-answers' },
+        el('button', { type: 'button', class: 'btn pri', text: 'Effacer et recommencer', on: { click: startOver } }),
+        el('button', { type: 'button', class: 'btn', text: 'Garder', on: { click: again.close } })),
+    ];
+  }
 
   async function startOver() {
-    trouble = '';
-    call.hangUp();
-    try { await ctx.api.chatNew(); } catch (error) { trouble = `Je n’ai pas pu recommencer : ${error.message}`; }
-    draw();
+    again.close();
+    try {
+      await session.chat.chatNew();
+      sayTrouble('');
+    } catch (error) { sayTrouble(`Je n’ai pas pu recommencer : ${error.message}`); }
+    takeFocus();
+  }
+
+  /** Au clavier, on retrouve le champ ; sur un téléphone, il ne s'ouvre pas tout seul. */
+  function takeFocus() {
+    if (matchMedia('(pointer: fine)').matches) composer.focus();
   }
 
   function footText({ thread, lost }) {
     if (lost) return 'Je ne capte plus le cockpit. Je réessaie…';
-    if (trouble) return trouble;
+    if (trouble.why && trouble.during === lastExchange(thread)) return trouble.why;
     if (ctx.host.readOnly) return 'Lecture seule : tu peux relire notre échange, pas m’écrire.';
-    const limit = limitNotice(thread.limits);
+    const limit = limitNotice(limitsOf(thread));
     if (limit) return limit;
-    // Sans champ à l'écran, « quand tu m'écris » n'aurait pas de sens.
+    // En plein appel, ou sans personne pour répondre, « quand tu m'écris » n'aurait pas de sens.
     const asleep = thread.agent === 'asleep' && !thread.busy && call.line().mode === 'off' && !who.isMissing();
     return asleep ? `Rien ne tourne. Je ne démarre que quand tu m’écris${call.available() ? ' ou me parles' : ''}.` : '';
   }
 
   /** Toute la page à partir de l'état : chaque changement, et chaque seconde pendant une réponse. */
   function draw() {
+    if (ctx.signal.aborted) return; // page quittée : ce qui lui reste à dire attend la prochaine visite
     const { state } = session;
-    const { thread } = state;
+    const { thread, lost } = state;
     const at = Date.now();
     const exchange = lastExchange(thread);
     const texts = exchange ? passages(exchange) : [];
-    const seconds = exchange && exchange.startedAt ? (at - exchange.startedAt) / 1000 : 0;
+    const seconds = waitedFor(thread, at);
     const missing = who.isMissing() && !exchange;
+    const others = elsewhere(session);
 
     root.dataset.view = exchange ? (needsReading(texts) ? 'reading' : 'call') : 'home';
     root.dataset.call = call.line().mode;
     hello.hidden = Boolean(exchange) || missing;
     starters.hidden = hello.hidden || ctx.host.readOnly || call.line().mode !== 'off';
     nobody.hidden = !missing;
-    if (missing) nobody.lastElementChild.replaceChildren(...who.absent());
+    if (missing) fillWhenNew(remedies, who.absence(), who.absent);
     composer.element.hidden = missing || ctx.host.readOnly;
-    review.hidden = thread.exchanges.length < 2;
-    news.replaceChildren(...(thread.pilot && thread.pilot.count ? [remarkWithLink(pilotDecided(thread.pilot.count), 'Voir lesquelles', thread.pilot.journal)] : []));
+    if (composer.element.hidden) call.hangUp(); // jamais de micro ouvert sans la barre qui le dit
+    review.hidden = !exchange;
     restart.hidden = !exchange || ctx.host.readOnly;
+    fillWhenNew(news, [thread.pilot, others], () => [
+      ...(thread.pilot && thread.pilot.count ? [remarkWithLink(pilotDecided(thread.pilot.count), 'Voir lesquelles', thread.pilot.journal)] : []),
+      ...others.map(({ project: slug, signal }) => el('p', { class: 'as-remark' }, `${sayElsewhere({ project: nameOf(slug), signal })} `,
+        el('button', { type: 'button', class: 'as-link', text: 'Y aller', on: { click: () => goTo(ctx, slug) } }))),
+    ]);
 
     who.render(thread);
     session.setNoAgent(who.isMissing());
-    stage.render(thread, { texts, seconds, at, billing: who.billing() });
+    stage.render(thread, { texts, seconds, at, lost });
     composer.render(state);
-    asks.render(thread, () => !composer.typing());
+    asks.render(thread, mayTakeFocus);
     foot.textContent = footText(state);
 
-    mascot.set(moodOf(thread, {
+    mascot.set(lost ? 'sleep' : moodOf(thread, {
       typing: composer.typing(), recording: composer.recording(), reading: Boolean(call.reading()), call: call.line().mode, seconds, now: at,
     }));
     if (wasAnswering && !thread.busy && exchange && exchange.stop === 'end_turn') mascot.set('joy', 900);
     wasAnswering = thread.busy;
   }
 
+  /** Une demande qui arrive prend le focus, sauf si la personne écrit, ou travaille ailleurs dans le cockpit. */
+  function mayTakeFocus() {
+    const { activeElement } = document;
+    return !composer.typing() && (activeElement === document.body || root.contains(activeElement));
+  }
+
+  /** Une lettre tapée hors du champ y va, au lieu de déclencher un raccourci du cockpit : « non » s'écrit, il n'agit pas. « ? » ouvre l'aide, comme ailleurs. */
+  function catchTyping(event) {
+    const letter = event.key.length === 1 && !' ?'.includes(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey;
+    const here = event.target === document.body || root.contains(event.target);
+    if (!letter || !here || composer.element.hidden || event.target.closest('input, textarea, select, dialog')) return;
+    event.stopPropagation();
+    composer.focus();
+  }
+
   canvas.replaceChildren(root);
   mascot.set('welcome', 2600);
-  const unsubscribe = session.subscribe(draw);
+  const stopWatching = watchSessions(draw);
   const clock = setInterval(() => { if (session.state.thread.busy) draw(); }, 1000);
+  document.addEventListener('keydown', catchTyping, { capture: true, signal: ctx.signal });
   ctx.signal.addEventListener('abort', () => {
-    unsubscribe();
+    stopWatching();
     clearInterval(clock);
     composer.release();
     session.leave();
   }, { once: true });
-  draw();
-  who.refresh();
-  sayIfNotInstalled(guide, ctx, slug);
-  if (whom) sayWhichProject(whom, ctx, slug);
-  if (matchMedia('(pointer: fine)').matches) composer.focus();
+  session.enter();
+  who.glance();
+  sayIfNotInstalled(guide, ctx, project);
+  takeFocus();
 }

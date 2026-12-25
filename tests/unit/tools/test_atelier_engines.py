@@ -70,6 +70,7 @@ def _hermetique(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Non
     vide.mkdir()
     monkeypatch.setenv("PATH", str(vide))  # aucun binaire de la machine (ni ollama ni claude) n'influence le résultat
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))  # Path.home() sous Windows
     monkeypatch.delenv("OLLAMA_HOST", raising=False)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setattr("shutil.which", lambda _n, *a, **k: None)

@@ -61,6 +61,7 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         monkeypatch.delenv(var, raising=False)
     # Rien ne sort du test : ni le HOME réel, ni la télémétrie de ChromaDB.
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))  # Path.home() sous Windows
     monkeypatch.setenv("ANONYMIZED_TELEMETRY", "False")
 
 

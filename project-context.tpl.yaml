@@ -104,7 +104,7 @@ memory:
 # ── MCP (Model Context Protocol) ────────────────────────────────────────────
 # Configuration du serveur MCP Grimoire — exposé dans VS Code Copilot
 # Configuré automatiquement par grimoire-init.sh --mcp
-# Pour activer manuellement : pip install grimoire-kit[mcp]
+# Pour activer manuellement : pip install grimoire-kit
 # Référence : https://code.visualstudio.com/docs/copilot/chat/mcp-servers
 
 # mcp:

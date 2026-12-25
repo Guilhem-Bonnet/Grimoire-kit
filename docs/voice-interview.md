@@ -11,10 +11,10 @@ Cette page décrit ce que la page « Assistant » du cockpit montre quand l'orch
 - Une question de l'orchestrateur est une carte : son texte d'origine, la raison pour laquelle elle vous
   revient, et le choix recommandé quand il y en a un. « Écouter » la dit à voix haute ; le texte parlé
   (bref, sans code ni chemin) ne sert qu'à l'audio.
-- Une question réservée à l'humain (permission, fusion, action destructive) n'a aucun bouton d'option : les
-  choix se lisent, et la réponse s'écrit avec « Répondre avec mes mots ». Une question est réservée sauf si le
-  serveur dit explicitement le contraire.
-- Sinon, un clic sur une option l'envoie comme réponse.
+- Un clic sur une option l'envoie comme réponse ; « Répondre avec mes mots » permet de l'écrire.
+- Une question réservée à l'humain (permission, fusion, action destructive) ne se tranche pas en un clic : bouton
+  ou texte écrit, la page redit la question et la réponse, et n'envoie rien avant « Oui, je confirme ». Une
+  question est réservée sauf si le serveur dit explicitement le contraire.
 - Pendant un appel, la carte ferme le micro ; il se rouvre une fois la demande tranchée à l'écran.
 
 ## Entretien de cadrage

@@ -21,7 +21,7 @@ pre { margin:0; font:.82rem/1.45 ui-monospace, monospace; white-space:pre-wrap; 
 <main>
 <h1>Décision humaine attestée</h1>
 <p>L&#x27;agent pose une question ; seule la réponse du canal humain rend la tâche.</p>
-<p class="meta">kit 3.122.0 · enregistrée le 2026-11-26T19:35:59Z · empreinte de sortie <code>a5fa2a83d2e651b66b7f87b597675085555cc28f15208ab9b9e92ee03ff8187d</code></p>
+<p class="meta">kit 3.137.0 · enregistrée le 2026-12-25T01:34:50Z · empreinte de sortie <code>d193951eac2632ac005d2ecfb785d5de49530705b9ce78cab77fcb7fa7acf6b7</code></p>
 <section class="frame"><p class="cmd">$ grimoire task add &quot;Choisir base&quot; -a &quot;le choix est tranche par un humain&quot; --ready<span class="rc ok">sortie 0</span></p><pre>Mission créée : MIS-travaux-courants-001 (aucune n&#x27;existait).
 OK GAO-choisir-base-001 — Choisir base (ready)
   vérifiabilité : V2 — critère sans verdict reconnu : &#x27;le choix est tranche par un humain&#x27;
@@ -42,6 +42,7 @@ conseillé pour un sous-agent — omets le paramètre model, il garde celui de l
 ou la tâche n&#x27;a aucun critère : sa vérifiabilité reste à démontrer.
   modèle recommandé : aucun conseillé pour un sous-agent — omets le paramètre model, il garde celui
 de la session (palier : session)
+  agents : un seul agent ; plusieurs seulement pour des tâches indépendantes
     - le choix est tranche par un humain → non reconnu
       fait tomber en V2 : reformulez en verdict mécanique (test, lint, code de sortie, fichier
 attendu) ou en revue par le relecteur, par exemple « pytest tests/unit/... passe » ou « `&lt;commande&gt;`
@@ -59,6 +60,7 @@ conseillé pour un sous-agent — omets le paramètre model, il garde celui de l
 ou la tâche n&#x27;a aucun critère : sa vérifiabilité reste à démontrer.
   modèle recommandé : aucun conseillé pour un sous-agent — omets le paramètre model, il garde celui
 de la session (palier : session)
+  agents : un seul agent ; plusieurs seulement pour des tâches indépendantes
     - le choix est tranche par un humain → non reconnu
       fait tomber en V2 : reformulez en verdict mécanique (test, lint, code de sortie, fichier
 attendu) ou en revue par le relecteur, par exemple « pytest tests/unit/... passe » ou « `&lt;commande&gt;`

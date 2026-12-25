@@ -249,9 +249,9 @@
       const chip = $('#bp-cost-chip');
       if (chip) chip.addEventListener('click', () => core.setTab('cout'));
       // Modèle calibré (SPEC C2) : /api/cost-model est la source de vérité.
-      // Hors serveur local : patterns statiques, tarifs Anthropic inconnus (jamais 0).
+      // Hors serveur local : patterns statiques, tarifs inconnus (jamais 0).
       fetch('/api/cost-model').then(r => r.ok ? r.json() : null).then(m => {
-        if (m && window.BP2Team) { BP2Team.setAnthropicRates(m); refresh(); renderTab(); }
+        if (m && window.BP2Team) { BP2Team.setModelRates(m); refresh(); renderTab(); }
         if (m && m.calibrated) {
           if (m.patterns) NODE_COST = m.patterns;
           if (m.extDefault) EXT_DEFAULT = m.extDefault;

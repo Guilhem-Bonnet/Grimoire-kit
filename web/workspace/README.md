@@ -383,18 +383,24 @@ n'a rien écrit ni dit ; la page le dit. Le serveur est décrit dans la section 
 |---|---|
 | `thread.js` | les événements du serveur deviennent un état ; aucun DOM |
 | `phrases.js` | les mots de l'assistant : ce qu'il fait, ce qu'il demande, ce que ça a coûté ; aucun DOM |
-| `session.js` | le flux, unique ; les messages écrits pendant une réponse attendent leur tour, ensemble ; quitter la page ne coupe rien, et le flux reste ouvert tant qu'une demande attend |
+| `session.js` | une conversation par projet, la même à chaque visite ; le flux n'est ouvert que s'il sert, ou tant qu'une demande attend ; un message écrit pendant une réponse part à sa fin, ou revient dans le champ si elle est arrêtée |
 | `mascot.js` | la goutte et son humeur, déduite de l'état ; ses mouvements sont dans `assistant.css` |
 | `about.js` | « On parle de : … » : le chantier ouvert dans l'Atelier, qui part avec le message tant qu'on ne l'enlève pas |
 | `call.js` | l'appel : ce que le fil apprend au mode conversation, et tout ce qui se dit à voix haute, une seule voix à la fois |
 | `stage.js`, `asks.js`, `composer.js`, `who.js`, `history.js` | la scène, les demandes, la saisie et la barre d'appel, « Qui répond ? », « Notre échange » |
 
 `spaces/assistant.js` les assemble et redessine tout à partir de l'état. Une réponse courte s'affiche en grand (`call`),
-une longue se lit en colonne (`reading`). Une demande montre l'action exacte et prend le focus sur sa carte, jamais sur un
-bouton. Une question réservée à la personne (mot de passe, publication) ne s'accorde pas d'un clic : ses choix se lisent,
-la réponse s'écrit. Quand il recommande un choix, la carte le dit. Une carte apparue là où la personne vient de cliquer n'obéit
-qu'après un instant : un double clic n'accorde pas la demande suivante. Preuves : `tests/js/assistant_*.test.mjs`, `tests/e2e/test_workspace_assistant.py` (faux `claude`, aucun
-modèle).
+une longue se lit en colonne (`reading`). Preuves : `tests/js/assistant_*.test.mjs`, `tests/e2e/test_workspace_assistant.py` (faux `claude`, aucun modèle).
+
+Trois règles protègent la personne, dans `asks.js`, `session.js` et `who.js` :
+
+- **Un accord ne part pas par accident.** Une demande montre l'action exacte et prend le focus sur sa carte, jamais sur un
+  bouton. Une carte qui arrive n'écoute pas pendant 0,7 s, un double clic ne compte qu'une fois, et l'accord reste grisé
+  tant que la fin du détail n'est pas passée à l'écran. Une décision réservée à la personne se confirme.
+- **Rien d'écrit ne se perd, rien ne part ailleurs.** Un message part au projet affiché, ou revient dans le champ avec la
+  raison ; il ne devient jamais une consigne sans que la personne l'ait choisi.
+- **Regarder ne lance rien.** La page lit ce que le serveur sait déjà (`chat/hosts?quick=1`) ; les assistants installés ne
+  sont essayés qu'en ouvrant « Qui répond ? ».
 
 ### Ce qui mène à la page, et ce qu'elle retire autour d'elle
 
@@ -402,12 +408,13 @@ La mascotte permanente, le bouton de l'Atelier, la palette et les raccourcis ouv
 conversation dans le cockpit. La mascotte permanente reçoit de `session.js` ce qui se passe (`factsOf`), et seulement après une
 première visite de la page : au démarrage, rien ne lit la conversation.
 
-- En vue « Tous les projets », la page demande d'abord de quel projet on parle, et rappelle ensuite à qui l'on parle.
+- En vue « Tous les projets », la page demande d'abord de quel projet on parle ; « Projet : … », en haut, le rappelle et en
+  change.
 - Grimoire absent du projet (`/api/health`, `kit.scaffolded` faux) : une ligne le dit et mène au guide.
 - Sur cette page seulement, la barre du bas ne garde que le thème, et « Pilote automatique » n'apparaît dans la barre du haut
   que si un mandat existe.
-- Ce qui est écrit sans être envoyé reste, d'une visite à l'autre du même projet ; il ne passe jamais à un autre. Un message
-  encore en attente quand on change de projet revient dans le champ du sien, avec la mention qu'il n'est pas parti.
+- Ce qui est écrit sans être envoyé reste, même la page rechargée, et ne passe jamais à un autre projet. En changer n'arrête
+  pas la réponse du premier : son message en attente part à la fin, et la page dit s'il demande quelque chose.
 - Le chantier de « On parle de » est celui du projet que l'Atelier affiche : il ne se prête pas à un autre.
 
 ### L'appel
@@ -440,5 +447,5 @@ hors du projet (`src/grimoire/tools/chat_journal.py`) et ne lance aucun agent : 
 session, après la question de confiance si Claude Code ne connaît pas ce dossier (`src/grimoire/tools/folder_trust.py`).
 Le flux arrive en SSE (`/api/workspace/chat/stream`), les messages partent en POST sous les gardes d'écriture. Un
 message est un tour humain : la coque n'écrit rien, c'est l'agent qui agit, avec ses permissions. Une demande montre
-l'action exacte (commande, texte modifié, paramètres), et chaque bouton porte le libellé de l'option de l'agent : il
-dit ce qu'il accorde. Preuves : `tests/e2e/test_workspace_chat_acp2.py` (faux agent `tests/fixtures/acp/chat_agent.py`).
+l'action exacte (commande, texte modifié, paramètres), et chaque bouton dit ce qu'il accorde ; l'étendue d'un accord
+durable se lit dans les mots de l'agent. Preuves : `tests/e2e/test_workspace_chat_acp2.py` (faux agent `tests/fixtures/acp/chat_agent.py`).

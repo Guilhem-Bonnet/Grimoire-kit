@@ -1,11 +1,12 @@
 """Traduit les messages de ``claude`` (flux JSON) en mises à jour ACP, le seul vocabulaire que la page connaît.
 
-Fonctions pures et un petit état par conversation : aucun processus, aucune écriture. Les noms de champs sont
+Un petit état par conversation, aucun processus, aucune écriture. Les noms de champs sont
 ceux du SDK officiel de Claude Code ; un message inconnu ne donne rien, il ne casse jamais le fil.
 """
 
 from __future__ import annotations
 
+import stat
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,8 @@ _KINDS = {
     "Agent": "think", "Task": "think",
 }
 _PLAN_TOOL = "TodoWrite"
+#: Au-delà, un fichier qui va être remplacé n'est pas montré en entier : on dit seulement qu'il existe.
+_SHOWN_BYTES = 200_000
 
 #: Ce que la personne lit quand Claude Code échoue, par nature d'erreur (``error`` d'un message de l'agent).
 _FAILURES = {
@@ -98,6 +101,7 @@ class Translator:
         self._streaming = ""  # message diffusé morceau par morceau : son texte complet ne se répète pas
         self._hidden: set[str] = set()  # outils montrés autrement qu'en appel (la liste de tâches)
         self._spent = 0.0
+        self._overage = False  # l'abonnement est épuisé et la suite se paie : Claude Code le dit avec ses limites
         self.failure = ""  # nature de la dernière erreur annoncée par l'agent
 
     def updates(self, message: Mapping[str, Any]) -> Iterator[Update]:
@@ -114,7 +118,9 @@ class Translator:
             case "system" if message.get("subtype") == "init":
                 yield {"sessionUpdate": "current_model_update", "model": str(message.get("model") or "")}
             case "rate_limit_event":
-                yield _limits(message.get("rate_limit_info") or {})
+                info = message.get("rate_limit_info") or {}
+                self._overage = info.get("isUsingOverage") is True
+                yield _limits(info)
             case "result":
                 yield self._usage(message)
 
@@ -154,8 +160,22 @@ class Translator:
     # ── outils ───────────────────────────────────────────────────────────
 
     def tool_call(self, name: str, tool_input: Mapping[str, Any], tool_use_id: str) -> Update:
-        """L'appel tel que la demande de permission le montre."""
-        return self._tool({"name": name, "input": tool_input, "id": tool_use_id})
+        """L'appel tel que la demande de permission le montre : si un fichier va être remplacé, ce qu'il perd s'y lit aussi."""
+        call = self._tool({"name": name, "input": tool_input, "id": tool_use_id})
+        target = self._cwd / str(tool_input.get("file_path") or "")
+        if name == "Write" and "content" in call and _may_exist(target):
+            call["replaces"] = True
+            call["content"][0]["oldText"] = self._current_text(target)
+        return call
+
+    def _current_text(self, path: Path) -> str | None:
+        """Le texte d'un fichier du projet, ou ``None`` s'il ne se montre pas : ailleurs, trop gros, ou pas du texte."""
+        try:
+            if path.resolve().is_relative_to(self._cwd) and path.stat().st_size <= _SHOWN_BYTES:
+                return path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            pass
+        return None
 
     def _tool(self, block: Mapping[str, Any]) -> Update:
         name, given = str(block.get("name") or "outil"), block.get("input") or {}
@@ -242,6 +262,8 @@ class Translator:
         }
         if cost is not None:
             update["cost"] = {"amount": round(cost, 6), "currency": "USD"}
+        if self._overage:
+            update["overage"] = True
         return update
 
 
@@ -267,6 +289,16 @@ def _plan(given: Mapping[str, Any]) -> Update:
     return {"sessionUpdate": "plan", "entries": entries}
 
 
+def _may_exist(path: Path) -> bool:
+    """Un fichier est-il déjà là ? Oui aussi quand le système refuse de le dire (dossier fermé) : on annonce alors le pire."""
+    try:
+        return stat.S_ISREG(path.stat().st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except (OSError, ValueError):
+        return True
+
+
 def _result_text(content: Any) -> str:
     if isinstance(content, str):
         return content
@@ -282,6 +314,7 @@ def _limits(info: Mapping[str, Any]) -> Update:
         "window": info.get("rateLimitType"),
         "resets_at": info.get("resetsAt"),
         "utilization": info.get("utilization"),
+        "overage": info.get("isUsingOverage") is True,
     }
 
 

@@ -28,6 +28,7 @@ def _home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     home = tmp_path / "user-home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))  # Path.home() sous Windows
     monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
     return home
 
@@ -92,7 +93,10 @@ def actions(outcomes, action: str) -> list[tuple[str, str]]:  # type: ignore[no-
 def age(path: Path, seconds: float) -> None:
     old = time.time() - seconds
     for current in (path, *path.iterdir()):
-        os.utime(current, (old, old), follow_symlinks=False)
+        if os.utime in os.supports_follow_symlinks:
+            os.utime(current, (old, old), follow_symlinks=False)
+        elif not current.is_symlink():  # Windows : on ne date pas un lien sans toucher sa cible
+            os.utime(current, (old, old))
 
 
 def test_le_janitor_purge_le_home_apres_arret_du_worker(projet: Path) -> None:

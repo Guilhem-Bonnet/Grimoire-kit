@@ -24,6 +24,7 @@ def _isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))  # Path.home() sous Windows
     monkeypatch.delenv("GRIMOIRE_TASK_ID", raising=False)
     monkeypatch.setenv("GRIMOIRE_NO_COCKPIT", "1")
     monkeypatch.setattr("grimoire.cli.cmd_up.run_env_checks", lambda target: [])

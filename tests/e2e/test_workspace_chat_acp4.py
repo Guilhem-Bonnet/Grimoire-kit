@@ -118,7 +118,7 @@ def test_l_ouverture_de_la_page_dit_ce_que_le_pilote_a_decide(browser: Browser, 
     page, context = _open(browser, pilot_url)
     try:
         news = page.locator(".as-news")
-        expect(news).to_contain_text("En ton absence, le pilote a pris une décision.", timeout=15_000)
+        expect(news).to_contain_text("En ton absence, le pilote automatique a pris une décision.", timeout=15_000)
         expect(news.locator("a")).to_have_attribute("href", "#journal")
         expect(page.locator("#autopilot-switch")).to_be_visible()  # un mandat existe : le pilote reste en haut
     finally:
@@ -139,6 +139,7 @@ def test_une_question_reservee_apparait_et_la_reponse_tapee_la_tranche(
         page.evaluate("() => window.GrimoireWorkspace.goto('assistant')")
         expect(page.locator(".as-input")).to_have_attribute("placeholder", "Ta réponse à cette question")
         page.locator(".as-input").press("Enter")
+        card.get_by_role("button", name="Oui, je confirme").click()
         expect(card).to_have_count(0, timeout=15_000)
         from grimoire.missions.service import TaskService
 
@@ -158,7 +159,7 @@ def test_l_agent_propose_un_geste_et_la_page_mene_au_mandat(browser: Browser, pi
     try:
         page.locator(".as-input").fill("geste")
         page.locator(".as-input").press("Enter")
-        link = page.get_by_role("link", name="Ouvrir le mandat")
+        link = page.get_by_role("link", name="Régler le pilote automatique")
         expect(link).to_have_attribute("href", "#mandat", timeout=15_000)
         assert "[[pilote" not in page.locator(".as-text").inner_text()
     finally:

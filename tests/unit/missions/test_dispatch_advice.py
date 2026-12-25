@@ -141,3 +141,26 @@ def test_coherence_avec_task_dispatch_meme_tache() -> None:
         advice = dispatch_advice(t)
         assert advice["recommended_model"] == attendu_modele
         assert advice["model_tier"] == attendu_tier
+
+
+def test_les_consignes_disent_un_seul_agent_et_refusent_le_contournement() -> None:
+    from grimoire.core.grounding import HONESTY_RULE, UNATTENDED_RULE
+    from grimoire.missions.dispatch import build_prompt
+    from grimoire.missions.launcher import WorkerLauncher
+
+    task = tache()
+    assert dispatch_advice(task)["agents_advice"].startswith("un seul agent")
+    assert HONESTY_RULE in build_prompt(task)
+    assert HONESTY_RULE in WorkerLauncher._prompt(task.id)
+    # Personne ne répond à un agent lancé par le kit : sa consigne doit le lui dire.
+    assert UNATTENDED_RULE in build_prompt(task)
+    assert UNATTENDED_RULE in WorkerLauncher._prompt(task.id)
+
+
+def test_un_reglage_de_delegation_inconnu_est_refuse_et_revient_a_demander() -> None:
+    from grimoire.core.config import AgentsConfig
+    from grimoire.core.validator import validate_config
+
+    data = {"project": {"name": "demo"}, "agents": {"delegation": "toujours"}}
+    assert AgentsConfig.from_dict(data["agents"]).delegation == "demander"
+    assert "agents.delegation" in [error.path for error in validate_config(data)]

@@ -1,5 +1,7 @@
-// La conversation vue de la page : un seul flux du serveur, partagé par la page et la pastille de son onglet. Quitter la
-// page ne coupe pas une réponse en cours ; une fois finie, et plus rien à trancher, le flux se ferme et plus rien ne tourne.
+// La conversation vue de la page : une par projet, la même à chaque visite. Le flux du serveur n'est ouvert que s'il sert :
+// la page est là, une réponse est en cours, une demande attend la personne ou un message attend son tour. Quitter la page ne
+// coupe donc pas une réponse, et rien de ce que la personne a écrit ne se perd : un message qui n'est pas parti redevient
+// son brouillon.
 
 import { api } from '../api.js';
 import { apply, createThread, isWaiting, lastExchange } from './thread.js';
@@ -7,31 +9,57 @@ import { apply, createThread, isWaiting, lastExchange } from './thread.js';
 const CLOSED = 2; // `EventSource.CLOSED` : le navigateur a renoncé, il ne réessaiera pas de lui-même
 const RETRY_MS = 3000;
 
-/** `client`, `open`, `now`, `frame` et `later` se remplacent dans un test. */
+/** Ce que la personne a écrit et qui n'est pas parti, gardé par l'onglet : recharger la page ne le perd pas. */
+function createNotes(project) {
+  const key = (name) => `grimoire.assistant.${name}.${project || ''}`;
+  return {
+    read(name) { try { return sessionStorage.getItem(key(name)) || ''; } catch { return ''; } },
+    write(name, text) {
+      try {
+        if (text) sessionStorage.setItem(key(name), text);
+        else sessionStorage.removeItem(key(name));
+      } catch { /* sans stockage, seul un rechargement le perd */ }
+    },
+  };
+}
+
+/** Des textes l'un sous l'autre ; un texte absent ne laisse pas de ligne vide. */
+const stacked = (...texts) => texts.filter(Boolean).join('\n');
+
+/** `chat` : les routes du projet (`api.chatOf`). Les autres options se remplacent dans un test. */
 export function createSession({
-  client = api,
+  project = '',
+  chat = api.chatOf(project),
+  notes = createNotes(project),
   open = (url) => new EventSource(url),
   now = Date.now,
   frame = (paint) => requestAnimationFrame(paint),
   later = (retry) => setTimeout(retry, RETRY_MS),
+  isVisible = () => document.visibilityState !== 'hidden',
 } = {}) {
   const state = {
     thread: createThread(),
-    queued: null, // le message écrit pendant une réponse : il part quand elle finit
-    returned: null, // celui qui n'a pas pu partir : { text, reason }
+    draft: notes.read('draft'), // le message que la personne écrit
+    reply: readReply(), // sa réponse à une question, avec ses mots : { question, text } ; le message, lui, attend à côté
+    queued: null, // le message écrit pendant une réponse : il part quand elle est finie
+    unsent: notes.read('unsent'), // pourquoi son dernier message lui est revenu, tant que la page ne l'a pas dit
     lost: false, // le cockpit ne répond plus
-    unseen: false, // une réponse est arrivée pendant que la page était quittée
-    draft: '', // ce qui a été écrit sans être envoyé, gardé d'une visite à l'autre
-    aimed: null, // la question à laquelle le prochain message répond
+    unseen: '', // comment s'est finie une réponse que la personne n'a pas vue : `done`, `stopped`, ou vide
     noAgent: false, // personne pour répondre ici : la page le dit à la mascotte permanente
   };
   const listeners = new Set();
   let stream = null;
   let retry = 0;
-  let project;
   let onScreen = false;
   let scheduled = false;
-  const aside = new Map(); // ce qui a été écrit pour un autre projet, rendu quand on y revient
+  let sending = false;
+  let answering = false; // une réponse est en cours, ou l'était au dernier regard
+
+  const waited = notes.read('queued');
+  if (waited) {
+    notes.write('queued', '');
+    giveBack(waited, 'la page a été rechargée avant');
+  }
 
   /** Prévient au plus une fois par image : une réponse arrive en centaines de morceaux. */
   function changed() {
@@ -40,13 +68,72 @@ export function createSession({
     frame(() => { scheduled = false; for (const listener of listeners) listener(state); });
   }
 
+  // ── Ce que la personne écrit ───────────────────────────────────────────────
+
+  function readReply() {
+    try { return JSON.parse(notes.read('reply')); } catch { return null; }
+  }
+
+  function setReply(reply) {
+    state.reply = reply;
+    notes.write('reply', reply ? JSON.stringify(reply) : '');
+  }
+
+  function setUnsent(reason) {
+    state.unsent = reason;
+    notes.write('unsent', reason);
+  }
+
+  /** Garde ce qu'elle vient d'écrire : son message, ou sa réponse à une question. */
+  function write(text) {
+    if (state.reply) { setReply({ ...state.reply, text }); return; }
+    state.draft = text;
+    notes.write('draft', text);
+  }
+
+  /** `text` n'est pas parti : il redevient son message, devant ce qu'elle a commencé d'écrire depuis. */
+  function giveBack(text, reason = '') {
+    state.draft = stacked(text, state.draft);
+    notes.write('draft', state.draft);
+    setUnsent(reason);
+    changed();
+  }
+
+  /** Elle répond à `question` avec ses mots : le message qu'elle écrivait est mis de côté jusque-là. */
+  function replyTo(question) {
+    if (state.reply && state.reply.question.id === question.id) return;
+    leaveReply();
+    setReply({ question, text: '' });
+    changed();
+  }
+
+  /** Elle ne répond plus à la question : ce qu'elle avait écrit redevient son message. */
+  function leaveReply(reason = '') {
+    if (!state.reply) return;
+    const { text } = state.reply;
+    setReply(null);
+    if (text) giveBack(text, reason);
+    changed();
+  }
+
+  // ── Le flux ────────────────────────────────────────────────────────────────
+
+  /** Ouvre ou ferme le flux selon le besoin : le navigateur n'en accorde que six par serveur, tous onglets compris. */
+  function follow() {
+    const useful = onScreen || answering || sending || isWaiting(state.thread); // une demande tranchée ailleurs se voit ainsi
+    const needed = Boolean(state.queued) || (useful && isVisible());
+    if (needed && !stream) connect();
+    if (!needed) disconnect();
+    changed();
+  }
+
   function connect() {
-    stream = open(client.chatStreamUrl());
+    stream = open(chat.chatStreamUrl());
     stream.addEventListener('chat', (message) => receive(JSON.parse(message.data)));
     stream.addEventListener('open', () => { state.lost = false; changed(); });
     stream.addEventListener('error', () => {
       state.lost = true;
-      if (stream && stream.readyState === CLOSED) retry = later(() => { disconnect(); connect(); });
+      if (stream && stream.readyState === CLOSED) retry = later(() => { disconnect(); follow(); });
       changed();
     });
   }
@@ -58,99 +145,124 @@ export function createSession({
   }
 
   function receive(event) {
-    const answering = state.thread.busy;
     apply(state.thread, event, now());
-    // Tranchée ailleurs. Seul cet événement le dit : une question pas encore relue n'est pas une question tranchée.
-    if (event.type === 'question_resolved' && state.aimed?.id === `${event.task_id}/${event.question_id}`) state.aimed = null;
-    if (answering && !state.thread.busy) answered();
-    else if (!onScreen && idle()) disconnect(); // la question qu'on attendait vient d'être tranchée
-    changed();
-  }
-
-  /** Plus rien à suivre : ni réponse en cours, ni demande qui attend. */
-  const idle = () => !state.thread.busy && !isWaiting(state.thread);
-
-  function answered() {
-    if (state.queued) { sendQueued(); return; }
-    if (onScreen) return;
-    state.unseen = true;
-    if (idle()) disconnect();
-  }
-
-  async function sendQueued() {
-    const { text, spoken } = takeBack();
-    try { await client.chatSend(text, null, spoken); } catch (error) {
-      state.returned = { text, reason: error.payload?.noTarget ? 'aucun projet n’est choisi' : error.message };
+    if (event.type === 'question_resolved' && state.reply && state.reply.question.id === `${event.task_id}/${event.question_id}`) {
+      leaveReply('cette question a déjà sa réponse');
     }
+    settle();
+    follow();
+  }
+
+  /**
+   * Plus rien n'est en cours ? Le message en attente part, sauf si la réponse a été arrêtée ou coupée : il revient alors à la
+   * personne. Jamais pendant un envoi : ce qui attend lui passerait devant.
+   */
+  function settle() {
+    const { thread } = state;
+    if (thread.busy) answering = true;
+    if (thread.busy || sending || thread.seq < thread.replayUntil) return;
+    const complete = !answering || lastExchange(thread)?.stop === 'end_turn';
+    if (answering && !onScreen) state.unseen = complete ? 'done' : 'stopped';
+    answering = false;
+    const next = takeQueued();
+    if (next && complete) deliver(next.text, next.spoken).catch(() => {}); // refusé, il est déjà redevenu son message
+    else if (next) giveBack(next.text, 'ma réponse s’est arrêtée avant la fin');
+  }
+
+  // ── L'envoi ────────────────────────────────────────────────────────────────
+
+  function keep(queued) {
+    state.queued = queued;
+    notes.write('queued', queued ? queued.text : '');
     changed();
   }
 
-  /** Reprend le message en attente avant qu'il ne parte. */
-  function takeBack() {
+  function takeQueued() {
     const { queued } = state;
-    state.queued = null;
-    changed();
+    if (queued) keep(null);
     return queued;
   }
 
-  /** Un second message écrit pendant la même réponse part à la suite du premier, sans l'effacer. */
-  function queue(text, spoken) {
-    const before = state.queued;
-    state.queued = !before ? { text, spoken } : {
-      text: `${before.text}\n\n${text}`,
-      spoken: {
-        ...before.spoken,
-        ...spoken,
-        ...(before.spoken.dictation || spoken.dictation
-          ? { dictation: true, tokens: [...(before.spoken.tokens || []), ...(spoken.tokens || [])] } : {}),
-      },
-    };
-    changed();
-  }
-
-  /** Change de projet : ce qui était écrit pour l'autre reste avec lui ; un message en attente n'est pas parti. */
-  function switchTo(slug) {
-    const unsent = state.queued || state.returned;
-    if (project !== undefined) {
-      aside.set(project, {
-        draft: state.draft,
-        aimed: state.aimed,
-        returned: unsent && { text: unsent.text, reason: unsent.reason || 'tu as changé de projet' },
-      });
+  /** Envoie `text`. Un message refusé redevient le sien, avec celui qui attendait derrière, dans l'ordre où elle les a écrits. */
+  async function deliver(text, spoken, answerTo = null) {
+    sending = true;
+    try {
+      const taken = await chat.chatSend(text, answerTo, { ...spoken, fallback: false });
+      if (taken && state.thread.seq < taken.seq) state.thread.busy = true; // la réponse vient, même si le flux ne l'a pas encore dit
+    } catch (error) {
+      if (!answerTo) giveBack(stacked(text, takeQueued()?.text), error.message);
+      throw error;
+    } finally {
+      sending = false;
+      settle();
+      follow();
     }
-    disconnect();
-    Object.assign(state, { thread: createThread(), queued: null, noAgent: false },
-      aside.get(slug) || { draft: '', aimed: null, returned: null });
-    project = slug;
   }
 
   /** Dit `text` à l'assistant, ou le garde pour la fin de sa réponse. `spoken` : ce que la dictée doit déclarer. */
   async function say(text, spoken = {}) {
-    if (state.thread.busy) queue(text, spoken);
-    else await client.chatSend(text, null, spoken);
+    if (!state.thread.busy && !sending) { await deliver(text, spoken); return; }
+    const before = state.queued;
+    keep(before ? { text: stacked(before.text, text), spoken: joined(before.spoken, spoken) } : { text, spoken });
   }
 
+  /** Répond à une question posée : elle est tranchée sans passer par l'assistant. */
+  const answer = (text, { task_id, question_id }, spoken = {}) => deliver(text, spoken, { task_id, question_id });
+
+  /** Répond à `question` avec ses mots. Refusée, sa réponse redevient un message ; coupée en route, elle reste une réponse. */
+  async function answerInWords(text, question, spoken = {}) {
+    setReply(null);
+    try { await answer(text, question, spoken); } catch (error) {
+      if (error.code || state.reply) giveBack(text, error.message);
+      else { setReply({ question, text }); setUnsent(error.message); }
+      changed();
+      throw error;
+    }
+  }
+
+  /** Arrête la réponse. Le message écrit derrière elle ne part plus : il revient tout de suite. */
+  function stop() {
+    const next = takeQueued();
+    if (next) giveBack(next.text, 'tu m’as arrêté avant');
+    return chat.chatCancel();
+  }
+
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', follow);
+
   return {
+    project,
+    chat,
     state,
+    write,
     say,
-    takeBack,
-    setNoAgent(value) {
-      if (state.noAgent === value) return;
-      state.noAgent = value;
-      changed();
+    replyTo,
+    leaveReply,
+    answer,
+    answerInWords,
+    stop,
+    /** Reprend le message en attente avant qu'il ne parte. */
+    takeBack() {
+      const next = takeQueued();
+      if (next) giveBack(next.text);
     },
-    /** La page s'affiche sur `slug` ; la conversation d'un autre projet s'efface d'abord. */
-    enter(slug) {
-      if (slug !== project) switchTo(slug);
+    /** La page l'a dit : pourquoi le dernier message est revenu. */
+    told: () => setUnsent(''),
+    /** La page de cette conversation s'affiche. */
+    enter() {
       onScreen = true;
-      state.unseen = false;
-      if (!stream) connect();
-      changed();
+      state.unseen = '';
+      if (!stream) state.lost = false;
+      follow();
     },
     /** La page est quittée : le flux ne reste ouvert que le temps de la réponse en cours, ou d'une demande qui attend. */
     leave() {
       onScreen = false;
-      if (idle()) disconnect();
+      follow();
+    },
+    follow,
+    setNoAgent(value) {
+      if (state.noAgent === value) return;
+      state.noAgent = value;
       changed();
     },
     /** Appelle `listener(state)` à chaque changement ; rend la fonction qui arrête. */
@@ -161,19 +273,60 @@ export function createSession({
   };
 }
 
-/** Ce que l'onglet dit de la conversation : elle t'attend, elle répond, elle a répondu. */
+/** Deux messages n'en font qu'un : les jetons de leurs dictées aussi ; il parle du chantier du dernier. */
+function joined(one, other) {
+  const tokens = [...(one.tokens || []), ...(other.tokens || [])];
+  return { ...one, ...other, ...(tokens.length ? { tokens } : {}) };
+}
+
+/** Ce que l'onglet dit d'une conversation : elle t'attend, elle répond, elle a répondu, elle s'est arrêtée. */
 export function signalOf({ thread, unseen }) {
   if (isWaiting(thread)) return 'waiting';
   if (thread.busy) return 'answering';
-  return unseen ? 'unseen' : '';
+  return unseen;
 }
 
-/** Ce que la mascotte permanente du cockpit sait de la conversation (`mascotte_bus.js`) : des faits, aucune requête. */
-export function factsOf({ thread, noAgent }) {
-  const last = lastExchange(thread);
-  const failed = Boolean(last) && (last.stop === 'error' || last.parts.some((part) => part.kind === 'error'));
-  return { busy: thread.busy, waiting: thread.permissions.length + thread.questions.length, error: failed, noAgent };
+const URGENCY = ['waiting', 'answering', 'stopped', 'done'];
+
+const sessions = new Map();
+const watchers = new Set();
+const notify = () => { for (const watcher of watchers) watcher(); };
+
+/** La conversation de `project`, créée à la première visite. En changer n'interrompt pas la réponse d'une autre. */
+export function sessionOf(project) {
+  const key = project || '';
+  if (!sessions.has(key)) {
+    const session = createSession({ project: key });
+    session.subscribe(notify);
+    sessions.set(key, session);
+  }
+  return sessions.get(key);
 }
 
-/** La conversation du cockpit : la même pour toutes les visites de la page. */
-export const session = createSession();
+/** Les autres conversations qui ont quelque chose à dire : `[{ project, signal }]`, la plus urgente d'abord. */
+export function elsewhere(current = null) {
+  return [...sessions.values()]
+    .filter((session) => session !== current)
+    .map((session) => ({ project: session.project, signal: signalOf(session.state) }))
+    .filter(({ signal }) => signal)
+    .sort((one, other) => URGENCY.indexOf(one.signal) - URGENCY.indexOf(other.signal));
+}
+
+const failed = (exchange) => Boolean(exchange) && (exchange.stop === 'error' || exchange.parts.some(({ kind }) => kind === 'error'));
+
+/** Ce que la mascotte permanente du cockpit sait des conversations (`mascotte_bus.js`) : des faits, aucune requête. */
+export function factsOf(states = [...sessions.values()].map(({ state }) => state)) {
+  const waiting = states.reduce((sum, { thread }) => sum + thread.permissions.length + thread.questions.length, 0);
+  return {
+    busy: states.some(({ thread }) => thread.busy),
+    waiting,
+    error: !waiting && states.some(({ thread }) => failed(lastExchange(thread))), // ce qui attend la personne passe avant
+    noAgent: states.length > 0 && states.every(({ noAgent }) => noAgent),
+  };
+}
+
+/** Appelle `watcher()` à chaque changement d'une conversation, quelle qu'elle soit. */
+export function watchSessions(watcher) {
+  watchers.add(watcher);
+  return () => watchers.delete(watcher);
+}

@@ -8,6 +8,7 @@ est gardé. Aucun hôte utilisable : le chat et l'assistant de l'Atelier le dise
 from __future__ import annotations
 
 import json
+import os
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -266,15 +267,21 @@ def test_la_raison_d_un_hote_muet_porte_la_cause_et_la_commande(project: Path, m
     assert "Copilot CLI n'est pas installé" in reason and "npm install -g @github/copilot" in reason
 
 
-def test_un_executable_remplace_change_la_cle_donc_refait_la_sonde(project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("contenu", "date"), [("#!/bin/sh\n", 2), ("#!/bin/sh\n# réinstallé\n", 1)], ids=["autre-date", "meme-date-autre-taille"]
+)
+def test_un_executable_remplace_change_la_cle_donc_refait_la_sonde(
+    contenu: str, date: int, project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     exe = tmp_path / "opencode"
     exe.write_text("#!/bin/sh\n", encoding="utf-8")
+    os.utime(exe, (1, 1))
     monkeypatch.setattr(acp_hosts.shutil, "which", lambda n: str(exe) if n == "opencode" else None)
     probe = Probe()
     profile = profile_for(HostId.OPENCODE)
     acp_hosts.acp_usable(profile, project, probe=probe)
-    exe.write_text("#!/bin/sh\n# réinstallé\n", encoding="utf-8")
-    time.sleep(0.01)
+    exe.write_text(contenu, encoding="utf-8")
+    os.utime(exe, (date, date))
     acp_hosts.acp_usable(profile, project, probe=probe)
     assert len(probe.calls) == 2
 
@@ -357,6 +364,6 @@ def test_l_echec_du_demarrage_dit_la_cause_le_geste_de_reparation_et_termine_le_
     finally:
         gen.close()
     assert "introuvable" in error["message"] and "npm install -g opencode-ai" in error["message"]
-    assert "« Qui répond ? »" in error["message"]
+    assert "choisissez un autre assistant" in error["message"]
     assert ended["stop_reason"] == "error"
     assert [e for e in events if e["type"] == "error"] == [error], "le même message n'est pas répété"

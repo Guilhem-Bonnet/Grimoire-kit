@@ -287,6 +287,7 @@ def task_classify(
             "reason": verifiabilite["reason"],
             "recommended_model": advice["recommended_model"],
             "model_tier": advice["model_tier"],
+            "agents_advice": advice["agents_advice"],
             "v2_causes": verifiabilite["v2_causes"],
             "warnings": verifiabilite["warnings"],
             "criteria": [conseil.to_dict() for conseil in diagnose(task)],
@@ -297,6 +298,7 @@ def task_classify(
     console.print(f"  {escape(verifiabilite['explanation'])}")
     console.print(f"  motif : {escape(verifiabilite['reason'])}")
     console.print(f"  modèle recommandé : {model_hint(advice)} [dim](palier : {advice['model_tier']})[/dim]")
+    console.print(f"  agents : {advice['agents_advice']}")
     if explain:
         print_criterion_diagnostics(task, console)
     else:

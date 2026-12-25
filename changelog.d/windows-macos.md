@@ -1,0 +1,3 @@
+- fix(hosts): sous Windows, `grimoire up` et `grimoire doctor` ne disent plus « modifiés à la main » les fichiers que le kit a écrits lui-même, même ceux d'une version précédente ; les sources en fins de ligne CRLF sont lues en LF sur tous les systèmes.
+- fix(windows): tu peux autoriser un modèle en direct, et les sorties en UTF-8 des assistants sont lues sans erreur.
+- fix(skills): un lien vers `C:\…` ou `\…` est signalé comme chemin absolu au lieu d'être pris pour une adresse web, sur tous les systèmes.
