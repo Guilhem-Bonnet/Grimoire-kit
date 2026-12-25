@@ -1,4 +1,6 @@
 - feat(cockpit): chaque tâche propose la suite : la confier à l'assistant, demander où elle en est, la débloquer ou l'accepter. Le message pour l'assistant est écrit d'avance, tu le relis et tu l'envoies.
 - fix(cockpit): une tâche sans preuve n'offre plus un bouton « Accepter » qui finit en refus ; la page le dit avant et propose de demander à l'assistant de vérifier. « Débloquer », dans « À traiter », mène à un bouton qui débloque.
-- feat(cockpit): l'accueil dit où en est le projet ; « Dépenses » explique ce qu'est un jeton et ce qui est compté ; « Modèles » dit ce qui est gratuit et replie une longue liste ; « Nouvelle tâche » pose des questions simples.
+- feat(cockpit): l'accueil dit où en est le projet ; « Dépenses » dit qui paie quoi, ce qu'est un jeton et ce que coûte environ une heure de travail ; « Modèles » dit ce qui est gratuit et replie une longue liste ; « Nouvelle tâche » donne des exemples, ou laisse l'assistant poser les questions.
+- feat(cockpit): dans « À traiter », un travail fini se range sous « À vérifier », à part de ce qui est bloqué ; les compteurs ne se montrent que devant une longue liste.
 - feat(cockpit): sans les détails techniques, un interrupteur qui ne peut rien faire, un voyant toujours vert et les gestes rares s'effacent. Sur téléphone, les quatre colonnes du tableau tiennent à l'écran.
+- fix(cockpit): hors d'un Mac, les raccourcis s'affichent avec les touches du clavier (« Ctrl K », « Ctrl Maj F »).

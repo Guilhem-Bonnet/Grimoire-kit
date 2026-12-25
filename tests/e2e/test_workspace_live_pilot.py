@@ -499,7 +499,7 @@ def test_une_carte_dit_sa_vivacite_son_dernier_signe_sa_duree_et_son_cout(
     facts.wait_for()
     text = facts.inner_text()
     # P91 : la carte ne porte plus qu'UNE ligne d'état ; signe et durée vivent dans l'inspecteur.
-    assert "En cours, dernier signe" in text, text
+    assert "En cours, dernière activité" in text, text
     assert card.locator("[data-role='live-facts']").count() == 0 and "aucun signe" not in card.inner_text()
     assert "durée inconnue" not in card.inner_text()
     # (durée : du premier au dernier signe de vie, lue ci-dessous dans l'inspecteur : 12 − 2 min)

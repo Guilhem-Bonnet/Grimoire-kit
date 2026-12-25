@@ -98,7 +98,7 @@ def test_six_entrees_en_mots_courants_et_les_rubriques(page: Page, cockpit: str)
     _open(page, cockpit, "#a-traiter")
     assert [t.strip() for t in page.locator("#spaces [role='tab'] .tab-lbl").all_inner_texts()] == LABELS
     page.locator("#tab-space-flotte").click()
-    expect(page.locator("#section-tabs [role='tab']")).to_have_text(["Vue d'ensemble", "En direct", "Ajouter ou retirer"])
+    expect(page.locator("#section-tabs [role='tab']")).to_have_text(["Vue d'ensemble", "En direct", "Gérer les projets"])
     page.locator("#tab-space-savoir").click()
     page.get_by_role("button", name="Avancé").click()
     expect(page.locator("#section-tabs [role='tab']")).to_have_text(["Recherche", "Santé", "Rappel", "Carte 3D", "Journal"])
@@ -131,8 +131,8 @@ def test_reglages_arrive_sur_modeles_et_avance_replie_se_souvient(page: Page, co
         ("#flotte", "flotte", "flotte", "Vue d'ensemble"),
         ("#hotes", "configuration", "hotes", "Outils reliés"),
         ("#configuration/hotes", "configuration", "hotes", "Outils reliés"),
-        ("#projets", "flotte", "projets", "Ajouter ou retirer"),
-        ("#configuration/projets", "flotte", "projets", "Ajouter ou retirer"),
+        ("#projets", "flotte", "projets", "Gérer les projets"),
+        ("#configuration/projets", "flotte", "projets", "Gérer les projets"),
     ],
 )
 def test_un_ancien_lien_ouvre_toujours_la_bonne_page(page: Page, cockpit: str, hash_: str, space: str, section: str, tab: str) -> None:

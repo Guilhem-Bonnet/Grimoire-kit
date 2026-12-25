@@ -58,6 +58,7 @@ import { api, boot, host, rememberProject } from './api.js';
 import glossary, { FOURTH_SPACE } from './glossary.js';
 import { agoText, createLive, refreshSince } from './live.js';
 import { elsewhere, factsOf, watchSessions } from './assistant/session.js';
+import { keysText, translateKeys } from './keys.js';
 import { publish } from './mascotte_bus.js';
 import { advancedOpen, fitLevel, resolveSection as resolveIn, setAdvancedOpen, setTechnical, technicalPref, visibleSections } from './nav_logic.js';
 import { createNotify } from './notify.js';
@@ -97,7 +98,7 @@ const SPACES = [
       { id: 'en-direct', module: 'fils', label: 'En direct', skeleton: 'lines' },
       // Le registre des projets du cockpit (P35) : ajouter, scanner, retirer, purger. Sans compte
       // sur l'onglet : il serait lu une fois par portée, donc faux dès le premier retrait.
-      { id: 'projets', module: 'registre', label: 'Ajouter ou retirer', skeleton: 'table' },
+      { id: 'projets', module: 'registre', label: 'Gérer les projets', skeleton: 'table' },
     ] },
   { id: FOURTH_SPACE.id, label: FOURTH_SPACE.label, icon: FOURTH_SPACE.icon, term: 'memoire',
     // Entrée par la Recherche (P24) ; la Santé (P25) est la vue voisine.
@@ -607,7 +608,7 @@ export function setActionStatus(box, message, tone) {
  *  alors `code: 0`), « Refusé » sinon — le serveur a répondu non. */
 export function failureText(error) {
   if (error && error.payload && error.payload.readOnly) {
-    return "Refusé : lecture seule — ce projet n'est pas ajouté au cockpit, ou son dossier a disparu. Ajoutez-le (Projets, « Ajouter ou retirer ») puis réessayez.";
+    return "Refusé : lecture seule — ce projet n'est pas ajouté au cockpit, ou son dossier a disparu. Ajoutez-le (Projets, « Gérer les projets ») puis réessayez.";
   }
   const message = (error && error.message) || 'motif non communiqué';
   return error && error.code === 0 ? `Échec : ${message}` : `Refusé : ${message}`;
@@ -2148,7 +2149,7 @@ function buildSpaces() {
     button.tabIndex = index === 0 ? 0 : -1;
     // Nom accessible stable : sous 900 px seul l'onglet courant garde son libellé visible.
     button.setAttribute('aria-label', space.label);
-    button.title = `${space.label} — ⌘${index + 1}`;
+    button.title = `${space.label} — ${keysText(`⌘${index + 1}`)}`;
     button.addEventListener('click', () => goto(space.id));
     if (space.test) button.append(badge('Test', 'warn', 'Fonction en test'));
     if (space.id === 'a-traiter') {
@@ -2485,11 +2486,11 @@ function mountPreferences(canvas, ctx) {
     group('Contraste', 'Élevé porte tout texte à 7:1 au moins, dans les deux thèmes. Par défaut, celui du système.',
       choice('Standard', 'data-contrast-pref', 'standard', contrast === 'standard', () => setContrast('standard')),
       choice('Élevé', 'data-contrast-pref', 'high', contrast === 'high', () => setContrast('high'))),
-    group('Plein écran', "Donne la toile à tout l'écran : panneaux épinglés et dock s'effacent. ⇧⌘F le bascule de partout.",
+    group('Plein écran', `Donne la toile à tout l'écran : panneaux épinglés et dock s'effacent. ${keysText('⇧⌘F')} le bascule de partout.`,
       choice('Plein écran', 'data-fullscreen-pref', 'on', full, toggleFocus)),
     group('Notifications', 'Recevoir une notification du navigateur à chaque nouvelle décision attendue, même onglet masqué.',
       notifyChoice(ctx)),
-    group('Panneaux', 'Explorateur, détail et console autour de la page. ⇧⌘L les bascule de partout.',
+    group('Panneaux', `Explorateur, détail et console autour de la page. ${keysText('⇧⌘L')} les bascule de partout.`,
       choice('Afficher les panneaux', 'data-pref', 'panels', root.dataset.atelier === 'on', toggleAtelier)),
     technicalGroup(),
   );
@@ -3025,7 +3026,7 @@ function displayItems() {
     section: 'Affichage',
     label: on ? "Masquer les panneaux d'atelier" : "Afficher les panneaux d'atelier",
     hint: 'Rail, explorateur, détail, dock',
-    command: '⇧⌘L',
+    command: keysText('⇧⌘L'),
     run: toggleAtelier,
   }];
 }
@@ -3286,7 +3287,7 @@ function openShortcuts() {
   const dialog = $('shortcuts');
   const list = $('shortcuts-list');
   list.replaceChildren(...SHORTCUTS.flatMap(([keys, what]) => [
-    mk('dt', null, mk('span', { class: 'kbd', text: keys })),
+    mk('dt', null, mk('span', { class: 'kbd', text: keysText(keys) })),
     mk('dd', { text: what }),
   ]));
   if (!dialog.open) dialog.showModal();
@@ -3373,6 +3374,7 @@ async function main() {
   bindResize();
   bindDockResize();
   bindShortcuts();
+  translateKeys(document);
   for (const button of document.querySelectorAll('#st-theme [data-theme-pref]')) {
     button.addEventListener('click', () => setThemePref(button.dataset.themePref));
   }

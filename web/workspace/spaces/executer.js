@@ -95,7 +95,7 @@ import {
 import { agoText, costText, durationText } from '../live.js';
 import { activityBlockAsync } from '../activity.js';
 import { DONE_RECENT_LIMIT, splitRecent } from './board-split.js';
-import { assistantStep, blockedWords, isTechnicalView, missingWords, requester, requesterName, sinceWords, situation, stateWords, urgentPriority, COLUMN_LABEL, PRESENCE_ORDER, PRESENCE_UI } from './travail-logic.js';
+import { assistantStep, awaitsReview, blockedWords, isTechnicalView, missingWords, requester, requesterName, sinceWords, situation, stateWords, urgentPriority, COLUMN_LABEL, PRESENCE_ORDER, PRESENCE_UI } from './travail-logic.js';
 import { renderSessionInspector, renderSessions } from './sessions.js';
 import { newTaskBlock, newTaskButton } from './task-create.js';
 import { appendQuestionV2, isV2 } from './decision-card.js';
@@ -758,7 +758,7 @@ if (task.presence && !isClosed(task)) card.dataset.presence = task.presence.stat
     const missing = (task.next_gate.conditions || []).find((c) => !c.ok);
     if (missing) {
       const flag = document.createElement('div');
-      flag.className = 'ex-wait flag warn';
+      flag.className = awaitsReview(missing.gate) ? 'ex-wait flag warn tech-only' : 'ex-wait flag warn';
       flag.dataset.role = 'missing-condition';
       flag.title = `${missing.gate} — ${missing.reason}`;
       flag.append(stateIcon('warn'), text('span', null, missingWords(missing.gate, missing.reason) || gateLabel(missing.gate)));
@@ -2599,7 +2599,7 @@ function assignBlock(ctx, detail, project, projectLabel = '') {
 
 /** Le bouton qui fait avancer la tâche avec l'assistant : le message s'écrit dans sa page, la personne le relit et l'envoie. */
 function assistantAsk(ctx, detail, { project, portfolio, primary }) {
-  const step = assistantStep(detail);
+  const step = assistantStep(detail, { withId: document.documentElement.dataset.technical === 'on' });
   if (!step || (!portfolio && ctx.host.readOnly)) return null;
   const button = text('button', primary ? 'btn pri' : 'btn', step.label);
   button.type = 'button';
@@ -2636,7 +2636,7 @@ function acceptBlock(ctx, detail, trace, { taskId, project, portfolio, onWritten
   const locked = !portfolio && ctx.host.readOnly;
   // Le service refuse une tâche sans pack de preuve : mieux vaut le dire avant le clic, avec la suite.
   if (!locked && trace && !(trace.entries || []).some((e) => e.kind === 'evidence.pack')) {
-    block.append(text('p', 'ex-accept-say', 'Rien ne montre encore que c’est fait. L’assistant peut vérifier et ranger la preuve ; tu pourras alors accepter.'));
+    block.append(text('p', 'ex-accept-say', 'Personne n’a encore vérifié ce travail. L’assistant peut le faire ; tu diras ensuite ici si c’est bon pour toi.'));
     appendIf(block, assistantAsk(ctx, detail, { project, portfolio, primary: true }));
     return block;
   }

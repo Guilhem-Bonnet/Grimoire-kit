@@ -239,7 +239,9 @@ test('un message préparé sur une fiche se pose devant le brouillon, une seule 
   session.write('et la soupe ?');
   session.prepare('Fais la tâche.');
   session.prepare('Fais la tâche.');
-  assert.deepEqual([field(), sent], [['Fais la tâche.\net la soupe ?', ''], []]);
+  assert.deepEqual([field(), sent, session.state.prepared], [['Fais la tâche.\net la soupe ?', ''], [], true]);
+  session.told();
+  assert.equal(session.state.prepared, false);
   // Une réponse commencée à une question n'est pas confondue avec lui : son texte reste, sans la question.
   session.replyTo(QUESTION);
   session.write('oui');

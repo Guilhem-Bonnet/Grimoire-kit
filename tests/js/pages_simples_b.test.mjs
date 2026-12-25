@@ -47,10 +47,13 @@ test('Grimoire : à jour, en retard, absent ou illisible', () => {
   assert.equal(kitPhrase(null).text, 'Impossible de lire l’état de Grimoire ici.');
 });
 
-test('« Tout arrêter » et « Bloquer les lancements » sont techniques tant que rien ne tourne', () => {
-  const tech = (running) => availableGestures(pilotage(), 'project', { running }).filter((g) => g.tech).map((g) => g.id);
-  assert.deepEqual(tech(false), ['hold', 'trip']);
+test('les gestes d’arrêt sont techniques tant que rien ne tourne', () => {
+  const tech = (running, state = pilotage()) => (
+    availableGestures(state, 'project', { running }).filter((g) => g.tech).map((g) => g.id));
+  assert.deepEqual(tech(false), ['drain', 'hold', 'trip']);
   assert.deepEqual(tech(true), ['trip']);
+  assert.deepEqual(tech(false, pilotage({ timer: { installed: true } })), ['hold', 'trip'], 'quelque chose peut partir : la pause se montre');
+  assert.ok(!availableGestures(pilotage(), 'row').some((g) => g.tech), '« Tous les projets » garde la pause');
   assert.equal(availableGestures(pilotage(), 'project').find((g) => g.id === 'hold').label, 'Tout arrêter');
   const open = availableGestures(pilotage({ breaker: { open: true } }), 'project').find((g) => g.id === 'reset');
   assert.ok(!open.tech, 'débloquer reste visible');

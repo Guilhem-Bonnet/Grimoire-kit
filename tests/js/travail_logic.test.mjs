@@ -27,15 +27,16 @@ test('qui a demandé : le nom écrit dans la tâche, jamais deviné', () => {
 });
 
 test('une phrase dit ce qui se passe', () => {
-  assert.equal(said({ board: 'ready' }), 'Personne n’y travaille');
-  assert.equal(said({ board: 'ready', presence: { state: 'none', queue_position: 2 } }), 'Personne n’y travaille, numéro 2 dans la file');
-  assert.equal(said({ board: 'in_progress', presence: { state: 'working', sign_at: ago(2) } }), 'En cours, dernier signe il y a 2 min');
+  assert.equal(said({ board: 'ready' }), 'Pas encore commencée');
+  assert.equal(said({ board: 'in_progress' }), 'Personne n’y travaille');
+  assert.equal(said({ board: 'ready', presence: { state: 'none', queue_position: 2 } }), 'Pas encore commencée, numéro 2 dans la file');
+  assert.equal(said({ board: 'in_progress', presence: { state: 'working', sign_at: ago(2) } }), 'En cours, dernière activité il y a 2 min');
   assert.equal(said({ board: 'in_progress', presence: { state: 'working' } }), 'En cours');
   assert.equal(said({ board: 'in_progress', presence: { state: 'silent', sign_at: ago(12) } }), 'Sans nouvelles depuis 12 min');
   assert.equal(said({ board: 'in_progress', presence: { state: 'silent' } }), 'Sans nouvelles');
   assert.equal(said({ board: 'ready', presence: { state: 'resume', retry_at: '2026-12-25T14:05:00' } }), 'Interrompue, reprend vers 14 h 05');
   assert.equal(said({ board: 'ready', presence: { state: 'resume' } }), 'Interrompue, reprendra dès que possible');
-  assert.equal(said({ board: 'review' }), 'Travail fini, à vérifier');
+  assert.equal(said({ board: 'review' }), 'Fini, il reste à vérifier');
   assert.equal(said({ board: 'accepted', in_state_since: ago(120) }), 'Terminée il y a 2 h');
   assert.equal(said({ board: 'archived' }), 'Annulée');
 });
@@ -88,7 +89,9 @@ test('chaque tâche ouverte a une suite avec l’assistant, et le message la nom
   assert.deepEqual(step('ready'), step('proposed'));
   assert.equal(step('in_progress').label, 'Demander où ça en est');
   assert.equal(step('blocked').label, 'En parler à l’assistant');
-  assert.match(step('review').message, /^Vérifie la tâche « Relire le menu » \(GAO-1\) .*range la preuve/);
-  for (const board of ['ready', 'in_progress', 'blocked']) assert.match(step(board).message, /la tâche « Relire le menu » \(GAO-1\)/);
+  assert.match(step('review').message, /^Vérifie la tâche « Relire le menu » : .*range la preuve/);
+  const technical = assistantStep({ id: 'GAO-1', title: 'Relire le menu', board: 'ready' }, { withId: true });
+  assert.match(technical.message, /^Fais la tâche « Relire le menu » \(GAO-1\)\. /);
+  for (const board of ['ready', 'in_progress', 'blocked']) assert.match(step(board).message, /la tâche « Relire le menu »[ .]/);
   for (const board of ['accepted', 'released', 'archived']) assert.equal(step(board), null);
 });

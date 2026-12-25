@@ -13,6 +13,8 @@ test('ce qui manque avant de clore se dit comme sur la page Travail, sans code n
     ] },
   };
   assert.equal(reasonWords(item), 'Il manque une relecture. La liste est vide');
+  item.ref.refusals.pop();
+  assert.equal(reasonWords(item), 'Le travail est fini, il reste à vérifier.');
   assert.equal(titleWords(item), 'Relire le menu');
 });
 

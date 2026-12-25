@@ -74,7 +74,7 @@ def test_sans_preuve_la_tache_mene_a_l_assistant_au_lieu_d_un_refus(page: Page, 
     _open(page, cockpit_captures, "#travail")
     _choose(page, "Relire le menu")
     block = page.locator("[data-role='accept-block']")
-    expect(block).to_contain_text("Rien ne montre encore que c’est fait.")
+    expect(block).to_contain_text("Personne n’a encore vérifié ce travail.")
     expect(block.locator("[data-role='accept-open']")).to_have_count(0)
     sent: list[str] = []
     page.on("request", lambda request: sent.append(request.url) if request.method == "POST" else None)
@@ -82,7 +82,7 @@ def test_sans_preuve_la_tache_mene_a_l_assistant_au_lieu_d_un_refus(page: Page, 
     page.wait_for_function("() => window.GrimoireWorkspace.space === 'assistant'")
     # Le message est écrit, la personne le relit : rien n'est parti.
     message = page.locator("textarea:visible")
-    expect(message).to_have_value("Vérifie la tâche « Relire le menu » (GAO-relire-le-me-001) : ce qui est attendu est-il fait ? "
+    expect(message).to_have_value("Vérifie la tâche « Relire le menu » : ce qui est attendu est-il fait ? "
                                   "Dis-le-moi simplement et, si c’est bon, range la preuve pour que je puisse accepter.")
     assert not [url for url in sent if "/chat" in url], sent
 
@@ -95,7 +95,8 @@ def test_une_tache_a_faire_se_confie_a_l_assistant(page: Page, cockpit_captures:
     expect(card).not_to_contain_text("aucun passage déclaré", use_inner_text=True)
     card.get_by_role("button", name="Confier à l’assistant").click()
     page.wait_for_function("() => window.GrimoireWorkspace.space === 'assistant'")
-    expect(page.locator("textarea:visible")).to_have_value(re.compile(r"^Fais la tâche « Ajouter une soupe » \(GAO-.*\)\. Dis-moi d’abord"))
+    expect(page.locator("textarea:visible")).to_have_value(re.compile(r"^Fais la tâche « Ajouter une soupe »\. Dis-moi d’abord"))
+    expect(page.get_by_text("Relis ce message, puis clique sur « Envoyer ».")).to_be_visible()
 
 
 def test_une_tache_en_cours_n_affiche_pas_de_carte_vide(page: Page, cockpit_captures: str) -> None:  # noqa: F811
@@ -108,10 +109,12 @@ def test_a_traiter_compte_et_ne_garde_que_le_geste_utile(page: Page, cockpit_cap
     _open(page, cockpit_captures, "#a-traiter")
     expect(page.locator(".space-sub")).to_have_text("2 choses t’attendent")
     row = page.locator(".at-row").filter(has_text="Relire le menu")
-    expect(row).to_contain_text("Il manque une relecture")
+    expect(page.locator(".at-section-head h3")).to_have_text(["À vérifier", "À débloquer"])
+    expect(page.locator(".at-tiles")).to_be_hidden()
+    expect(row).to_contain_text("Le travail est fini, il reste à vérifier.")
     row.hover()
     expect(row.locator(".row-actions")).to_be_hidden()
-    expect(row.get_by_role("link", name="Voir ce qui manque")).to_be_visible()
+    expect(row.get_by_role("link", name="Vérifier")).to_be_visible()
     expect(page.locator(".at-project")).to_have_count(0)
 
 

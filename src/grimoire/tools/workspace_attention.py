@@ -123,8 +123,8 @@ MAX_ARBITRATIONS = 20
 #: dans leur ordre. Un type n'apparaît que dans une section.
 SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("decide", "À décider", (BREAKER, CHECKPOINT, QUESTION, REQUIREMENT_RECETTE, PROPOSAL)),
-    ("review", "PR à revoir", (PR_REVIEW,)),
-    ("unblock", "À débloquer", (REVIEW_BLOCKED, TASK_BLOCKED, CLAIM_ORPHANED)),
+    ("review", "À vérifier", (REVIEW_BLOCKED, PR_REVIEW)),
+    ("unblock", "À débloquer", (TASK_BLOCKED, CLAIM_ORPHANED)),
     ("repair", "À réparer", (SERVICE, UNREADABLE, PROBE_FAILED)),
     ("maintain", "À entretenir", (DIRECTIVE_UNACKED, REQUIREMENT_UNVALIDATED, *HYGIENE_KINDS, KIT_BEHIND)),
     ("resolved", "Résolu automatiquement", (SERVICE_RESOLVED,)),

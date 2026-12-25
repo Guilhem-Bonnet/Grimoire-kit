@@ -37,8 +37,9 @@ export function assistantCard(ctx) {
     if (ctx.signal.aborted) return;
     const line = say(state);
     card.replaceChildren(...(line
-      ? [el('p', 'ma-who', line), button('Changer', () => ctx.goto('assistant', { choix: 1 })),
-        el('p', 'ma-note', 'Il répond avec ton propre compte : Grimoire n’ajoute aucun coût.')]
+      ? [el('p', 'ma-who', line), button('Changer d’assistant ou de modèle', () => ctx.goto('assistant', { choix: 1 })),
+        el('p', 'ma-note', 'Un modèle est le cerveau de l’assistant : plus il est puissant, plus il consomme. '
+          + 'Ton assistant répond avec ton propre compte, Grimoire est gratuit.')]
       : [el('div', 'ma-who', NOBODY.title), el('p', 'ma-note', NOBODY.remedy),
         button('Voir avec l’assistant', () => ctx.goto('assistant'), {}, 'btn pri')]));
   }).catch(() => card.replaceChildren(el('p', 'ma-note', 'Impossible de savoir quel assistant répond ici.')));

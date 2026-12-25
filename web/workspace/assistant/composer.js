@@ -192,7 +192,11 @@ export function createComposer({ session, readOnly, about, onActivity, onRefused
     /** Commence le message par `text`, sans rien envoyer ni effacer : la personne relit et complète. */
     suggest: (text) => act(() => session.write(text + input.value)),
     focus,
-    render({ thread, draft, reply, queued, unsent }) {
+    render({ thread, draft, reply, queued, unsent, prepared }) {
+      if (prepared) {
+        session.told();
+        say('Relis ce message, puis clique sur « Envoyer ».');
+      }
       if (unsent) {
         session.told(); // d'abord : l'appel, en l'apprenant, redessine la page
         say(`Ton message n’est pas parti : ${unsent}.`);

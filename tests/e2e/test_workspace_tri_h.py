@@ -124,7 +124,7 @@ def test_p58_le_point_d_interrogation_affiche_l_aide_puis_echap_la_ferme(browser
             page.keyboard.press("Shift+?")
             assert page.locator("#shortcuts").is_visible(), section
             keys = page.locator("#shortcuts-list dt").all_inner_texts()
-            assert "⌘K" in keys and "?" in keys and "J / K" in keys, keys
+            assert "Ctrl K" in keys and "?" in keys and "J / K" in keys, keys
             page.keyboard.press("Escape")
             assert page.locator("#shortcuts").is_hidden(), section
 

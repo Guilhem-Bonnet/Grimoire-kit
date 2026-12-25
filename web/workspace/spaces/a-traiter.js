@@ -24,7 +24,7 @@
 // module `revue.js`), la PR déjà sélectionnée. Aucune fusion ici : l'écran
 // de revue renvoie sur GitHub.
 
-import { FALLBACK, HYGIENE, KINDS, reasonWords, summaryWords, titleWords } from './a-traiter-logic.js';
+import { FALLBACK, HYGIENE, KINDS, SAID_BY_SECTION, reasonWords, summaryWords, titleWords } from './a-traiter-logic.js';
 import { moaGuide, MOA_KINDS } from './a-traiter-moa.js';
 import { copyText, glyph, kpiRow, listNav, rowActions, spaceHead } from '../shell.js';
 import { agoText } from '../live.js';
@@ -34,7 +34,7 @@ import { groupSections } from './a-traiter-group.js';
 /** Une ligne d'aide par section (`workspace_attention.SECTIONS`). */
 const HINTS = {
   decide: 'les plus anciennes d’abord',
-  review: 'la fusion se fait sur GitHub',
+  review: 'le travail est fini, il manque un regard',
   unblock: 'il manque quelque chose pour continuer',
   repair: 'une lecture ou un service a échoué',
   maintain: 'rien d’urgent',
@@ -50,6 +50,9 @@ const TILES = {
   repair: { icon: 'alert', tone: 'bad' },
   maintain: { icon: 'seal', tone: '' },
 };
+
+/** Jusque-là, la liste tient à l'écran : ses compteurs la répéteraient, ils passent avec les détails techniques. */
+const SHORT_LIST = 6;
 
 /** L'équivalent en ligne de commande, quand le serveur en connaît un vrai. */
 function cliOf(item) {
@@ -486,7 +489,11 @@ export async function mount(root, ctx) {
     if (items && ctx.host.readOnly) wrap.append(Object.assign(node('p', 'at-ro', readOnlyReason(ctx)), { id: 'at-ro-reason' }));
 
     const tiles = tilesOf(sections);
-    if (tiles.length > 1) wrap.append(tilesRow(tiles)); // un filtre à un seul choix ne filtre rien
+    if (tiles.length > 1) { // un filtre à un seul choix ne filtre rien
+      const row = tilesRow(tiles);
+      row.classList.toggle('tech-only', sections.reduce((n, s) => n + s.count, 0) <= SHORT_LIST);
+      wrap.append(row);
+    }
 
     for (const section of sections) {
       if (!section.count) continue;
@@ -536,7 +543,9 @@ export async function mount(root, ctx) {
         const title = node('span', 'at-title', titleWords(item) || kind.word);
         title.title = titleWords(item);
         const chips = node('span', 'at-chips');
-        for (const word of new Set(group.items.map((i) => kindOf(i).word))) chips.append(node('span', 'at-chip', word));
+        for (const word of new Set(group.items.map((i) => kindOf(i).word))) {
+          chips.append(node('span', SAID_BY_SECTION.includes(word) ? 'at-chip tech-only' : 'at-chip', word));
+        }
         const head = node('span', 'at-head');
         head.append(title, chips);
         text.append(head, sub);

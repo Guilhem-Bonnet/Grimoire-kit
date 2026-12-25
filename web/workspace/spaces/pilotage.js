@@ -234,6 +234,9 @@ function renderInto(node, ctx, slug, name, state, onChange, keeper, running) {
     bar.append(b);
   }
   node.append(bar, note);
+  if (bar.querySelector('[data-gesture="drain"]:not(.tech-only)')) {
+    node.append(el('p', 'pi-meta', 'Rien n’est perdu : tu reprends quand tu veux.'));
+  }
   const facts = el('ul', 'pi-facts tech-only');
   for (const text of [timerLine(state.timer), rolesLine(state.roles)]) if (text) facts.append(el('li', null, text));
   if (state.breaker && !state.breaker.open && state.breaker.failures) {

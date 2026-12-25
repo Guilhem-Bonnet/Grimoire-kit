@@ -19,6 +19,7 @@
 // la carte sans perdre la saisie ni la confirmation.
 
 import { actionStatus, failureText, icon, setActionStatus } from '../shell.js';
+import { sessionOf } from '../assistant/session.js';
 
 
 const state = { open: false, title: '', acceptance: '', description: '', created: null, busy: false };
@@ -75,11 +76,25 @@ function confirmation(onOpen, onChange) {
   return box;
 }
 
+/** Pour qui ne sait pas quoi écrire : l'assistant pose les questions et crée la tâche avec la personne. */
+function talkInstead(ctx) {
+  const line = el('p', 'tc-sub', 'Tu ne sais pas quoi écrire ? ');
+  const talk = el('button', 'tc-talk', 'Parles-en à l’assistant', { type: 'button', 'data-role': 'new-task-talk' });
+  talk.addEventListener('click', () => {
+    const wish = state.title.trim();
+    sessionOf(ctx.host.project).prepare(`Aide-moi à créer une tâche${wish ? ` : ${wish}` : ''}. Pose-moi une question à la fois.`);
+    ctx.goto('assistant');
+  });
+  line.append(talk);
+  return line;
+}
+
 function form(ctx, onCreated, onChange, columnLabel) {
   const card = el('section', 'tc-card', null, { 'data-role': 'new-task-form', 'aria-label': 'Nouvelle tâche' });
   card.append(
     el('h3', null, 'Nouvelle tâche'),
     el('p', 'tc-sub', `Elle s’ajoute à ${ctx.scope.name}, dans « À faire ».`),
+    talkInstead(ctx),
     el('p', 'tc-sub tech-only', 'Même entrée que grimoire task add.'),
   );
   const body = el('form', 'tc-form', null, { novalidate: '' });
@@ -90,9 +105,13 @@ function form(ctx, onCreated, onChange, columnLabel) {
     wrap.append(lbl, control);
     return wrap;
   };
-  const title = el('input', null, null, { type: 'text', name: 'title', 'data-role': 'new-task-title', autocomplete: 'off' });
+  const title = el('input', null, null, {
+    type: 'text', name: 'title', 'data-role': 'new-task-title', autocomplete: 'off', placeholder: 'Exemple : ajouter une page de contact',
+  });
   title.value = state.title;
-  const acceptance = el('textarea', null, null, { name: 'acceptance', 'data-role': 'new-task-acceptance', rows: '3' });
+  const acceptance = el('textarea', null, null, {
+    name: 'acceptance', 'data-role': 'new-task-acceptance', rows: '3', placeholder: 'Exemple : la page s’ouvre depuis le menu',
+  });
   acceptance.value = state.acceptance;
   const description = el('textarea', null, null, {
     name: 'description', 'data-role': 'new-task-description', rows: '3', maxlength: '4000',

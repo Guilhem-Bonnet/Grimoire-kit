@@ -65,7 +65,7 @@ collé), et un scan borné d'une racine qui propose sans enrôler. Choisir un
 projet re-route le serveur en cours — pas de second processus à lancer.
 
 Dans la vue de travail, le projet se choisit en haut de l'écran ; on en ajoute
-ou on en retire dans **Projets**, puis « Ajouter ou retirer ».
+ou on en retire dans **Projets**, puis « Gérer les projets ».
 
 Le registre est celui de `grimoire cockpit` (`~/.grimoire/cockpit/registry.json`) :
 un projet ouvert dans l'atelier apparaît dans le portefeuille, et
