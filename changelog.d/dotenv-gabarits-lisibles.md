@@ -1,0 +1,1 @@
+- fix(hosts): un agent peut lire les gabarits d’environnement (suffixes `example`, `sample`, `template`, `dist`, `default`, `defaults`, `schema`) : ce sont des fichiers versionnés, sans secret. Les vrais fichiers et leurs variantes `.local` restent refusés, et `grimoire up` retire l’ancienne règle qui bloquait tout des réglages de Claude Code
