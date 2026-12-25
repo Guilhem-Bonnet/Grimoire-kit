@@ -50,7 +50,7 @@ l'atelier ni sur le cockpit. Ce n'est pas une ligne manquante de la table « Rou
 | Section | Lignes | Couvertes | % |
 |---|---:|---:|---:|
 | Coque (shell.js) | 32 | 32 | 100% |
-| Projets › Vue d'ensemble | 34 | 34 | 100% |
+| Projets › Vue d'ensemble | 36 | 36 | 100% |
 | Réglages › Parcours | 23 | 23 | 100% |
 | Travail | 18 | 18 | 100% |
 | Mémoire › Journal | 8 | 8 | 100% |
@@ -59,7 +59,7 @@ l'atelier ni sur le cockpit. Ce n'est pas une ligne manquante de la table « Rou
 | Réglages › Fichiers | 17 | 17 | 100% |
 | Contrôles × états (coque) | 80 | 80 | 100% |
 | Routes API | 29 | 29 | 100% |
-| **TOTAL** | **265** | **265** | **100%** |
+| **TOTAL** | **267** | **267** | **100%** |
 <!-- END:cockpit-coverage-summary -->
 
 *(régénéré par `python scripts/cockpit-coverage.py` — recopier sa sortie ici après toute modification des tables ci-dessous ; la CI de PR 1 le vérifie via `--check`.)*
