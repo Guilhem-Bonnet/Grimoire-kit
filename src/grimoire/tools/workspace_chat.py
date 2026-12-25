@@ -495,7 +495,7 @@ class Conversation:
         if mode == "kanban":
             if not fallback and acp_hosts.chosen_alias(self.root) != acp_hosts.KANBAN:
                 raise ValueError("aucun assistant n'est prêt à répondre ici : choisis qui répond, puis renvoie-le")
-            return self._send_kanban(text, task_id, reason)
+            return self._send_kanban(text, task_id, reason, context)
         shown: dict[str, Any] = {"type": "user", "text": text, "turn": True}  # une réponse va suivre
         if context:
             shown["chantier"] = {"slug": context["slug"], "titre": context["titre"], "phase": context.get("phase", "")}
@@ -603,13 +603,18 @@ class Conversation:
             return []
         return events
 
-    def _send_kanban(self, text: str, task_id: str | None, reason: str) -> dict[str, Any]:
+    def _send_kanban(self, text: str, task_id: str | None, reason: str, context: dict[str, str] | None) -> dict[str, Any]:
         """Sans agent à qui parler : la consigne part au kanban, la réponse viendra par les notes de la session."""
         from grimoire.tools import workspace_chat_kanban
 
+        shown: dict[str, Any] = {"type": "user", "text": text}
+        if context:  # la page dit « On parle de : … » : la session qui lira la consigne doit le savoir aussi
+            # Le slug seul, comme le contexte de tour : le titre a pu être écrit par un agent, et la consigne est signée humain.
+            text = f"{text}\n(Chantier ouvert dans l’Atelier : {context['slug']}.)"
+            shown["chantier"] = {"slug": context["slug"], "titre": context["titre"], "phase": context.get("phase", "")}
         posted = workspace_chat_kanban.post(self.root, text, task_id)
         self._kanban_seen.add(posted["directive_id"])
-        self._emit({"type": "user", "text": text}, keep=False)
+        self._emit(shown, keep=False)
         self._emit({"type": "kanban_sent", "task_id": posted["task_id"], "reason": reason}, keep=False)
         return {"ok": True, "accepted": True, "mode": "kanban", **posted}
 

@@ -246,8 +246,8 @@ export function createAssistant(ctx, slug, hooks) {
     main.append(body);
     if (v.error) { body.append(el('p', 'at-error', v.error, { role: 'alert' })); return; }
     if (v.turn.permission) {
-      const ask = el('p', null, 'L’agent attend une permission dans l’onglet Orchestrateur.', { 'data-role': 'assistant-permission' });
-      body.append(ask, button('Ouvrir l’orchestrateur', 'open-chat', () => ctx.dock.setTab('orchestrateur')));
+      const ask = el('p', null, 'L’agent attend une permission sur la page Assistant.', { 'data-role': 'assistant-permission' });
+      body.append(ask, button('Ouvrir l’assistant', 'open-chat', () => ctx.goto('assistant')));
     }
     if (!v.started) {
       body.append(el('p', null, 'Je peux t’aider à cadrer ce chantier : je pose les questions une à une, tu réponds, et le document se remplit.', { 'data-role': 'assistant-invite' }));

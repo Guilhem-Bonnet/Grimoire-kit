@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -319,6 +320,8 @@ def test_un_brouillon_survit_au_changement_de_page(page: Page) -> None:
 def test_en_vue_tous_les_projets_chacun_garde_sa_conversation(page: Page, cockpit: Cockpit) -> None:
     page.goto(f"{cockpit.url}/workspace/index.html?scope=all")
     expect(page.get_by_role("heading", name="On parle de quel projet ?")).to_be_visible()
+    choice = page.locator(".as-starters").bounding_box()
+    assert choice and choice["y"] < 700, "le choix tient au milieu de la page, pas au ras du bas"
     page.locator(".as-starters").get_by_role("button", name="recettes").click()
     _say(page, "lent, pour les recettes")
     page.get_by_role("button", name="Projet : recettes").click()
@@ -364,7 +367,7 @@ def test_sans_assistant_la_page_propose_ceux_de_la_machine(browser: Browser, coc
 
     page.route("**/chat/hosts*", answer)
     page.goto(f"{cockpit.url}/workspace/index.html?project=recettes")
-    expect(page.get_by_role("heading", name="Je n’ai pas encore de voix ici.")).to_be_visible()
+    expect(page.get_by_role("heading", name="Je n’ai personne pour te répondre ici.")).to_be_visible()
     expect(page.get_by_role("button", name="Parler avec Codex")).to_be_visible()
     expect(page.locator(".as-talk")).to_be_hidden()
     page.wait_for_timeout(2900)
@@ -387,7 +390,7 @@ def test_une_demande_qui_ne_dit_pas_ce_qu_elle_fera_ne_peut_qu_etre_refusee(page
             {"type": "permission", "seq": 2, "request_id": "r1", "tool_call": call, "options": options}, busy=True)
     expect(page.locator(".as-ask h3")).to_contain_text("ma demande ne dit pas ce que je ferais")
     expect(page.locator(".as-ask")).to_contain_text("/etc/hosts")
-    expect(page.locator(".as-ask button")).to_have_text(["Refuser"])
+    expect(page.locator(".as-ask button:visible")).to_have_text(["Refuser"])  # « Écouter » se cache quand rien n'est à entendre
 
 
 def test_repondre_avec_ses_mots_vise_la_question_et_se_confirme(page: Page) -> None:
@@ -457,3 +460,77 @@ def test_la_page_tient_sur_un_telephone(browser: Browser, page: Page, cockpit: C
     phone.wait_for_timeout(500)
     _capture(phone, "12-telephone-sombre")
     phone.context.close()
+
+
+def test_sans_la_voix_qui_repond_dit_pourquoi_et_comment_l_allumer(page: Page) -> None:
+    """Le vocal est éteint par défaut : pas de bouton mort près du champ, la vraie raison du serveur dans « Qui répond ? »."""
+    page.evaluate("() => { window.__asked = 0; navigator.mediaDevices.getUserMedia = async () => { window.__asked += 1; throw new Error('non'); }; }")
+    page.locator(".as-who").click()
+    choice = page.get_by_role("dialog", name="Qui répond ?")
+    expect(choice.get_by_role("heading", name="Voix")).to_be_visible()
+    expect(choice.locator(".as-voice")).to_contain_text("le mode vocal est éteint (interaction.mode: voice dans project-context.yaml")
+    page.wait_for_timeout(300)
+    _capture(page, "appel-8-sans-voix")
+    choice.get_by_role("button", name="Fermer").click()
+    for name in ("Parler", "Dicter"):
+        expect(page.locator(".as-talk").get_by_role("button", name=name, exact=True)).to_be_hidden()
+    page.keyboard.press("Alt+Shift+V")
+    page.wait_for_timeout(300)
+    assert page.evaluate("() => window.__asked") == 0, "le raccourci n'ouvre pas le micro non plus"
+
+
+def test_l_accueil_est_depouille_et_le_pilote_se_voit_ailleurs(page: Page) -> None:
+    """Sur cette page seulement, la barre du bas ne garde que le thème, et le pilote n'apparaît pas."""
+    expect(page.locator("#st-theme")).to_be_visible()
+    expect(page.locator("#statusbar > :not(#st-theme):visible")).to_have_count(0)
+    expect(page.locator("#autopilot-switch")).to_be_hidden()
+    expect(page.locator(".as-setup")).to_be_hidden()
+    page.evaluate("() => window.GrimoireWorkspace.goto('a-traiter')")
+    expect(page.locator("#statusbar > :not(#st-theme):visible").first).to_be_visible()
+    expect(page.locator("#autopilot-switch")).to_be_visible()
+
+
+def test_un_projet_sans_grimoire_le_dit_et_mene_au_guide(browser: Browser, page: Page, cockpit: Cockpit) -> None:
+    def health(route: Route) -> None:
+        payload = route.fetch().json()
+        payload.setdefault("kit", {})["scaffolded"] = False
+        route.fulfill(content_type="application/json", body=json.dumps(payload))
+
+    page.route("**/api/health*", health)
+    page.reload()
+    line = page.locator(".as-setup")
+    expect(line).to_contain_text("Grimoire n’est pas installé dans ce projet.")
+    page.wait_for_timeout(2900)
+    _capture(page, "13-sans-grimoire-clair")
+    context = browser.new_context(viewport={"width": 390, "height": 844}, color_scheme="dark", reduced_motion="reduce")
+    phone = context.new_page()
+    phone.route("**/api/health*", health)
+    phone.goto(f"{cockpit.url}/workspace/index.html?project=recettes")
+    expect(phone.locator(".as-setup")).to_be_visible()
+    assert phone.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+    phone.wait_for_timeout(500)
+    _capture(phone, "14-sans-grimoire-telephone-sombre")
+    context.close()
+    line.get_by_role("link", name="Voir comment démarrer").click()
+    expect(page).to_have_url(re.compile(r"#a-traiter\?view=demarrer$"))
+
+
+def test_une_demande_et_un_echec_s_annoncent_et_le_clavier_ne_se_perd_pas(page: Page) -> None:
+    announced = page.locator(".as [role=status]")
+    _say(page, "demande ta permission")
+    expect(_refuse(page)).to_be_enabled()
+    _refuse(page).press("Enter")
+    expect(page.locator(".as-ask")).to_have_count(0)
+    expect(page.locator(".as-input")).to_be_focused()
+
+    page.locator(".as-input").fill("demande ta permission")
+    page.keyboard.press("Enter")
+    page.locator(".as-input").fill("pendant ce temps j'écris")
+    expect(page.locator(".as-ask")).to_be_visible()
+    expect(page.locator(".as-input")).to_be_focused()  # la demande n'interrompt pas la phrase : elle s'annonce
+    expect(announced.filter(has_text="Je voudrais créer notes.md")).to_have_count(1)
+    _refuse(page).click()
+    expect(page.locator(".as-ask")).to_have_count(0)
+
+    _say(page, "meurs maintenant")
+    expect(announced.filter(has_text="Ça n’a pas marché")).to_have_count(1)

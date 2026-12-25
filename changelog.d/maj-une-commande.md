@@ -1,0 +1,3 @@
+- feat(cli): `grimoire update` met à jour l'outil, puis le projet du dossier où tu es, en quelques lignes en français
+- feat(cli): `grimoire update --undo` revient à l'état d'avant, sans toucher à ta mémoire ni aux fichiers que tu as modifiés depuis
+- feat(cli): la sauvegarde faite avant une mise à jour couvre aussi les réglages de tous tes assistants (Cursor, Codex, VS Code…) et ton `.gitignore`

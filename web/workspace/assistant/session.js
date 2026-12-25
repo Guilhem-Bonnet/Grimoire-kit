@@ -1,6 +1,7 @@
 // La conversation vue de la page : une par projet, la même à chaque visite. Le flux du serveur n'est ouvert que s'il sert :
-// la page est là, une réponse est en cours ou un message attend son tour. Quitter la page ne coupe donc pas une réponse, et
-// rien de ce que la personne a écrit ne se perd : un message qui n'est pas parti redevient son brouillon.
+// la page est là, une réponse est en cours ou un message attend son tour ; une demande qui attend le garde ouvert. Quitter la
+// page ne coupe donc pas une réponse, et rien de ce que la personne a écrit ne se perd : un message qui n'est pas parti
+// redevient son brouillon.
 
 import { api } from '../api.js';
 import { apply, createThread, isWaiting, lastExchange } from './thread.js';
@@ -21,6 +22,9 @@ function createNotes(project) {
     },
   };
 }
+
+/** Le `follow` de la conversation quittée en dernier : elle seule garde son flux pour une demande qui attend. */
+let left = null;
 
 /** Des textes l'un sous l'autre ; un texte absent ne laisse pas de ligne vide. */
 const stacked = (...texts) => texts.filter(Boolean).join('\n');
@@ -44,6 +48,7 @@ export function createSession({
     unsent: notes.read('unsent'), // pourquoi son dernier message lui est revenu, tant que la page ne l'a pas dit
     lost: false, // le cockpit ne répond plus
     unseen: '', // comment s'est finie une réponse que la personne n'a pas vue : `done`, `stopped`, ou vide
+    noAgent: false, // personne pour répondre ici : la page le dit à la mascotte permanente
   };
   const listeners = new Set();
   let stream = null;
@@ -116,11 +121,16 @@ export function createSession({
 
   // ── Le flux ────────────────────────────────────────────────────────────────
 
-  /** Ouvre ou ferme le flux selon le besoin : le navigateur n'en accorde que six par serveur, tous onglets compris. */
+  /**
+   * Ouvre ou ferme le flux selon le besoin : le navigateur n'en accorde que six par serveur, tous onglets compris. Hors de la
+   * page, une demande qui attend garde le flux ouvert, pour se taire si elle est tranchée ailleurs. Elle n'en ouvre jamais :
+   * pour le serveur, c'est une visite, et il ne redirait pas ce que le pilote a décidé entre-temps.
+   */
   function follow() {
     const needed = Boolean(state.queued) || ((onScreen || answering || sending) && isVisible());
+    const kept = left === follow && isWaiting(state.thread) && !state.lost && isVisible();
     if (needed && !stream) connect();
-    if (!needed) disconnect();
+    if (!needed && !kept) disconnect();
     changed();
   }
 
@@ -131,7 +141,7 @@ export function createSession({
     stream.addEventListener('error', () => {
       state.lost = true;
       if (stream && stream.readyState === CLOSED) retry = later(() => { disconnect(); follow(); });
-      changed();
+      follow();
     });
   }
 
@@ -244,19 +254,28 @@ export function createSession({
     },
     /** La page l'a dit : pourquoi le dernier message est revenu. */
     told: () => setUnsent(''),
-    /** La page de cette conversation s'affiche. */
+    /** La page de cette conversation s'affiche. Le flux qu'une demande gardait, ici ou dans une autre, se ferme d'abord. */
     enter() {
+      const before = left;
+      left = null;
+      before?.();
       onScreen = true;
       state.unseen = '';
       if (!stream) state.lost = false;
       follow();
     },
-    /** La page est quittée : le flux ne reste ouvert que le temps de la réponse en cours. */
+    /** La page est quittée : le flux ne reste ouvert que le temps de la réponse en cours, ou d'une demande qui attend. */
     leave() {
       onScreen = false;
+      left = follow;
       follow();
     },
     follow,
+    setNoAgent(value) {
+      if (state.noAgent === value) return;
+      state.noAgent = value;
+      changed();
+    },
     /** Appelle `listener(state)` à chaque changement ; rend la fonction qui arrête. */
     subscribe(listener) {
       listeners.add(listener);
@@ -265,10 +284,10 @@ export function createSession({
   };
 }
 
-/** Deux messages dictés n'en font qu'un : leurs jetons aussi. */
+/** Deux messages n'en font qu'un : les jetons de leurs dictées aussi ; il parle du chantier du dernier. */
 function joined(one, other) {
   const tokens = [...(one.tokens || []), ...(other.tokens || [])];
-  return { ...(one.dictation || other.dictation ? { dictation: true } : {}), ...(tokens.length ? { tokens } : {}) };
+  return { ...one, ...other, ...(tokens.length ? { tokens } : {}) };
 }
 
 /** Ce que l'onglet dit d'une conversation : elle t'attend, elle répond, elle a répondu, elle s'est arrêtée. */
@@ -302,6 +321,19 @@ export function elsewhere(current = null) {
     .map((session) => ({ project: session.project, signal: signalOf(session.state) }))
     .filter(({ signal }) => signal)
     .sort((one, other) => URGENCY.indexOf(one.signal) - URGENCY.indexOf(other.signal));
+}
+
+const failed = (exchange) => Boolean(exchange) && (exchange.stop === 'error' || exchange.parts.some(({ kind }) => kind === 'error'));
+
+/** Ce que la mascotte permanente du cockpit sait des conversations (`mascotte_bus.js`) : des faits, aucune requête. */
+export function factsOf(states = [...sessions.values()].map(({ state }) => state)) {
+  const waiting = states.reduce((sum, { thread }) => sum + thread.permissions.length + thread.questions.length, 0);
+  return {
+    busy: states.some(({ thread }) => thread.busy),
+    waiting,
+    error: !waiting && states.some(({ thread }) => failed(lastExchange(thread))), // ce qui attend la personne passe avant
+    noAgent: states.length > 0 && states.every(({ noAgent }) => noAgent),
+  };
 }
 
 /** Appelle `watcher()` à chaque changement d'une conversation, quelle qu'elle soit. */

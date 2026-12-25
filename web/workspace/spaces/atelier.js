@@ -501,8 +501,13 @@ function documentView(ctx, root, slug, doc, phaseFocus, chantiers = null) {
   let lockUntil = 0; // juste après un clic sur une phase, le défilement ne la redécide pas
   const narrow = () => root.clientWidth < WIDE_MIN;
   // Lot 5 : le chat sait quel chantier est ouvert (et quelle phase) ; la barre de l'assistant guide le cadrage.
-  setAtelierContext({ slug, phase: focusId });
-  ctx.signal.addEventListener('abort', () => setAtelierContext(null));
+  const tellAssistant = () => setAtelierContext({
+    slug, phase: focusId, titre: doc.chantier.titre,
+    // Le projet que l'Atelier affiche. En vue globale il n'y en a pas de courant : les lectures vont au projet servi, que
+    // `status` nomme ; celui choisi dans l'Assistant n'y est pour rien.
+    project: ctx.host.project || ctx.host.status?.project || ctx.host.status?.slug,
+  });
+  tellAssistant();
   // Le document suit son fichier : l'empreinte que porte chaque réponse du pouls de l'assistant décide (voir `atelier-synchro.js`).
   const sync = createSync(ctx, { doc: () => state.doc, docAt: () => (writing > 0 ? Infinity : docAt), reload: () => reload(), sheet, notify: (message, options) => notifier.push(message, options) });
   const assist = createAssistant(ctx, slug, {
@@ -553,7 +558,7 @@ function documentView(ctx, root, slug, doc, phaseFocus, chantiers = null) {
     const changed = id !== focusId;
     focusId = id;
     if (changed) {
-      setAtelierContext({ slug, phase: focusId });
+      tellAssistant();
       assist.refresh();
       phaseNav();
     }
@@ -1233,6 +1238,7 @@ export async function mount(root, ctx) {
       documentView(ctx, root, slug, doc, ctx.params.phase, rows);
       return;
     }
+    setAtelierContext(null); // la liste : plus aucun chantier n'est ouvert
     const [data, ideas] = await Promise.all([
       ctx.api.atelierChantiers(),
       ctx.api.ideas().then((d) => (d.ideas || []).filter((i) => i.state === 'open')).catch(() => []),

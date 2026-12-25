@@ -30,14 +30,12 @@ const FEATURES = [
     name: 'mascotte', title: 'Mascotte', action: 'Activer la mascotte', reload: false,
     scope: 'Portée : toute cette machine, tous les projets et la vue « Tous les projets ». L’éteindre l’éteint partout ; '
       + 'tu la règles d’ici, quel que soit le projet ouvert (un ancien réglage posé dans un seul projet est repris).',
-    where: 'Où : un petit bouton en bas à droite du cockpit, sur toutes les pages, qui ouvre le chat ; la mascotte '
-      + 'elle-même se dessine dans le fil de l’orchestrateur et dans l’assistant de l’Atelier.',
+    where: 'Où : un petit bouton en bas à droite du cockpit, sur toutes les pages, qui ouvre la page « Assistant » ; la '
+      + 'mascotte elle-même se dessine dans l’assistant de l’Atelier.',
     note: 'Une petite mascotte, le slime d’encre, est la présence de l’assistant dans le cockpit, avec ou sans voix : '
-      + 'elle réfléchit pendant un tour de l’orchestrateur, écrit quand il produit du texte ou modifie des fichiers, '
-      + 'attend ta réponse quand une question ou une permission est en suspens, et un libellé dit ce qu’elle fait. '
-      + 'Un clic l’ouvre sur le chat de l’orchestrateur, ou sur l’Atelier quand c’est son assistant qui attend. '
-      + 'Avec le vocal, elle écoute pendant la dictée et parle pendant la lecture d’un message vocal ; elle ne lit que '
-      + 'des niveaux sonores : rien n’est enregistré ni envoyé, et le micro reste celui de la dictée.',
+      + 'elle dit qu’il réfléchit ou qu’il attend ta réponse, et un clic mène à la page « Assistant », ou à l’Atelier '
+      + 'quand c’est son assistant qui attend. Avec le vocal, celle de l’Atelier écoute pendant la dictée et parle '
+      + 'pendant la lecture ; elle ne lit que des niveaux sonores : rien n’est enregistré ni envoyé.',
   },
 ];
 

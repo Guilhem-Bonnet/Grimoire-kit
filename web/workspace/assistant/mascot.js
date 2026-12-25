@@ -32,11 +32,18 @@ const DROP = `<svg xmlns="http://www.w3.org/2000/svg" class="mascot" viewBox="0 
 
 const SLEEP_AFTER_MS = 40000;
 
-/** L'humeur qui dit ce que fait l'assistant. `typing`, `recording` : ce que fait la personne ; `seconds` : depuis quand il cherche. */
-export function moodOf(thread, { typing = false, recording = false, seconds = 0, now = 0 } = {}) {
+/**
+ * L'humeur qui dit ce que fait l'assistant. `typing`, `recording` : la personne écrit, le micro est ouvert ; `reading` : il
+ * parle à voix haute ; `call` : où en est l'appel (`off` hors appel) ; `seconds` : depuis quand il cherche.
+ */
+export function moodOf(thread, { typing = false, recording = false, reading = false, call = 'off', seconds = 0, now = 0 } = {}) {
+  if (reading) return 'speak';
   if (isWaiting(thread)) return 'ask';
   if (recording) return 'hear';
-  if (!thread.busy) return typing ? 'listen' : 'idle';
+  if (!thread.busy) {
+    if (call === 'transcribe' || call === 'think') return 'think';
+    return typing || call !== 'off' ? 'listen' : 'idle';
+  }
   const exchange = lastExchange(thread);
   if (exchange && runningStep(exchange)) return 'work';
   if (isSpeaking(thread, now)) return 'speak';

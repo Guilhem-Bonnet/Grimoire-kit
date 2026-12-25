@@ -2,7 +2,7 @@
 // Regarder la page ne lance aucun programme : les assistants installés ne sont essayés qu'en ouvrant ce choix.
 
 import { el, sheet } from './dom.js';
-import { limitNotice, modelName } from './phrases.js';
+import { limitNotice, modelName, noVoice } from './phrases.js';
 import { limitsOf } from './thread.js';
 
 const PAID_BY = { quota: 'Compris dans ton abonnement.', api: 'Payé à l’usage, avec ta clé.' };
@@ -10,8 +10,11 @@ const EFFORTS = { '': 'Par défaut', low: 'Rapide', medium: 'Normal', high: 'Pou
 /** Sans assistant à qui parler, un message part en consigne : ce n'est pas un assistant de plus. */
 const LATER = 'kanban';
 
-/** `state` : ce que le serveur dit des assistants de cette machine, ou `null` tant qu'il ne l'a pas dit. */
-export function createWho({ session, onChange }) {
+/**
+ * `state` : ce que le serveur dit des assistants de cette machine, ou `null` tant qu'il ne l'a pas dit. `voiceMissing()` :
+ * pourquoi on ne peut pas lui parler à voix haute ici, vide si on peut.
+ */
+export function createWho({ session, onChange, voiceMissing }) {
   const { chat } = session;
   let state = null;
   let problem = '';
@@ -87,6 +90,12 @@ export function createWho({ session, onChange }) {
     ];
   }
 
+  /** Sans la voix, « Parler » n'est pas là : dire pourquoi, et comment l'avoir. */
+  function voicePart() {
+    const reason = voiceMissing();
+    return reason ? [el('h3', { text: 'Voix' }), el('p', { class: 'as-voice', text: noVoice(reason) })] : [];
+  }
+
   function content() {
     const here = state.hosts.filter((host) => host.available);
     const missing = state.hosts.filter((host) => !host.available);
@@ -97,6 +106,7 @@ export function createWho({ session, onChange }) {
       el('div', { class: 'as-options' }, ...here.map(hostOption)),
       whoPays() ? el('p', { class: 'as-paid', text: whoPays() }) : null,
       ...modelPart(),
+      ...voicePart(),
       missing.length ? el('details', { class: 'as-missing' },
         el('summary', { text: `Pas prêts sur cette machine (${missing.length})` }),
         el('ul', {}, ...missing.map((host) => el('li', {}, el('strong', { text: host.display_name }), ` ${host.reason}`)))) : null,

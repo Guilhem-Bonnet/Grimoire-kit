@@ -51,6 +51,7 @@ export function createAutopilot({ scopeAll, onChange }) {
     const reason = state.error || whyDisabled({ scopeAll, readOnly: host.readOnly, mandate, autopilot });
     button.setAttribute('aria-checked', String(active));
     button.dataset.state = active ? 'on' : 'off';
+    button.dataset.mandate = active || (mandate && mandate.active) ? 'yes' : 'no';
     button.disabled = !!reason || busy;
     why.textContent = reason || notice;
     why.hidden = !(reason || notice);

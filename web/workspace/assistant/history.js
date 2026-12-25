@@ -21,6 +21,7 @@ function exchangeNode(exchange) {
   const end = stopped(exchange.stop);
   return el('article', { class: 'as-past' },
     exchange.text ? el('p', { class: 'as-you', text: `Toi : ${exchange.text}` }) : null,
+    exchange.chantier ? el('p', { class: 'as-chantier', text: `Chantier : ${exchange.chantier}` }) : null,
     ...said,
     exchange.plan.length ? planNode(exchange.plan) : null,
     ...remarksOf(exchange).map(({ kind, text }) => el('p', { class: 'as-remark', 'data-kind': kind, text })),

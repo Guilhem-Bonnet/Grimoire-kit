@@ -72,14 +72,14 @@ const NAMES = { allow_once: 'Autoriser une fois', reject: 'Refuser' };
 
 /**
  * Les réponses possibles à une demande, `{ decision, name }` : une seule par décision (le serveur retient la première de sa
- * nature, un second bouton mentirait), et toujours de quoi refuser. `plain` : nos mots plutôt que ceux de l'agent, sauf pour
- * un accord durable, dont lui seul sait dire l'étendue.
+ * nature, un second bouton mentirait), et toujours de quoi refuser. Avec nos mots plutôt que ceux de l'agent, sauf pour un
+ * accord durable, dont lui seul sait dire l'étendue.
  */
-export function answersTo(options, { plain = false } = {}) {
+export function answersTo(options) {
   const known = options.filter((option) => DECISIONS[option.kind]).map(({ kind, name }) => ({ decision: DECISIONS[kind], name }));
   const answers = known.filter((answer, rank) => rank === known.findIndex((other) => other.decision === answer.decision));
   if (!answers.some((answer) => answer.decision === 'reject')) answers.push({ decision: 'reject', name: NAMES.reject });
-  return plain ? answers.map(({ decision, name }) => ({ decision, name: plainName(decision, name) })) : answers;
+  return answers.map(({ decision, name }) => ({ decision, name: plainName(decision, name) }));
 }
 
 function plainName(decision, name) {

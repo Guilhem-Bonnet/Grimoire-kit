@@ -262,13 +262,13 @@ def _report(console: Any, as_json: bool, status: str, **fields: Any) -> None:
     if as_json:
         typer.echo(json.dumps({"status": status, **fields}, indent=2, ensure_ascii=False))
         return
-    latest, channel = fields.get("latest"), fields.get("channel")
+    installed, latest, channel = fields.get("installed"), fields.get("latest"), fields.get("channel")
     detail = {
-        "up-to-date": f"up to date ({fields.get('installed')}, channel {channel})",
-        "update-available": f"update available: {latest} (channel {channel}, via {fields.get('source')})",
-        "offline": "no network — nothing was checked (use --from <bundle> to update without one)",
+        "up-to-date": f"Grimoire {installed} : à jour (canal {channel}).",
+        "update-available": f"Grimoire {latest} est disponible (installé : {installed}, canal {channel}).",
+        "offline": "pas de réseau, rien n'a été vérifié (sans réseau : --from <bundle>).",
     }[status]
-    console.print(f"  status: {status} — {detail}")
+    console.print(f"status: {status} — {detail}", highlight=False, soft_wrap=True)
 
 
 def _fetch_json(url: str, opener: Any, timeout: float) -> Any:
@@ -286,7 +286,8 @@ def run_update(
     offline: bool = False,
     source: Path | None = None,
     as_json: bool = False,
-) -> None:
+    extra: dict[str, Any] | None = None,
+) -> tuple[str, str]:
     """Update grimoire-kit from PyPI (``stable``), GitHub pre-releases (``preview``) or a local bundle.
 
     *console* is the caller's Rich console; *online* is the connectivity check
@@ -300,6 +301,9 @@ def run_update(
     release ; ``SHA256SUMS`` seul pour une pré-version ou un bundle, niveau dit à
     l'écran), puis installée depuis ce fichier : si une vérification échoue,
     rien n'est installé.
+
+    Rend ``(version installée à la sortie, phrase de résultat)`` ; la phrase est vide avec *check*,
+    qui a déjà tout dit (*extra* s'ajoute à son JSON). Un refus ou un échec sort par ``typer.Exit(1)``.
     """
     import subprocess
     import tempfile
@@ -312,17 +316,15 @@ def run_update(
     from grimoire.tools import update_bundle as bundles
     from grimoire.tools import update_channels as channels
 
-    quiet = check and as_json
-    if not quiet:
-        console.print(f"[bold]grimoire-kit[/bold]  {installed}\n")
+    extra = extra or {}
 
     if channel not in channels.CHANNELS:
-        console.print(f"[red]Unknown channel '{escape(channel)}' — expected: {', '.join(channels.CHANNELS)}.[/red]")
+        console.print(f"[red]Canal inconnu « {escape(channel)} » : {', '.join(channels.CHANNELS)}.[/red]")
         raise typer.Exit(1)
 
     def refuse(message: str) -> typer.Exit:
-        console.print(f"[red]Update refused — {escape(message)}[/red]")
-        console.print("  [dim]Nothing was installed.[/dim]")
+        console.print(f"[red]Mise à jour refusée : {escape(message)}[/red]", soft_wrap=True)
+        console.print("Rien n'a été installé.")
         return typer.Exit(1)
 
     pypi_data: dict[str, Any] = {}
@@ -340,48 +342,50 @@ def run_update(
             raise refuse(f"{latest} est une pré-version : ajouter --channel preview pour l'accepter")
     elif offline or not online:
         if check:
-            _report(console, as_json, "offline", installed=installed, latest=None, channel=channel, source=None)
-            raise typer.Exit(0)
+            _report(console, as_json, "offline", installed=installed, latest=None, channel=channel, source=None, **extra)
+            return installed, ""
         if offline:
-            console.print("[red]--offline: no network is allowed — give a bundle with --from <dir|wheel>.[/red]")
+            console.print("[red]--offline : pas de réseau. Pour l'outil : --from <dossier|wheel>.[/red]")
         else:
-            console.print("[red]No internet connection — cannot check for updates.[/red]")
-            console.print("  [dim]Without a network: grimoire self update --from <bundle dir|wheel>.[/dim]")
+            console.print("[red]Pas de connexion : je ne peux pas chercher de mise à jour.[/red]")
+            console.print("Sans réseau : grimoire self update --from <dossier|wheel>.")
         raise typer.Exit(1)
     else:
         try:
             pypi_data = _fetch_json("https://pypi.org/pypi/grimoire-kit/json", urllib.request.urlopen, 5)
         except Exception:
-            console.print("[red]Could not reach PyPI.[/red]")
+            console.print("[red]PyPI ne répond pas : la version de l'outil n'est pas vérifiée.[/red]")
             raise typer.Exit(1) from None
         latest, origin = resolve_latest_version(pypi_data), "pypi"
         if channel == "preview":
             try:
                 listing = _fetch_json(channels.releases_url(), urllib.request.urlopen, 10)
             except Exception:
-                console.print("[red]Could not reach the GitHub releases (needed by the preview channel).[/red]")
+                console.print("[red]GitHub ne répond pas (le canal preview en a besoin).[/red]")
                 raise typer.Exit(1) from None
             chosen = channels.choose(latest, channels.select_preview(listing))
             latest, release = (chosen[0], chosen[1]) if chosen else (None, None)
             origin = "github-release" if release is not None else "pypi"
 
     if latest is None:
-        console.print("[red]Could not determine the latest version.[/red]")
+        console.print("[red]Impossible de connaître la dernière version.[/red]")
         raise typer.Exit(1)
 
     if not is_newer(latest, installed):
         if check:
-            _report(console, as_json, "up-to-date", installed=installed, latest=latest, channel=channel, source=origin)
-        else:
-            console.print(f"  [green]Already up to date ({installed})[/green]")
-        raise typer.Exit(0)
+            _report(
+                console, as_json, "up-to-date",
+                installed=installed, latest=latest, channel=channel, source=origin, **extra,
+            )
+            return installed, ""
+        return installed, f"Grimoire {installed} : à jour."
 
     if check and bundle is None:
-        _report(console, as_json, "update-available", installed=installed, latest=latest, channel=channel, source=origin)
-        raise typer.Exit(0)
-
-    if not check:
-        console.print(f"  [yellow]Updating:[/yellow] {installed} → {latest}\n")
+        _report(
+            console, as_json, "update-available",
+            installed=installed, latest=latest, channel=channel, source=origin, **extra,
+        )
+        return installed, ""
 
     with tempfile.TemporaryDirectory(prefix="grimoire-update-") as scratch:
         try:
@@ -402,12 +406,12 @@ def run_update(
         if check:  # bundle : lu et vérifié, rien d'installé
             _report(
                 console, as_json, "update-available", installed=installed, latest=latest, channel=channel,
-                source=origin, trust_level=verdict.level,
+                source=origin, trust_level=verdict.level, **extra,
             )
-            raise typer.Exit(0)
+            return installed, ""
 
-        trust_style = "green" if verdict.level == "verified" else "yellow"
-        console.print(f"  [{trust_style}]trust_level: {verdict.level}[/{trust_style}] — {escape(verdict.detail)}")
+        if verdict.level != "verified":  # un niveau plus faible se dit en toutes lettres
+            console.print(f"[yellow]trust_level: {verdict.level}[/yellow] — {escape(verdict.detail)}", soft_wrap=True)
 
         extras = trust.installed_extras()
         manager = _detect_manager()
@@ -418,34 +422,47 @@ def run_update(
                 carry = receipt.uv_carried_options(receipt_file)
             except receipt.UnsupportedReceiptError as exc:
                 _, manual_hint = detect_update_cmd()
-                console.print(f"[red]Update refused — {escape(str(exc))}[/red]")
-                console.print("  [dim]Nothing was installed. Without the file check, you can still run:[/dim]")
+                console.print(f"[red]Mise à jour refusée : {escape(str(exc))}[/red]", soft_wrap=True)
+                console.print("Rien n'a été installé. Sans vérification du fichier, tu peux encore lancer :")
                 console.print(f"  [dim]{escape(manual_hint)}[/dim]")
                 raise typer.Exit(1) from None
 
         # le dossier temporaire, jamais celui du bundle : il ne contient que les wheels vérifiées
         offline_dir = Path(scratch) if bundle is not None else None
         cmd = verified_install_cmd(wheel, extras, manager=manager, carry=carry, offline_dir=offline_dir)
-        console.print(f"  [dim]$ {escape(' '.join(cmd))}[/dim]")
-
-        update_result = subprocess.run(cmd, timeout=300)
+        try:
+            update_result = subprocess.run(
+                cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            console.print(f"[red]La mise à jour de l'outil a échoué : {escape(str(exc))}[/red]", soft_wrap=True)
+            raise typer.Exit(1) from None
         if update_result.returncode == 0 and receipt_file is not None:
             # L'outil retient le chemin de la wheel du dossier temporaire, supprimé juste après.
             pin = receipt.pin_uv_receipt if manager[0] == "uv" else receipt.pin_pipx_metadata
             reason = pin(receipt_file, wheel)
             if reason is not None:
-                console.print(f"\n[yellow]The tool still remembers a temporary file ({escape(reason)}).[/yellow]")
-                console.print("  Its own upgrade command would fail; restore a registry install with:")
+                console.print(f"[yellow]L'outil retient encore un fichier temporaire ({escape(reason)}).[/yellow]")
+                console.print("Sa propre commande de mise à jour échouerait ; réinstalle depuis le registre avec :")
                 console.print(f"  [dim]{escape(registry_install_cmd(manager, extras, carry))}[/dim]")
     if update_result.returncode != 0:
+        console.print("[red]La mise à jour de l'outil a échoué.[/red] Commande lancée :")
+        console.print(f"  $ {escape(' '.join(cmd))}", soft_wrap=True)
+        for line in str(update_result.stderr or update_result.stdout or "").strip().splitlines()[-5:]:
+            console.print(f"  {line}", markup=False, soft_wrap=True)
         if bundle is not None:
             # Le conseil du registre rouvrirait le réseau : on ne le propose pas pour un bundle.
-            console.print("\n[red]Update failed.[/red] The command above ran offline; the bundle may lack a dependency.")
+            console.print("Elle tournait sans réseau : il manque peut-être une dépendance au bundle.")
             raise typer.Exit(1)
         _, manual_hint = detect_update_cmd()
-        console.print("\n[red]Update failed.[/red] Try manually:")
-        console.print(f"  [dim]{escape(manual_hint)}[/dim]")
+        console.print("À la main :")
+        console.print(f"  {escape(manual_hint)}", soft_wrap=True)
         raise typer.Exit(1)
 
-    console.print(f"\n[green][OK] Updated to {latest}[/green]", highlight=False)
-    console.print("[dim]Run 'grimoire verify-install --online' to check the installed files.[/dim]")
+    checked = {
+        "verified": "fichier vérifié",
+        "pypi-only": "fichier vérifié auprès de PyPI seulement",
+        "release-only": "fichier vérifié auprès de la release GitHub seulement",
+        "bundle": "fichier vérifié contre la liste du bundle",
+    }.get(verdict.level, f"niveau de vérification {verdict.level}")
+    return latest, f"Grimoire {installed} → {latest} : outil mis à jour, {checked}."

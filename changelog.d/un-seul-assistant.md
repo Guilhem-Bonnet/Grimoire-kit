@@ -1,0 +1,2 @@
+- feat(cockpit): on peut appeler l'assistant comme au téléphone : « Parler » t'écoute, écrit ce qu'il a compris, l'envoie après trois secondes et te répond à voix haute ; « Attends » garde le texte pour le corriger, « Raccrocher » revient à l'écrit, et un accord se donne toujours d'un clic, jamais à la voix
+- feat(cockpit): il n'y a plus qu'un endroit pour parler à l'assistant, la page « Assistant » : l'ancien chat du panneau du bas est retiré, tout y mène, et elle dit quel document de l'Atelier accompagne ton message

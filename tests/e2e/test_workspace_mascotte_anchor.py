@@ -154,8 +154,7 @@ def test_visible_on_the_home_page_of_a_project_without_the_flag_and_nothing_open
         )
         expect(page.locator(CAPTION)).to_have_text("Mascotte : au repos", use_inner_text=True)
         expect(page.locator(ANCHOR)).to_have_js_property("tagName", "BUTTON")  # un simple bouton, accessible au clavier
-        expect(page.locator(f"{ANCHOR} canvas")).to_have_count(0)  # aucun canevas WebGL hors du chat et de l'Atelier
-        expect(page.locator(".chat-mascotte")).to_have_count(0)  # le dock n'est pas ouvert : rien n'a été chargé dans le chat
+        expect(page.locator(f"{ANCHOR} canvas")).to_have_count(0)  # aucun canevas WebGL hors de l'Atelier
         assert not [r for r in requests if r.endswith(("/mascotte.js", "/mascotte_shader.js"))], "ni rendu ni shader"
         _capture(page, f"accueil-projet-{'sombre' if scheme == 'dark' else 'clair'}")
         assert not errors, errors
@@ -178,7 +177,7 @@ def test_visible_in_the_global_view(browser: Browser, cockpit: tuple[str, str, s
         context.close()
 
 
-def test_the_chat_watch_starts_after_the_first_render_and_a_click_opens_the_chat(
+def test_nothing_listens_at_boot_and_a_click_opens_the_assistant_page(
     browser: Browser, cockpit: tuple[str, str, str]
 ) -> None:
     url, slug_without, _b = cockpit
@@ -186,30 +185,50 @@ def test_the_chat_watch_starts_after_the_first_render_and_a_click_opens_the_chat
     try:
         page, requests, errors = _open(context, url, f"?project={slug_without}")
         _anchor_ready(page)
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline and not [r for r in requests if "/chat/stream" in r]:
-            page.wait_for_timeout(200)
-        assert len([r for r in requests if "/chat/stream" in r]) == 1, "la veille du fil part une fois, après le rendu"
+        page.wait_for_timeout(1500)  # le temps qu'une veille, si elle existait, parte
+        assert not [r for r in requests if "/chat/" in r], "rien ne lit la conversation tant que la page n'est pas ouverte"
         page.locator(ANCHOR).click()
-        page.locator(".chat-input").wait_for(state="visible", timeout=READY_MS)
-        # Un seul projet : le sélecteur « Parler au projet » n'existe pas à l'écran (il est réservé à la vue globale).
-        expect(page.locator("select.chat-target")).to_be_hidden()
-        expect(page.locator(".chat-targetbar")).to_be_hidden()
-        assert len([r for r in requests if "/chat/stream" in r]) == 1, "ouvrir le chat ne rouvre pas un second flux"
+        page.locator(".as").wait_for(state="visible", timeout=READY_MS)
+        page.wait_for_function("() => window.GrimoireWorkspace.section === 'assistant'")
+        assert len([r for r in requests if "/chat/stream" in r]) == 1
         assert not errors, errors
     finally:
         context.close()
 
 
-def test_the_target_selector_exists_in_the_global_view_only(browser: Browser, cockpit: tuple[str, str, str]) -> None:
+def test_the_global_view_asks_which_project_first(browser: Browser, cockpit: tuple[str, str, str]) -> None:
     url, _a, _b = cockpit
     context = _context(browser)
     try:
-        page, _requests, errors = _open(context, url, "?scope=all")
+        page, requests, errors = _open(context, url, "?scope=all")
         _anchor_ready(page)
         page.locator(ANCHOR).click()
-        page.locator("select.chat-target").wait_for(state="visible", timeout=READY_MS)
-        expect(page.locator(".chat-targetbar")).to_be_visible()
+        expect(page.get_by_role("heading", name="On parle de quel projet ?")).to_be_visible(timeout=READY_MS)
+        assert not [r for r in requests if "/chat/" in r]
+        assert not errors, errors
+    finally:
+        context.close()
+
+
+def test_a_request_waiting_on_the_assistant_page_is_told_on_the_other_pages(
+    browser: Browser, cockpit: tuple[str, str, str]
+) -> None:
+    url, slug_without, _b = cockpit
+    context = _context(browser)
+    try:
+        events = [
+            {"type": "hello", "state": {"thread": "m", "seq": 2, "busy": True, "running": True}},
+            {"type": "user", "seq": 1, "text": "écris la note"},
+            {"type": "permission", "seq": 2, "request_id": "r1", "tool_call": {"title": "Écrire"},
+             "options": [{"optionId": "no", "kind": "reject_once", "name": "Non"}]},
+        ]
+        body = "retry: 600000\n\n" + "".join(f"event: chat\ndata: {json.dumps(e)}\n\n" for e in events)
+        context.route("**/api/workspace/chat/stream*", lambda r: r.fulfill(content_type="text/event-stream", body=body))
+        page, _requests, errors = _open(context, url, f"?project={slug_without}")
+        page.evaluate("() => window.GrimoireWorkspace.goto('assistant')")
+        page.locator(".as-ask").wait_for(timeout=READY_MS)
+        page.evaluate("() => window.GrimoireWorkspace.goto('flotte')")
+        expect(page.locator(CAPTION)).to_contain_text("attend", ignore_case=True, timeout=READY_MS)
         assert not errors, errors
     finally:
         context.close()
@@ -228,9 +247,9 @@ def test_the_launcher_stays_on_every_page_and_is_reachable_by_keyboard(
             expect(page.locator(ANCHOR), f"présent sur {space}").to_be_visible()
         page.locator(ANCHOR).focus()
         expect(page.locator(ANCHOR)).not_to_have_css("outline-style", "none")  # un anneau de focus est visible
-        expect(page.locator(ANCHOR)).to_have_attribute("aria-label", re.compile(r"^Mascotte : au repos.*Ouvrir le chat", re.DOTALL))
+        expect(page.locator(ANCHOR)).to_have_attribute("aria-label", re.compile(r"^Mascotte : au repos.*Ouvrir l’assistant", re.DOTALL))
         page.keyboard.press("Enter")
-        page.locator(".chat-input").wait_for(state="visible", timeout=READY_MS)
+        page.locator(".as").wait_for(state="visible", timeout=READY_MS)
         assert not errors, errors
     finally:
         context.close()
