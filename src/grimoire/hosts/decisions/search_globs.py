@@ -17,6 +17,7 @@ le texte, chercher ``\\.env`` dans le code est légitime.
 
 from __future__ import annotations
 
+import re
 from fnmatch import fnmatchcase
 from functools import lru_cache
 from itertools import pairwise
@@ -40,9 +41,9 @@ _MAX_EXPANSIONS = 64
 
 
 def _sample(glob: str) -> str:
-    """Un nom concret qu'attrape le glob d'une famille (``**/.env.*`` → ``.env.x``)."""
-    name = glob.removeprefix("**/").replace("/**", "/x").replace("*", "x")
-    return name
+    """Un nom concret qu'attrape le glob d'une famille (``**/*.pem`` → ``x.pem``)."""
+    name = glob.removeprefix("**/").replace("/**", "/x")
+    return re.sub(r"\[![^]]+\]", "l", name).replace("*", "x").replace("?", "x")
 
 
 #: Un nom de secret par glob de famille, dérivé des familles : il suit leur liste.

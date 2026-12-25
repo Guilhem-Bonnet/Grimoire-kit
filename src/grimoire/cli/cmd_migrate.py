@@ -50,6 +50,8 @@ _ROUTES: tuple[tuple[str, str], ...] = (
 )
 
 #: Individual legacy files that were kit code sitting in the memory store.
+#: A new project no longer receives ``session-save.py`` nor the backends, but the
+#: old copies still have to leave the store.
 _MEMORY_CODE_FILES = ("maintenance.py", "session-save.py")
 
 #: Build artifacts — deleted outright, never carried into overrides.
@@ -77,6 +79,7 @@ class FileVerdict:
     destination: str = ""     # project-relative target, when moved
     shipped_version: str = ""  # kit version that shipped this content
     shadows_kit: bool = False  # an override that masks a file the kit ships
+    retired: bool = False      # kit content the kit no longer writes: removed, not rebuilt
 
 
 @dataclass(slots=True)
@@ -90,6 +93,10 @@ class MigrationPlan:
     @property
     def regenerate(self) -> list[FileVerdict]:
         return [v for v in self.verdicts if v.action == "regenerate"]
+
+    @property
+    def retired(self) -> list[FileVerdict]:
+        return [v for v in self.regenerate if v.retired]
 
     @property
     def overrides(self) -> list[FileVerdict]:
@@ -173,6 +180,9 @@ def plan_migration(target: Path) -> MigrationPlan:
                 relative=rel,
                 action="regenerate",
                 shipped_version=str(entry.get("version", "")) if entry else "derived",
+                # Dire « regenerated » d'un fichier que le kit ne pose plus ferait croire qu'il reste.
+                retired=path.name not in _DERIVED_NAMES
+                and not _shadowed(_destination(target, path), kit_destinations),
             ))
         else:
             destination = _destination(target, path)
@@ -219,7 +229,8 @@ def _kit_destinations(target: Path) -> frozenset[str]:
         return _kit_file_names()
 
     destinations: set[str] = set()
-    for dst in [c.dst for c in plan.copies] + [t.dst for t in plan.templates]:
+    copied = [c.dst / f.relative_to(c.src) for c in plan.copies if c.src.is_dir() for f in c.src.rglob("*") if f.is_file()]
+    for dst in copied + [c.dst for c in plan.copies] + [t.dst for t in plan.templates]:
         try:
             destinations.add(dst.relative_to(kit_root).as_posix())
         except ValueError:
@@ -346,7 +357,8 @@ def _render_plan(plan: MigrationPlan) -> None:
             table.add_row(
                 verdict.relative,
                 f"[green]kit content[/green] (shipped in {verdict.shipped_version or '?'})",
-                "regenerated in _grimoire/kit/",
+                "removed: the kit no longer writes it (copy kept in the snapshot)"
+                if verdict.retired else "regenerated in _grimoire/kit/",
             )
         else:
             kind = "[yellow]yours (shadows a kit file)[/yellow]" if verdict.shadows_kit else "[yellow]yours[/yellow]"
@@ -415,11 +427,13 @@ def migrate_command(
                 "regenerate": [v.relative for v in plan.regenerate],
                 "overrides": {v.relative: v.destination for v in plan.overrides},
                 "shadowing": [v.relative for v in plan.shadowing],
+                "retired": [v.relative for v in plan.retired],
             }, indent=2))
         else:
             _render_plan(plan)
             console.print(
-                f"\n[bold]{len(plan.regenerate)}[/bold] kit file(s) will be regenerated, "
+                f"\n[bold]{len(plan.regenerate) - len(plan.retired)}[/bold] kit file(s) will be regenerated, "
+                f"[bold]{len(plan.retired)}[/bold] no longer written by the kit will be removed, "
                 f"[bold]{len(plan.overrides)}[/bold] of your file(s) will move to overrides."
             )
             shadowing = plan.shadowing
@@ -445,11 +459,14 @@ def migrate_command(
             "snapshot": snapshot.relative_to(target).as_posix(),
             "moved_to_overrides": [v.destination for v in plan.overrides],
             "regenerated": len(regenerated),
+            "retired": [v.relative for v in plan.retired],
         }, indent=2))
         return
 
     console.print(f"[green]Migrated.[/green] {len(plan.overrides)} file(s) moved to overrides, "
                   f"{len(regenerated)} kit artifact(s) regenerated.")
+    if plan.retired:
+        console.print(f"{len(plan.retired)} file(s) the kit no longer writes were removed (copy in the snapshot).")
     console.print(f"[dim]Snapshot: {snapshot.relative_to(target)} "
                   f"(restore with: grimoire migrate --restore {stamp})[/dim]")
     console.print("[dim]From now on, updates land with: grimoire up[/dim]")

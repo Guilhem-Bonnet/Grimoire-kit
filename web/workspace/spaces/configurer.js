@@ -10,7 +10,7 @@
 // Composants partagés (P21) : en-tête, badge, segments, tableau, formule. Le CSS
 // propre à cet espace tient en quelques lignes `cf-`, en tokens uniquement.
 
-import { badge, spaceHead } from '../shell.js';
+import { badge, keyHelp, spaceHead } from '../shell.js';
 
 
 
@@ -164,8 +164,7 @@ function providerGovernanceCard(ctx, onChanged) {
   }
   // Lot 3 : la cible est nommée AVANT la saisie de la clé, et le corps des
   // écritures porte son slug (voir `projectBody` dans api.js).
-  card.append(el('p', 'cf-note',
-    `Cible : ${ctx.scope.name}. Geste d’humain : saisissez la clé de contrôle (lue dans le terminal), jamais automatique.`));
+  card.append(el('p', 'cf-note', `Cible : ${ctx.scope.name}.`), keyHelp());
 
   const idInput = el('input', 'cf-input', null, {
     type: 'text', 'aria-label': 'Identifiant du fournisseur', placeholder: 'deepseek', autocomplete: 'off',
@@ -376,7 +375,7 @@ function autonomyCard(ctx, data, pilot, onChanged) {
     ? `Mandat actif jusqu’à ${data.mandate.until} — gestes : ${data.mandate.gestures.join(', ')} · `
       + `${data.sessions_today}/${data.mandate.max_sessions_per_day} sessions aujourd’hui.`
     : `Aucun mandat actif${data.detail || data.reason ? ` (${data.detail || data.reason})` : ''}.`));
-  card.append(el('p', 'cf-note', `Cible : ${target}. La clé de contrôle se lit dans le terminal ; elle n’est jamais gardée après l’envoi.`));
+  card.append(el('p', 'cf-note', `Cible : ${target}. La clé n’est jamais gardée après l’envoi.`), keyHelp());
 
   const keyInput = el('input', 'cf-input', null, {
     type: 'password', 'aria-label': `Clé de contrôle pour ${target}`, placeholder: 'Clé de contrôle', autocomplete: 'off',

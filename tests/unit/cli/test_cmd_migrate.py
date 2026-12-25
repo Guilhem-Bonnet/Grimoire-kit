@@ -12,8 +12,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
+from typer.testing import CliRunner
 
 from grimoire.cli import cmd_migrate
+from grimoire.cli.app import app
 from grimoire.core import layout
 
 LEGACY_CUSTOM = "_grimoire/_config/custom"
@@ -184,3 +186,52 @@ class TestShadowDetection:
         # When the plan cannot be built, the coarse set holds base names.
         kit = frozenset({"concierge.md"})
         assert cmd_migrate._shadowed(f"{layout.OVERRIDES_DIR}/agents/concierge.md", kit)
+
+
+def test_a_file_the_kit_no_longer_ships_is_announced_as_removed(project: Path, monkeypatch) -> None:
+    kept = project / "_grimoire" / "_memory" / "maintenance.py"
+    retired = kept.with_name("session-save.py")
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text("maintenance", encoding="utf-8")
+    retired.write_text("session save", encoding="utf-8")
+    _as_kit_content(monkeypatch, kept, retired)
+    plan = cmd_migrate.plan_migration(project)
+    assert [v.relative for v in plan.retired] == ["_grimoire/_memory/session-save.py"]
+    assert len(plan.regenerate) == 2
+
+
+def test_the_plan_says_a_retired_file_is_removed_not_regenerated(project: Path, monkeypatch) -> None:
+    retired = project / "_grimoire" / "_memory" / "session-save.py"
+    retired.parent.mkdir(parents=True, exist_ok=True)
+    retired.write_text("session save", encoding="utf-8")
+    _as_kit_content(monkeypatch, retired)
+    monkeypatch.setenv("COLUMNS", "200")
+    result = CliRunner().invoke(app, ["migrate", str(project)])
+    text = " ".join(result.output.split())
+    assert result.exit_code == 0, result.output
+    assert "removed: the kit no longer writes it" in text
+    assert "0 kit file(s) will be regenerated, 1 no longer written by the kit will be removed" in text
+
+
+def test_applying_removes_a_retired_file_and_keeps_a_copy(project: Path, monkeypatch) -> None:
+    retired = project / "_grimoire" / "_memory" / "session-save.py"
+    retired.parent.mkdir(parents=True, exist_ok=True)
+    retired.write_text("session save", encoding="utf-8")
+    _as_kit_content(monkeypatch, retired)
+    monkeypatch.setenv("COLUMNS", "200")
+    result = CliRunner().invoke(app, ["migrate", str(project), "--apply"])
+    text = " ".join(result.output.split())
+    assert result.exit_code == 0, result.output
+    assert "1 file(s) the kit no longer writes were removed (copy in the snapshot)." in text
+    assert not retired.exists()
+    assert [path.read_text(encoding="utf-8") for path in project.rglob("session-save.py")] == ["session save"]
+
+
+def test_applying_without_a_retired_file_does_not_announce_one(project: Path, monkeypatch) -> None:
+    kept = project / "_grimoire" / "_memory" / "maintenance.py"
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text("maintenance", encoding="utf-8")
+    _as_kit_content(monkeypatch, kept)
+    result = CliRunner().invoke(app, ["migrate", str(project), "--apply"])
+    assert result.exit_code == 0, result.output
+    assert "no longer writes" not in result.output

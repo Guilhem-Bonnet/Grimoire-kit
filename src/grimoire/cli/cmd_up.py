@@ -1386,6 +1386,8 @@ def run_up_pipeline(
 
     # 5. Short doctor summary.
     checks = _step_doctor_summary(state, target, dry_run=dry_run, blocked=blocked)
+    if not (dry_run or state.failed):
+        (target / layout.INSTALLING).unlink(missing_ok=True)  # complète, si elle s'était arrêtée en route
     return state, checks, project_name
 
 

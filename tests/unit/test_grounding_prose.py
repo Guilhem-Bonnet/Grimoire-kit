@@ -39,7 +39,7 @@ def test_emitted_prose_never_asks_for_an_unmeasured_number(path: Path) -> None:
 
 
 def test_guard_corpus_covers_every_surface_the_kit_copies() -> None:
-    """Le corpus suit le scaffolder : un document de protocole ajouté est scanné sans retouche ici."""
+    """Le corpus suit ce que le kit émet dans un projet."""
     names = {p.name for p in GUARD.corpus()}
     for required in (
         "grimoire-project.instructions.md",
@@ -48,7 +48,6 @@ def test_guard_corpus_covers_every_surface_the_kit_copies() -> None:
         "audit-report.md",
         "agent-optimizer.md",
         "agent-base-compact.md",
-        "honest-uncertainty-protocol.md",
     ):
         assert required in names, required
 

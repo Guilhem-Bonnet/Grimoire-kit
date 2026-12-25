@@ -42,7 +42,6 @@ _ALIASES: dict[str, str] = {
     "c": "config",
     "r": "registry",
     "m": "memory",
-    "dbg": "debugger",
     "st": "status",
     "ck": "check",
     "wf": "workflows",
@@ -95,12 +94,12 @@ def _suggest_command() -> None:
 app = typer.Typer(
     name="grimoire",
     cls=_RootHelpGroup,
-    help="Grimoire Kit — Composable AI agent platform.",
+    help="Grimoire : un assistant, des tâches et la mémoire de ton projet, dans un tableau de bord sur ta machine.",
     no_args_is_help=True,
     rich_markup_mode="rich",
     epilog=(
         "[dim]Examples:[/dim]\n"
-        "  [cyan]grimoire init myproject[/cyan]    Initialize a new project\n"
+        "  [cyan]grimoire start[/cyan]             Set up this folder and open the dashboard\n"
         "  [cyan]grimoire doctor .[/cyan]          Run health checks\n"
         "  [cyan]grimoire workflows list[/cyan]    List available Copilot workflows\n"
         "  [cyan]grimoire config show[/cyan]       Display current config\n"
@@ -108,7 +107,7 @@ app = typer.Typer(
         "\n"
         "[dim]Aliases:[/dim]  "
         "[cyan]i[/cyan]=init  [cyan]d[/cyan]=doctor  [cyan]s[/cyan]=status  "
-        "[cyan]v[/cyan]=validate  [cyan]l[/cyan]=lint  [cyan]m[/cyan]=memory  [cyan]dbg[/cyan]=debugger  "
+        "[cyan]v[/cyan]=validate  [cyan]l[/cyan]=lint  [cyan]m[/cyan]=memory  "
         "[cyan]ck[/cyan]=check\n"
         "\n"
         "[dim]For more help:[/dim]\n"
@@ -1279,8 +1278,6 @@ LazyTyperGroup.configure(
         "cadrage": LazyGroupSpec("grimoire.cli.cmd_cadrage", "cadrage_app", rich_help_panel="Project"),
         "phase": LazyGroupSpec("grimoire.cli.cmd_phase", "phase_app", rich_help_panel="Project"),
         "ceremony": LazyGroupSpec("grimoire.cli.cmd_ceremony", "ceremony_app", rich_help_panel="Project"),
-        "debugger": LazyGroupSpec("grimoire.cli.cmd_debugger", "debugger_app", rich_help_panel="Data"),
-        "dbg": LazyGroupSpec("grimoire.cli.cmd_debugger", "debugger_app", hidden=True),
         "workflows": LazyGroupSpec("grimoire.cli.cmd_workflows", "workflows_app", rich_help_panel="Project"),
         "wf": LazyGroupSpec("grimoire.cli.cmd_workflows", "workflows_app", hidden=True),
         "standard": LazyGroupSpec("grimoire.cli.cmd_standard", "standard_app", rich_help_panel="Project"),
@@ -1301,7 +1298,7 @@ LazyTyperGroup.configure(
         "orchestrate": LazyGroupSpec("grimoire.cli.cmd_orchestrate", "orchestrate_app", rich_help_panel="Project"),
         "needs": LazyGroupSpec("grimoire.cli.cmd_needs", "needs_app", rich_help_panel="Project"),
         "evidence": LazyGroupSpec("grimoire.cli.cmd_evidence", "evidence_app", rich_help_panel="Project"),
-        "gates": LazyGroupSpec("grimoire.cli.cmd_gates", "gates_app", rich_help_panel="Utilities"),
+        "gates": LazyGroupSpec("grimoire.cli.cmd_gates", "gates_app", hidden=True),
         "policies": LazyGroupSpec("grimoire.cli.cmd_policies", "policies_app", rich_help_panel="Project"),
         "proposals": LazyGroupSpec("grimoire.cli.cmd_proposals", "proposals_app", rich_help_panel="Agents"),
         "upgrade-flow": LazyGroupSpec("grimoire.cli.cmd_upgrade_flow", "upgrade_flow_app", rich_help_panel="Project"),
@@ -1314,6 +1311,7 @@ LazyTyperGroup.configure(
         "team": LazyGroupSpec("grimoire.cli.cmd_team", "team_app", rich_help_panel="Project"),
     },
     commands={
+        "start": LazyCommandSpec("grimoire.cli.cmd_start", "start", rich_help_panel="Project"),
         "up": LazyCommandSpec("grimoire.cli.cmd_up", "up", rich_help_panel="Project"),
         "chat": LazyCommandSpec("grimoire.cli.cmd_chat", "chat_command", rich_help_panel="Project"),
         "context-pack": LazyCommandSpec("grimoire.cli.cmd_context_pack", "context_pack_command", rich_help_panel="Data"),
@@ -1329,11 +1327,11 @@ LazyTyperGroup.configure(
     # keeps `grimoire --help`'s panel/row order byte-identical. See
     # `LazyTyperGroup.configure`'s docstring for why this is needed.
     order=[
-        "version", "init", "doctor", "status", "add", "remove", "agent-miss",
+        "version", "start", "init", "doctor", "status", "add", "remove", "agent-miss",
         "validate", "lint", "update", "up", "context-pack", "digest", "migrate", "uninstall", "upgrade", "verify-install",
         "serve", "diff", "schema", "check", "merge", "setup", "env", "history",
         "repair",
-        "memory", "hooks", "cadrage", "phase", "debugger", "dbg", "registry", "workflows",
+        "memory", "hooks", "cadrage", "phase", "registry", "workflows",
         "wf", "standard", "ext", "blueprint", "flow", "cockpit", "task", "mission",
         "stigmergy", "features", "host", "providers", "dispatch", "route", "queue", "orchestrate", "needs", "evidence", "gates", "proposals", "upgrade-flow", "agent", "expertise", "web",
         "autonomy", "mcp", "onboard", "team", "chat",
@@ -2139,7 +2137,7 @@ def self_diagnose(ctx: typer.Context) -> None:
 # ── grimoire plugins ──────────────────────────────────────────────────────────────
 
 plugins_app = typer.Typer(help="Discover installed plugins.")
-app.add_typer(plugins_app, name="plugins", rich_help_panel="Utilities")
+app.add_typer(plugins_app, name="plugins", hidden=True)
 
 
 @plugins_app.command("list")
@@ -2696,8 +2694,7 @@ def is_online() -> bool:
 
 def _handle_signal(signum: int, _frame: Any) -> None:
     """Handle SIGINT/SIGTERM — print message and exit cleanly."""
-    sig_name = signal.Signals(signum).name
-    console.print(f"\n[yellow][!] Interrupted ({sig_name})[/yellow]")
+    console.print("\n[yellow]Interrompu.[/yellow]")
     raise SystemExit(128 + signum)
 
 

@@ -48,7 +48,7 @@
 │  │ Agent A  │ ←──→ │ Agent B  │ ←──→ │ Agent C  │             │
 │  │ (invité) │      │ (invité) │      │ (invité) │             │
 │  └─────────┘      └─────────┘       └─────────┘             │
-│       Discussion P2P directe (via message-bus)                │
+│       Discussion P2P directe (via AMN)                        │
 │                          │                                     │
 │                          ▼                                     │
 │  ┌──────────────────────────────────────────────────────┐     │
@@ -251,7 +251,7 @@ lifecycle:
   # Phase 1 — Ouverture
   open:
     1: "Créer un huddle_id unique"
-    2: "Réserver un canal message-bus : huddle-{huddle_id}"
+    2: "Réserver un canal P2P : huddle-{huddle_id}"
     3: "Envoyer les invitations via AMN P2P"
     4: "Émettre événement ELSS : huddle_requested"
     5: "Démarrer le timer (time-box)"
@@ -274,7 +274,7 @@ lifecycle:
     3: "Émettre événement ELSS : huddle_completed"
     4: "Mettre à jour ARG : relationships enrichies"
     5: "Si décision prise → émettre événement decision dans ELSS"
-    6: "Fermer le canal message-bus"
+    6: "Fermer le canal P2P"
     7: "Logger le résumé dans Grimoire_TRACE"
 
   # Time-box
