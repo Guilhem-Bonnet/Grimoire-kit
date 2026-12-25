@@ -8,7 +8,7 @@
 
 import { spaceHead } from '../shell.js';
 import {
-  CHOICES, EFFECT, SOURCE_LABELS, blockedProjectsLine, cacheLine, capAlert, choiceFor, countedLine, headline,
+  CHOICES, EFFECT, SCALE, SOURCE_LABELS, UNIT, WHO_PAYS, blockedProjectsLine, cacheLine, capAlert, choiceFor, countedLine, headline,
   ignoredLine, limitSentence, parseMillions, priceLine, resetTime, runningLine, sourceRows, stopLines,
   switchState, tokensText,
 } from '../depenses_logic.js';
@@ -38,6 +38,8 @@ function todayCard(view) {
     el('p', 'dp-total', headline(view.tokens.total, view.ignored || view.notes.length), { 'data-role': 'total' }),
     line(cacheLine(view.tokens.cache_read), 'dp-note', { 'data-role': 'cache' }),
     line(priceLine(view.cost_usd, view.cost_status), 'dp-note', { 'data-role': 'price' }),
+    line(WHO_PAYS, 'dp-note', { 'data-role': 'who-pays' }),
+    line(UNIT, 'dp-note', { 'data-role': 'unit' }),
     line(ignoredLine(view.ignored), 'dp-warn', { 'data-role': 'ignored' }),
     ...view.notes.map((note) => line(note, 'dp-warn')),
   );
@@ -86,11 +88,12 @@ function limitCard(ctx, view, slug, draft, act) {
     el('p', 'dp-strong', limitSentence(cap), { 'data-role': 'limit' }),
     line(capAlert(cap, resets), 'dp-warn', { 'data-role': 'cap-alert' }),
     line(countedLine(cap, view.sources.find((s) => s.id === 'grimoire')?.tokens), 'dp-note', { 'data-role': 'counted' }),
+    line(SCALE, 'dp-note', { 'data-role': 'scale' }),
   );
   const current = String(cap.tokens_per_day);
   const picked = draft.choice ?? choiceFor(cap.tokens_per_day);
   const group = el('fieldset', 'dp-choices');
-  group.append(el('legend', 'dp-note', 'Choisis une limite'));
+  group.append(el('legend', 'dp-note', 'Choisis une limite, en jetons par jour'));
   const custom = el('input', 'dp-input', null, {
     type: 'text', inputmode: 'decimal', autocomplete: 'off', 'data-control': 'custom', 'aria-label': 'Limite, en millions de jetons',
   });
@@ -141,7 +144,7 @@ function limitCard(ctx, view, slug, draft, act) {
     );
   });
   sync();
-  append(section, group, customRow, save, line(EFFECT, 'dp-note', { 'data-role': 'effect' }), line(`Remise à zéro à ${resets}.`));
+  append(section, group, customRow, save, line(EFFECT, 'dp-note', { 'data-role': 'effect' }));
   return section;
 }
 
@@ -280,7 +283,7 @@ export async function mount(root, ctx) {
       all ? projectsCard(view) : limitCard(ctx, view, slug, draft, act),
       launchesCard(ctx, view, slug, act),
     );
-    body.replaceChildren(spaceHead('Dépenses', `Remis à zéro à ${resetTime(view.resets_at)}`), measured, grid);
+    body.replaceChildren(spaceHead('Dépenses', `Le compteur repart de zéro à ${resetTime(view.resets_at)}`), measured, grid);
     if (focused) {
       const target = body.querySelector(`[data-control="${CSS.escape(focused)}"]:not(:disabled)`);
       if (target) target.focus({ preventScroll: true });

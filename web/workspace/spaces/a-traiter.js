@@ -24,7 +24,7 @@
 // module `revue.js`), la PR déjà sélectionnée. Aucune fusion ici : l'écran
 // de revue renvoie sur GitHub.
 
-import { FALLBACK, HYGIENE, KINDS, reasonWords, titleWords } from './a-traiter-logic.js';
+import { FALLBACK, HYGIENE, KINDS, SAID_BY_SECTION, reasonWords, summaryWords, titleWords } from './a-traiter-logic.js';
 import { moaGuide, MOA_KINDS } from './a-traiter-moa.js';
 import { copyText, glyph, kpiRow, listNav, rowActions, spaceHead } from '../shell.js';
 import { agoText } from '../live.js';
@@ -34,7 +34,7 @@ import { groupSections } from './a-traiter-group.js';
 /** Une ligne d'aide par section (`workspace_attention.SECTIONS`). */
 const HINTS = {
   decide: 'les plus anciennes d’abord',
-  review: 'la fusion se fait sur GitHub',
+  review: 'le travail est fini, il manque un regard',
   unblock: 'il manque quelque chose pour continuer',
   repair: 'une lecture ou un service a échoué',
   maintain: 'rien d’urgent',
@@ -51,20 +51,8 @@ const TILES = {
   maintain: { icon: 'seal', tone: '' },
 };
 
-/** Le sous-titre : ce qui demande un geste, puis « N à entretenir » ; vide, la phrase d'accueil. */
-function summaryLine(sections) {
-  const n = (id) => (sections.find((s) => s.id === id) || {}).count || 0;
-  const plural = (k, one, many) => `${k} ${k > 1 ? many : one}`;
-  const parts = [];
-  if (n('decide')) parts.push(plural(n('decide'), 'décision', 'décisions'));
-  if (n('review')) parts.push(plural(n('review'), 'PR', 'PR'));
-  if (n('unblock')) parts.push(plural(n('unblock'), 'blocage', 'blocages'));
-  if (n('repair')) parts.push(plural(n('repair'), 'réparation', 'réparations'));
-  const maintain = n('maintain');
-  const head = parts.join(', ');
-  if (!head && !maintain) return '';
-  return head + (maintain ? `${head ? ' · ' : ''}${maintain} à entretenir` : '');
-}
+/** Jusque-là, la liste tient à l'écran : ses compteurs la répéteraient, ils passent avec les détails techniques. */
+const SHORT_LIST = 6;
 
 /** L'équivalent en ligne de commande, quand le serveur en connaît un vrai. */
 function cliOf(item) {
@@ -111,6 +99,8 @@ const REVIEW_SOURCES = {
   precedent: 'd’après ta réponse',
 };
 const projectName = (item) => (item.project && (item.project.name || item.project.slug)) || '';
+/** « 25 décembre 2026 à 15:42 ». */
+const DAY_AND_TIME = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
 
 function hm(iso) {
   const at = Date.parse(iso || '');
@@ -192,15 +182,18 @@ function actionNode(ctx, item, { primary = false } = {}) {
 }
 
 /** Les actions secondaires d'une ligne (P56) : révélées au survol et au focus,
- *  toutes dans le menu « … ». Copier ne décide rien : elles restent offertes en
- *  lecture seule. L'action principale reste le bouton de la ligne (et Entrée). */
+ *  toutes dans le menu « … ». Copier un lien ou une commande est un détail technique ;
+ *  il ne décide rien et reste offert en lecture seule. L'action principale reste le
+ *  bouton de la ligne (et Entrée). */
 function rowActionsOf(ctx, item) {
   const command = cliOf(item);
-  return rowActions([
+  const actions = rowActions([
     { id: 'copy-link', label: 'Copier le lien', icon: 'link',
       run: (b) => copyText(new URL(href(destination(ctx, item)), window.location.href).href, b) },
     command ? { id: 'copy-command', label: 'Copier la commande', icon: 'terminal', run: (b) => copyText(command, b) } : null,
   ], { label: `Plus d'actions : ${titleWords(item) || kindOf(item).word}` });
+  actions.classList.add('tech-only');
+  return actions;
 }
 
 function sinceNode(item) {
@@ -209,7 +202,7 @@ function sinceNode(item) {
   const time = node('time', 'at-since', agoText(Date.now() - at));
   time.dateTime = item.since;
   time.dataset.since = item.since;
-  time.title = `depuis le ${new Date(at).toLocaleString('fr-FR')}`;
+  time.title = `depuis le ${DAY_AND_TIME.format(at)}`;
   return time;
 }
 
@@ -270,7 +263,7 @@ function renderDetail(ctx, item) {
   const box = node('div', 'at-detail');
   box.dataset.item = item.id;
   box.append(
-    node('p', 'at-eyebrow', `${projectName(item)} · ${kind.word}`),
+    node('p', 'at-eyebrow', ctx.scope.all ? `${projectName(item)} · ${kind.word}` : kind.word),
     node('h3', null, titleWords(item) || kind.word),
     node('p', 'at-lead', moa ? moa.explain : reasonWords(item)),
   );
@@ -282,8 +275,8 @@ function renderDetail(ctx, item) {
   }
   const at = Date.parse(item.since || '');
   box.append(kv([
-    ['Projet', projectName(item)],
-    ['En attente', Number.isFinite(at) ? `depuis le ${new Date(at).toLocaleString('fr-FR')}` : 'date inconnue'],
+    ['Projet', ctx.scope.all ? projectName(item) : ''],
+    ['En attente', Number.isFinite(at) ? `depuis le ${DAY_AND_TIME.format(at)}` : 'date inconnue'],
     ['Tâche', ref.task_id, true],
     ['Run', ref.run_id, true],
     ['Nœud', ref.node, true],
@@ -472,7 +465,7 @@ export async function mount(root, ctx) {
     const count = summary.projects ?? 0;
     const formula = node('span', 'at-formula');
     formula.append(node('b', null, '›'), 'grimoire status');
-    const line = summaryLine(sections);
+    const line = summaryWords(sections);
     const head = spaceHead('À traiter', line || (ctx.scope.all
       ? `Ce qui attend une décision de toi, sur ${count} projet${count > 1 ? 's' : ''}.`
       : `Ce qui attend une décision de toi dans ${ctx.scope.name}.`), formula);
@@ -496,7 +489,11 @@ export async function mount(root, ctx) {
     if (items && ctx.host.readOnly) wrap.append(Object.assign(node('p', 'at-ro', readOnlyReason(ctx)), { id: 'at-ro-reason' }));
 
     const tiles = tilesOf(sections);
-    if (tiles.length > 1) wrap.append(tilesRow(tiles)); // un filtre à un seul choix ne filtre rien
+    if (tiles.length > 1) { // un filtre à un seul choix ne filtre rien
+      const row = tilesRow(tiles);
+      row.classList.toggle('tech-only', sections.reduce((n, s) => n + s.count, 0) <= SHORT_LIST);
+      wrap.append(row);
+    }
 
     for (const section of sections) {
       if (!section.count) continue;
@@ -522,14 +519,18 @@ export async function mount(root, ctx) {
         pastille.append(glyph(kind.icon, kind.word, tone, { alone: true }));
         const text = node('span', 'at-text');
         const sub = node('span', 'at-sub');
-        const project = node('span', 'at-project', projectName(item));
-        project.title = projectName(item);
         const moa = moaGuide(item);
         const reasonText = moa ? moa.gesture : reasonWords(item);
         const reason = node('span', 'at-reason', reasonText);
         reason.title = reasonText;
-        sub.append(project);
-        if (reasonText) sub.append(node('span', 'at-sep', '·'), reason);
+        // Un seul projet à l'écran : la barre du haut le nomme déjà.
+        if (ctx.scope.all) {
+          const project = node('span', 'at-project', projectName(item));
+          project.title = projectName(item);
+          sub.append(project);
+          if (reasonText) sub.append(node('span', 'at-sep', '·'));
+        }
+        if (reasonText) sub.append(reason);
         // Pilote activé (P83) : ce qui reste à l'humain dit pourquoi le pilote ne le prend pas.
         const held = group.items.map((i) => i.pilot).find(Boolean);
         if (held) {
@@ -542,7 +543,9 @@ export async function mount(root, ctx) {
         const title = node('span', 'at-title', titleWords(item) || kind.word);
         title.title = titleWords(item);
         const chips = node('span', 'at-chips');
-        for (const word of new Set(group.items.map((i) => kindOf(i).word))) chips.append(node('span', 'at-chip', word));
+        for (const word of new Set(group.items.map((i) => kindOf(i).word))) {
+          chips.append(node('span', SAID_BY_SECTION.includes(word) ? 'at-chip tech-only' : 'at-chip', word));
+        }
         const head = node('span', 'at-head');
         head.append(title, chips);
         text.append(head, sub);

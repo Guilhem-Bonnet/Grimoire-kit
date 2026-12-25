@@ -178,7 +178,7 @@ class TestAttention:
                                  service_probe=lambda *_: "online", watch=wa.ServiceWatch())
 
         review = next(s for s in view["sections"] if s["id"] == "review")
-        assert review["label"] == "PR à revoir"
+        assert review["label"] == "À vérifier"
         rows = {i["ref"]["pr"]: i for i in _items(view, wa.PR_REVIEW)}
         assert set(rows) == {12, 15}  # le brouillon n'attend pas de revue
         green, failed = rows[12], rows[15]

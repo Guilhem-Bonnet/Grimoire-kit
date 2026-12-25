@@ -88,6 +88,8 @@ def test_la_barre_du_haut_porte_la_marque_la_portee_les_espaces_et_la_recherche(
     assert page.locator("#brand").inner_text().replace("\n", "").strip() == "›Grimoire"
     assert _visible(page, "#project-chip")
     assert page.locator("#spaces [role='tab']").count() == len(SPACES)
+    assert not _visible(page, "#top-live")  # tout va bien : rien à dire
+    page.evaluate("() => { document.documentElement.dataset.technical = 'on'; }")
     assert _visible(page, "#top-live")
     assert "Rechercher ou agir" in page.locator("#palette-open").inner_text()
 

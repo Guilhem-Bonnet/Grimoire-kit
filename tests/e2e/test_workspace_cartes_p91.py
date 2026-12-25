@@ -61,11 +61,11 @@ TITLES = {
     "none": "Documenter le couloir de reprise",
 }
 WORDS = {
-    "working": "En cours, dernier signe",
+    "working": "En cours, dernière activité",
     "silent": "Sans nouvelles",
     "resume": "Interrompue, reprend",
     "blocked": "Bloquée",
-    "none": "Personne n’y travaille",
+    "none": "Pas encore commencée",
 }
 
 
@@ -225,7 +225,7 @@ def test_une_carte_de_chaque_etat_montre_une_seule_ligne_d_etat_sans_les_mention
 
 def test_la_ligne_dit_l_age_et_la_tentative(page: Page) -> None:
     working = _card(page, "working").locator("[data-role='presence']").inner_text()
-    assert re.search(r"En cours, dernier signe\s*il y a \d+ s", working), working
+    assert re.search(r"En cours, dernière activité\s*il y a \d+ s", working), working
     silent = _card(page, "silent").locator("[data-role='presence']").inner_text()
     assert re.search(r"Sans nouvelles depuis \d+ min", silent), silent
     assert "reprise auto dans" in _card(page, "silent").locator("[data-role='presence-detail']").inner_text()

@@ -95,12 +95,13 @@ import {
 import { agoText, costText, durationText } from '../live.js';
 import { activityBlockAsync } from '../activity.js';
 import { DONE_RECENT_LIMIT, splitRecent } from './board-split.js';
-import { isTechnicalView, missingWords, requester, requesterName, sinceWords, situation, stateWords, urgentPriority, COLUMN_LABEL, PRESENCE_ORDER, PRESENCE_UI } from './travail-logic.js';
+import { assistantStep, awaitsReview, blockedWords, isTechnicalView, missingWords, requester, requesterName, sinceWords, situation, stateWords, urgentPriority, COLUMN_LABEL, PRESENCE_ORDER, PRESENCE_UI } from './travail-logic.js';
 import { renderSessionInspector, renderSessions } from './sessions.js';
 import { newTaskBlock, newTaskButton } from './task-create.js';
 import { appendQuestionV2, isV2 } from './decision-card.js';
 import { pilotJournalBlock } from './pilote-journal.js';
 import { ideaBlock, ideaButton, requestIdeaFocus } from './task-intake.js';
+import { sessionOf } from '../assistant/session.js';
 import { el as rcEl, plural as rcPlural, receiptMeta, replayControl, servedList, whenText } from './recall-receipt.js';
 
 // Le mot du tableau, toujours ; la colonne fine en plus avec les détails techniques.
@@ -757,7 +758,7 @@ if (task.presence && !isClosed(task)) card.dataset.presence = task.presence.stat
     const missing = (task.next_gate.conditions || []).find((c) => !c.ok);
     if (missing) {
       const flag = document.createElement('div');
-      flag.className = 'ex-wait flag warn';
+      flag.className = awaitsReview(missing.gate) ? 'ex-wait flag warn tech-only' : 'ex-wait flag warn';
       flag.dataset.role = 'missing-condition';
       flag.title = `${missing.gate} — ${missing.reason}`;
       flag.append(stateIcon('warn'), text('span', null, missingWords(missing.gate, missing.reason) || gateLabel(missing.gate)));
@@ -911,7 +912,7 @@ function renderBoard(root, ctx, tasks, groups, onSelect, portfolio = false, isSe
       toggle.setAttribute('aria-expanded', String(open));
       toggle.setAttribute('aria-controls', sectionId);
       toggle.title = open ? 'Replier les tâches bloquées' : 'Afficher les tâches bloquées et leur raison';
-      toggle.append(stateIcon('warn'), text('span', null, `${heldBack.length} bloquée${heldBack.length > 1 ? 's' : ''}`));
+      toggle.append(stateIcon('warn'), text('span', 'ex-blocked-names', blockedWords(heldBack.map((t) => t.title))));
       toggle.addEventListener('click', (e) => {
         e.stopPropagation();
         if (unfolded.has(foldKey)) unfolded.delete(foldKey); else unfolded.add(foldKey);
@@ -2596,9 +2597,23 @@ function assignBlock(ctx, detail, project, projectLabel = '') {
   return block;
 }
 
+/** Le bouton qui fait avancer la tâche avec l'assistant : le message s'écrit dans sa page, la personne le relit et l'envoie. */
+function assistantAsk(ctx, detail, { project, portfolio, primary }) {
+  const step = assistantStep(detail, { withId: document.documentElement.dataset.technical === 'on' });
+  if (!step || (!portfolio && ctx.host.readOnly)) return null;
+  const button = text('button', primary ? 'btn pri' : 'btn', step.label);
+  button.type = 'button';
+  button.dataset.role = 'ask-assistant';
+  button.addEventListener('click', () => {
+    sessionOf(portfolio ? project : ctx.host.project).prepare(step.message);
+    if (portfolio) ctx.scope.set(project, '#assistant'); else ctx.goto('assistant');
+  });
+  return button;
+}
+
 // P88 : « Accepter… » — l'acceptation humaine de la preuve déclarative (#865), dans la colonne Revue seulement.
 // La page demande (ADR-007), le service décide : `accept` passe par le canal humain, comme `answer`, avec le
-// motif obligatoire ; Confirmer reste désactivé tant que le motif est vide. Le geste du pilote automatique (P82)
+// motif obligatoire ; le bouton reste désactivé tant que le motif est vide. Le geste du pilote automatique (P82)
 // s'affiche dans le même bloc, en lecture seule.
 function acceptBlock(ctx, detail, trace, { taskId, project, portfolio, onWritten }) {
   const verdicts = (trace?.entries || []).filter((e) => e.kind && e.kind.startsWith('verdict.')
@@ -2608,7 +2623,7 @@ function acceptBlock(ctx, detail, trace, { taskId, project, portfolio, onWritten
   const block = document.createElement('section');
   block.className = 'ex-insp-block';
   block.dataset.role = 'accept-block';
-  block.append(text('h4', null, 'Acceptation'));
+  block.append(text('h4', null, inReview ? 'Ton accord' : 'Accord'));
   for (const v of verdicts) {
     const line = document.createElement('div');
     line.dataset.role = 'autopilot-acceptance';
@@ -2619,6 +2634,13 @@ function acceptBlock(ctx, detail, trace, { taskId, project, portfolio, onWritten
   }
   if (!inReview) return block;
   const locked = !portfolio && ctx.host.readOnly;
+  // Le service refuse une tâche sans pack de preuve : mieux vaut le dire avant le clic, avec la suite.
+  if (!locked && trace && !(trace.entries || []).some((e) => e.kind === 'evidence.pack')) {
+    block.append(text('p', 'ex-accept-say', 'Personne n’a encore vérifié ce travail. L’assistant peut le faire ; tu diras ensuite ici si c’est bon pour toi.'));
+    appendIf(block, assistantAsk(ctx, detail, { project, portfolio, primary: true }));
+    return block;
+  }
+  block.append(text('p', 'ex-accept-say', 'Le résultat te convient ? Accepte-le : la tâche passe dans « Fait ».'));
   const open = document.createElement('button');
   open.type = 'button';
   open.className = 'btn';
@@ -2632,13 +2654,13 @@ function acceptBlock(ctx, detail, trace, { taskId, project, portfolio, onWritten
   reason.className = 'input';
   reason.rows = 3;
   reason.dataset.role = 'accept-reason';
-  reason.placeholder = 'Ce qui a été relu, et pourquoi la preuve suffit, ou la dérogation';
-  reason.setAttribute('aria-label', "Motif de l'acceptation");
+  reason.placeholder = 'Ce que tu as vérifié, en une phrase';
+  reason.setAttribute('aria-label', 'Ce que tu as vérifié');
   const confirm = document.createElement('button');
   confirm.type = 'button';
   confirm.className = 'btn pri';
   confirm.dataset.role = 'accept-confirm';
-  confirm.textContent = 'Confirmer';
+  confirm.textContent = 'Accepter';
   confirm.disabled = true;
   const status = actionStatus('');
   status.dataset.role = 'accept-status';
@@ -2793,8 +2815,14 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
   // fichier de portes ne déclare aucune transition vers `blocked` : le geste
   // reste offert (avec sa raison), sans preuve requise par une porte.
   if (nextMoves(detail).canBlock && !targets.includes('blocked')) targets.push('blocked');
+  // De même, une tâche bloquée peut toujours repartir : sans porte déclarée, la fiche n'offrait plus aucun geste.
+  // Une attente nommée (quota, vérifications) repart seule.
+  const stuck = detail.status === 'blocked';
+  if (stuck && !targets.length) targets.push(nextMoves(detail).forward);
+  // Une question posée à la personne se répond juste au-dessus.
+  const ask = detail.board === 'review' || isHumanWait(detail) ? null : assistantAsk(ctx, detail, { project, portfolio, primary: ['proposed', 'ready'].includes(detail.board) });
   if (!targets.length) {
-    gateBlock.append(text('p', 'lbl', 'colonne terminale : aucune transition déclarée depuis ici'));
+    gateBlock.append(text('p', 'lbl tech-only', 'aucun passage déclaré depuis cette colonne'));
   }
   const moves = document.createElement('div');
   moves.className = 'ex-moves';
@@ -2832,9 +2860,11 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
     const btn = document.createElement('button');
     btn.type = 'button';
     // Un seul bouton primaire : le passage suivant (celui que les gates ci-dessus décrivent en tête).
-    btn.className = target === targets.find((t) => t !== 'blocked') ? 'btn pri' : 'btn';
+    btn.className = (stuck || !ask) && target === targets.find((t) => t !== 'blocked') ? 'btn pri' : 'btn';
     btn.dataset.role = 'transition';
-    btn.textContent = locked ? 'Écriture désactivée (cockpit)' : (MOVE_LABEL[target] || `Passer en ${COLUMN_LABEL[target] || target}`);
+    btn.textContent = locked ? 'Écriture désactivée (cockpit)'
+      : ((stuck && target === nextMoves(detail).forward && 'C’est réglé : débloquer')
+        || MOVE_LABEL[target] || `Passer en ${COLUMN_LABEL[target] || target}`);
     btn.disabled = locked;
     if (locked) {
       gateRow.append(text('div', 'lbl', "le cockpit est en lecture seule : ouvrez l'atelier de ce projet, ou affichez « Tous les projets »"));
@@ -2916,8 +2946,10 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
     gateRow.append(btn);
     moves.append(gateRow);
   }
-  gateBlock.append(moves, feedback);
-  if (!targets.length) gateBlock.classList.add('tech-only');
+  if (ask) moves[stuck ? 'append' : 'prepend'](ask);
+  gateBlock.append(text('h4', null, 'Et maintenant ?'), moves, feedback);
+  // Bloquer une tâche est un geste d'expert : seul, il laisserait une carte vide.
+  if (!ask && !targets.some((t) => t !== 'blocked')) gateBlock.classList.add('tech-only');
   ctx.inspector.append(gateBlock);
   appendIf(ctx.inspector, acceptBlock(ctx, detail, trace, { taskId, project, portfolio, onWritten }));
 
@@ -3597,7 +3629,7 @@ export async function mount(root, ctx) {
     onCreated: (task) => { selected = { id: task.id, project: '' }; draw(); },
     onOpen: (id) => { selected = { id, project: '' }; if (view === 'sessions' || view === 'decisions') view = 'board4'; draw(); },
     onChange: () => draw(),
-    columnLabel: (b) => COLUMN_LABEL[b] || b,
+    columnLabel: (b) => stateWords(b)[0],
   });
 
   function renderNoLedger() {

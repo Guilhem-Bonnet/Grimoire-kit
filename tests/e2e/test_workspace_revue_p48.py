@@ -8,7 +8,7 @@ brouillon, et journalise chacun de ses appels.
 
 Ce que chaque test prouve :
 
-- À traiter rend une section « PR à revoir », une ligne par PR ouverte avec
+- À traiter rend une section « À vérifier », une ligne par PR ouverte avec
   l'état de sa CI et sa tâche liée (le brouillon n'y est pas) ;
 - l'action d'une ligne mène à l'écran de revue, la PR déjà sélectionnée ;
 - aucune fusion depuis le cockpit : le seul geste est un lien qui ouvre la PR
@@ -172,7 +172,7 @@ def test_a_traiter_liste_les_pr_a_revoir_avec_ci_et_tache(page: Page, served_rev
     _open(page, served_review, "#a-traiter")
     page.wait_for_selector(".at-section[data-section='review'] .at-row", timeout=20_000)
     section = page.locator(".at-section[data-section='review']")
-    assert section.locator(".at-section-head h3").inner_text() == "PR à revoir"
+    assert section.locator(".at-section-head h3").inner_text() == "À vérifier"
     numbers = sorted(int(n.split("#")[-1]) for n in section.locator(".at-row").evaluate_all(
         "rows => rows.map((r) => r.dataset.item)"))
     assert numbers == [12, 15, 20]  # le brouillon n'attend pas de revue

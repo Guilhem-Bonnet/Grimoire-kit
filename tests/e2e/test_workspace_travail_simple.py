@@ -150,15 +150,15 @@ def test_la_carte_dit_le_titre_qui_et_ce_qui_se_passe(opened) -> None:  # type: 
     page = opened()
     card = _card(page, "Ajouter la liste de courses")
     expect(card.locator("[data-role='owner']")).to_contain_text("Demandée par guilhem, ")
-    expect(card.locator("[data-role='presence']")).to_have_text("Personne n’y travaille")
+    expect(card.locator("[data-role='presence']")).to_have_text("Pas encore commencée")
     for hidden in (".ex-card-top", "[data-role='next-moves']", ".ex-card-meta", "[data-role='card-age']"):
         expect(card.locator(hidden)).to_be_hidden()
     assert card.locator(":scope > :visible").first.inner_text() == "Ajouter la liste de courses"
     expect(_card(page, "minuteur").locator("[data-role='owner']")).to_contain_text("Demandée ")
-    expect(_card(page, "recettes par saison").locator("[data-role='presence']")).to_contain_text("En cours, dernier signe il y a 2 min")
+    expect(_card(page, "recettes par saison").locator("[data-role='presence']")).to_contain_text("En cours, dernière activité il y a 2 min")
     expect(_card(page, "menu de la semaine").locator("[data-role='presence']")).to_have_text("Sans nouvelles depuis 12 min")
     expect(_card(page, "couleurs du livret").locator("[data-role='waiting']")).to_have_text("Attend ta réponse : Plutôt vert ou plutôt orange ?")
-    expect(_card(page, "quantités pour six").locator("[data-role='presence']")).to_have_text("Travail fini, à vérifier")
+    expect(_card(page, "quantités pour six").locator("[data-role='presence']")).to_have_text("Fini, il reste à vérifier")
     expect(_card(page, "quantités pour six").locator("[data-role='missing-condition']")).to_contain_text("Il manque")
     page.locator("[data-role='blocked-count']").click()
     expect(_card(page, "par courriel").locator("[data-role='blocked']")).to_have_text("Bloquée : il manque l'adresse")
@@ -196,7 +196,7 @@ def test_les_details_techniques_allumes_montrent_tout(opened) -> None:  # type: 
     card = _card(page, "Ajouter la liste de courses")
     for shown in (".ex-card-top", "[data-role='next-moves']", ".ex-card-meta", "[data-role='card-age']"):
         expect(card.locator(shown)).to_be_visible()
-    expect(card.locator("[data-role='presence']")).to_have_text("Personne n’y travaille")
+    expect(card.locator("[data-role='presence']")).to_have_text("Pas encore commencée")
     card.click()
     for role in ("gates", "evidence-block", "session-block", "last-events"):
         expect(page.locator(f"#inspector-body [data-role='{role}']")).to_be_visible()

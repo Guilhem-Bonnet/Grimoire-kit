@@ -1,17 +1,20 @@
 // « À traiter » : les mots de chaque élément et sa raison, sans jargon. Pur, sans DOM (testé par `node --test`).
 // Le texte complet du serveur reste dans le détail, avec les détails techniques.
 
-import { missingWords } from './travail-logic.js';
+import { awaitsReview, missingWords } from './travail-logic.js';
 
 /** Chaque type d'élément (`workspace_attention.KINDS`) : son icône, son mot,
  *  le verbe de son action en ligne. Un type inconnu prend `FALLBACK`. */
+/** Ces motifs ont le même nom que leur section : leur pastille ne dit rien de plus. */
+export const SAID_BY_SECTION = ['à vérifier', 'tâche bloquée'];
+
 export const KINDS = {
   breaker: { word: 'lancements bloqués après trop d’échecs', icon: 'stop', tone: 'bad', action: 'Refermer' },
   checkpoint: { word: 'étape à valider', icon: 'gate', tone: 'warn', action: 'Examiner' },
   question: { word: 'question', icon: 'chat', tone: 'warn', action: 'Répondre' },
   proposal: { word: 'proposition', icon: 'agent', tone: 'warn', action: 'Examiner' },
   pr_review: { word: 'PR à revoir', icon: 'pr', tone: '', action: 'Revoir' },
-  review_blocked: { word: 'à compléter', icon: 'scale', tone: 'warn', action: 'Voir ce qui manque' },
+  review_blocked: { word: 'à vérifier', icon: 'scale', tone: 'warn', action: 'Vérifier' },
   task_blocked: { word: 'tâche bloquée', icon: 'stop', tone: 'bad', action: 'Débloquer' },
   directive_unacked: { word: 'consigne à lire', icon: 'bell', tone: 'warn', action: 'Voir les consignes' },
   claim_orphaned: { word: 'travail interrompu', icon: 'terminal', tone: '', action: 'Reprendre' },
@@ -32,6 +35,16 @@ export const HYGIENE = new Set(['memory_quality', 'memory_contradiction', 'memor
   'memory_parity_drift', 'codegraph_stale', 'shared_aging']);
 export const FALLBACK = { word: 'élément', icon: 'info', tone: '', action: 'Ouvrir' };
 
+/** « 2 choses t’attendent · 3 sans urgence » ; vide quand il n'y a rien. *sections* : celles de l'API, avec leur compte. */
+export function summaryWords(sections) {
+  const n = (id) => (sections.find((s) => s.id === id) || {}).count || 0;
+  const waiting = n('decide') + n('review') + n('unblock') + n('repair');
+  return [
+    waiting && (waiting > 1 ? `${waiting} choses t’attendent` : 'Une chose t’attend'),
+    n('maintain') && `${n('maintain')} sans urgence`,
+  ].filter(Boolean).join(' · ');
+}
+
 /** Le titre : celui du serveur, sauf quand il nomme une mécanique. */
 export function titleWords(item) {
   if (item.kind === 'checkpoint') {
@@ -46,6 +59,7 @@ export function titleWords(item) {
 export function reasonWords(item) {
   const ref = item.ref || {};
   if (item.kind === 'review_blocked' && ref.refusals && ref.refusals.length) {
+    if (ref.refusals.every((refusal) => awaitsReview(refusal.evidence))) return 'Le travail est fini, il reste à vérifier.';
     return ref.refusals.map((refusal) => missingWords(refusal.evidence, refusal.reason)).join('. ');
   }
   if (item.kind === 'claim_orphaned') return 'Plus personne n’y travaille : la session s’est arrêtée en route.';

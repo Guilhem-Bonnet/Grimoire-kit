@@ -41,3 +41,6 @@
 .ma-tech { display: flex; flex-direction: column; gap: var(--sp-4); }
 .ma-assistant { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
 .ma-who { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.ma-assistant > .ma-note { flex-basis: 100%; }
+.ma-others > summary { cursor: pointer; color: var(--ink2); font-size: var(--t-s); }
+.ma-others[open] > summary { margin-bottom: var(--sp-2); }

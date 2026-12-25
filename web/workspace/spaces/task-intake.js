@@ -61,10 +61,11 @@ function el(tag, className, text, attrs) {
 /** Ouvre le champ depuis le raccourci `n` ou la palette : le focus ira à la saisie au prochain dessin. */
 export function requestIdeaFocus() { state.open = true; state.focus = true; }
 
-/** Le bouton « Une idée ? » de la tête du tableau : il ouvre le champ, replié par défaut pour ne pas rogner le tableau. */
+/** Le bouton « Une idée ? » de la tête du tableau : il ouvre le champ, replié par défaut pour ne pas rogner le tableau.
+ *  Avec les détails techniques : sans eux, une idée se dit à l'assistant, et la page n'a qu'un bouton pour ajouter. */
 export function ideaButton(ctx, { portfolio, onToggle }) {
   if (newTaskBlockedReason(ctx, portfolio)) return [];
-  const button = el('button', 'btn', null, { type: 'button', 'data-role': 'idea-open', 'aria-expanded': String(state.open) });
+  const button = el('button', 'btn tech-only', null, { type: 'button', 'data-role': 'idea-open', 'aria-expanded': String(state.open) });
   button.append(icon('bolt'), el('span', null, 'Une idée ?'));
   button.addEventListener('click', () => {
     state.open = !state.open;

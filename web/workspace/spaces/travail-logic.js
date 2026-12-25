@@ -35,9 +35,37 @@ const MISSING = {
   evidence_gate: 'Les preuves ne couvrent pas tout ce qui est attendu',
   acceptance_criteria: 'Il manque la liste de ce qui est attendu',
 };
+/** Personne n'a encore vérifié : la colonne « À vérifier » le dit déjà. */
+export const awaitsReview = (gate) => gate === 'review.receipt_missing' || gate === 'review_gate';
+
 export function missingWords(gate, reason) {
   const text = MISSING[gate] || reason || '';
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** « Bloquée : Photo du pain » : une seule se nomme, plusieurs se comptent d'abord. */
+export function blockedWords(titles) {
+  return titles.length === 1 ? `Bloquée : ${titles[0]}` : `${titles.length} bloquées : ${titles.join(', ')}`;
+}
+
+/**
+ * Ce que l'assistant peut faire pour une tâche, là où elle en est : le nom du bouton, et le message que la personne relit
+ * avant de l'envoyer. `withId` : avec les détails techniques, le message porte aussi son numéro. `null` : la tâche est finie.
+ */
+export function assistantStep({ id, title, board }, { withId = false } = {}) {
+  const task = `la tâche « ${title} »${withId ? ` (${id})` : ''}`;
+  if (board === 'proposed' || board === 'ready') {
+    return { label: 'Confier à l’assistant', message: `Fais ${task}. Dis-moi d’abord en deux phrases comment tu vas t’y prendre.` };
+  }
+  if (board === 'in_progress') return { label: 'Demander où ça en est', message: `Où en est ${task} ? Réponds en deux phrases.` };
+  if (board === 'blocked') {
+    return { label: 'En parler à l’assistant', message: `Pourquoi ${task} est-elle bloquée, et que faut-il pour la débloquer ? Explique-moi simplement.` };
+  }
+  if (board !== 'review') return null;
+  return {
+    label: 'Demander à l’assistant',
+    message: `Vérifie ${task} : ce qui est attendu est-il fait ? Dis-le-moi simplement et, si c’est bon, range la preuve pour que je puisse accepter.`,
+  };
 }
 
 // Les noms sous lesquels l'assistant ouvre une tâche.
@@ -69,10 +97,10 @@ function waitingSituation(waiting) {
   return say(at ? `Interrompue, reprend vers ${at}` : 'Interrompue, reprendra dès que possible', extra);
 }
 
-function presenceSituation(presence, now) {
+function presenceSituation(presence, now, board) {
   const sign = presence.sign_at || '';
   if (presence.state === 'working') {
-    return say(sign ? 'En cours, dernier signe' : 'En cours', { tone: 'acc', icon: 'i-session-live', since: sign });
+    return say(sign ? 'En cours, dernière activité' : 'En cours', { tone: 'acc', icon: 'i-session-live', since: sign });
   }
   if (presence.state === 'silent') {
     const since = sinceWords(sign, now).replace(/^il y a /, 'depuis ');
@@ -83,7 +111,7 @@ function presenceSituation(presence, now) {
     return say(at ? `Interrompue, reprend vers ${at}` : 'Interrompue, reprendra dès que possible', { tone: 'warn', icon: 'i-session-resume' });
   }
   const place = presence.queue_position != null ? `, numéro ${presence.queue_position} dans la file` : '';
-  return say(`Personne n’y travaille${place}`);
+  return say(`${BOARD_WORD[board] ? 'Pas encore commencée' : 'Personne n’y travaille'}${place}`);
 }
 
 /** Ce qui se passe, en une phrase. `since` : une date à afficher à la suite, tenue à jour par la coque. */
@@ -97,8 +125,8 @@ export function situation(task, now = Date.now()) {
   if (task.board === 'blocked') {
     return say(`Bloquée : ${task.blocked_reason || 'raison non écrite'}`, { role: 'blocked', tone: 'bad', icon: 'alert' });
   }
-  if (task.board === 'review') return say('Travail fini, à vérifier', { icon: 'microscope' });
-  return presenceSituation(task.presence || {}, now);
+  if (task.board === 'review') return say('Fini, il reste à vérifier', { icon: 'microscope' });
+  return presenceSituation(task.presence || {}, now, task.board);
 }
 
 /** Les noms des huit colonnes du ledger. */

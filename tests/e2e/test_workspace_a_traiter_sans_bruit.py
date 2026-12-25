@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 import sys
 import time
@@ -112,7 +111,7 @@ def test_titre_badge_et_sections(page: Page, served_quiet: dict[str, str]) -> No
     sections = [page.locator(".at-section").nth(i).get_attribute("data-section") for i in range(page.locator(".at-section").count())]
     assert sections == ["decide", "unblock"]
     assert page.locator(".at-row[data-kind='directive_unacked']").count() == 0
-    assert re.search(r"1 décision, 1 blocage", page.locator("#canvas").inner_text())
+    assert "2 choses t’attendent" in page.locator("#canvas").inner_text()
 
 
 def test_captures_de_relecture(browser: Browser, served_quiet: dict[str, str]) -> None:

@@ -19,6 +19,7 @@
 // la carte sans perdre la saisie ni la confirmation.
 
 import { actionStatus, failureText, icon, setActionStatus } from '../shell.js';
+import { sessionOf } from '../assistant/session.js';
 
 
 const state = { open: false, title: '', acceptance: '', description: '', created: null, busy: false };
@@ -63,7 +64,8 @@ function confirmation(onOpen, onChange) {
   const { id, title, column } = state.created;
   const box = el('section', 'tc-card', null, { 'data-role': 'new-task-done', 'aria-label': 'Tâche créée' });
   const row = el('div', 'tc-done');
-  const status = actionStatus(`Tâche ${id} créée${column ? ` dans « ${column} »` : ''} : ${title}`, 'ok');
+  const status = actionStatus(`Tâche créée${column ? ` dans « ${column} »` : ''} : ${title}`, 'ok');
+  status.append(el('span', 'mono tech-only', ` ${id}`));
   const link = el('a', 'btn', null, { href: `#travail?task=${encodeURIComponent(id)}`, 'data-role': 'open-created' });
   link.append(icon('external'), el('span', null, 'Ouvrir la tâche'));
   link.addEventListener('click', (event) => { event.preventDefault(); onOpen(id); });
@@ -74,11 +76,25 @@ function confirmation(onOpen, onChange) {
   return box;
 }
 
+/** Pour qui ne sait pas quoi écrire : l'assistant pose les questions et crée la tâche avec la personne. */
+function talkInstead(ctx) {
+  const line = el('p', 'tc-sub', 'Tu ne sais pas quoi écrire ? ');
+  const talk = el('button', 'tc-talk', 'Parles-en à l’assistant', { type: 'button', 'data-role': 'new-task-talk' });
+  talk.addEventListener('click', () => {
+    const wish = state.title.trim();
+    sessionOf(ctx.host.project).prepare(`Aide-moi à créer une tâche${wish ? ` : ${wish}` : ''}. Pose-moi une question à la fois.`);
+    ctx.goto('assistant');
+  });
+  line.append(talk);
+  return line;
+}
+
 function form(ctx, onCreated, onChange, columnLabel) {
   const card = el('section', 'tc-card', null, { 'data-role': 'new-task-form', 'aria-label': 'Nouvelle tâche' });
   card.append(
     el('h3', null, 'Nouvelle tâche'),
-    el('p', 'tc-sub', `Dans ${ctx.scope.name}, en « Proposée ».`),
+    el('p', 'tc-sub', `Elle s’ajoute à ${ctx.scope.name}, dans « À faire ».`),
+    talkInstead(ctx),
     el('p', 'tc-sub tech-only', 'Même entrée que grimoire task add.'),
   );
   const body = el('form', 'tc-form', null, { novalidate: '' });
@@ -89,9 +105,13 @@ function form(ctx, onCreated, onChange, columnLabel) {
     wrap.append(lbl, control);
     return wrap;
   };
-  const title = el('input', null, null, { type: 'text', name: 'title', 'data-role': 'new-task-title', autocomplete: 'off' });
+  const title = el('input', null, null, {
+    type: 'text', name: 'title', 'data-role': 'new-task-title', autocomplete: 'off', placeholder: 'Exemple : ajouter une page de contact',
+  });
   title.value = state.title;
-  const acceptance = el('textarea', null, null, { name: 'acceptance', 'data-role': 'new-task-acceptance', rows: '3' });
+  const acceptance = el('textarea', null, null, {
+    name: 'acceptance', 'data-role': 'new-task-acceptance', rows: '3', placeholder: 'Exemple : la page s’ouvre depuis le menu',
+  });
   acceptance.value = state.acceptance;
   const description = el('textarea', null, null, {
     name: 'description', 'data-role': 'new-task-description', rows: '3', maxlength: '4000',
@@ -116,12 +136,12 @@ function form(ctx, onCreated, onChange, columnLabel) {
     event.preventDefault();
     const criteria = acceptance.value.split('\n').map((line) => line.trim()).filter(Boolean);
     if (!title.value.trim()) {
-      setActionStatus(status, 'Refusé : donne un titre à la tâche.', 'bad');
+      setActionStatus(status, 'Dis d’abord ce que tu veux faire.', 'bad');
       title.focus();
       return;
     }
     if (!criteria.length) {
-      setActionStatus(status, 'Refusé : écris au moins un critère d’acceptation, un par ligne.', 'bad');
+      setActionStatus(status, 'Écris au moins une chose qui montrera que c’est fait.', 'bad');
       acceptance.focus();
       return;
     }
@@ -147,9 +167,9 @@ function form(ctx, onCreated, onChange, columnLabel) {
   const actions = el('div', 'tc-actions');
   actions.append(submit, cancel);
   body.append(
-    field('Titre', null, title),
-    field('Critères d’acceptation', 'un par ligne, au moins un', acceptance),
-    field('Description', 'facultative : contexte, pourquoi, pistes', description),
+    field('Que veux-tu faire ?', null, title),
+    field('Comment sauras-tu que c’est fait ?', 'une chose par ligne', acceptance),
+    field('Autre chose à savoir ?', 'facultatif', description),
     actions,
     status,
   );

@@ -24,10 +24,9 @@
       "checkpoint:alpha:r1", "checkpoint:beta:r2", "question:alpha:t1",
       "proposal:alpha:p1", "proposal:beta:p2", "proposal:beta:p3"
     ],
-    "review": [],
+    "review": ["review_blocked:alpha:t3"],
     "unblock": [
-      "review_blocked:alpha:t3", "task_blocked:beta:t2", "task_blocked:alpha:t6",
-      "claim_orphaned:beta:t4"
+      "task_blocked:beta:t2", "task_blocked:alpha:t6", "claim_orphaned:beta:t4"
     ],
     "repair": ["service:alpha:qdrant", "unreadable:gamma:project", "probe_failed:beta:memory"],
     "maintain": ["directive_unacked:alpha:t5", "kit_behind:alpha:kit"],

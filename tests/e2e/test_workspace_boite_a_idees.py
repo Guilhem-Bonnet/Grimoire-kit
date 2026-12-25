@@ -27,6 +27,8 @@ pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais
 
 from playwright.sync_api import Browser, Page
 
+from .details_techniques import avec_details_techniques
+
 APPEAR_MS = 30_000
 IDEE = "Ajouter une page d'export CSV"
 
@@ -135,6 +137,7 @@ def test_garder_recharger_transformer_en_taches(page_idea: tuple[Page, dict[str,
     page, srv = page_idea
     before = {t["id"] for t in _tasks(srv)}
     _open(page, srv)
+    avec_details_techniques(page)  # « Une idée ? » : sans eux, une idée se dit à l'assistant
     page.locator("[data-role='idea-open']").click()
     page.locator("[data-role='idea-text']").fill(IDEE)
     page.locator("[data-role='idea-keep']").click()
@@ -172,6 +175,7 @@ def test_ecarter_puis_annuler_ne_laisse_qu_un_evenement(page_idea: tuple[Page, d
     page, srv = page_idea
     start = len(_journal(srv))
     _open(page, srv)
+    avec_details_techniques(page)  # « Une idée ? » : sans eux, une idée se dit à l'assistant
     page.locator("[data-role='idea-open']").click()
     page.locator("[data-role='idea-text']").fill("Penser au tri des couleurs")
     page.locator("[data-role='idea-keep']").click()

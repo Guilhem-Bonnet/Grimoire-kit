@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { kitPhrase, phraseEtat, phraseTaches } from '../../web/workspace/spaces/apercu-logic.js';
 import { availableGestures } from '../../web/workspace/spaces/pilotage-logic.js';
 import { activeFilters, memoryCount, souvenirTitle } from '../../web/workspace/spaces/memoire-logic.js';
-import { autorisations, isAuthorized, localModels, searchOnly } from '../../web/workspace/spaces/modeles-logic.js';
+import { autorisations, isAuthorized, localModels, searchOnly, splitLocals } from '../../web/workspace/spaces/modeles-logic.js';
 import { restLine } from '../../web/workspace/assistant/phrases.js';
 
 const pilotage = (extra = {}) => ({
@@ -47,10 +47,13 @@ test('Grimoire : à jour, en retard, absent ou illisible', () => {
   assert.equal(kitPhrase(null).text, 'Impossible de lire l’état de Grimoire ici.');
 });
 
-test('« Tout arrêter » et « Bloquer les lancements » sont techniques tant que rien ne tourne', () => {
-  const tech = (running) => availableGestures(pilotage(), 'project', { running }).filter((g) => g.tech).map((g) => g.id);
-  assert.deepEqual(tech(false), ['hold', 'trip']);
+test('les gestes d’arrêt sont techniques tant que rien ne tourne', () => {
+  const tech = (running, state = pilotage()) => (
+    availableGestures(state, 'project', { running }).filter((g) => g.tech).map((g) => g.id));
+  assert.deepEqual(tech(false), ['drain', 'hold', 'trip']);
   assert.deepEqual(tech(true), ['trip']);
+  assert.deepEqual(tech(false, pilotage({ timer: { installed: true } })), ['hold', 'trip'], 'quelque chose peut partir : la pause se montre');
+  assert.ok(!availableGestures(pilotage(), 'row').some((g) => g.tech), '« Tous les projets » garde la pause');
   assert.equal(availableGestures(pilotage(), 'project').find((g) => g.id === 'hold').label, 'Tout arrêter');
   const open = availableGestures(pilotage({ breaker: { open: true } }), 'project').find((g) => g.id === 'reset');
   assert.ok(!open.tech, 'débloquer reste visible');
@@ -104,4 +107,12 @@ test('la ligne de l’Assistant : ce qui se passe, et ce que ça coûte seulemen
   assert.equal(restLine({ tokens: 0 }), 'Je ne démarre que quand tu m’écris.');
   assert.equal(restLine({ voice: true, tokens: null }), 'Je ne démarre que quand tu m’écris ou me parles.');
   assert.match(restLine({ tokens: 12400 }), /^Je ne démarre que quand tu m’écris\. Aujourd’hui : 12\s400 jetons\.$/);
+});
+
+test('les modèles de l’ordinateur : ceux qui servent d’abord, et seuls ceux qui discutent se comptent', () => {
+  const models = [{ key: 'a', label: 'qwen2.5:7b' }, { key: 'b', label: 'nomic-embed-text' }, { key: 'c', label: 'gpt-oss:20b' }];
+  const { allowed, others, count } = splitLocals(models, [{ id: 'conversation', authorized: [{ key: 'c' }] }]);
+  assert.deepEqual(allowed.map((m) => m.key), ['c']);
+  assert.deepEqual(others.map((m) => m.key), ['a', 'b']);
+  assert.equal(count, 1);
 });
