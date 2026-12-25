@@ -189,8 +189,12 @@ def test_from_a_subfolder_uses_the_installed_project(
     assert machine.spawned == [(8420, project)]
     assert machine.opened == [_url()]
     assert f"Ce dossier fait partie du projet {project}" in result.output
+    assert "un projet à part : grimoire init .\n" in result.output
     assert not (sub / "_grimoire").exists()
     assert Path.cwd() == sub
+
+    monkeypatch.chdir(project)
+    assert f"un projet à part : grimoire init {sub}\n" in _start("src/deep").output
 
 
 def test_new_project_installs_at_the_git_root(machine: Machine, project: Path) -> None:
@@ -309,12 +313,40 @@ def test_a_cockpit_that_no_longer_answers_is_not_doubled(
         process.wait(10)
     if hung:
         assert result.exit_code == 1, result.output
-        assert "Le cockpit déjà lancé ne répond pas. Tape « grimoire cockpit stop », puis relance." in result.output
+        assert "Le cockpit est déjà lancé : j'attends qu'il réponde.\nIl ne répond pas. Tape « grimoire cockpit stop »" in result.output
         assert machine.spawned == [] and machine.opened == []
         assert state["pid"] == process.pid
     else:
         assert result.exit_code == 0, result.output
         assert machine.opened == [_url(port=8421)]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="la ligne de commande d'un processus se lit avec ps")
+def test_a_cockpit_still_starting_is_awaited(machine: Machine, project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ctrl+C, puis relance aussitôt : le premier cockpit n'écoute pas encore, il n'est pas oublié pour autant."""
+    process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "cockpit", "serve"])
+    asked: list[int] = []
+
+    def _listens_at_the_third_look(port: int) -> bool:
+        asked.append(port)
+        if len(asked) == 3:
+            machine.running.add(port)
+        return port in machine.running
+
+    try:
+        project_registry.write_state({"pid": process.pid, "port": 8420, "url": "http://127.0.0.1:8420/"})
+        monkeypatch.setattr(cmd_cockpit, "_port_alive", _listens_at_the_third_look)
+
+        result = _start(str(project), "-y")
+
+        state = project_registry.read_state()
+    finally:
+        process.kill()
+        process.wait(10)
+    assert result.exit_code == 0, result.output
+    assert machine.spawned == [] and state["pid"] == process.pid
+    assert machine.opened == [_url()]
+    assert "Pour l'arrêter : grimoire cockpit stop" in result.output
 
 
 @pytest.mark.parametrize(
@@ -466,6 +498,19 @@ def test_init_also_finishes_an_interrupted_install(project: Path, tmp_path: Path
     assert runner.invoke(app, init).exit_code == 1, "un projet complet n'est jamais réinstallé sans --force"
 
 
+def test_up_also_finishes_an_interrupted_install(machine: Machine, project: Path) -> None:
+    """Sinon ``start`` réinstallerait un jour par-dessus un projet complet."""
+    with pytest.MonkeyPatch.context() as patch:
+        _cut_during_install(patch)
+        assert _start(str(project), "-y").exit_code == 130
+
+    done = runner.invoke(app, ["up", str(project), "--no-standard", "--no-cockpit"])
+
+    assert done.exit_code == 0, done.output
+    assert not (project / cmd_init.INSTALLING).exists()
+    assert "s'était arrêtée" not in _start(str(project)).output
+
+
 def test_a_context_from_another_tool_is_not_an_install(machine: Machine, project: Path) -> None:
     context = project / "project-context.yaml"
     context.write_text("name: autre-outil\n", encoding="utf-8")
@@ -498,8 +543,11 @@ def test_the_cockpit_is_known_before_it_answers(machine: Machine, project: Path,
     def _cut(_seconds: float) -> None:
         cli_app._handle_signal(signal.SIGINT, None)
 
-    monkeypatch.setattr(cmd_cockpit, "_spawn_detached", lambda cmd: 4242)
-    monkeypatch.setattr(cmd_cockpit.time, "sleep", _cut)
+    def _spawn(cmd: list[str]) -> int:
+        monkeypatch.setattr(cmd_cockpit.time, "sleep", _cut)  # pas avant : l'installation peut dormir, elle aussi
+        return 4242
+
+    monkeypatch.setattr(cmd_cockpit, "_spawn_detached", _spawn)
 
     result = _start(str(project), "-y")
 
@@ -518,6 +566,7 @@ def test_two_starts_follow_each_other(machine: Machine, project: Path, monkeypat
         result = _start(str(project), "-y")
 
     assert result.exit_code == 1
+    assert "Un autre « grimoire start » travaille : j'attends qu'il finisse." in result.output
     assert "Un autre « grimoire start » travaille encore" in result.output
     assert list(project.iterdir()) == []
 

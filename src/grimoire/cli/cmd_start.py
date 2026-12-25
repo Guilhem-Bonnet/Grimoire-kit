@@ -14,6 +14,7 @@ import os
 import shlex
 import subprocess
 import sys
+import time
 import webbrowser
 from collections.abc import Iterator
 from pathlib import Path
@@ -22,8 +23,9 @@ from typing import Annotated, Any
 import typer
 
 from grimoire.cli import cmd_cockpit
-from grimoire.cli.cmd_init import INSTALLING, run_init
+from grimoire.cli.cmd_init import run_init
 from grimoire.core.fsio import locked
+from grimoire.core.layout import INSTALLING
 from grimoire.tools import memory_setup
 from grimoire.tools.project_registry import load_registry, slug_for_path, state_file
 
@@ -116,15 +118,24 @@ def _cockpit_answers(port: int) -> bool:
     return isinstance(listed, list) and [p.get("path") for p in listed] == [p.get("path") for p in load_registry()]
 
 
-def _hangs(state: dict[str, Any]) -> bool:
-    """Le cockpit que ``cockpit stop`` connaît tourne encore, mais ne répond pas."""
-    if os.name != "posix" or not cmd_cockpit._port_alive(int(state.get("port", 0))):
+def _launched(state: dict[str, Any]) -> bool:
+    """Le cockpit que ``cockpit stop`` connaît tourne encore, qu'il réponde ou non."""
+    if os.name != "posix" or not state:
         return False
     try:
         said = subprocess.run(["ps", "-o", "command=", "-p", str(state.get("pid", 0))], capture_output=True, text=True, check=False)
     except OSError:  # pas de ``ps`` : image minimale
         return False
     return "cockpit serve" in said.stdout
+
+
+def _answers_soon(port: int) -> bool:
+    """Il vient peut-être de partir : il a les 20 s que ``cockpit start`` lui laisse."""
+    for _ in range(80):
+        if cmd_cockpit._port_alive(port):
+            return _cockpit_answers(port)
+        time.sleep(0.25)
+    return False
 
 
 def _free_port(port: int) -> int:
@@ -142,11 +153,14 @@ def _open_cockpit(root: Path, port: int, *, listed: bool) -> tuple[str, bool]:
     """Démarre le cockpit s'il ne tourne pas et y ajoute le projet : l'adresse de sa page, et si ``cockpit stop`` l'arrête."""
     state = cmd_cockpit._read_state() or {}
     known = int(state.get("port", 0))
-    running = next((p for p in (known, port) if p and _cockpit_answers(p)), None)
-    if running is None:
-        if _hangs(state):  # un second prendrait sa place dans l'état, et ``cockpit stop`` ne le trouverait plus
-            typer.echo("Le cockpit déjà lancé ne répond pas. Tape « grimoire cockpit stop », puis relance.")
+    running = next((p for p in dict.fromkeys((known, port)) if p and _cockpit_answers(p)), None)
+    if running is None and _launched(state):  # un second prendrait sa place dans l'état, et ``cockpit stop`` ne le trouverait plus
+        typer.echo("Le cockpit est déjà lancé : j'attends qu'il réponde.")
+        if not _answers_soon(known):
+            typer.echo("Il ne répond pas. Tape « grimoire cockpit stop », puis relance.")
             raise typer.Exit(1)
+        running = known
+    if running is None:
         port = _free_port(port)
     elif running != port:
         typer.echo(f"Le cockpit tourne déjà sur le port {running}.")
@@ -162,6 +176,19 @@ def _open_cockpit(root: Path, port: int, *, listed: bool) -> tuple[str, bool]:
         typer.echo("Ce dossier n'a pas été ajouté au cockpit (dossier temporaire ou GRIMOIRE_NO_COCKPIT).")
     query = f"?project={slug}" if slug else ""
     return f"http://127.0.0.1:{running or port}/workspace/index.html{query}#assistant", running in (None, known)
+
+
+@contextlib.contextmanager
+def _my_turn() -> Iterator[None]:
+    """Un seul ``start`` travaille à la fois ; le suivant dit qu'il attend."""
+    place = state_file().with_name("start")
+    try:
+        with locked(place, timeout=0):
+            pass
+    except TimeoutError:
+        typer.echo("Un autre « grimoire start » travaille : j'attends qu'il finisse.")
+    with locked(place, timeout=_WAIT_S):
+        yield
 
 
 def _install_and_open(ctx: typer.Context, root: Path, port: int) -> tuple[str, bool]:
@@ -193,12 +220,13 @@ def start(
         raise typer.Exit(1)
     root, installed = _project_root(folder)
     if installed and root != folder:
-        typer.echo(f"Ce dossier fait partie du projet {root}. Pour en faire un projet à part : grimoire init .")
+        where = "." if folder == Path.cwd() else shlex.quote(str(folder))
+        typer.echo(f"Ce dossier fait partie du projet {root}. Pour en faire un projet à part : grimoire init {where}")
     if not installed and not _agreed(root, folder, yes or bool((ctx.obj or {}).get("yes"))):
         typer.echo("Rien n'a été installé.")
         return
     try:
-        with locked(state_file().with_name("start"), timeout=_WAIT_S):  # deux lancements se suivent
+        with _my_turn():
             url, stoppable = _install_and_open(ctx, root, port)
     except SystemExit:  # Ctrl+C, tel que le gestionnaire de signaux de la CLI le rend
         typer.echo("Relance la même commande : elle reprendra où elle en était.")

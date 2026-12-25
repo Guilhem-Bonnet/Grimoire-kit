@@ -35,6 +35,9 @@ GRIMOIRE_DIR = "_grimoire"
 KIT_DIR = f"{GRIMOIRE_DIR}/kit"
 OVERRIDES_DIR = f"{GRIMOIRE_DIR}/overrides"
 
+#: Présent le temps d'une installation : s'il reste, elle s'est arrêtée en route et se reprend sans ``--force``.
+INSTALLING = f"{GRIMOIRE_DIR}/.installation.lock"
+
 #: Kit sub-trees, named once so scaffolder and readers cannot drift apart.
 AGENTS_SUBDIR = "agents"
 SKILLS_SUBDIR = "skills"

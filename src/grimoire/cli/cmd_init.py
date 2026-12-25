@@ -47,6 +47,7 @@ from grimoire.cli.init_questions import (
 )
 from grimoire.core.archetype_resolver import ArchetypeResolver, ResolvedArchetype
 from grimoire.core.expertises import detect_expertises
+from grimoire.core.layout import INSTALLING
 from grimoire.core.scaffold import ProjectScaffolder, ScaffoldPlan, ScaffoldResult
 from grimoire.core.scanner import ScanResult, StackScanner
 from grimoire.hosts.detection import enabled_host_ids
@@ -1118,10 +1119,6 @@ def validate_init_flags(archetype: str, backend: str, memory_profile: str) -> No
         console.print(f"[red]Unknown memory profile:[/red] {memory_profile}")
         console.print(f"Available: {', '.join(memory_profiles.PROFILE_ORDER)}")
         raise typer.Exit(1)
-
-
-#: Présent le temps d'une installation : s'il reste, elle s'est arrêtée en route et se reprend sans ``--force``.
-INSTALLING = Path("_grimoire") / ".installation.lock"
 
 
 def run_init(
