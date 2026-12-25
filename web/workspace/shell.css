@@ -2838,9 +2838,6 @@ body[data-active-space] .panel-head {
 
   /* Au plus un pied fin : version, API, pouls ; les réglages d'atelier restent
      à portée mais les panneaux ne se devinent pas. */
-  html[data-atelier="off"] #statusbar {
-    height: 24px;
-  }
 }
 
 @media (max-width: 900px) {
@@ -3158,7 +3155,6 @@ body[data-active-space] .panel-head {
 }
 
 @container appbar (max-width: 1279px) {
-  #spaces .tab[aria-selected="false"] .tab-lbl,
   #top-live-text,
   .palette-lbl {
     display: none;
@@ -3502,7 +3498,7 @@ html:has(#panel-explorer[data-detail="off"]) .rail-btn[data-panel="explorer"] {
 @media (pointer: coarse), (max-width: 640px) {
   /* La barre d'état suit la cible : à 26 px elle rognait les boutons agrandis. */
   :root {
-    --h-status: var(--hit);
+    --h-status: calc(var(--hit) + 3px); /* le sélecteur de thème et sa bordure */
   }
 
   #statusbar {
