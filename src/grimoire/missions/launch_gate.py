@@ -230,6 +230,7 @@ def uncounted_tool(root: Path) -> str:
     """Pourquoi l'outil choisi pour travailler sur les tâches ne part pas sous la limite du jour (``""`` : il part)."""
     # Tardifs : le lanceur importe ce module.
     from grimoire.missions.orchestrator_policy import load_orchestrator_policy
+    from grimoire.missions.sensitive_route import SENSITIVE_ROUTE_STRONG
     from grimoire.missions.worker_host import OPENCODE_HOST
 
     policy = load_orchestrator_policy(root).policy
@@ -237,7 +238,10 @@ def uncounted_tool(root: Path) -> str:
         return ""
     why = _uncounted_host(admission.load_capacity(root), policy.worker.host)
     if why and policy.worker.host == OPENCODE_HOST:  # :func:`uncounted_refusal` les laisse passer
-        why += " Les tâches sensibles, ou qu'aucun contrôle automatique ne juge, partent sur Claude Code et sont comptées."
+        which = "Les tâches qu'aucun contrôle automatique ne juge"
+        if policy.worker.sensitive_route == SENSITIVE_ROUTE_STRONG:
+            which = "Les tâches sensibles, ou qu'aucun contrôle automatique ne juge,"
+        why += f" {which} partent sur Claude Code et sont comptées."
     return why
 
 

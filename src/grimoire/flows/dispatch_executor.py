@@ -194,9 +194,10 @@ class _HeldCascade:
         red = [SUPPORTED_MODEL_TIERS.index(t) + 1 for t, a in zip(tiers, paid, strict=True)
                if a.get("verdict") == "red" and t in SUPPORTED_MODEL_TIERS]
         above = SUPPORTED_MODEL_TIERS[max(red) :][:1] if red else ()
+        # Un appel sans prix qui n'a rien produit (forfait épuisé) n'est pas un coût inconnu : il n'a rien coûté.
+        priced = [a.get("cost_usd") for a in paid if a.get("cost_usd") is not None or a.get("tokens") != 0]
         return _HeldCascade(
-            (*self.tiers, *tiers), above[0] if above else self.next_tier,
-            self.cost + Cost.total(Cost.coerce(a.get("cost_usd")) for a in paid),
+            (*self.tiers, *tiers), above[0] if above else self.next_tier, self.cost + Cost.total(map(Cost.coerce, priced))
         )
 
     def to_dict(self) -> dict[str, Any]:

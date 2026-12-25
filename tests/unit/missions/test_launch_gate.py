@@ -879,12 +879,17 @@ def test_le_worker_d_un_hote_sans_journal_est_refuse_avant_de_partir(tmp_path: P
 OPENCODE = "      host: opencode\n      provider: deepseek\n      tier: cheap\n      sensitive_route: strong\n"
 
 
-def test_sous_une_limite_la_page_dit_que_des_taches_d_opencode_partent_sur_claude_code(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("reglage", "sensibles"), [("      sensitive_route: strong\n", True), ("", False)])
+def test_sous_une_limite_la_page_dit_quelles_taches_d_opencode_partent_sur_claude_code(
+    tmp_path: Path, reglage: str, sensibles: bool
+) -> None:
+    """Les tâches sensibles n'y partent que si le projet l'a réglé ; celles qu'aucun contrôle ne juge, toujours."""
     root = make_repo(tmp_path)
-    tw.write_policy(root, OPENCODE)
+    tw.write_policy(root, OPENCODE.replace("      sensitive_route: strong\n", reglage))
     capacity(root, "quota:\n  tokens_per_day: 1000\n")
     dit = launch_gate.uncounted_tool(root)
     assert "ne sait pas compter les jetons d’opencode" in dit and "partent sur Claude Code" in dit
+    assert ("sensibles" in dit) is sensibles
 
 
 def test_une_tache_que_son_outil_ferait_refuser_ne_prend_pas_la_place_de_la_suivante(tmp_path: Path) -> None:
@@ -1169,6 +1174,22 @@ def test_une_cascade_reprise_puis_tuee_garde_ce_qu_elle_a_paye_depuis(tmp_path: 
     service.ledger.append_event("task.dispatched", "t", "task", "a", {**paye, "tier": "mid"})
     lue = _HeldCascade.read(service, "t")  # tuée au palier fort : elle y repart, sans repayer les deux autres
     assert (lue.tiers, lue.next_tier, lue.cost.usd, lue.cost.unpriced_calls) == (("cheap", "mid"), "strong", 0.75, 1)
+
+
+@pytest.mark.parametrize(("jetons", "sans_prix"), [({"tokens": 0}, 0), ({"tokens": 900}, 1), ({}, 1)])
+def test_un_appel_qui_n_a_rien_produit_ne_laisse_pas_un_cout_inconnu_a_la_reprise(
+    tmp_path: Path, jetons: dict[str, int], sans_prix: int
+) -> None:
+    """Forfait épuisé en pleine reprise : rien n'a été produit. Sous un plafond de coût, la reprise d'après ne s'arrête pas pour lui."""
+    from grimoire.costs import Cost
+    from grimoire.flows.dispatch_executor import _HELD_EVENT, _HeldCascade
+
+    service = TaskService(tmp_path)
+    service.ledger.append_event(_HELD_EVENT, "t", "task", "a", _HeldCascade(("cheap",), "mid", Cost.exact(0.25)).to_dict())
+    rate = {"tier": "mid", "verdict": "quota", "cost_usd": None, **jetons}
+    service.ledger.append_event("task.dispatched", "t", "task", "a", rate)
+    lue = _HeldCascade.read(service, "t")
+    assert (lue.next_tier, lue.cost.usd, lue.cost.unpriced_calls) == ("mid", 0.25, sans_prix)
 
 
 def test_une_cascade_reprise_et_finie_ne_laisse_rien_a_la_suivante(tmp_path: Path) -> None:
