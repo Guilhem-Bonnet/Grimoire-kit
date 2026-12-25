@@ -185,7 +185,7 @@ def test_hover_and_focus_show_the_requirement_card(browser: Browser, project_on:
         expect(card).to_contain_text("maintenir un bouton pour dicter une idée")
         expect(card).to_contain_text("Must")
         # Aucune MOA déclarée : le serveur ne peut valider aucune exigence, la carte le dit (et ne dit jamais « Validée »).
-        expect(card.locator("[data-role='ref-card-state']")).to_have_text("Validation : aucune MOA déclarée", timeout=WAIT_MS)
+        expect(card.locator("[data-role='ref-card-state']")).to_have_text("Validation : personne côté métier", timeout=WAIT_MS)
         page.mouse.move(5, 5)
         expect(card).to_be_hidden(timeout=WAIT_MS)
         page.locator("a.at-ref-req").focus()

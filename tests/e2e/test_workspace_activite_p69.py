@@ -154,7 +154,7 @@ def test_la_carte_porte_la_derniere_entree_du_fil_en_une_ligne(page: Page) -> No
     # La dernière entrée du fil : la note de progression.
     assert NOTE in line.inner_text(), line.inner_text()
     # Une seule ligne : le texte entier reste au survol.
-    assert "fil d'activité" in (line.get_attribute("title") or "")
+    assert "Dernière entrée du journal" in (line.get_attribute("title") or "")
 
 
 def test_l_inspecteur_de_tache_rend_le_fil_et_copie_claude_logs(page: Page, p69_project: Path) -> None:

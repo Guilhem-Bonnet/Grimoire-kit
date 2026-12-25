@@ -170,7 +170,7 @@ def test_le_chip_projet_ouvre_la_palette_sur_la_section_projets(cockpit_workspac
     assert second_item.locator("span").first.inner_text().strip() == "Tous les projets"
     third_item = page.locator("#palette-list li").nth(2)
     assert third_item.locator(".lbl").get_attribute("title")
-    assert page.locator("#palette-list li[aria-current='true'] svg[aria-label='Portée actuelle']").count() == 1
+    assert page.locator("#palette-list li[aria-current='true'] svg[aria-label='Projet affiché']").count() == 1
 
     page.locator("body").press("Escape")
 

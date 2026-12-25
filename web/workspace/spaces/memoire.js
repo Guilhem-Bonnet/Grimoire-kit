@@ -30,7 +30,8 @@
 // API consommées : api.memoryEntries, api.memoryEntry, api.memorySearch,
 // api.memoryDelete, api.memoryGesture, api.projects.
 
-import { badge, icon, listNav, monogram, undoToast } from '../shell.js';
+import { FOURTH_SPACE } from '../glossary.js';
+import { badge, icon, listNav, monogram, toType, undoToast } from '../shell.js';
 import { formatScore } from '../score.js';
 import { parseCodeProjection } from './code-projection.js';
 import { INVERSE_GESTURE, historyList, openGesture, undoGesture } from './memoire-gestes.js';
@@ -421,7 +422,7 @@ export async function mount(root, ctx) {
       if (token !== state.token || ctx.signal.aborted) return;
       state.items = [];
       results.replaceChildren(ctx.empty(
-        'Mémoire',
+        FOURTH_SPACE.label,
         `Lecture impossible : ${error && error.message ? error.message : 'API locale injoignable'}.`,
         command(), undefined, { compact: true, art: 'i-empty-memory' },
       ));
@@ -505,13 +506,13 @@ export async function mount(root, ctx) {
     projMore.title = 'Afficher les projections de code et de tâche';
 
     if (!visibleProjects().length) {
-      results.replaceChildren(ctx.empty('Mémoire', 'Coche au moins un projet pour lire sa mémoire.', '', undefined, { compact: true, art: 'i-empty-memory' }));
+      results.replaceChildren(ctx.empty(FOURTH_SPACE.label, 'Coche au moins un projet pour lire sa mémoire.', '', undefined, { compact: true, art: 'i-empty-memory' }));
     } else if (!state.kinds.size) {
-      results.replaceChildren(ctx.empty('Mémoire', 'Coche au moins une source : souvenirs ou projections.', '', undefined, { compact: true, art: 'i-empty-memory' }));
+      results.replaceChildren(ctx.empty(FOURTH_SPACE.label, 'Coche au moins une source : souvenirs ou projections.', '', undefined, { compact: true, art: 'i-empty-memory' }));
     } else if (!n) {
       results.replaceChildren(state.q
         ? ctx.empty('Recherche', `Aucun résultat pour « ${state.q} ».`, command(), undefined, { compact: true, art: 'i-empty-search' })
-        : ctx.empty('Mémoire', state.filteredOut ? 'Aucune entrée ne passe ces filtres.' : 'Aucune entrée dans ce store.', command(), undefined, { compact: true, art: 'i-empty-memory' }));
+        : ctx.empty(FOURTH_SPACE.label, state.filteredOut ? 'Aucune entrée ne passe ces filtres.' : 'La mémoire est vide.', command(), undefined, { compact: true, art: 'i-empty-memory' }));
     } else {
       results.replaceChildren(...state.items.map(row));
     }
@@ -760,8 +761,8 @@ const gesture = (kind, row) => {
 
   const readOnlyReason = () => {
     if (ctx.host.kind !== 'cockpit') return 'Correction depuis le cockpit seulement : lance « grimoire cockpit serve » dans ce projet.';
-    if (ctx.host.readOnly) return 'Ce projet n’est pas enrôlé dans ce cockpit, ou son dossier a disparu : rien ne s’y écrit.';
-    return 'Aucune cible enrôlée : gestes et suppression sont indisponibles.';
+    if (ctx.host.readOnly) return 'Ce projet n’est pas ajouté à ce cockpit, ou son dossier a disparu : rien ne s’y écrit.';
+    return 'Aucun projet cible ajouté au cockpit : gestes et suppression sont indisponibles.';
   };
 
   /** Une projection ne se corrige pas : sa source, si. */
@@ -783,7 +784,7 @@ const gesture = (kind, row) => {
     } else {
       fix.append(el('p', null, 'Sa source n’est pas déclarée : régénère la projection.'));
     }
-    fix.append(formula(entry.type === 'task' ? 'grimoire memory vector sync-tasks' : 'grimoire memory vector sync-code'));
+    fix.append(toType(formula(entry.type === 'task' ? 'grimoire memory vector sync-tasks' : 'grimoire memory vector sync-code')));
     return fix;
   };
 

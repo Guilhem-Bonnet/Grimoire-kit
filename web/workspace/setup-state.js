@@ -117,7 +117,7 @@ export function classify({ status, health, setupRun, memory } = {}) {
   const decided = memoryState(mem);
   if (decided) return decided;
   return unknown(ROUTES.memory, 'mémoire jamais sondée depuis le démarrage du cockpit (lecture sans sonde)', {
-    sentence: `Backend configuré : ${mem.configuredBackend || 'aucun'}. « Sonder la mémoire » (Flotte, fiche du projet) tranche entre S2 et S3.`,
+    sentence: `Backend configuré : ${mem.configuredBackend || 'aucun'}. « Sonder la mémoire » (Projets, fiche du projet) tranche entre S2 et S3.`,
   });
 }
 

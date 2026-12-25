@@ -94,7 +94,7 @@ def _serve(page: Page, payloads: dict[str, dict[str, Any]]) -> None:
 
 def _open_configuration(page: Page, payloads: dict[str, dict[str, Any]]) -> None:
     _serve(page, payloads)
-    page.evaluate("() => { window.GrimoireWorkspace.goto('configuration'); }")
+    page.evaluate("() => { window.GrimoireWorkspace.goto('hotes'); }")
     page.wait_for_function("window.GrimoireWorkspace.section === 'hotes'")
     page.wait_for_selector("#canvas[aria-busy='false']", timeout=30_000)
     page.wait_for_selector(".cf-wrap table.tbl tbody tr", timeout=30_000)
@@ -103,10 +103,12 @@ def _open_configuration(page: Page, payloads: dict[str, dict[str, Any]]) -> None
 def test_les_rubriques_sont_verticales_avec_leurs_comptes(cockpit_workspace: Page, payloads: dict[str, dict[str, Any]]) -> None:
     page = cockpit_workspace
     _open_configuration(page, payloads)
-    tabs = page.locator("#section-tabs .tab")
+    # Replié, « Avancé » ne montre que la rubrique ouverte par le lien ; déplié, toutes les autres.
+    page.locator("#section-advanced").click()
+    tabs = page.locator("#section-tabs [role='tab']")
     assert [t.locator(".tab-lbl").inner_text() for t in tabs.all()] == [
-        "Agents", "Fichiers", "Blueprints", "Hôtes et hooks", "Fournisseurs", "Modèles autorisés", "Dépenses",
-        "Mandat et pilote", "Projets", "Préférences", "Fonctions en test",
+        "Modèles", "Dépenses", "Apparence", "Agents", "Fichiers", "Parcours", "Outils reliés", "Fournisseurs",
+        "Autonomie", "En test",
     ]
     page.wait_for_selector("#section-tabs [data-count='hotes']")
     assert page.locator("#section-tabs [data-count='hotes']").inner_text() == "8"
@@ -121,7 +123,7 @@ def test_hotes_et_hooks_atterrissage_sans_explorateur(cockpit_workspace: Page, p
     _open_configuration(page, payloads)
     assert page.locator("#panel-explorer").is_hidden()
     title = page.locator(".cf-wrap .space-title")
-    assert title.inner_text() == "Hôtes et hooks"
+    assert title.inner_text() == "Outils reliés"
     assert title.evaluate("e => getComputedStyle(e).fontSize") == "32px"
     sub = page.locator(".cf-wrap .space-sub").inner_text()
     assert sub == "6 appliqués · 1 en essai · 1 en observation"
@@ -160,7 +162,8 @@ def test_les_fournisseurs_sont_dans_le_panneau_de_detail(cockpit_workspace: Page
     names = panel.locator(".cf-prov-name").all_inner_texts()
     assert names == ["anthropic", "local", "openai"]
     assert panel.locator(".cf-prov .badge").all_inner_texts() == ["disponible", "disponible", "désactivé"]
-    assert "grimoire providers status" in panel.inner_text()
+    # La commande équivalente est là, montrée par « Afficher les détails techniques ».
+    assert "grimoire providers status" in panel.text_content()
     assert "Remettre à zéro" not in panel.inner_text()
 
 
@@ -168,6 +171,7 @@ def test_fournisseurs_agents_et_fichiers_ont_leur_rubrique(cockpit_workspace: Pa
     page = cockpit_workspace
     _open_configuration(page, payloads)
 
+    page.locator("#section-advanced").click()
     page.locator("#section-tabs [data-section='fournisseurs']").click()
     page.wait_for_function("window.GrimoireWorkspace.section === 'fournisseurs'")
     page.wait_for_selector(".cf-wrap tbody tr")
@@ -201,7 +205,7 @@ def test_mobile_sans_debordement(browser: Browser, payloads: dict[str, dict[str,
     page = context.new_page()
     try:
         _serve(page, payloads)
-        page.goto(f"{served}/workspace/index.html?project={slug}#configuration", wait_until="domcontentloaded")
+        page.goto(f"{served}/workspace/index.html?project={slug}#configuration/hotes", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
         page.wait_for_selector(".cf-wrap table.tbl tbody tr", timeout=30_000)
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")

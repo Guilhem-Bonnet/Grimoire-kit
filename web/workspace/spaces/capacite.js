@@ -83,7 +83,7 @@ function reservoirLine(r) {
 /** Les réservoirs sains, regroupés sur une seule ligne compacte. */
 function healthyLine(reservoirs) {
   const line = el('div', 'cp-sains');
-  line.append(el('span', 'lbl', 'Réservoirs sains :'));
+  line.append(el('span', 'lbl', 'Places libres :'));
   for (const r of reservoirs) {
     const item = el('span', 'cp-sain');
     item.dataset.reservoir = r.id;
@@ -105,7 +105,7 @@ function quotaChip(quota) {
     if (typeof quota.consomme === 'number') chip.textContent += ` (consommé ≥ ${fmtInt(quota.consomme)})`;
   } else if (quota.mode === 'fini') {
     const used = quota.consomme === null ? 'inconnue' : `≥ ${fmtInt(quota.consomme)}`;
-    chip.textContent = `quota : ${used} / ${fmtInt(quota.plafond)} tokens aujourd'hui`;
+    chip.textContent = `quota : ${used} / ${fmtInt(quota.plafond)} jetons aujourd'hui`;
   } else {
     chip.textContent = 'quota : inconnu';
   }
@@ -124,7 +124,7 @@ function usageBlock(usage) {
   const block = el('div', 'cp-usage');
   block.append(el(
     'span', 'cp-usage-day',
-    `aujourd’hui : ${bound('tokens')}${fmtInt(today.tokens || 0)} tokens · ${bound('usd')}${Number(today.usd || 0).toFixed(2)} USD · ${fmtInt(today.sessions || 0)} session(s)`,
+    `aujourd’hui : ${bound('tokens')}${fmtInt(today.tokens || 0)} jetons · ${bound('usd')}${Number(today.usd || 0).toFixed(2)} USD · ${fmtInt(today.sessions || 0)} session(s)`,
   ));
   const follow = usage.tracking;
   if (follow && (follow.unknown || follow.never_measured)) {
@@ -162,9 +162,10 @@ function queueRow(ligne, famine) {
   if (ligne.verdict === 'defer') row.title = ligne.detail || ligne.raison_libelle || '';
   row.append(el('span', 'cp-rank', String(ligne.rang)));
   const title = el('span', 'cp-title');
-  title.append(el('span', 'cp-id', ligne.task_id));
+  title.append(el('span', 'cp-id tech-only', ligne.task_id));
+  row.title = row.title || ligne.task_id;
   title.append(el('span', 'cp-t', ligne.titre));
-  if (famine.has(ligne.task_id)) title.append(badge('en famine', 'warn', 'différée depuis plus de 24 h'));
+  if (famine.has(ligne.task_id)) title.append(badge('attend depuis longtemps', 'warn', 'différée depuis plus de 24 h'));
   row.append(title);
   row.append(priorityCell(ligne));
   const retry = el('span', 'cp-retry');
@@ -222,10 +223,10 @@ function renderInto(node, data) {
   const actifs = data.wip && typeof data.wip.actifs === 'number' ? data.wip.actifs : null;
   const limite = data.wip ? data.wip.limite : null;
   const strong = el('b', null, actifs === null ? 'inconnue' : fmtInt(actifs));
-  wipText.append(strong, document.createTextNode(
-    ` worker${actifs !== null && actifs > 1 ? 's' : ''} actif${actifs !== null && actifs > 1 ? 's' : ''} sur `
-    + (data.wip && data.wip.etat === 'inconnu' ? 'une limite inconnue' : limite === null ? 'WIP sans limite' : fmtInt(limite)),
-  ));
+  const many = actifs !== null && actifs > 1 ? 's' : '';
+  const bound = data.wip && data.wip.etat === 'inconnu' ? ' sur une limite inconnue'
+    : limite === null ? ', sans limite de travaux en cours' : ` sur ${fmtInt(limite)}`;
+  wipText.append(strong, document.createTextNode(` worker${many} actif${many}${bound}`));
   if (data.wip && data.wip.detail) wipText.title = data.wip.detail;
   head.append(wipText, quotaChip(data.quota || { mode: 'inconnu' }));
   for (const label of data.pause || []) head.append(badge(`pause : ${label}`, 'warn'));
@@ -244,7 +245,7 @@ function renderInto(node, data) {
 
   // ── La file, info reine : l'ordre réel d'admission, groupé par raison ──────
   if (!data.ledger) {
-    node.append(el('p', 'cp-empty', 'Aucun ledger de mission ici — la file d’admission n’existe pas.'));
+    node.append(el('p', 'cp-empty', 'Aucune liste de tâches ici : aucune tâche en attente de lancement.'));
     return;
   }
   const file = data.file || [];
@@ -253,7 +254,7 @@ function renderInto(node, data) {
   } else {
     const list = el('div', 'cp-file');
     list.setAttribute('role', 'region');
-    list.setAttribute('aria-label', 'File d’admission des tâches prêtes');
+    list.setAttribute('aria-label', 'Tâches prêtes, en attente de lancement');
     list.append(queueGroups(file, new Set(data.famine || [])));
     const exclues = data.exclues || [];
     if (exclues.length) {

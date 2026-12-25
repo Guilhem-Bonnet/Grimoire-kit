@@ -263,7 +263,7 @@ def test_sans_agent_d_hote_le_geste_est_refuse_et_la_lecture_le_dit(
     project: Path, fake: _Fake, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(workspace_chat, "chat_mode", lambda root=None: ("kanban", (), "hôte non installé : le chat écrit dans le kanban"))
-    with pytest.raises(ValueError, match="aucun agent d'hôte"):
+    with pytest.raises(ValueError, match="aucun agent disponible dans ton outil"):
         asst.act(project, "un", {"geste": "demarrer"})
     view = asst.entretien_view(project, "un")
     assert view["agent"]["available"] is False and "non installé" in view["agent"]["reason"]

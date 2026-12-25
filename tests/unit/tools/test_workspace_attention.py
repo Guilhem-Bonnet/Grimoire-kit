@@ -16,6 +16,7 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -341,7 +342,7 @@ class TestUnreadableProject:
             (wa.UNREADABLE, f"dossier introuvable : {fleet['root'] / 'n-existe-pas'}")
         ]
         assert [i["kind"] for i in delta] == [wa.UNREADABLE]
-        assert delta[0]["reason"].startswith("ledger illisible : ")
+        assert delta[0]["reason"].startswith("liste des tâches illisible : ")
         rows = {p["slug"]: p for p in view["projects"]}
         assert set(rows) == {"projet-a", "projet-b", "projet-c", "projet-d"}
         assert rows["projet-c"]["state"] == rows["projet-d"]["state"] == "unreadable"
@@ -597,3 +598,54 @@ class TestConsignesDesTachesFinies:
         acks = [e for e in service.ledger.list_events(tid) if e.event_type == "task.directive_acknowledged"]
         assert len(acks) == 3
         assert {e.payload["reason"] for e in acks} == {"tâche close"}
+
+
+# ── Les phrases de la file, en mots courants ────────────────────────────────
+
+
+def test_les_phrases_d_une_tache_se_disent_en_mots_courants(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Contrôle illisible, consigne non lue, exigences sans validation : ce que la personne lit."""
+    from grimoire.missions import requirement_gate
+
+    root = tmp_path / "mots"
+    service = TaskService(root)
+    review = _task(service, "Revue illisible")
+    service.transition(review, TaskState.NEEDS_VERIFICATION, "agent-a")
+    directive = _task(service, "Consigne en attente")
+    service.comment(directive, "Passe d'abord par les tests.", "guilhem", kind="directive", origin=ORIGIN_HUMAN)
+
+    def _illisible(*_args: Any, **_kwargs: Any) -> GateVerdict:
+        raise ValueError("grille absente")
+
+    monkeypatch.setattr(TaskService, "gate", _illisible)
+    monkeypatch.setattr(requirement_gate, "gate_mode", lambda *_a, **_k: SimpleNamespace(declared=True))
+    monkeypatch.setattr(
+        requirement_gate, "pending_review",
+        lambda *_a, **_k: {"unvalidated": [review], "questions": [], "postmortem": []},
+    )
+
+    from grimoire.missions import breaker
+
+    monkeypatch.setattr(breaker, "read_breaker", lambda _root: SimpleNamespace(open=True, opened_at="", reason="", source=""))
+
+    reasons = " | ".join(f"{item['title']} : {item['reason']}" for item in _items(wa.attention_view(root)))
+
+    assert "verdict du contrôle illisible : grille absente" in reasons
+    assert "1 consigne en attente de lecture par la session" in reasons
+    assert "sans exigence validée côté métier" in reasons
+    assert "lancements bloqués après trop d'échecs" in reasons
+
+
+def test_une_lecture_impossible_du_blocage_des_lancements_se_dit_sans_jargon(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from grimoire.missions import breaker
+
+    def _illisible(_root: Path) -> None:
+        raise OSError("fichier illisible")
+
+    root = tmp_path / "bloque"
+    _task(TaskService(root), "Une tâche")
+    monkeypatch.setattr(breaker, "read_breaker", _illisible)
+
+    titles = [item["title"] for item in _items(wa.attention_view(root))]
+
+    assert "blocage des lancements illisible" in titles

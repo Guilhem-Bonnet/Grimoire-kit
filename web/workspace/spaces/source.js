@@ -363,7 +363,7 @@ function readOnlyBanner(ctx, root, entry) {
   } else if (entry.tier === 'projections') {
     banner.dataset.term = 'projection';
     banner.dataset.kind = 'projection';
-    text.append('Projection régénérée depuis le kit pour un hôte : une modification ici serait perdue à la prochaine projection.');
+    text.append('Projection régénérée depuis le kit pour un outil : une modification ici serait perdue à la prochaine projection.');
   } else {
     banner.dataset.term = 'kit';
     banner.dataset.kind = 'generated';

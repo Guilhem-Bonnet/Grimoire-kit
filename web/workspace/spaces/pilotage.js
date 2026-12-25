@@ -144,9 +144,9 @@ function callFor(gesture, slug, state) {
 function dialogOptions(gesture, state, name) {
   const titles = {
     drain: `Mettre « ${name} » en pause`, hold: `Arrêter net « ${name} »`, resume: `Reprendre « ${name} »`,
-    reset: 'Refermer le disjoncteur', trip: 'Ouvrir le disjoncteur',
+    reset: 'Autoriser de nouveau les lancements', trip: 'Bloquer les lancements',
   };
-  const labels = { drain: 'Mettre en pause', hold: 'Arrêter net', resume: 'Reprendre', reset: 'Refermer', trip: 'Ouvrir' };
+  const labels = { drain: 'Mettre en pause', hold: 'Arrêter net', resume: 'Reprendre', reset: 'Autoriser', trip: 'Bloquer' };
   const asksReason = gesture === 'drain' || gesture === 'hold' || gesture === 'trip';
   return {
     title: titles[gesture], lines: confirmLines(gesture, state, name), confirmLabel: labels[gesture],
@@ -185,9 +185,9 @@ function rolesLine(roles) {
 
 function timerLine(timer) {
   if (!timer) return null;
-  if (!timer.installed) return 'Minuteur du tick : absent — sans lui, rien ne reprend tout seul.';
-  const every = timer.interval_minutes ? `toutes les ${timer.interval_minutes} min` : 'période non lue';
-  return `Minuteur du tick : posé, ${every} · dernier tick : non consigné par le kit`;
+  if (!timer.installed) return 'Rien ne se lance tout seul.';
+  const every = timer.interval_minutes ? `toutes les ${timer.interval_minutes} minutes` : 'période non lue';
+  return `Des tâches se lancent toutes seules (${every}).`;
 }
 
 function renderInto(node, ctx, slug, name, state, onChange, keeper) {
@@ -237,7 +237,7 @@ function renderInto(node, ctx, slug, name, state, onChange, keeper) {
   const facts = el('ul', 'pi-facts');
   for (const text of [timerLine(state.timer), rolesLine(state.roles)]) if (text) facts.append(el('li', null, text));
   if (state.breaker && !state.breaker.open && state.breaker.failures) {
-    facts.append(el('li', null, `Disjoncteur fermé : ${state.breaker.failures}/${state.breaker.threshold} échec(s) consécutif(s).`));
+    facts.append(el('li', null, `Lancements autorisés : ${state.breaker.failures} échec(s) de suite sur ${state.breaker.threshold}.`));
   }
   node.append(facts);
 }
@@ -353,7 +353,7 @@ function machineRow(ctx, view, anchor, onChange) {
         ? await runGesture(
           {
             title: 'Reprendre toute la machine',
-            lines: [`Cette pause est ${pauseMeta(flag)}. La lever rend l’admission à tous les projets.`], confirmLabel: 'Reprendre',
+            lines: [`Cette pause est ${pauseMeta(flag)}. La lever permet de nouveau les lancements dans tous les projets.`], confirmLabel: 'Reprendre',
           },
           (a) => api.pilotageGesture('machine/resume', anchor, {}, a.key),
         )

@@ -187,7 +187,7 @@ def session_feed(project_root: Path, session_id: str, *, limit: int = FEED_LIMIT
         "logs_command": logs_command(host, session_id),
         "entries": entries[-limit:],
         "total": len(entries),
-        "note": "" if held else "aucun claim ne rattache cette session : le ledger ne raconte rien d'elle",
+        "note": "" if held else "aucun claim ne rattache cette session : le journal ne raconte rien d'elle",
     }
 
 

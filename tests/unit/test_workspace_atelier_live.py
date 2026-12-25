@@ -301,7 +301,7 @@ def test_without_a_declared_moa_nothing_is_ready(project: Path) -> None:
     (project / "project-context.yaml").write_text(yaml.safe_dump({"project": {"name": "p"}}), encoding="utf-8")
     wa.set_atelier(project, True)
     preview = _get(project, slug, "decoupage")
-    assert preview["ready"] is False and "aucune MOA" in preview["blocked_by"][0]["reason"]
+    assert preview["ready"] is False and "personne n'est déclaré côté métier" in preview["blocked_by"][0]["reason"]
     assert _get(project, slug, "trace")["moa"]["declared"] is False
 
 

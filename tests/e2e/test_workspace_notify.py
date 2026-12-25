@@ -102,6 +102,8 @@ def _open(browser: Browser, url: str, *, permission: str = "default", width: int
     page = context.new_page()
     page.add_init_script(f"window.__permission = {json.dumps(permission)};")
     page.add_init_script(_INIT)
+    # L'interrupteur de la barre du bas : montré par « Afficher les détails techniques ».
+    page.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")
     page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     return page

@@ -506,7 +506,7 @@ pris jusqu'à `task.ci_finished` ou `capacity.released`, tant que la tâche est 
 La clôture, l'annulation, l'échec ou le retour à `ready` le rendent. Si la fin des checks
 n'est pas observable, le créneau reste pris et visible dans `queue plan` jusqu'à `queue release`.
 
-**La régler** : dans le cockpit, page **Configuration › Dépenses** (consommation du jour, choix de la limite, clé de
+**La régler** : dans le cockpit, page **Réglages › Dépenses** (consommation du jour, choix de la limite, clé de
 contrôle). Le fichier `capacity.yaml` reste la source ; la page y écrit `quota.tokens_per_day`
 sans perdre les commentaires ni les autres réglages (la mise en forme peut changer).
 
@@ -556,7 +556,7 @@ coupé en deux est réparti au prorata des jetons.
 jour n'a pas de chiffre, le défaut est `refuse` (sens fermé : `Defer(unknown)` en autonome), sauf si le connu seul
 atteint déjà le plafond (`Defer(quota)`). `count_known` ne compte que le connu : un réglage explicite du projet, à
 choisir en sachant que le plafond réel peut alors être dépassé. Le plafond lui-même se règle d'abord sur la page
-**Configuration › Dépenses**, `on_unknown` dans le fichier seulement.
+**Réglages › Dépenses**, `on_unknown` dans le fichier seulement.
 
 ```yaml
 quota:
@@ -629,7 +629,7 @@ usage_rules[3] (casse) ignorée : scope doit valoir task | project | day, pas 'n
 ```
 
 **Qui peut changer quoi** : aucun outil MCP ni aucune commande de la console du cockpit n'écrit `capacity.yaml` ni
-`quota.consumed`. Dans le cockpit, la limite par jour se règle sur **Configuration › Dépenses** : la page demande la clé
+`quota.consumed`. Dans le cockpit, la limite par jour se règle sur **Réglages › Dépenses** : la page demande la clé
 de contrôle et n'écrit que `quota.tokens_per_day`. La fiche Capacité affiche la consommation du jour et les règles, en
 lecture seule.
 

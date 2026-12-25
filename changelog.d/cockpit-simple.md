@@ -1,0 +1,2 @@
+- feat(cockpit): des mots courants et les réglages rangés : « Projets », « Mémoire » et « Réglages » remplacent « Flotte », « Savoir » et « Configuration », les réglages d'expert sont sous « Avancé » ; aucune fonction retirée, les anciens liens marchent toujours
+- feat(cockpit): les commandes, les numéros de tâche et la barre du bas sont cachés par défaut ; pour retrouver l'affichage d'avant, coche « Afficher les détails techniques » dans Réglages > Apparence

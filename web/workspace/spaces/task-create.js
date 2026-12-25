@@ -34,8 +34,8 @@ function el(tag, className, text, attrs) {
 
 /** Pourquoi le cockpit refuse ici d'ouvrir une tâche, ou `''` s'il le peut. */
 export function newTaskBlockedReason(ctx, portfolio) {
-  if (portfolio) return 'Choisis un projet dans la portée : une tâche s’ouvre dans un projet, pas dans tous.';
-  if (ctx.host.readOnly) return 'Lecture seule : ce projet n’est pas enrôlé dans ce cockpit, ou son dossier a disparu.';
+  if (portfolio) return 'Choisis un projet (en haut) : une tâche s’ouvre dans un projet, pas dans tous.';
+  if (ctx.host.readOnly) return 'Lecture seule : ce projet n’est pas ajouté à ce cockpit, ou son dossier a disparu.';
   return '';
 }
 
@@ -78,7 +78,8 @@ function form(ctx, onCreated, onChange, columnLabel) {
   const card = el('section', 'tc-card', null, { 'data-role': 'new-task-form', 'aria-label': 'Nouvelle tâche' });
   card.append(
     el('h3', null, 'Nouvelle tâche'),
-    el('p', 'tc-sub', `Dans ${ctx.host.project || 'ce projet'}, en « Proposée ». Même entrée que grimoire task add.`),
+    el('p', 'tc-sub', `Dans ${ctx.scope.name}, en « Proposée ».`),
+    el('p', 'tc-sub tech-only', 'Même entrée que grimoire task add.'),
   );
   const body = el('form', 'tc-form', null, { novalidate: '' });
   const field = (label, hint, control) => {

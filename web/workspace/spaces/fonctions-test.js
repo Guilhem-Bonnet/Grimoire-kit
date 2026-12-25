@@ -21,14 +21,14 @@ function el(tag, className, text, attrs) {
 const FEATURES = [
   {
     name: 'atelier', title: 'Atelier de spec', action: 'Activer l’Atelier', reload: true,
-    scope: 'Portée : ce projet seulement (réglage du projet).',
+    scope: 'Concerne : ce projet seulement (réglage du projet).',
     note: 'L’Atelier sert à cadrer un projet avant de le construire : brief, brainstorm, compréhension, '
       + 'exigences et cahier des charges, en chantiers que tu relis et corriges bloc par bloc. '
       + 'Il est en test : aucune tâche n’est lancée, et tu peux l’éteindre à tout moment.',
   },
   {
     name: 'mascotte', title: 'Mascotte', action: 'Activer la mascotte', reload: false,
-    scope: 'Portée : toute cette machine, tous les projets et la vue « Tous les projets ». L’éteindre l’éteint partout ; '
+    scope: 'Concerne : toute cette machine, tous les projets et la vue « Tous les projets ». L’éteindre l’éteint partout ; '
       + 'tu la règles d’ici, quel que soit le projet ouvert (un ancien réglage posé dans un seul projet est repris).',
     where: 'Où : un petit bouton en bas à droite du cockpit, sur toutes les pages, qui ouvre la page « Assistant » ; la '
       + 'mascotte elle-même se dessine dans l’assistant de l’Atelier.',

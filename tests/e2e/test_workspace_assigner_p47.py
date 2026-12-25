@@ -185,7 +185,7 @@ def test_le_panneau_rend_le_plan_de_la_vraie_route(page: Page, p47_project: Path
     # Titre et sous-titre de la maquette (artboard Plan, panneau de droite).
     expect(panel.locator("h4").first).to_have_text("Assigner une session")
     expect(panel.locator(".ex-assign-sub")).to_contain_text(
-        "Tu lances, la session travaille dans son worktree, elle finit par une PR que tu fusionnes."
+        "Tu lances, la session travaille dans sa copie de travail, elle finit par une PR que tu fusionnes."
     )
 
     # Modèle : la valeur et « classe V…, justification » viennent du payload.

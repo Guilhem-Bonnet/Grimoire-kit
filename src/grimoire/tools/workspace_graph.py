@@ -167,14 +167,14 @@ def _collect_tasks(project_root: Path, out: _Builder, sources: dict[str, Any]) -
     try:
         service = TaskService(project_root.resolve())
         if not service.has_ledger:
-            sources["taches"] = {"count": 0, "reason": "aucun Mission Ledger"}
+            sources["taches"] = {"count": 0, "reason": "aucune liste de tâches"}
             return links
         for task in service.list_tasks(None, None):
             out.node(f"t:{task.id}", "tache", f"{task.id} — {task.title}", board_status_of(task.status), task.id)
             for dep in task.dependencies:
                 links.append((f"t:{task.id}", f"t:{dep.target}", "depend"))
     except Exception as exc:
-        sources["taches"] = {"count": len(out.kind) - before, "reason": f"ledger illisible : {exc}"}
+        sources["taches"] = {"count": len(out.kind) - before, "reason": f"liste des tâches illisible : {exc}"}
         return links
     sources["taches"] = {"count": len(out.kind) - before, "reason": None}
     return links

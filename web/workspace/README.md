@@ -3,8 +3,9 @@
 Squelette de la refonte décrite par
 [`web/DESIGN-SPEC-workspace-2026-09.md`](../DESIGN-SPEC-workspace-2026-09.md).
 Ce dossier contient **la coque et rien d'autre**. Depuis P31, la coque tient
-**six espaces** — Assistant, À traiter, Travail, Flotte, la mémoire (son nom n'est
-écrit que dans `glossary.js`, `FOURTH_SPACE`) et Configuration. Chaque espace a une ou
+**six espaces** — Assistant, À traiter, Travail, Projets, la mémoire (son nom n'est
+écrit que dans `glossary.js`, `FOURTH_SPACE`) et Réglages. Les identifiants d'espace
+(`flotte`, `savoir`, `configuration`) et les liens n'ont pas changé, seuls les noms. Chaque espace a une ou
 plusieurs **rubriques**, et chaque rubrique monte un module de `spaces/` :
 
 | Espace | Rubriques → module |
@@ -12,9 +13,19 @@ plusieurs **rubriques**, et chaque rubrique monte un module de `spaces/` :
 | Assistant (⌘1, accueil) | Assistant → `assistant.js` (voir « L'assistant » plus bas) |
 | À traiter (⌘2) | À traiter → `a-traiter.js` |
 | Travail (⌘3) | Tâches → `executer.js` |
-| Flotte (⌘4) | Flotte → `piloter.js` (table en portée « Tous les projets », fiche en portée projet) |
-| Mémoire (⌘5) | Mémoire → `memoire.js`, Journal → `observer.js` |
-| Configuration (⌘6) | Fichiers → `source.js`, Blueprints → `concevoir.js`, Préférences (rendue par la coque) |
+| Projets (⌘4) | Vue d'ensemble → `piloter.js` (table avec « Tous les projets », fiche sur un projet), En direct → `fils.js`, Ajouter ou retirer → `registre.js` |
+| Mémoire (⌘5) | Recherche → `memoire.js`, Santé → `sante.js`, Rappel, Carte 3D, Journal → `observer.js` |
+| Réglages (⌘6) | Modèles (rubrique d'arrivée), Dépenses, Apparence (rendue par la coque) ; puis le groupe « Avancé » : Agents, Fichiers, Parcours, Outils reliés, Fournisseurs, Autonomie, En test |
+
+**Le groupe « Avancé »** est replié par défaut et retient son état dans le navigateur
+(`grimoire.workspace.advanced-open`). Un lien direct vers l'une de ses rubriques
+l'ouvre et garde son onglet.
+
+**« Afficher les détails techniques »** (Réglages › Apparence, éteint par défaut,
+`grimoire.workspace.technical-details`) montre les commandes équivalentes, les
+numéros de tâche et la barre du bas. Une commande qui est le seul moyen d'avancer
+reste affichée, annoncée par « Dans un terminal, tape : » (`toType` de `shell.js`).
+La logique pure de la navigation est dans `nav_logic.js`.
 
 **Une seule portée** : « Tous les projets » ou un projet, choisie par la puce en
 haut (`#project-chip`, palette réduite aux projets, sans plafond). Plus de zoom
@@ -89,13 +100,13 @@ démonstration dans cette suite, et il ne doit jamais y en avoir.
 | `spaces/concevoir.js` | Toile, zoom, éditeur de graphe, bibliothèque, inspecteur de nœud | lot 3 |
 | `spaces/executer.js` | Board gouverné, portes, carte de tâche, timeline | lot 4 |
 | `spaces/task-create.js` | Travail › « Nouvelle tâche » : titre, critères d'acceptation, description, envoyés à `TaskService.add` (`POST /api/workspace/tasks/add`) ; désactivé avec sa raison hors du projet servi | P35 |
-| `spaces/depenses.js` | Configuration › Dépenses : jetons du jour (jour UTC), qui consomme, limite par jour, arrêt des lancements ; logique pure dans `depenses_logic.js` | — |
-| `spaces/registre.js` | Configuration › Projets : entretien du registre du cockpit (ajouter, scanner un dossier, retirer, purger les entrées mortes), chaque retrait par un aperçu puis une confirmation dans la page ; le dossier d'un projet n'est jamais touché | P35 |
+| `spaces/depenses.js` | Réglages › Dépenses : jetons du jour (jour UTC), qui consomme, limite par jour, arrêt des lancements ; logique pure dans `depenses_logic.js` | — |
+| `spaces/registre.js` | Projets › Ajouter ou retirer : entretien du registre du cockpit (ajouter, scanner un dossier, retirer, purger les entrées mortes), chaque retrait par un aperçu puis une confirmation dans la page ; le dossier d'un projet n'est jamais touché | P35 |
 | `spaces/observer.js` | Runtime : KPI, coût, latence, spans, traces | lot 4 |
 | `spaces/memoire.js` | La recherche d'abord : filtres type, source, projet, date ; détail de l'entrée à droite | P24 |
 | `spaces/memoire-gestes.js` | Correction directe d'une entrée dans son panneau de détail : Corriger (étiquettes, source, fusion, retrait), Marquer remplacée…, historique avec Annuler… ; chaque geste par un aperçu avant/après puis son application (`POST /api/memory`, `action: gesture`) | P34 |
-| `spaces/sante.js` | Savoir › Santé et carte : critères de santé de la mémoire (en échec, réussis, inconnus, chacun avec sa mesure) et file d'hygiène, chaque geste par un aperçu puis sa commande à copier (`/api/workspace/memory/quality`) | P25 |
-| `spaces/donnees.js` | Flotte › Données : les services mémoire de la machine (état parmi huit, version, conteneur, Compose propriétaire, politique de redémarrage), lien vers la console native et « Copier la commande » — rien ne démarre ; matrice « Qui partage quoi » et ce que voit le cockpit (`/api/workspace/data/machine`), importé au clic seulement | P26 |
+| `spaces/sante.js` | Mémoire › Santé : critères de santé de la mémoire (en échec, réussis, inconnus, chacun avec sa mesure) et file d'hygiène, chaque geste par un aperçu puis sa commande à copier (`/api/workspace/memory/quality`) | P25 |
+| `spaces/donnees.js` | Projets › Données : les services mémoire de la machine (état parmi huit, version, conteneur, Compose propriétaire, politique de redémarrage), lien vers la console native et « Copier la commande » — rien ne démarre ; matrice « Qui partage quoi » et ce que voit le cockpit (`/api/workspace/data/machine`), importé au clic seulement | P26 |
 | `spaces/source.js` | Fichiers par étage, éditeur, diff, override, provenance | lot 5 |
 | `spaces/source-editor.js` | IntelliSense de l'éditeur Source (issue 280) : colorisation par recouvrement, gouttière de diagnostics, complétion, infobulle du glossaire au survol ; suggestions par modèle local derrière (issue 280, voie 2) : barre « Suggérer », panneau d'aperçu, lien « Expliquer » sur un diagnostic | lot 5 |
 

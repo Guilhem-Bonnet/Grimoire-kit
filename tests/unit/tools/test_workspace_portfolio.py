@@ -173,7 +173,7 @@ class TestPortfolioTasks:
 
         assert view["tasks"] == []
         assert view["projects"][0]["state"] == "no_ledger"
-        assert "Mission Ledger" in view["projects"][0]["reason"]
+        assert "liste de tâches" in view["projects"][0]["reason"]
 
     def test_un_ledger_illisible_n_interrompt_pas_le_portefeuille(
         self, fleet: dict[str, object], tmp_path: Path

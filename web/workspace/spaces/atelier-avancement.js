@@ -91,7 +91,7 @@ export function waitingBadges(row) {
     out.push(node);
   };
   if (wait.question) add('wait-question', 'Question en cours', 'Une question de l’entretien attend ta réponse');
-  if (wait.a_valider) add('wait-validate', `${plural(wait.a_valider, 'exigence', 'exigences')} à valider`, 'Exigences Must que la MOA n’a pas encore validées, au terminal');
+  if (wait.a_valider) add('wait-validate', `${plural(wait.a_valider, 'exigence', 'exigences')} à valider`, 'Exigences Must pas encore validées côté métier, au terminal');
   if (wait.decoupage) add('wait-split', `${plural(wait.decoupage, 'question', 'questions')} du découpage`, 'Le découpage a posé une question : réponds-y pour débloquer les tâches');
   return out;
 }
@@ -113,7 +113,7 @@ async function copy(text) {
 export function moaHelp(moa, say = () => {}) {
   const how = moa.how || {};
   const box = el('div', 'at-moa', null, { 'data-role': 'moa-help' });
-  box.append(el('p', null, 'Aucune MOA n’est déclarée : personne ne peut valider une exigence.'));
+  box.append(el('p', null, 'Personne n’est déclaré côté métier : personne ne peut valider une exigence.'));
   const where = el('p', 'at-muted');
   where.append('Pose la clé ', el('code', null, how.key || 'governance.roles.moa'), ' dans ', el('code', null, how.file || 'project-context.yaml'), ' (à la racine du projet) :');
   const example = el('pre', 'at-moa-example', null, { 'data-role': 'moa-example' });
@@ -129,7 +129,7 @@ export function moaHelp(moa, say = () => {}) {
 
 /** La consigne de validation : où lancer la commande, et ce que l'écran affichera ensuite. */
 export function validationHelp() {
-  return el('p', 'at-muted', 'Lance cette commande dans un terminal que tu ouvres toi-même, hors de toute session d’agent : elle te demande de confirmer à l’écran (o/N), car valider engage la MOA. Ensuite cet écran passe l’exigence à « validée », avec le nom de la MOA et la date, au prochain pouls ou avec « Actualiser ».', { 'data-role': 'validation-help' });
+  return el('p', 'at-muted', 'Lance cette commande dans un terminal que tu ouvres toi-même, hors de toute session d’agent : elle te demande de confirmer à l’écran (o/N), car valider engage le côté métier. Ensuite cet écran passe l’exigence à « validée », avec le nom de la personne côté métier et la date, au prochain pouls ou avec « Actualiser ».', { 'data-role': 'validation-help' });
 }
 
 /**

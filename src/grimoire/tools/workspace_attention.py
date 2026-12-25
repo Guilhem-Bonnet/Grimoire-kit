@@ -104,7 +104,7 @@ KIT_BEHIND = "kit_behind"
 SERVICE_RESOLVED = "service_resolved"
 #: Une option que le pilote a appliquée sans jugement assumé : hors des sections, dans le bloc « Décisions à revoir ».
 REVIEW_DECISION = "review_decision"
-#: #1342 (M3) : des tâches passées ``ready`` sans exigence validée par la MOA (mode ``warn``), ou des incidents exemptés
+#: #1342 (M3) : des tâches passées ``ready`` sans exigence validée côté métier (mode ``warn``), ou des incidents exemptés
 #: dont l'exigence reste à poser au post-mortem — un item par projet qui déclare une MOA.
 REQUIREMENT_UNVALIDATED = "requirement_unvalidated"
 #: #1342 (M4) : des exigences validées dont toutes les tâches sont livrées, qui attendent la recette de la MOA.
@@ -315,7 +315,9 @@ def _guarded(read: _ProjectRead, source: str, collect: Callable[[], None]) -> No
     try:
         collect()
     except Exception as exc:  # frontière : une source cassée n'éteint pas les autres
-        _item(read, PROBE_FAILED, source, f"{source} illisible", f"{source} illisible : {exc}")
+        # La clé reste (identifiant de l'élément) ; seul le nom affiché est en mots courants.
+        label = "blocage des lancements" if source == "disjoncteur" else source
+        _item(read, PROBE_FAILED, source, f"{label} illisible", f"{label} illisible : {exc}")
 
 
 def _last_events(ledger: Any) -> tuple[dict[str, str], list[Any], list[Any]]:
@@ -489,14 +491,14 @@ def _requirement_item(read: _ProjectRead, service: Any, tasks: list[Any]) -> Non
         return
     parts = []
     if unvalidated:
-        parts.append(f"{len(unvalidated)} tâche(s) passée(s) `ready` sans exigence validée par la MOA")
+        parts.append(f"{len(unvalidated)} tâche(s) passée(s) `ready` sans exigence validée côté métier")
     if questions:
         parts.append(f"{len(questions)} question(s) exemptée(s)")
     if postmortem:
         parts.append(f"{len(postmortem)} incident(s) exempté(s), post-mortem dû (aucune exigence rattachée)")
     _item(
         read, REQUIREMENT_UNVALIDATED, "requirements", " ; ".join(parts),
-        "`grimoire cadrage interview`, puis la MOA valide depuis son terminal : `grimoire cadrage approve <exigence>`",
+        "`grimoire cadrage interview`, puis le côté métier valide depuis son terminal : `grimoire cadrage approve <exigence>`",
         stage="validation", task_ids=unvalidated, questions=questions, postmortem=postmortem,
         requirement_keys=_cited_keys(tasks, unvalidated),
     )
@@ -516,7 +518,7 @@ def _recette_item(read: _ProjectRead, service: Any, tasks: list[Any]) -> None:
             read, REQUIREMENT_RECETTE, "suite",
             f"{len(follow_ups)} exigence(s) recettée(s) dont la tâche de suite est à créer : "
             + ", ".join(key for key, _ in follow_ups),
-            f"la MOE crée la suite : `{follow_ups[0][1]}`",
+            f"le côté réalisation crée la suite : `{follow_ups[0][1]}`",
             stage="suite", requirements=[key for key, _ in follow_ups], commands=[cmd for _, cmd in follow_ups],
         )
     if not keys:
@@ -524,7 +526,7 @@ def _recette_item(read: _ProjectRead, service: Any, tasks: list[Any]) -> None:
     _item(
         read, REQUIREMENT_RECETTE, "recette",
         f"{len(keys)} exigence(s) livrée(s) en attente de recette : {', '.join(keys)}",
-        f"la MOA recette depuis son terminal : `grimoire cadrage recette {keys[0]}`",
+        f"le côté métier recette depuis son terminal : `grimoire cadrage recette {keys[0]}`",
         stage="recette", requirements=keys,
     )
 
@@ -541,7 +543,7 @@ def _collect_ledger(read: _ProjectRead, now: datetime, host_probe: SessionProbe 
     read.home_root = service.home_root
     if not service.has_ledger:
         read.row["state"] = "no_ledger"
-        read.row["reason"] = "aucun Mission Ledger"
+        read.row["reason"] = "aucune liste de tâches"
         return
     tasks = service.list_tasks()
     read.tasks = {task.id: {"title": task.title, "status": task.status.value} for task in tasks}
@@ -586,7 +588,7 @@ def _collect_ledger(read: _ProjectRead, now: datetime, host_probe: SessionProbe 
                 with file_memo.view_scope():  # affichage seul : preuves et verdicts relus une fois par fichier immobile
                     verdict = service.gate(task, TaskState.CLOSED)
             except Exception as exc:  # un gate illisible ne laisse pas passer la revue en silence
-                _item(read, REVIEW_BLOCKED, task.id, task.title, f"verdict du gate illisible : {exc}",
+                _item(read, REVIEW_BLOCKED, task.id, task.title, f"verdict du contrôle illisible : {exc}",
                       since=since, task_id=task.id)
             else:
                 if verdict.blocked:
@@ -620,10 +622,10 @@ def _collect_breaker(read: _ProjectRead) -> None:
     if not state.open:
         return
     opened = f" depuis le {state.opened_at}" if state.opened_at else ""
-    _item(read, BREAKER, "breaker", "disjoncteur ouvert — aucune session n'est lancée",
+    _item(read, BREAKER, "breaker", "lancements bloqués après trop d'échecs — aucune session n'est lancée",
           f"{state.reason or 'raison inconnue'}{opened}",
           since=state.opened_at or None,
-          gesture={"command": "grimoire orchestrate breaker reset", "note": "Refermer le disjoncteur (geste humain)"},
+          gesture={"command": "grimoire orchestrate breaker reset", "note": "Autoriser de nouveau les lancements (geste humain)"},
           source=state.source or "inconnu")
 
 
@@ -794,7 +796,7 @@ def _read_project(
         _collect_ledger(read, now, host_probe)
     except Exception as exc:  # frontière : un ledger abîmé n'efface ni le projet ni les autres sources
         read.row["state"] = "unreadable"
-        read.row["reason"] = f"ledger illisible : {exc}"
+        read.row["reason"] = f"liste des tâches illisible : {exc}"
         _item(read, UNREADABLE, "ledger", "projet illisible", read.row["reason"])
     _guarded(read, "disjoncteur", lambda: _collect_breaker(read))
     if not read.activity and _live_journal(read.root, now):

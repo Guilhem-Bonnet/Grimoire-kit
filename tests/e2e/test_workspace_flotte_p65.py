@@ -101,7 +101,7 @@ def _settled_names(page: Page, expected: list[str]) -> list[str]:
 def test_en_tete_titre_comptes_reels_et_formule(page: Page, served_inbox: dict[str, str]) -> None:
     _open(page, served_inbox)
     title = page.locator(".pl-fleet .space-title")
-    assert title.inner_text() == "Flotte"
+    assert title.inner_text() == "Projets"
     assert title.evaluate("e => getComputedStyle(e).fontSize") == "32px"
     sub = page.locator(".pl-fleet .space-sub").inner_text()
     # Quatre projets au registre ; trois demandent une action (Atelier Nord, Studio Pixel, Banc d'essai).
@@ -110,7 +110,7 @@ def test_en_tete_titre_comptes_reels_et_formule(page: Page, served_inbox: dict[s
     assert page.locator(".pl-fleet .pl-formula").inner_text().replace("\n", "").strip() == "›grimoire cockpit list"
     # Les gestes existants restent là.
     assert page.get_by_role("button", name="Nouveau projet").is_visible()
-    assert page.get_by_role("button", name="Rafraîchir la flotte").is_visible()
+    assert page.get_by_role("button", name="Rafraîchir les projets").is_visible()
 
 
 def test_la_table_porte_projet_chemin_attention_kit_sessions_dernier_signe(page: Page, served_inbox: dict[str, str]) -> None:

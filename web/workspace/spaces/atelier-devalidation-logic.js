@@ -68,7 +68,7 @@ function dayText(iso) {
 /** La phrase de la confirmation pour une exigence validée : qui, quand, ce que la modification coûte. */
 export function confirmLine(item) {
   const day = dayText(item.at);
-  return `${item.req} est validée par ${item.by || 'la MOA'}${day ? ` le ${day}` : ''}. La modifier annule cette validation : il faudra la revalider.`;
+  return `${item.req} est validée par ${item.by || 'le côté métier'}${day ? ` le ${day}` : ''}. La modifier annule cette validation : il faudra la revalider.`;
 }
 
 /** La notification d'après l'enregistrement : la validation est défaite, voici la commande. */

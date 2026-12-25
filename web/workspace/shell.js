@@ -59,6 +59,7 @@ import glossary, { FOURTH_SPACE } from './glossary.js';
 import { agoText, createLive, refreshSince } from './live.js';
 import { elsewhere, factsOf, watchSessions } from './assistant/session.js';
 import { publish } from './mascotte_bus.js';
+import { advancedOpen, fitLevel, resolveSection as resolveIn, setAdvancedOpen, setTechnical, technicalPref, visibleSections } from './nav_logic.js';
 import { createNotify } from './notify.js';
 import { createAutopilot } from './autopilot.js';
 import { focusForPref, focusStep, readWidthPref, writeWidthPref } from './spaces/atelier-layout-logic.js';
@@ -87,48 +88,47 @@ const SPACES = [
   { id: 'travail', label: 'Travail', icon: 'i-space-travail', term: 'tache',
     sections: [{ id: 'travail', module: 'executer', label: 'Tâches',
       skeleton: (p) => (['liste', 'sessions', 'timeline', 'decisions'].includes(p.view) ? 'table' : 'board') }] },
-  { id: 'flotte', label: 'Flotte', icon: 'i-space-flotte', term: 'flotte',
+  { id: 'flotte', label: 'Projets', icon: 'i-space-flotte', term: 'flotte',
     sections: [
-      { id: 'flotte', module: 'piloter', label: 'Flotte',
+      { id: 'flotte', module: 'piloter', label: 'Vue d\'ensemble',
         skeleton: () => (host.kind === 'cockpit' && scope.all ? 'table' : 'kpi') },
-      // Lot B (2026-11-12) : la Flotte en direct, en fils (artboard
+      // Lot B (2026-11-12) : tous les projets en direct, en fils (artboard
       // « Proposition A : Tissage »). Données : `GET fleet/live` du lot A.
       { id: 'en-direct', module: 'fils', label: 'En direct', skeleton: 'lines' },
+      // Le registre des projets du cockpit (P35) : ajouter, scanner, retirer, purger. Sans compte
+      // sur l'onglet : il serait lu une fois par portée, donc faux dès le premier retrait.
+      { id: 'projets', module: 'registre', label: 'Ajouter ou retirer', skeleton: 'table' },
     ] },
   { id: FOURTH_SPACE.id, label: FOURTH_SPACE.label, icon: FOURTH_SPACE.icon, term: 'memoire',
     // Entrée par la Recherche (P24) ; la Santé (P25) est la vue voisine.
     landing: 'memoire',
     sections: [
-      { id: 'sante', module: 'sante', label: 'Santé et carte', skeleton: 'kpi' },
       { id: 'memoire', module: 'memoire', label: 'Recherche', skeleton: 'results' },
+      { id: 'sante', module: 'sante', label: 'Santé', skeleton: 'kpi' },
       // Le reçu de rappel (P27) : ce que la mémoire a servi aux agents, rejouable.
       { id: 'rappel', module: 'rappel', label: 'Rappel', skeleton: 'results' },
       // La carte 3D (P81) : tout le graphe du projet, rendu sur le GPU.
       { id: 'carte', module: 'carte', label: 'Carte 3D', skeleton: 'kpi' },
       { id: 'journal', module: 'observer', label: 'Journal', skeleton: 'table' },
     ] },
-  { id: 'configuration', label: 'Configuration', icon: 'i-space-configuration', term: 'configuration',
-    // Atterrit sur « Hôtes et hooks » (maquette Configuration) : l'arbre de
-    // fichiers est une rubrique parmi d'autres, pas l'écran d'arrivée.
-    landing: 'hotes',
+  { id: 'configuration', label: 'Réglages', icon: 'i-space-configuration', term: 'configuration',
+    // On arrive sur « Modèles » ; `advanced` range une rubrique dans le groupe « Avancé », replié par défaut.
+    landing: 'modeles',
     sections: [
-      { id: 'agents', module: 'configurer', label: 'Agents', skeleton: 'table', count: (api) => api.agents().then((d) => (d.agents || []).length) },
-      { id: 'fichiers', module: 'source', label: 'Fichiers' },
-      { id: 'blueprints', module: 'concevoir', label: 'Blueprints', count: (api) => api.blueprintContainers().then((d) => d.count) },
-      { id: 'hotes', module: 'configurer', label: 'Hôtes et hooks', skeleton: 'table', count: (api) => api.hooks().then((d) => d.total) },
-      { id: 'fournisseurs', module: 'configurer', label: 'Fournisseurs' },
       // Épique #1477, lot B1 : quels modèles Grimoire a le droit d'utiliser directement, par usage.
-      { id: 'modeles', module: 'modeles-autorises', label: 'Modèles autorisés' },
+      { id: 'modeles', module: 'modeles-autorises', label: 'Modèles' },
       { id: 'depenses', module: 'depenses', label: 'Dépenses' },
-      // Lot 3 du cockpit multi-projet : mandat et pilote du projet de la portée,
-      // y compris un autre projet enrôlé que celui d'ouverture.
-      { id: 'mandat', module: 'configurer', label: 'Mandat et pilote' },
-      // Le registre des projets du cockpit (P35) : ajouter, scanner, retirer, purger. Sans compte
-      // sur l'onglet : il serait lu une fois par portée, donc faux dès le premier retrait.
-      { id: 'projets', module: 'registre', label: 'Projets', skeleton: 'table' },
-      { id: 'preferences', module: null, label: 'Préférences' },
+      { id: 'preferences', module: null, label: 'Apparence' },
+      { id: 'agents', module: 'configurer', label: 'Agents', advanced: true, skeleton: 'table', count: (api) => api.agents().then((d) => (d.agents || []).length) },
+      { id: 'fichiers', module: 'source', label: 'Fichiers', advanced: true },
+      { id: 'blueprints', module: 'concevoir', label: 'Parcours', advanced: true, count: (api) => api.blueprintContainers().then((d) => d.count) },
+      { id: 'hotes', module: 'configurer', label: 'Outils reliés', advanced: true, skeleton: 'table', count: (api) => api.hooks().then((d) => d.total) },
+      { id: 'fournisseurs', module: 'configurer', label: 'Fournisseurs', advanced: true },
+      // Lot 3 du cockpit multi-projet : mandat et pilote du projet affiché,
+      // y compris un autre projet ajouté au cockpit que celui d'ouverture.
+      { id: 'mandat', module: 'configurer', label: 'Autonomie', advanced: true },
       // Les fonctions en test (drapeaux de projet `cockpit.test_features.*`) : s'allument ici, une par une.
-      { id: 'fonctions-test', module: 'fonctions-test', label: 'Fonctions en test' },
+      { id: 'fonctions-test', module: 'fonctions-test', label: 'En test', advanced: true },
     ] },
 ];
 
@@ -196,15 +196,10 @@ const LEGACY_SECTION = {
   memoire: 'memoire', source: 'fichiers', concevoir: 'blueprints',
 };
 
-/** Espace, rubrique ou ancien identifiant → la rubrique à monter. Un espace
- * rouvre la dernière rubrique vue dans cette session, sinon la première. */
-function resolveSection(target) {
-  const space = SPACES.find((s) => s.id === target);
-  if (space) return SECTIONS.get(lastSection[space.id]) || SECTIONS.get(space.landing) || space.sections[0];
-  return SECTIONS.get(target) || SECTIONS.get(LEGACY_SECTION[target]) || SPACES[0].sections[0];
-}
-
 const lastSection = {};
+
+/** Espace, rubrique ou ancien identifiant → la rubrique à monter (nav_logic.js). */
+const resolveSection = (target) => resolveIn(SPACES, target, lastSection, LEGACY_SECTION);
 
 // Rail : 1 explorateur, 2 bibliothèque, 3 preuves, 4 inspecteur, 5 dock.
 const RAIL = [
@@ -612,7 +607,7 @@ export function setActionStatus(box, message, tone) {
  *  alors `code: 0`), « Refusé » sinon — le serveur a répondu non. */
 export function failureText(error) {
   if (error && error.payload && error.payload.readOnly) {
-    return "Refusé : lecture seule — ce projet n'est pas enrôlé dans le cockpit, ou son dossier a disparu. Enrôlez-le (« grimoire cockpit add ») puis réessayez.";
+    return "Refusé : lecture seule — ce projet n'est pas ajouté au cockpit, ou son dossier a disparu. Ajoutez-le (Projets, « Ajouter ou retirer ») puis réessayez.";
   }
   const message = (error && error.message) || 'motif non communiqué';
   return error && error.code === 0 ? `Échec : ${message}` : `Refusé : ${message}`;
@@ -757,6 +752,11 @@ function resolveTheme(pref) {
 // premier rendu lit la copie non scopée (voir `mirrorPref`) — sinon la page
 // peindrait le thème du système avant de basculer sur le choix mémorisé.
 let hostKnown = false;
+
+/** Le stockage, ou rien : en mode privé strict, lire `window.localStorage` lève à lui seul. */
+function prefStore() {
+  try { return localStorage; } catch { return null; }
+}
 
 function savedPref(key) {
   const own = readState()[key];
@@ -1146,7 +1146,7 @@ function renderEvidencePanel(body, payload, all = false) {
   if (!payload.enrolled) {
     body.append(empty(
       'Preuves',
-      "Ce projet n'a pas encore de standard agentique : aucune tâche, aucune enveloppe, aucun gate à montrer.",
+      "Ce projet n'a pas encore de standard agentique : aucune tâche, aucune enveloppe, aucun contrôle à montrer.",
       'grimoire standard init',
     ));
     return;
@@ -1184,7 +1184,7 @@ function renderEvidencePanel(body, payload, all = false) {
   if (payload.truncated) {
     body.append(mk('p', {
       class: 'ev-note', role: 'status',
-      text: 'Réponse partielle : le calcul des gates a dépassé sa borne de temps.',
+      text: 'Réponse partielle : le calcul des contrôles a dépassé sa borne de temps.',
     }));
   }
   if (terminalCount && !all) {
@@ -1665,7 +1665,7 @@ function dockPlaceholder(id) {
     console: 'Aucune commande lancée. Tape une sous-commande dans le champ « grimoire » ci-dessous ; ` y place le curseur depuis tout l’écran.',
     traces: 'Aucune trace affichée : le Journal et le détail d’une tâche en écrivent ici.',
     timeline: 'Choisis une tâche dans Travail pour voir sa timeline.',
-    problemes: 'Aucun problème affiché : Fichiers et Blueprints écrivent ici leurs diagnostics (grimoire doctor, validation).',
+    problemes: 'Aucun problème affiché : Fichiers et Parcours écrivent ici leurs diagnostics (grimoire doctor, validation).',
   }[id] || '';
 }
 
@@ -1932,7 +1932,9 @@ const docbar = {
     [...crumbBase, ...parts.filter(Boolean)].forEach((part, index, all) => {
       if (index) el.append(Object.assign(document.createElement('span'), { textContent: '›' }));
       const span = document.createElement('span');
-      span.textContent = part;
+      // Une miette peut être `{ label, detail }` : le numéro technique reste au survol.
+      span.textContent = part.label ?? part;
+      if (part.detail) span.title = part.detail;
       if (index === all.length - 1) { span.style.color = 'var(--ink)'; span.style.fontWeight = '500'; }
       el.append(span);
     });
@@ -2019,13 +2021,14 @@ function empty(title, sentence, command, action, { compact = false, art = '' } =
   const paragraph = document.createElement('p');
   paragraph.textContent = sentence;
   block.append(paragraph);
-  if (command) {
-    const code = document.createElement('code');
-    code.textContent = command;
-    block.append(code);
-  }
   const argv = action ? null : consoleArgv(command);
   const resolved = action || (argv ? { label: 'Lancer dans la Console', run: () => runCommand(argv) } : null);
+  // La commande n'est qu'un équivalent quand un bouton fait le geste ; sinon c'est le geste, annoncé.
+  if (command) {
+    const code = mk('code', { text: command });
+    if (resolved) code.className = 'tech-only';
+    block.append(resolved ? code : toType(code));
+  }
   if (resolved) {
     const button = mk('button', { type: 'button', class: 'btn', 'data-empty-action': '', text: resolved.label });
     button.addEventListener('click', () => resolved.run());
@@ -2163,7 +2166,7 @@ function buildSpaces() {
     nav.append(button);
   });
   bindTablist(nav, { activate: 'manual' });
-  bindTablist($('section-tabs'), { activate: 'manual' });
+  fitAppbar();
 }
 
 /** Ce que l'assistant fait pendant qu'on est sur une autre page, écrit sur son onglet. */
@@ -2198,20 +2201,48 @@ function fillSectionCount(item, button) {
   sectionCounts.get(item.id).then(show);
 }
 
+function sectionTab(item) {
+  const button = tabButton(item.id, item.label);
+  button.id = `tab-section-${item.id}`;
+  button.dataset.section = item.id;
+  button.addEventListener('click', () => goto(item.id));
+  if (item.count) fillSectionCount(item, button);
+  return button;
+}
+
+/** Une liste d'onglets par groupe : le bouton « Avancé », entre les deux, n'est pas un onglet. */
+function sectionGroup(id, label, items) {
+  const group = mk('div', { class: 'section-group', id, role: 'tablist', 'aria-label': label });
+  group.append(...items.map(sectionTab));
+  bindTablist(group, { activate: 'manual' });
+  return group;
+}
+
 function renderSectionTabs(space, section) {
   const list = $('section-tabs');
   list.replaceChildren();
   list.hidden = space.sections.length < 2;
   if (list.hidden) return;
-  for (const item of space.sections) {
-    const button = tabButton(item.id, item.label);
-    button.id = `tab-section-${item.id}`;
-    button.dataset.section = item.id;
-    button.addEventListener('click', () => goto(item.id));
-    list.append(button);
-    if (item.count) fillSectionCount(item, button);
+  const open = advancedOpen(prefStore());
+  const shown = visibleSections(space.sections, open, section.id);
+  list.append(sectionGroup('section-group', 'Rubriques', shown.filter((s) => !s.advanced)));
+  if (space.sections.some((s) => s.advanced)) {
+    const toggle = mk('button', { type: 'button', id: 'section-advanced', class: 'tab section-advanced',
+      'aria-expanded': String(open), 'aria-controls': 'section-group-advanced' },
+    mk('span', { class: 'tab-lbl', text: 'Avancé' }), mk('span', { class: 'chevron', 'aria-hidden': 'true' }));
+    toggle.addEventListener('click', () => {
+      setAdvancedOpen(prefStore(), !open);
+      renderSectionTabs(space, section);
+      $('section-advanced').focus();
+    });
+    list.append(toggle, sectionGroup('section-group-advanced', 'Rubriques avancées', shown.filter((s) => s.advanced)));
   }
   markSelectedTab(list, list.querySelector(`[data-section="${section.id}"]`));
+  // Chaque groupe garde un onglet atteignable par Tab, même sans la sélection.
+  for (const group of list.querySelectorAll('.section-group')) {
+    const tabs = [...group.querySelectorAll('[role="tab"]')];
+    if (tabs.length && !tabs.some((tab) => tab.tabIndex === 0)) tabs[0].tabIndex = 0;
+  }
 }
 
 // ── Lien profond : l'URL dit la portée, l'espace et l'élément ───────────────
@@ -2358,6 +2389,7 @@ async function goto(id, params, { fromUrl = false } = {}) {
   // Repli : pas de transition, ou le rappel n'est pas allé au bout.
   if (!swapped) swapShell();
   crumbBase = [scopeName(), space.label, ...(space.sections.length > 1 ? [section.label] : [])];
+  $('page-live').textContent = `Page ${[space.label, ...(space.sections.length > 1 ? [section.label] : [])].join(', ')}`;
   docbar.setBreadcrumb([]);
   docbar.setZoom([], null);
   docbar.setViews([], null);
@@ -2441,7 +2473,7 @@ function mountPreferences(canvas, ctx) {
   const contrast = root.dataset.contrast;
   const full = root.dataset.focus === 'on';
   const wrap = mk('div', { class: 'pref-wrap' },
-    spaceHead('Préférences', 'Réglages de cet écran, gardés par projet dans ce navigateur.'),
+    spaceHead('Apparence', 'Réglages de cet écran, gardés dans ce navigateur.'),
     group('Thème', 'Clair, sombre, ou celui du système.',
       choice('Système', 'data-theme-pref', 'system', theme === 'system', () => setThemePref('system')),
       choice('Clair', 'data-theme-pref', 'light', theme === 'light', () => setThemePref('light')),
@@ -2454,9 +2486,74 @@ function mountPreferences(canvas, ctx) {
       choice('Élevé', 'data-contrast-pref', 'high', contrast === 'high', () => setContrast('high'))),
     group('Plein écran', "Donne la toile à tout l'écran : panneaux épinglés et dock s'effacent. ⇧⌘F le bascule de partout.",
       choice('Plein écran', 'data-fullscreen-pref', 'on', full, toggleFocus)),
+    group('Notifications', 'Recevoir une notification du navigateur à chaque nouvelle décision attendue, même onglet masqué.',
+      notifyChoice(ctx)),
+    group('Panneaux', 'Explorateur, détail et console autour de la page. ⇧⌘L les bascule de partout.',
+      choice('Afficher les panneaux', 'data-pref', 'panels', root.dataset.atelier === 'on', toggleAtelier)),
+    technicalGroup(),
   );
   canvas.replaceChildren(wrap);
   ctx.inspector.replaceChildren();
+}
+
+/** Le même interrupteur que la barre du bas (notify.js le tient) : on le clique, on recopie son état. */
+function notifyChoice(ctx) {
+  const source = $('st-notify');
+  const button = mk('button', { type: 'button', 'data-pref': 'notify', text: 'Me prévenir dans le navigateur' });
+  const mirror = () => {
+    button.setAttribute('aria-pressed', source.getAttribute('aria-pressed'));
+    button.disabled = source.disabled;
+  };
+  button.addEventListener('click', () => source.click());
+  const watch = new MutationObserver(mirror);
+  watch.observe(source, { attributes: true });
+  ctx.signal.addEventListener('abort', () => watch.disconnect());
+  mirror();
+  return button;
+}
+
+// ── Détails techniques : commandes, identifiants et barre du bas, à la demande ──
+
+function applyTechnical() {
+  root.dataset.technical = technicalPref(prefStore());
+}
+
+function technicalGroup() {
+  const box = mk('input', { type: 'checkbox', id: 'pref-technical' });
+  box.checked = technicalPref(prefStore()) === 'on';
+  box.addEventListener('change', () => { setTechnical(prefStore(), box.checked); applyTechnical(); });
+  return mk('section', { class: 'pref-group' },
+    mk('h3', { class: 'pref-title', text: 'Détails techniques' }),
+    mk('p', { class: 'space-sub', text: 'Les commandes équivalentes, les numéros de tâche et la barre du bas. Une commande reste visible quand elle est le seul moyen d’avancer.' }),
+    mk('label', { class: 'pref-check', for: 'pref-technical' }, box, mk('span', { text: 'Afficher les détails techniques' })));
+}
+
+/** Une commande qui est le seul moyen d'avancer : annoncée, jamais cachée par la préférence. */
+export function toType(...nodes) {
+  return mk('div', { class: 'to-type' }, mk('p', { class: 'to-type-say', text: 'Dans un terminal, tape :' }), ...nodes);
+}
+
+// ── Barre du haut : rien ne se chevauche, les libellés cèdent quand la place manque ──
+
+let fitting = false;
+
+function fitAppbar() {
+  const bar = $('appbar');
+  const nav = bar.querySelector('.spaces-nav');
+  if (fitting || !nav) return;
+  fitting = true;
+  const level = fitLevel((n) => {
+    bar.dataset.fit = String(n);
+    return nav.scrollWidth <= nav.clientWidth + 0.5 && bar.scrollWidth <= bar.clientWidth + 0.5;
+  });
+  bar.dataset.fit = String(level);
+  fitting = false;
+}
+
+function watchAppbar() {
+  const bar = $('appbar');
+  new ResizeObserver(fitAppbar).observe(bar);
+  new MutationObserver(fitAppbar).observe(bar, { subtree: true, childList: true, characterData: true, attributeFilter: ['hidden', 'aria-selected'] });
 }
 
 // ── Portée : « Tous les projets », ou un projet (P31) ───────────────────────
@@ -2524,12 +2621,12 @@ const scope = {
 function renderScopeChip() {
   $('project-name').textContent = scopeName();
   // P59 : un nom long s'élide dans la puce ; il reste entier au survol.
-  $('project-chip').title = `${scopeName()} — changer de portée : tous les projets ou un seul`;
+  $('project-chip').title = `${scopeName()} — changer de projet affiché : tous les projets ou un seul`;
   // Maquettes : « Tous les projets 11 » — le nombre de projets du registre.
   const count = $('project-count');
   count.hidden = !(host.scopeAll && registry.length);
   count.textContent = String(registry.length);
-  $('project-chip').setAttribute('aria-label', `Portée : ${scopeName()} — changer de portée`);
+  $('project-chip').setAttribute('aria-label', `Projet affiché : ${scopeName()} — changer`);
 }
 
 // Lecture seule (M6) : depuis le lot 1 de l'écriture multi-projets, TOUT
@@ -2541,17 +2638,17 @@ function renderReadOnlyBanner() {
   banner.hidden = !host.readOnly;
   banner.replaceChildren();
   if (!host.readOnly) return;
-  const sentence = "Ce projet n'est pas enrôlé dans ce cockpit, ou son dossier a disparu : il reste en lecture seule.";
+  const sentence = "Ce projet n'est pas ajouté à ce cockpit, ou son dossier a disparu : il reste en lecture seule.";
   const actions = mk('div', { class: 'ro-actions' });
   const path = (projectEntry(host.project) || {}).path || (host.status && host.status.projectRoot);
   if (path && !host.scopeAll) {
     const command = `grimoire cockpit add "${path}"`;
     const copy = mk('button', { type: 'button', class: 'btn', 'data-ro-action': 'copy', text: 'Copier la commande' });
-    copy.title = `Enrôle ce projet dans le cockpit : ${command}`;
+    copy.title = `Ajoute ce projet au cockpit : ${command}`;
     copy.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(command); copy.textContent = 'Commande copiée'; } catch { copy.textContent = 'Copie refusée : recopiez la commande'; }
     });
-    actions.append(mk('code', { class: 'mono', text: command }), copy);
+    actions.append(toType(mk('code', { class: 'mono', text: command })), copy);
   }
   banner.append(
     icon('lock'),
@@ -2950,7 +3047,7 @@ function openPalette(sectionFirst = null, { only = false } = {}) {
   // Deux présentations d'un même composant : la palette ⌘K flotte au centre ;
   // le sélecteur de portée est un menu ancré sous la puce qui l'ouvre.
   palette.dataset.mode = paletteOnly ? 'scope' : 'commands';
-  palette.setAttribute('aria-label', paletteOnly ? 'Choisir la portée' : 'Palette de commandes');
+  palette.setAttribute('aria-label', paletteOnly ? 'Choisir le projet affiché' : 'Palette de commandes');
   $('palette-input').value = '';
   $('palette-input').placeholder = paletteOnly
     ? 'Rechercher un projet ou un dossier…'
@@ -3042,7 +3139,7 @@ function paletteRow(item, index) {
     li.append(item.kind === 'project' ? pathNode(item.hint) : mk('span', { class: 'lbl', text: item.hint }));
     if (item.current) {
       li.setAttribute('aria-current', 'true');
-      li.append(icon('check', 'Portée actuelle'));
+      li.append(icon('check', 'Projet affiché'));
     }
     return li;
   }
@@ -3267,7 +3364,9 @@ function bindShortcuts() {
 
 async function main() {
   applyPreferences();
+  applyTechnical();
   buildSpaces();
+  watchAppbar();
   buildRail();
   buildDock();
   bindResize();

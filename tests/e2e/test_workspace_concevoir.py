@@ -322,11 +322,11 @@ def test_changer_de_blueprint_avec_des_modifications_non_enregistrees_demande_co
     # Revenir au niveau Projet ne relit rien (`setZoom` seul) : aucune
     # confirmation attendue ici. C'est rouvrir un blueprint — même celui-ci —
     # qui relirait le disque et écraserait le brouillon.
-    page.locator("#zoom-seg button", has_text="Blueprints").click()
+    page.locator("#zoom-seg button", has_text="Parcours").click()
     page.locator(f'.cv-card[data-container-id="{bp_id}"]').dblclick()
     page.wait_for_timeout(300)
 
     assert dialog_messages, "rouvrir un blueprint modifié doit demander confirmation avant d'écraser le brouillon"
     # `dismiss()` = Annuler : `zoomToWorkflow` doit s'être arrêté avant son
     # propre `setZoom('workflow')` — le zoom reste sur Blueprints, pas Workflow.
-    assert page.locator("#zoom-seg button[aria-pressed='true']").inner_text().strip() == "Blueprints"
+    assert page.locator("#zoom-seg button[aria-pressed='true']").inner_text().strip() == "Parcours"
