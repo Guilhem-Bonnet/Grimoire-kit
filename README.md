@@ -19,10 +19,14 @@ Grimoire installs into your repository and gives you, for the code you delegate 
 [Version française](README.fr.md)
 
 ```bash
-uv tool install grimoire-kit                   # or: pipx install grimoire-kit
-grimoire init . -y                             # sets up the current repository; starts the complete memory stack if Docker answers
-grimoire standard init . --profile governed    # makes the evidence check blocking
+uv tool install grimoire-kit   # or: pipx install grimoire-kit
+grimoire start                 # in your project folder
 ```
+
+- `uv tool install grimoire-kit` puts the `grimoire` command on your machine.
+- `grimoire start` sets your project up if needed (it asks first) and opens the dashboard on it.
+
+Every other setting is in the [manual](https://guilhem-bonnet.github.io/Grimoire-kit/docs/) (in French).
 
 ## The five tools
 

@@ -395,7 +395,7 @@ def _verdict(proc: subprocess.CompletedProcess[str], cursor_event: str) -> dict[
 def test_shell_refusal_is_a_readable_flat_deny(governed: Path) -> None:
     out = _verdict(_entry(governed, _shell(governed, DESTRUCTIVE)), "beforeShellExecution")
     assert out["permission"] == "deny"
-    assert "recursive/forced delete" in out["user_message"]
+    assert "suppression forcée ou récursive" in out["user_message"]
     assert out["agent_message"] == out["user_message"]
 
 

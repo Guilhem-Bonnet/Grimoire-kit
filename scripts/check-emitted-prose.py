@@ -7,9 +7,7 @@ autres : ``tests/unit/test_hosts.py`` pour l'émission des wrappers,
 
 Corpus : tout ce que le kit copie ou émet dans un projet utilisateur —
 ``framework/copilot``, ``framework/hosts``, ``framework/prompt-templates``,
-``framework/workflows``, ``archetypes/``, les deux socles ``agent-base*.md``
-et les documents de protocole listés dans ``Scaffolder._PROTOCOL_DOCS``
-(lus dans ``src/grimoire/core/scaffold.py``, jamais recopiés ici).
+``framework/workflows``, ``archetypes/`` et les deux socles ``agent-base*.md``.
 
 Règles, une ligne à la fois :
 
@@ -48,7 +46,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ALLOWLIST = ROOT / "scripts" / "emitted-prose-allowlist.txt"
-SCAFFOLD = ROOT / "src" / "grimoire" / "core" / "scaffold.py"
 
 RULES: dict[str, re.Pattern[str]] = {
     # `X/10`, `[X]/100`, `Score global : X`, `score /10`, `Noter … 1-5`, `0-100`
@@ -85,16 +82,6 @@ class Hit:
         return f"{self.path.relative_to(ROOT)}:{self.line}: [{self.rule}] {self.text.strip()}"
 
 
-def protocol_docs() -> list[Path]:
-    """Les documents de protocole que le scaffolder copie, lus à la source."""
-    text = SCAFFOLD.read_text(encoding="utf-8")
-    match = re.search(r"_PROTOCOL_DOCS: ClassVar\[tuple\[str, \.\.\.\]\] = \((.*?)\)", text, re.DOTALL)
-    if not match:
-        return []
-    names = re.findall(r"\"([^\"]+\.md)\"", match.group(1))
-    return [ROOT / "framework" / name for name in names if (ROOT / "framework" / name).is_file()]
-
-
 def corpus() -> list[Path]:
     dirs = (
         ROOT / "framework" / "copilot",
@@ -110,7 +97,6 @@ def corpus() -> list[Path]:
     files.update(
         p for p in (ROOT / "framework" / "agent-base.md", ROOT / "framework" / "agent-base-compact.md") if p.is_file()
     )
-    files.update(protocol_docs())
     return sorted(files)
 
 

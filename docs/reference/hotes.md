@@ -46,7 +46,7 @@ Copilot, parce que c'est la même décision.
 | `grimoire host sync --host all` | Génère les surfaces (ajouter `--dry-run` pour voir sans écrire) |
 | `grimoire host status` | Écart entre ce que le projet déclare et ce que l'hôte exécute |
 | `grimoire host matrix` | Matrice règle × hôte calculée depuis ce que chaque émetteur écrit ; sort en 1 si une règle n'est ni appliquée ni déclarée dégradée |
-| `grimoire host probe` | Vérifie sur le disque que les fichiers et hooks émis sont présents et à jour, sans rien écrire ; sort en 1 si un fichier manque, est périmé ou édité à la main (hors fichier déclaré `hosts.preserve`, rendu `user-owned`), ou si les hooks sont coupés par `disableAllHooks` |
+| `grimoire host probe` | Vérifie sur le disque que les fichiers et hooks émis sont présents et à jour, sans rien écrire ; sort en 1 si un fichier manque, est périmé ou édité à la main (hors fichier à vous, rendu `user-owned`), ou si les hooks sont coupés par `disableAllHooks` |
 | `grimoire host probe --capabilities [--run]` | Détecte les hôtes installés (binaire, version) ; avec `--run`, lance une session minimale par hôte avec un hook témoin qui refuse, et écrit la capture dans `_grimoire-output/host-probes/` (voir [Sonder les capacités](#sonder-les-capacites-dun-hote-a-lexecution)) |
 | `grimoire host probe --promote <capture>` | Verse une capture vérifiée sous `tests/fixtures/hosts/` (geste humain, clone du kit) |
 | `grimoire host run <slug>` | Corps d'une commande, pour un hôte sans commandes natives |
@@ -566,8 +566,8 @@ de `Glob`. Un motif de fichiers est aussi développé (accolades) et confronté 
 des noms de secrets tirés des familles protégées et à des fichiers ordinaires
 (un fichier source Python, `README.md`, `package.json`…). Il est refusé s'il attrape un nom de
 secret sans attraper aucun fichier ordinaire : `.env.*` ou `*.{pem,p12}` le
-sont, `**/*`, `*.py` ou `*.json` restent permis. `.env.example` est refusé,
-comme pour une lecture : il relève de la famille `.env.*`. La garde ne lit
+sont, `**/*`, `*.py` ou `*.json` restent permis. Un gabarit (`.env.example`,
+`.env.sample`…) se lit : c'est un fichier versionné, sans secret. La garde ne lit
 jamais le motif de contenu d'un `Grep` : chercher `\.env` dans le code reste
 permis. Le matcher de la garde Copilot inclut ces outils. Celui de Claude Code
 ne change pas : sous Claude Code, la table de permissions applique les refus
@@ -850,6 +850,11 @@ Le kit n'écrase jamais un fichier de chemin géré qu'il n'a pas écrit (un
 ou virgule finale) ni un fichier du kit que vous avez modifié. Un tel fichier n'est
 pas synchronisé : `grimoire up` (étape `host_sync`), `grimoire doctor` et
 `grimoire upgrade-flow apply` échouent, à chaque passage, et nomment les deux issues.
+
+Exception : un `CLAUDE.md`, un `GEMINI.md` ou un `AGENTS.md` que vous aviez avant
+le kit. Il reste tel quel, sans rien déclarer, et ces commandes réussissent ;
+`grimoire up` et `grimoire host sync` le nomment. `grimoire host sync --force` y
+ajoute le bloc du kit, à la fin, sans toucher à votre texte.
 
 - **Garder le fichier** (non destructif, durable) : le déclarer dans
   `project-context.yaml`.

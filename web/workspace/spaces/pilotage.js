@@ -8,7 +8,7 @@
 // redit avant de la lever. Aucun réglage de rôle ni de cadence ici : ils ne sont que lus.
 
 import { api } from '../api.js';
-import { icon } from '../shell.js';
+import { icon, keyHelp } from '../shell.js';
 import {
   appliedPause, authorityLine, availableGestures, confirmLines, gestureNotice, machineStops, noteKeeper, pauseMeta,
   pilotConfirmLines, pilotToggle,
@@ -75,7 +75,7 @@ export function askGesture({ title, lines, reasonLabel = '', reasonRequired = fa
     key.spellcheck = false;
     key.required = true;
     key.value = controlKey;
-    form.append(field('Clé de contrôle (cat ~/.grimoire/control/cockpit-key)', key));
+    form.append(field('Clé de contrôle', key), keyHelp());
     const note = el('p', 'pi-error', error);
     note.setAttribute('role', 'alert');
     note.hidden = !error;

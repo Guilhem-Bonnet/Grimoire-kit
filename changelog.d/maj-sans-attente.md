@@ -1,2 +1,0 @@
-- fix(upgrade): la mise à jour se termine seule quand il n'y a rien à retirer ; sinon elle liste ce qui serait supprimé et comment décider
-- fix(upgrade): relancer une mise à jour reprend celle qui attend au lieu d'en empiler une nouvelle

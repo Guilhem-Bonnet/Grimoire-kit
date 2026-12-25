@@ -21,8 +21,7 @@
 > et lance de façon opportuniste ce qui peut bénéficier de résultats partiels.
 >
 > **Implémentation** : Étend `subagent-orchestration.md` (BM-19) et utilise AMN (BM-55) pour
-> le dispatch, ARG (BM-57) pour l'assignation, ELSS (BM-59) pour la coordination, et
-> `agent-worker.py` pour l'exécution isolée.
+> le dispatch, ARG (BM-57) pour l'assignation et ELSS (BM-59) pour la coordination.
 
 <img src="../docs/assets/divider.svg" width="100%" alt="">
 
@@ -170,7 +169,7 @@ parallel_mode:
     1: "Identifier toutes les tâches avec dépendances satisfaites (ready queue)"
     2: "Trier par priorité (high > medium > low)"
     3: "Dispatcher via AMN (BM-55) aux agents disponibles"
-    4: "Limiter au max_parallel de agent-worker.py (défaut: 5)"
+    4: "Limiter au nombre de tâches parallèles (défaut : 5)"
     5: "Monitorer via ELSS events"
   
   example:
@@ -401,7 +400,6 @@ Parallel workers: 1/5 active
 - Agent Mesh Network : [framework/agent-mesh-network.md](agent-mesh-network.md) (BM-55)
 - Agent Relationship Graph : [framework/agent-relationship-graph.md](agent-relationship-graph.md) (BM-57)
 - Event Log : [framework/event-log-shared-state.md](event-log-shared-state.md) (BM-59)
-- Agent Worker : [framework/tools/agent-worker.py](tools/agent-worker.py) — MAX_PARALLEL_WORKERS
 - Orchestrator Gateway : [framework/orchestrator-gateway.md](orchestrator-gateway.md) (BM-53)
 
 

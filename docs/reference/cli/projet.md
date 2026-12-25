@@ -6,6 +6,34 @@ audience: référence
 
 ## Commandes principales
 
+### `grimoire start`
+
+La première commande à taper, dans le dossier du projet : elle installe Grimoire
+s'il n'y est pas, démarre le tableau de bord en arrière-plan et ouvre le
+navigateur sur ce projet.
+
+```bash
+grimoire start [DOSSIER] [OPTIONS]
+```
+
+| Option | Description | Défaut |
+|--------|-------------|--------|
+| `--yes, -y` | Installer sans demander | `false` |
+| `--no-open` | Ne pas ouvrir le navigateur | `false` |
+| `--port, -p` | Port local du tableau de bord | `8420` |
+
+- **Quel projet** : le premier installé (`project-context.yaml` et `_grimoire/`)
+  en remontant depuis `DOSSIER`, sinon la racine git, sinon `DOSSIER`. Le dossier
+  personnel, ses parents et la racine du disque ne sont jamais un projet.
+- **Installation** : celle d'`init` en mode express, sans Docker ni aucun service.
+  Un projet déjà installé n'est pas réécrit. Une installation interrompue se
+  termine à la commande suivante, sans reposer la question.
+- **Sans terminal** et sans `-y`, rien n'est écrit et la commande sort en erreur.
+- **Tableau de bord** : s'il tourne déjà, le projet y est ajouté et son port est
+  conservé ; s'il ne répond plus, la commande le dit. Si le port est pris par un autre programme, ou par le tableau de bord
+  d'un autre compte, la commande en prend un libre et le dit.
+- **Arrêt** : `grimoire cockpit stop`.
+
 ### `grimoire init`
 
 Initialise un nouveau projet Grimoire.
@@ -209,7 +237,9 @@ grimoire migrate [PATH] --restore 20260826T193210Z
 
 Chaque fichier de l'ancien emplacement est classé par son contenu : s'il
 correspond à quelque chose que le kit a livré un jour (catalogue d'empreintes
-embarqué), il est régénéré dans `_grimoire/kit/` ; sinon il est considéré comme
+embarqué), il est régénéré dans `_grimoire/kit/` si le kit le livre encore ;
+s'il ne le livre plus, il est retiré et l'instantané en garde une copie
+(`_grimoire-output/.migrations/`). Sinon il est considéré comme
 étant celui du projet et déplacé dans `_grimoire/overrides/`. Un contenu non
 reconnu n'est jamais supprimé.
 

@@ -198,14 +198,32 @@ def _hidden(call: ast.Call) -> bool:
     )
 
 
+def _hidden_apps(trees: list[ast.Module]) -> set[str]:
+    """Noms des applications Typer dont tous les montages sont masqués."""
+    shown: set[str] = set()
+    hidden: set[str] = set()
+    for node in (n for tree in trees for n in ast.walk(tree) if isinstance(n, ast.Call)):
+        name = getattr(node.func, "attr", getattr(node.func, "id", ""))
+        if name == "add_typer" and isinstance(node.args[0], ast.Name):
+            (hidden if _hidden(node) else shown).add(node.args[0].id)
+        elif name == "LazyGroupSpec" and isinstance(node.args[1], ast.Constant):
+            (hidden if _hidden(node) else shown).add(str(node.args[1].value))
+    return hidden - shown
+
+
 def recount(root: Path) -> dict[str, int]:
     """Décompte des mêmes unités, lu dans les sources sans passer par l'énumération."""
     cli = 0
-    for path in sorted((root / "src" / "grimoire" / "cli").rglob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+    paths = sorted((root / "src" / "grimoire" / "cli").rglob("*.py"))
+    trees = [ast.parse(path.read_text(encoding="utf-8")) for path in paths]
+    masked = _hidden_apps(trees)
+    for tree in trees:
+        for node in ast.walk(tree):
             if not isinstance(node, ast.Call) or _hidden(node):
                 continue
             func = node.func
+            if getattr(getattr(func, "value", None), "id", "") in masked:
+                continue  # sous-commande d'un groupe masqué : l'énumération ne la voit pas non plus
             if (isinstance(func, ast.Attribute) and func.attr == "command") or (
                 isinstance(func, ast.Name) and func.id == "LazyCommandSpec"
             ):

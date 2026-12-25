@@ -12,8 +12,7 @@
 > est reconstruit à partir du log d'événements (event sourcing). Tout agent peut observer l'état
 > sans couplage direct avec les autres.
 >
-> **Implémentation** : S'appuie sur `framework/tools/message-bus.py` (InProcess/Redis/NATS)
-> pour le transport et `Grimoire_TRACE.md` (BM-28) pour la persistance.
+> **Implémentation** : S'appuie sur `Grimoire_TRACE.md` (BM-28) pour la persistance.
 
 <img src="../docs/assets/divider.svg" width="100%" alt="">
 
@@ -28,7 +27,7 @@
      │emit         │emit         │emit
      ▼             ▼             ▼
 ┌────────────────────────────────────────┐
-│          EVENT BUS (message-bus.py)     │
+│               EVENT BUS                │
 │  pattern: pub-sub · topic: "events"    │
 │  InProcess → Redis → NATS (scalable)   │
 ├────────────────────────────────────────┤
@@ -236,19 +235,8 @@ emit_protocol:
   
   # Comment émettre
   emission_method:
-    primary: "message-bus.py pub-sub pattern"
-    format: |
-      bus.send(AgentMessage(
-        sender="{agent_id}",
-        recipient="*",            # broadcast
-        msg_type="event",
-        payload={event_dict},
-        pattern="pub-sub"
-      ))
-    
-    fallback: |
-      Si message-bus non disponible :
-      → Append direct au fichier .event-log.jsonl
+    primary: |
+      Append au fichier .event-log.jsonl
       → Logger dans Grimoire_TRACE.md
 ```
 
@@ -378,7 +366,6 @@ Chaque événement est aussi loggé dans Grimoire_TRACE.md :
 
 ## <img src="../docs/assets/icons/doc.svg" width="28" height="28" alt=""> Référence Croisée
 
-- Message Bus : [framework/tools/message-bus.py](tools/message-bus.py) — transport des événements
 - Grimoire Trace : [framework/grimoire-trace.md](grimoire-trace.md) — persistance audit trail
 - State Checkpoint : `framework/workflows/state-checkpoint.md` (BM-06)
 - Shared Context : `_grimoire/_memory/shared-context.md` — enrichi par les projections ELSS

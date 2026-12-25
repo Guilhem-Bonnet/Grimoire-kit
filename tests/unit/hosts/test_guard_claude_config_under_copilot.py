@@ -278,8 +278,8 @@ def test_doctor_reads_the_declared_hosts(tmp_path: Path) -> None:
         ("glob", {"pattern": "**/id_rsa"}),
         ("rg", {"pattern": "KEY", "path": ".npmrc"}),
         ("Grep", {"pattern": "KEY", "paths": ["src", "config/secrets"]}),
-        # `.env.example` est refusé comme par la lecture (`Read`), famille dotenv-variant.
-        ("Glob", {"pattern": ".env.example"}),
+        # Un gabarit suivi d'un suffixe local reste refusé, comme par la lecture (`Read`) : voir test_dotenv_templates.
+        ("Glob", {"pattern": ".env.example.local"}),
     ],
 )
 def test_a_search_into_secrets_is_a_secret_read(tool: str, args: dict[str, Any]) -> None:

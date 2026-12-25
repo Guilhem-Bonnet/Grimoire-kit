@@ -948,12 +948,9 @@ class ProjectScaffolder:
         planned = False
         for agent_name in self._resolved.stack_agents:
             md = stack_agents_dir / f"{agent_name}.md"
-            if md.is_file():
-                p.copies.append(FileCopy(
-                    src=md,
-                    dst=agents_dst / md.name,
-                    label=f"stack/{agent_name}",
-                ))
+            dst = agents_dst / md.name
+            if md.is_file() and all(fc.dst != dst for fc in p.copies):  # l'archétype `stack` installé le livre déjà
+                p.copies.append(FileCopy(src=md, dst=dst, label=f"stack/{agent_name}"))
                 planned = True
         # Only the skills this project's own detection warrants (issue #616,
         # see `_detected_stack_skill_slugs`) — not the whole directory: the
@@ -988,11 +985,6 @@ class ProjectScaffolder:
                         label="feature/vectus",
                     ))
 
-    #: Protocol references ``agent-base.md`` tells every agent to load on demand.
-    #: The socle is deployed, so its siblings must be too: a "voir
-    #: ``framework/x.md``" that resolves nowhere is an instruction no agent can
-    #: follow. Kept explicit rather than globbing ``framework/*.md`` — the
-    #: directory also holds schemas and kit-internal notes a project never reads.
     #: Tools a shipped persona or the socle *invokes* — an ``exec=`` item or a
     #: numbered step, not a passing mention. ``framework/tools/`` holds fifty
     #: scripts; a project has no use for the forty nothing calls, and shipping
@@ -1025,20 +1017,6 @@ class ProjectScaffolder:
         "github-cc-check.yml.tpl",
     })
 
-    _PROTOCOL_DOCS: ClassVar[tuple[str, ...]] = (
-        "agentic-industry-reference.md",
-        "agent-mesh-network.md",
-        "agent-relationship-graph.md",
-        "cc-reference.md",
-        "cross-validation-trust.md",
-        "event-log-shared-state.md",
-        "honest-uncertainty-protocol.md",
-        "hybrid-parallelism-engine.md",
-        "orchestrator-gateway.md",
-        "question-escalation-chain.md",
-        "selective-huddle-protocol.md",
-    )
-
     @staticmethod
     def _extract_tool_description(path: Path) -> str:
         """First sentence of a tool's module docstring, or its stem."""
@@ -1056,7 +1034,7 @@ class ProjectScaffolder:
         dst_custom = self._kit_dir() / layout.FRAMEWORK_SUBDIR
 
         # Core framework files
-        for name in ("agent-base.md", "agent-base-compact.md", *self._PROTOCOL_DOCS):
+        for name in ("agent-base.md", "agent-base-compact.md"):
             src = fw / name
             if src.is_file():
                 p.copies.append(FileCopy(src=src, dst=dst_custom / name, label=f"framework/{name}"))
@@ -1109,18 +1087,9 @@ class ProjectScaffolder:
 
         # Memory system — kit code lives in the kit tier so updates reach it.
         code_dst = self._memory_code_dir()
-        for name in ("maintenance.py", "session-save.py"):
-            src = fw / "memory" / name
-            if src.is_file():
-                p.copies.append(FileCopy(src=src, dst=code_dst / name, label=f"memory/{name}"))
-
-        backends_src = fw / "memory" / "backends"
-        if backends_src.is_dir():
-            p.copies.append(FileCopy(
-                src=backends_src,
-                dst=code_dst / "backends",
-                label="memory/backends/",
-            ))
+        src = fw / "memory" / "maintenance.py"
+        if src.is_file():
+            p.copies.append(FileCopy(src=src, dst=code_dst / src.name, label=f"memory/{src.name}"))
 
         # Memory logs — seeded once, then owned and written by the project.
         mem_dst = self._memory_dir()

@@ -37,6 +37,7 @@ from typing import Any
 
 from grimoire.bridges.schemas import HostId
 from grimoire.hosts.capabilities import profile_for
+from grimoire.hosts.detection import preserved_paths
 from grimoire.hosts.emitters import emitter_for
 from grimoire.hosts.emitters.base import EmitPlan, EmitResult, apply_plan
 from grimoire.hosts.matrix import ADVISORY, ENFORCED, PRESERVED, Cell, Matrix, build_matrix, carrier_present
@@ -58,7 +59,7 @@ _CLAUDE_SETTINGS = (".claude/settings.json", ".claude/settings.local.json")
 #: États d'un fichier émis.
 FILE_OK = "ok"
 FILE_ORPHAN = "orphan"  # marqué du kit, plus émis : ``host sync`` le retirerait
-FILE_USER_OWNED = "user-owned"  # déclaré dans ``hosts.preserve`` : à l'utilisateur, ni écrit ni en conflit
+FILE_USER_OWNED = "user-owned"  # ``hosts.preserve``, ou écrit avant le kit : à l'utilisateur, ni écrit ni en conflit
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,8 +159,10 @@ def _file_states(plan: EmitPlan, result: EmitResult, root: Path) -> list[FilePro
         states[label] = FileProbe(paths.get(known, Path(known)).as_posix(), CONFLICT, result.conflicts.get(label, ""))
     for label in result.removed:
         states[label] = FileProbe(label, FILE_ORPHAN)
+    declared = preserved_paths(root)
     for label in result.preserved:
-        states[label] = FileProbe(label, FILE_USER_OWNED, "déclaré dans hosts.preserve")
+        cause = "déclaré dans hosts.preserve" if label in declared else "écrit avant le kit"
+        states[label] = FileProbe(label, FILE_USER_OWNED, cause)
     return sorted(states.values(), key=lambda f: f.path)
 
 
