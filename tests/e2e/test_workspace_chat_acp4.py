@@ -120,6 +120,7 @@ def test_l_ouverture_de_la_page_dit_ce_que_le_pilote_a_decide(browser: Browser, 
         news = page.locator(".as-news")
         expect(news).to_contain_text("En ton absence, le pilote a pris une décision.", timeout=15_000)
         expect(news.locator("a")).to_have_attribute("href", "#journal")
+        expect(page.locator("#autopilot-switch")).to_be_visible()  # un mandat existe : le pilote reste en haut
     finally:
         context.close()
 

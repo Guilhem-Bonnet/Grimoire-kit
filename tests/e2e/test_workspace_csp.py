@@ -256,7 +256,7 @@ def _wav_base64() -> str:
 
 def test_la_page_assistant_et_un_tour_complet_sans_violation(watched: _Watched, url: str) -> None:
     page = _open(watched, url, "#assistant")
-    expect(page.locator(".as-who")).to_have_attribute("data-state", "ready", timeout=APPEAR_MS)
+    expect(page.locator(".as-who")).not_to_contain_text("Je cherche", timeout=APPEAR_MS)
     # Un tour complet : le flux de réponse arrive par EventSource (connect-src 'self').
     page.locator(".as-input").fill("bonjour")
     page.locator(".as-input").press("Enter")

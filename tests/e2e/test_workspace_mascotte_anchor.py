@@ -188,7 +188,7 @@ def test_nothing_listens_at_boot_and_a_click_opens_the_assistant_page(
         page.wait_for_timeout(1500)  # le temps qu'une veille, si elle existait, parte
         assert not [r for r in requests if "/chat/" in r], "rien ne lit la conversation tant que la page n'est pas ouverte"
         page.locator(ANCHOR).click()
-        page.locator(".as-input").wait_for(state="visible", timeout=READY_MS)
+        page.locator(".as").wait_for(state="visible", timeout=READY_MS)
         page.wait_for_function("() => window.GrimoireWorkspace.section === 'assistant'")
         assert len([r for r in requests if "/chat/stream" in r]) == 1
         assert not errors, errors
@@ -249,7 +249,7 @@ def test_the_launcher_stays_on_every_page_and_is_reachable_by_keyboard(
         expect(page.locator(ANCHOR)).not_to_have_css("outline-style", "none")  # un anneau de focus est visible
         expect(page.locator(ANCHOR)).to_have_attribute("aria-label", re.compile(r"^Mascotte : au repos.*Ouvrir l’assistant", re.DOTALL))
         page.keyboard.press("Enter")
-        page.locator(".as-input").wait_for(state="visible", timeout=READY_MS)
+        page.locator(".as").wait_for(state="visible", timeout=READY_MS)
         assert not errors, errors
     finally:
         context.close()

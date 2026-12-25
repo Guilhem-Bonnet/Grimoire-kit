@@ -131,7 +131,9 @@ def _until(url: str, key: str) -> None:
 def _visit(page: Page, url: str) -> None:
     page.goto(f"{url}/workspace/index.html#assistant", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
-    expect(page.locator(".as-who")).to_have_attribute("data-state", "ready", timeout=30_000)
+    # Ni « prêt » ni un nom d'assistant : la CI n'en a aucun, seul l'agent de remplacement répond.
+    expect(page.locator(".as-who")).not_to_contain_text("Je cherche", timeout=30_000)
+    expect(page.locator(".as-input")).to_be_visible()
 
 
 def _open(browser: Browser, url: str) -> tuple[Page, BrowserContext]:
