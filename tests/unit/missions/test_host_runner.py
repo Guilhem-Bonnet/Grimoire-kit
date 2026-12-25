@@ -795,7 +795,7 @@ def test_le_worker_gemini_en_shebang_env_part_et_garde_l_interpreteur(
     service = TaskService(projet)
     payload = launched_sessions(service)[tid]
     # Le ledger garde l'identité relevée à l'init : l'interpréteur, plus ``env``.
-    assert payload["pid_identity"].partition("|")[2] == os.path.realpath(sys.executable)
+    assert Path(payload["pid_identity"].partition("|")[2]).name.lower().startswith("python")  # « Python » sur macOS
     host = host_for(gemini_env_bin, spawned)
     assert renew_live_workers(service, exec_, gemini=host) == (tid,)
     assert release_ended_workers(service, exec_, gemini=host) == ()

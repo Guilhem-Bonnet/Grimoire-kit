@@ -457,6 +457,7 @@ def test_la_vue_dit_quels_modeles_ont_une_consommation_mesuree(project: Path, mo
     assert models["ollama:llama3.2:3b"]["usage_measured"] is False
 
 
+@pytest.mark.skipif(os.name != "posix", reason="Windows n'a pas de droits POSIX sur un dossier")
 def test_dossier_trop_ouvert_est_refuse_en_lecture_et_en_ecriture_sans_correction_silencieuse(project: Path) -> None:
     inv = inventory(project)
     ds.write_usage(project, "conversation", [{"key": "ollama:llama3.2:3b"}], inv.by_key())
