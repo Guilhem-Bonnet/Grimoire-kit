@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import stat
@@ -92,21 +93,13 @@ def bundled_blueprint_path() -> Path:
         f"ni {_BLUEPRINT_RELPATH.as_posix()} du dépôt) — installation grimoire-kit incomplète"
     )
 
-#: Project-relative paths a backup captures — the exact list the 2026-09-11
-#: migration tarball used, minus nothing: every one of them either carries
-#: project identity (``project-context.yaml``, ``.mcp.json``) or an
-#: agent/host surface ``up``/``host sync`` are about to rewrite.
+#: Project-relative paths a backup captures: project identity and every host
+#: surface ``up``/``host sync`` may rewrite (``grimoire update --undo`` restores from it).
 BACKUP_PATHS: tuple[str, ...] = (
-    "_grimoire",
-    ".claude",
-    ".github/agents",
-    ".github/prompts",
-    ".github/instructions",
-    "GEMINI.md",
-    "AGENTS.md",
-    "CLAUDE.md",
-    ".mcp.json",
-    "project-context.yaml",
+    "_grimoire", ".claude", ".mcp.json", "project-context.yaml", "AGENTS.md", "CLAUDE.md", "GEMINI.md",
+    ".github/agents", ".github/prompts", ".github/instructions", ".github/hooks", ".github/copilot-instructions.md",
+    ".agents", ".codex", ".cursor", ".gemini", ".kimi-code", ".opencode", ".vscode", ".zed",
+    ".cursorrules", ".rules", "opencode.json", ".gitignore",
 )
 
 #: Files a real ``up`` is expected to touch inside ``_grimoire/_memory/`` —
@@ -233,6 +226,8 @@ def _backup_digest(target: Path, paths: tuple[str, ...]) -> str:
         files = [base] if base.is_file() else (p for p in base.rglob("*") if p.is_file())
         for f in files:
             arcname = f"{rel}/{f.relative_to(base).as_posix()}" if base.is_dir() else rel
+            if "node_modules" in arcname.split("/"):  # des paquets : ni relevés ni copiés
+                continue
             entries[arcname] = _sha256(f)
 
     # Sorted by name — matching `_tarball_digest`'s own `sorted(..., key=name)`
@@ -315,13 +310,16 @@ def backup_project(target: Path, paths: tuple[str, ...] = BACKUP_PATHS) -> Backu
 
     tarball = root / f"grimoire-state{suffix}.tar.gz"
     manifest = root / f"memory-manifest-sha256{suffix}.txt"
+    # La copie prend aussi ce que le .gitignore du projet écarte (jetons compris) : Git ne doit pas la voir.
+    if not os.path.lexists(root / ".gitignore"):
+        (root / ".gitignore").write_text("grimoire-state*\n", encoding="utf-8")
 
     with tarfile.open(tarball, "w:gz") as tar:
         for rel in paths:
             path = target / rel
             if not path.exists():
                 continue
-            tar.add(path, arcname=rel)
+            tar.add(path, arcname=rel, filter=lambda m: None if "node_modules" in m.name.split("/") else m)
     with tarfile.open(tarball, "r:gz") as check:
         entries = len(check.getnames())
     memory_files = write_memory_manifest(target, manifest)
@@ -407,7 +405,8 @@ class PreviewResult:
 
 def _run_grimoire(args: list[str], *, cwd: Path, timeout: float = 180.0) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, "-m", "grimoire", *args],
+        # -P : un `types.py` ou un `grimoire/` du projet ne doit ni masquer Python ni s'exécuter.
+        [sys.executable, "-P", "-m", "grimoire", *args],
         cwd=cwd,
         capture_output=True,
         text=True,
@@ -621,7 +620,8 @@ def probe_hook(target: Path, *, host: str = "claude", event: str = "SessionStart
     """
     try:
         proc = subprocess.run(
-            [sys.executable, "-m", "grimoire.hosts.runtime", "--host", host, "--event", event, "--project-root", str(target)],
+            # -P : même raison que `_run_grimoire`, le hook rejoué ne doit pas importer le code du projet.
+            [sys.executable, "-P", "-m", "grimoire.hosts.runtime", "--host", host, "--event", event, "--project-root", str(target)],
             input="{}",
             cwd=target,
             capture_output=True,

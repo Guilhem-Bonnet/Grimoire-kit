@@ -23,7 +23,7 @@ from grimoire.__version__ import __version__
 from grimoire.cli._condensed_help import _RootHelpGroup
 from grimoire.cli._lazy import LazyCommandSpec, LazyGroupSpec, LazyTyperGroup
 from grimoire.cli._shared import _AUDIT_FILENAME, _log_operation, _status_spinner
-from grimoire.cli.cmd_self_update import register_self_update_commands, self_update_command
+from grimoire.cli.cmd_self_update import register_self_update_commands, update_command
 from grimoire.core import layout
 from grimoire.core.config import GrimoireConfig
 from grimoire.core.exceptions import GrimoireConfigError, GrimoireError
@@ -1254,7 +1254,7 @@ def lint(
 # ── grimoire update ────────────────────────────────────────────────────────────────
 
 
-app.command("update", rich_help_panel="Info")(self_update_command)  # alias de `self update`
+app.command("update", rich_help_panel="Info")(update_command)  # l'outil, puis le projet du dossier courant
 
 
 # ── Lazy sub-commands (issue #405) ─────────────────────────────────────────────
