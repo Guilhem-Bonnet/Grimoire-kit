@@ -93,6 +93,8 @@ def test_the_chat_reads_the_projects_chosen_host(project: Path, monkeypatch: pyt
     assert workspace_chat.agent_command(project) == ("gemini", "--acp")
     acp_hosts.set_chosen_alias(project, "claude")
     assert workspace_chat.agent_command(project) == ("claude-agent-acp",)
+    _installed(monkeypatch, "claude", "claude-agent-acp")  # Claude Code lui-même passe avant son adaptateur
+    assert workspace_chat.agent_command(project) == ("claude",)
 
 
 def test_without_a_setting_the_detected_host_is_the_default(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:

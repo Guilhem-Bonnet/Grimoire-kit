@@ -258,7 +258,7 @@ def untouched_workspace(browser: Browser, served_untouched: str) -> Iterator[Pag
     """La coque, chargée et prête, sur le projet de :func:`served_untouched`."""
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="dark")
     page = context.new_page()
-    page.goto(f"{served_untouched}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{served_untouched}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     try:
         yield page
@@ -271,7 +271,7 @@ def empty_workspace(browser: Browser, served_empty: str) -> Iterator[Page]:
     """La coque, chargée et prête, sur le projet vide de :func:`served_empty`."""
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="dark")
     page = context.new_page()
-    page.goto(f"{served_empty}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{served_empty}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     try:
         yield page
@@ -398,7 +398,7 @@ def review_gate_workspace(browser: Browser, served_review_gate: tuple[str, str])
     served, _task_id = served_review_gate
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="dark")
     page = context.new_page()
-    page.goto(f"{served}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{served}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     try:
         yield page
@@ -503,7 +503,7 @@ def timeline_workspace(browser: Browser, served_timeline: tuple[str, str]) -> It
     served, _task_id = served_timeline
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="dark")
     page = context.new_page()
-    page.goto(f"{served}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{served}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     try:
         yield page
@@ -769,7 +769,7 @@ def cockpit_workspace(browser: Browser, served_cockpit: tuple[str, str]) -> Iter
     served, slug = served_cockpit
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="dark")
     page = context.new_page()
-    page.goto(f"{served}/workspace/index.html?project={slug}", wait_until="domcontentloaded")
+    page.goto(f"{served}/workspace/index.html?project={slug}#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     try:
         yield page
@@ -874,7 +874,7 @@ def cockpit_upgrade_workspace(
     served, slug, _root = served_cockpit_upgrade
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="dark")
     page = context.new_page()
-    page.goto(f"{served}/workspace/index.html?project={slug}", wait_until="domcontentloaded")
+    page.goto(f"{served}/workspace/index.html?project={slug}#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     try:
         yield page
@@ -941,7 +941,8 @@ def _throttle_every_page(instance: Browser) -> None:
 
 @pytest.fixture
 def workspace(browser: Browser, served: str) -> Iterator[Page]:
-    """La coque, chargée et prête. `data-ready` dit que l'amorçage est fini.
+    """La coque, chargée et prête, sur « À traiter » : l'accueil (« Assistant ») a ses propres tests, et son champ de saisie
+    prendrait les raccourcis clavier. `data-ready` dit que l'amorçage est fini.
 
     ``reduced_motion="reduce"`` n'est pas une commodité : la coque déclare des
     transitions de 120 ms sur ``color``, et ``getComputedStyle`` pendant une
@@ -956,7 +957,7 @@ def workspace(browser: Browser, served: str) -> Iterator[Page]:
     )
     page = context.new_page()
     throttle_cpu(page)
-    page.goto(f"{served}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{served}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     try:
         yield page

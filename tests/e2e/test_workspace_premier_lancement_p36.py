@@ -153,7 +153,7 @@ def _writes(seen: list[tuple[str, str]]) -> list[tuple[str, str]]:
 
 
 def test_le_cockpit_guide_un_projet_non_configure_sans_rien_ecrire(browser: Browser, cockpit: dict[str, str]) -> None:
-    page, seen = _open(browser, f"{cockpit['url']}/workspace/index.html")
+    page, seen = _open(browser, f"{cockpit['url']}/workspace/index.html#a-traiter")
     try:
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
         # À traiter, l'accueil, a cédé la place au guide.
@@ -223,7 +223,7 @@ def test_le_cockpit_guide_un_projet_non_configure_sans_rien_ecrire(browser: Brow
 
 
 def test_un_projet_configure_en_lexical_est_en_s2_et_garde_son_accueil(browser: Browser, cockpit: dict[str, str]) -> None:
-    base = f"{cockpit['url']}/workspace/index.html?project={cockpit['configured']}"
+    base = f"{cockpit['url']}/workspace/index.html?project={cockpit['configured']}#a-traiter"
     page, seen = _open(browser, base)
     try:
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
@@ -261,7 +261,7 @@ def test_un_passage_du_wizard_en_echec_est_en_s1(browser: Browser, cockpit: dict
 
 def test_le_classement_des_etats_ne_prend_jamais_une_lecture_ratee_pour_un_zero(browser: Browser, cockpit: dict[str, str]) -> None:
     """Le module partagé, sur des réponses construites : S0 à S3 et « inconnu »."""
-    page, _seen = _open(browser, f"{cockpit['url']}/workspace/index.html")
+    page, _seen = _open(browser, f"{cockpit['url']}/workspace/index.html#a-traiter")
     try:
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
         result = page.evaluate("""async () => {
@@ -376,7 +376,7 @@ def test_la_vitrine_ouverte_depuis_le_disque_ne_fait_aucune_requete_locale(brows
 
 
 def test_a_1024_px_aucun_texte_du_guide_ni_des_barres_ne_deborde(browser: Browser, cockpit: dict[str, str]) -> None:
-    page, _seen = _open(browser, f"{cockpit['url']}/workspace/index.html", scheme="light", width=1024)
+    page, _seen = _open(browser, f"{cockpit['url']}/workspace/index.html#a-traiter", scheme="light", width=1024)
     try:
         page.wait_for_selector(f"{STATE}[data-state='S0']", timeout=30_000)
         page.wait_for_selector(f"{GUIDE} [data-role='setup-commands']", timeout=30_000)
@@ -433,9 +433,9 @@ def test_captures_de_relecture(browser: Browser, cockpit: dict[str, str]) -> Non
     out.mkdir(parents=True, exist_ok=True)
     url = cockpit["url"]
     for scheme, word in (("light", "clair"), ("dark", "sombre")):
-        _workspace_shot(browser, f"{url}/workspace/index.html", f"{STATE}[data-state='S0']",
+        _workspace_shot(browser, f"{url}/workspace/index.html#a-traiter", f"{STATE}[data-state='S0']",
                         out / f"p36-guide-s0-{word}.png", scheme)
-        _workspace_shot(browser, f"{url}/workspace/index.html", f"{GUIDE} [data-role='setup-plan']",
+        _workspace_shot(browser, f"{url}/workspace/index.html#a-traiter", f"{GUIDE} [data-role='setup-plan']",
                         out / f"p36-guide-s0-profils-{word}.png", scheme, scroll=f"{GUIDE} [data-role='setup-profiles']")
         _workspace_shot(browser, f"{url}/workspace/index.html?project={cockpit['configured']}#a-traiter?view=demarrer",
                         f"{STATE}[data-state='S2']", out / f"p36-etat-s2-{word}.png", scheme)

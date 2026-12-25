@@ -334,6 +334,8 @@ def _cockpit_chat(ctx: _Ctx, surface: Surface) -> Cell:
     profile = ctx.profile
     if surface.remote:
         return Cell(CellState.UNSUPPORTED, "aucune interface locale à piloter : la session tourne chez GitHub")
+    if profile.direct_command and surface.kind in ("cli", "host"):
+        return Cell(CellState.UNVERIFIED, f"flux JSON de `{profile.direct_command[0]}`, sans adaptateur ; aucune capture d'une session")
     use_acp = bool(profile.acp_command) and surface.kind in ("cli", "host")
     if use_acp:
         command = " ".join(profile.acp_command)

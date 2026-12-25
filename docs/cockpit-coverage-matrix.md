@@ -99,7 +99,7 @@ mais à garder en tête si Guilhem constate un jour « la palette ne voit pas ma
 |---|---|---|---|---|---|---|
 | Onglet d'espace | `#spaces .tab` | `goto(space.id)` | aucune | sélection change de canvas | `test_chaque_espace_s_ouvre_sur_un_projet_reel` | oui |
 | Onglet d'espace | `#spaces .tab` | idem | aucune | exactement 6, pas 1 de plus | `test_la_coque_annonce_les_six_espaces_et_pas_un_de_plus` | oui |
-| Raccourci `⌘1`–`⌘6` | `document keydown` | `goto(SPACES[n-1].id)` | aucune | sélectionne l'espace n | `test_le_raccourci_meta_chiffre_change_d_espace` (paramétré sur les 6) | oui |
+| Raccourci `⌘1`–`⌘7` | `document keydown` | `goto(SPACES[n-1].id)` | aucune | sélectionne l'espace n | `test_le_raccourci_meta_chiffre_change_d_espace` (paramétré sur les 6) | oui |
 | Bouton de rail (clic) | `.rail-btn[data-panel]` | ouvre en surimpression (`peek`) | aucune | peek, sans redimensionner la grille | `test_le_clic_sur_le_rail_ouvre_en_surimpression` | oui |
 | Survol de rail (450 ms) | `.rail-btn` `pointerenter` | ouvre en `peek` après délai | aucune | rien avant 450 ms, peek après | `test_le_survol_du_rail_450ms_entrouvre` | oui |
 | Survol du contenu | `#canvas` `pointerenter`(indirect) | n'ouvre jamais de panneau | aucune | jamais d'ouverture | `test_le_survol_du_contenu_n_ouvre_jamais_un_panneau` | oui |

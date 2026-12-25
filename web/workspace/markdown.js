@@ -46,6 +46,21 @@ export function renderMarkdown(source) {
   return html.join('\n');
 }
 
+/**
+ * Le rendu dans `node` ; ses liens s'ouvrent dans un nouvel onglet. Un texte qui s'allonge ne refait que sa fin : ce que la
+ * personne a sélectionné plus haut le reste.
+ */
+export function markdownInto(node, source) {
+  const next = document.createElement('div');
+  next.innerHTML = renderMarkdown(source);
+  for (const link of next.querySelectorAll('a')) link.setAttribute('target', '_blank');
+  const blocks = [...next.childNodes];
+  const same = [...node.childNodes].findIndex((shown, rank) => !blocks[rank] || !blocks[rank].isEqualNode(shown));
+  const kept = same === -1 ? node.childNodes.length : same;
+  while (node.childNodes.length > kept) node.lastChild.remove();
+  node.append(...blocks.slice(kept));
+}
+
 function inline(text) {
   return text
     .replace(/`([^`]+)`/g, '<code>$1</code>')

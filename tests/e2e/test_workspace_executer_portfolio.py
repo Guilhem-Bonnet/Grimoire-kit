@@ -245,7 +245,7 @@ def portfolio_page(browser: Browser, served_portfolio: dict[str, object]) -> Ite
     context.grant_permissions(["clipboard-read", "clipboard-write"])
     page = context.new_page()
     slugs = served_portfolio["slugs"]
-    page.goto(f"{served_portfolio['url']}/workspace/index.html?project={slugs['a']}", wait_until="domcontentloaded")
+    page.goto(f"{served_portfolio['url']}/workspace/index.html?project={slugs['a']}#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     try:
         yield page
@@ -258,7 +258,7 @@ def own_page(browser: Browser, own_portfolio: dict[str, object]) -> Iterator[Pag
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
     slugs = own_portfolio["slugs"]
-    page.goto(f"{own_portfolio['url']}/workspace/index.html?project={slugs['a']}", wait_until="domcontentloaded")
+    page.goto(f"{own_portfolio['url']}/workspace/index.html?project={slugs['a']}#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     try:
         yield page

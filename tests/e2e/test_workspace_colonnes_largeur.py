@@ -142,7 +142,7 @@ def _open(
     page = context.new_page()
     if checkpoint:
         page.route("**/api/workspace/sheet*", _checkpoint_pending)
-    page.goto(f"{base}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{base}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     page.evaluate("(id) => window.GrimoireWorkspace.goto(id)", space)
     page.wait_for_function("(m) => window.GrimoireWorkspace.module === m", arg=module)

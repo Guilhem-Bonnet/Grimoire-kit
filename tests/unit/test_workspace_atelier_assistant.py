@@ -34,7 +34,7 @@ class _Fake:
         self.sent: list[dict[str, Any]] = []
 
     def send(self, text: str, task_id: Any = None, answer_to: Any = None, *, dictation: bool = False,
-             context: dict[str, str] | None = None) -> dict[str, Any]:
+             context: dict[str, str] | None = None, fallback: bool = True) -> dict[str, Any]:
         self.sent.append({"text": text, "dictation": dictation, "context": context})
         return {"ok": True, "accepted": True}
 
@@ -84,50 +84,50 @@ def test_le_contexte_du_tour_a_une_forme_fixe_sans_texte_du_document(project: Pa
     assert asst.brief("autre", "brief").replace("autre", "un").replace("brief", "brainstorm") == text
 
 
+class _Agent:
+    """Double de l'agent : retient les consignes reçues et finit aussitôt son tour."""
+
+    state = "ready"
+
+    def __init__(self) -> None:
+        self.seen: list[str] = []
+
+    def prompt(self, text: str, on_permission: Any) -> Iterator[dict[str, Any]]:
+        self.seen.append(text)
+        yield {"type": "turn_ended", "stop_reason": "end_turn"}
+
+    def close(self) -> None:
+        """Rien à arrêter."""
+
+
 def test_un_tour_atelier_ajoute_le_contexte_a_la_consigne_sans_recopier_le_document(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    seen: list[str] = []
-
-    class _Client:
-        state = "ready"
-
-        def prompt(self, text: str, on_permission: Any) -> Iterator[dict[str, Any]]:
-            seen.append(text)
-            yield {"type": "turn_ended", "stop_reason": "end_turn"}
-
+    agent = _Agent()
     conv = workspace_chat.Conversation(project)
-    conv._client = _Client()  # type: ignore[assignment]
+    conv._client = agent  # type: ignore[assignment]
     context = asst.resolve_context(project, {"slug": "un", "phase": "brainstorm"})
     assert context is not None
     conv.send("Ma réponse", context={**context, "geste": "repondre"})
     deadline = time.monotonic() + 10
     while conv.state()["busy"] and time.monotonic() < deadline:
         time.sleep(0.05)
-    assert seen and seen[0].startswith("Ma réponse\n\n[Contexte de l'Atelier")
-    assert seen[0].endswith(asst.brief("un", "brainstorm"))
-    assert SECRET not in seen[0]
+    assert agent.seen and agent.seen[0].startswith("Ma réponse\n\n[Contexte de l'Atelier")
+    assert agent.seen[0].endswith(asst.brief("un", "brainstorm"))
+    assert SECRET not in agent.seen[0]
     users = [e for e in conv._log if e["type"] == "user"]
     assert users[0]["chantier"] == {"slug": "un", "titre": "Un", "phase": "brainstorm"}
 
 
 def test_hors_atelier_le_tour_ne_change_pas(project: Path) -> None:
-    seen: list[str] = []
-
-    class _Client:
-        state = "ready"
-
-        def prompt(self, text: str, on_permission: Any) -> Iterator[dict[str, Any]]:
-            seen.append(text)
-            yield {"type": "turn_ended", "stop_reason": "end_turn"}
-
+    agent = _Agent()
     conv = workspace_chat.Conversation(project)
-    conv._client = _Client()  # type: ignore[assignment]
+    conv._client = agent  # type: ignore[assignment]
     conv.send("Bonjour")
     deadline = time.monotonic() + 10
     while conv.state()["busy"] and time.monotonic() < deadline:
         time.sleep(0.05)
-    assert seen == ["Bonjour"]
+    assert agent.seen == ["Bonjour"]
     assert "chantier" not in next(e for e in conv._log if e["type"] == "user")
 
 

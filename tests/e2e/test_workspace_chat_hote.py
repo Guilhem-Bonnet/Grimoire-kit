@@ -119,7 +119,7 @@ def _open_chat(browser: Browser, url: str) -> tuple[Page, object]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="dark")
     page = context.new_page()
     throttle_cpu(page)
-    page.goto(f"{url}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     page.evaluate("() => window.GrimoireWorkspace.setAtelier(true)")
     page.wait_for_function("() => document.documentElement.dataset.atelier === 'on'")
@@ -171,7 +171,7 @@ def test_un_hote_mort_choisi_explicitement_echoue_dans_le_fil_avec_la_cause_et_l
         note = page.locator(".chat-note.is-error").filter(has_text="npm install -g @github/copilot")
         note.first.wait_for(timeout=60_000)
         text = note.first.inner_text()
-        assert "sélecteur « Hôte »" in text
+        assert "choisissez un autre assistant" in text
         expect(page.locator(".chat")).to_have_attribute("aria-busy", "false")
         _capture(page, "chat-hote-02-echec-demarrage")
     finally:
@@ -207,7 +207,7 @@ def test_un_agent_seulement_installe_sur_la_machine_est_propose_jamais_pris_d_of
         banner = page.locator("[data-role='chat-no-agent']")
         expect(banner).to_be_visible(timeout=60_000)
         expect(banner).to_contain_text("Claude Code est l'hôte de ce projet")
-        expect(banner).to_contain_text("npm install -g @agentclientprotocol/claude-agent-acp")
+        expect(banner).to_contain_text("npm install -g @anthropic-ai/claude-code")
         offer = page.locator("[data-role='chat-offer']")
         expect(offer).to_contain_text("opencode est installé et répond")
         # Rien n'est pris d'office : Kanban sélectionné, saisie ouverte, opencode simplement choisissable.
@@ -237,7 +237,7 @@ def test_en_vue_globale_les_hotes_ne_rouvrent_pas_la_saisie_tant_qu_aucun_projet
     chat_reads: list[str] = []
     page.on("request", lambda r: chat_reads.append(r.url) if "/chat/" in r.url else None)
     try:
-        page.goto(f"{url}/workspace/index.html?scope=all", wait_until="domcontentloaded")
+        page.goto(f"{url}/workspace/index.html?scope=all#a-traiter", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
         page.evaluate("() => window.GrimoireWorkspace.setAtelier(true)")
         page.wait_for_function("() => document.documentElement.dataset.atelier === 'on'")

@@ -150,7 +150,7 @@ def p47_url(p47_project: Path, tmp_path_factory: pytest.TempPathFactory) -> Iter
 def page(browser: Browser, p47_url: str) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="light")
     opened = context.new_page()
-    opened.goto(f"{p47_url}/workspace/index.html", wait_until="domcontentloaded")
+    opened.goto(f"{p47_url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     opened.wait_for_selector("body[data-ready='1']", timeout=30_000)
     opened.evaluate("(id) => window.GrimoireWorkspace.goto(id)", "travail")
     opened.wait_for_function("() => window.GrimoireWorkspace.module === 'executer'")

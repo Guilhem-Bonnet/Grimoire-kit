@@ -59,7 +59,7 @@ def _open(browser: Browser, url: str) -> tuple[Page, Any, list[dict[str, Any]]]:
         lambda r: _json(r, {"ok": True, "text": SAID, "language": "fr", "duration_s": 1.0, "dictation_token": TOKEN}),
     )
     page.route("**/chat/send*", chat_send)
-    page.goto(f"{url}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     page.evaluate("() => window.GrimoireWorkspace.setAtelier(true)")
     page.wait_for_function("() => document.documentElement.dataset.atelier === 'on'")
