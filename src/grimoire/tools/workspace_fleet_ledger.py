@@ -157,5 +157,5 @@ def _description_pr(task: Any) -> tuple[int | None, str | None]:
         matches = list(_PR_URL_RE.finditer(text))
         if matches:
             last = matches[-1]
-            return int(last.group(2)), last.group(0) if last.group(0).startswith("http") else f"https://{last.group(0)}"
+            return int(last.group(2)), f"https://{last.group(0)}"
     return None, None

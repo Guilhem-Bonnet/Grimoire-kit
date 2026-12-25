@@ -203,6 +203,47 @@ def test_a_folder_that_cannot_be_listed_is_said(tmp_path: Path, monkeypatch: pyt
     assert _view(root)["ignored"] == 1
 
 
+def test_a_linked_session_folder_is_said_and_never_followed(tmp_path: Path) -> None:
+    root = _project(tmp_path, "alpha")
+    _subagent(root, "s1", "a", _line("m1"))
+    outside = tmp_path / "ailleurs"
+    _write(outside / "subagents" / "agent-b.jsonl", (_line("m2"),), NOW)
+    (_folder(root) / "lien").symlink_to(outside)
+    (_folder(root) / "lien-vide").symlink_to(tmp_path)
+    (_folder(root) / "s2").mkdir()
+    (_folder(root) / "s2" / "subagents").symlink_to(outside / "subagents")
+    (_folder(root) / "note.txt").write_text("rien à compter", encoding="utf-8")
+    (_folder(root) / "s1" / "subagents" / "autre.jsonl").write_text(_line("m3") + "\n", encoding="utf-8")
+
+    view = _view(root)
+
+    assert (view["tokens"]["total"], view["ignored"]) == (110, 2)
+
+
+def test_a_journal_gone_or_unreadable_during_the_read_is_said(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _project(tmp_path, "alpha")
+    kept = _journal(root, "s1", _line("m1"))
+    gone = kept.with_name("disparu.jsonl")
+    assert workspace_fleet_live.read_day_journal(gone, "2026-12-25").unreadable
+
+    def broken(_path: Path) -> Any:
+        raise OSError("lecture interrompue")
+
+    monkeypatch.setattr(workspace_fleet_live, "_state_for", broken)
+
+    assert _view(root)["ignored"] == 1
+
+
+def test_old_day_summaries_leave_the_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _project(tmp_path, "alpha")
+    for name in ("s1", "s2", "s3"):
+        _journal(root, name, _line(name))
+    monkeypatch.setattr(workspace_fleet_live, "MAX_DAY_JOURNALS", 2)
+
+    assert _view(root)["tokens"]["total"] == 330
+    assert len(workspace_fleet_live._DAYS) == 2
+
+
 def test_a_call_without_usable_counters_or_date_is_a_lower_bound(tmp_path: Path) -> None:
     root = _project(tmp_path, "alpha")
     broken = json.dumps(
@@ -501,7 +542,13 @@ def test_the_limit_is_written_without_losing_anything(duo: tuple[int, Path, Path
 
 @pytest.mark.parametrize(
     "before",
-    [None, "", "# seulement un commentaire\n", "version: 1\npools:\n  ci:\n    runners: 2\n"],
+    [
+        None,
+        "",
+        "# seulement un commentaire\n",
+        "version: 1\npools:\n  ci:\n    runners: 2\n",
+        "usage_rules:\n    -   {id: gros, scope: day, metric: tokens, threshold: 50, action: pause}\n",
+    ],
 )
 def test_the_limit_is_written_into_a_bare_file(duo: tuple[int, Path, Path], before: str | None) -> None:
     port, alpha, _ = duo
@@ -512,8 +559,8 @@ def test_the_limit_is_written_into_a_bare_file(duo: tuple[int, Path, Path], befo
 
     assert status == 200, body
     assert load_capacity(alpha).tokens_per_day == 1_000_000
-    if before:
-        assert before.split("\n")[0] in (alpha / CAPACITY_FILE).read_text(encoding="utf-8")
+    written = (alpha / CAPACITY_FILE).read_text(encoding="utf-8")
+    assert all(line in written for line in (before or "").splitlines())
 
 
 def test_the_cockpit_serves_all_projects(duo: tuple[int, Path, Path]) -> None:
@@ -684,6 +731,14 @@ def test_a_registered_project_whose_folder_is_gone_is_said(tmp_path: Path) -> No
 
     assert _view(alive, project="*")["notes"] == [
         "1 projet enregistré n’a plus son dossier : sa consommation n’est pas comptée."
+    ]
+
+    other = (tmp_path / "parti").resolve()
+    _register(alive, gone, other)
+    _journal(other, "s2", _line("m2"))
+
+    assert _view(alive, project="*")["notes"] == [
+        "2 projets enregistrés n’ont plus leur dossier : leur consommation n’est pas comptée."
     ]
 
 
