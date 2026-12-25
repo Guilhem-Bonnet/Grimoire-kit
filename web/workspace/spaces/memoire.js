@@ -512,7 +512,7 @@ export async function mount(root, ctx) {
     } else if (!n) {
       results.replaceChildren(state.q
         ? ctx.empty('Recherche', `Aucun résultat pour « ${state.q} ».`, command(), undefined, { compact: true, art: 'i-empty-search' })
-        : ctx.empty(FOURTH_SPACE.label, state.filteredOut ? 'Aucune entrée ne passe ces filtres.' : 'Aucune entrée dans ce store.', command(), undefined, { compact: true, art: 'i-empty-memory' }));
+        : ctx.empty(FOURTH_SPACE.label, state.filteredOut ? 'Aucune entrée ne passe ces filtres.' : 'La mémoire est vide.', command(), undefined, { compact: true, art: 'i-empty-memory' }));
     } else {
       results.replaceChildren(...state.items.map(row));
     }

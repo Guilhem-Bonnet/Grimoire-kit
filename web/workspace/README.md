@@ -13,7 +13,7 @@ plusieurs **rubriques**, et chaque rubrique monte un module de `spaces/` :
 | Assistant (⌘1, accueil) | Assistant → `assistant.js` (voir « L'assistant » plus bas) |
 | À traiter (⌘2) | À traiter → `a-traiter.js` |
 | Travail (⌘3) | Tâches → `executer.js` |
-| Projets (⌘4) | Vue d'ensemble → `piloter.js` (table avec « Tous les projets », fiche sur un projet), En direct → `flotte.js`, Ajouter ou retirer → `registre.js` |
+| Projets (⌘4) | Vue d'ensemble → `piloter.js` (table avec « Tous les projets », fiche sur un projet), En direct → `fils.js`, Ajouter ou retirer → `registre.js` |
 | Mémoire (⌘5) | Recherche → `memoire.js`, Santé → `sante.js`, Rappel, Carte 3D, Journal → `observer.js` |
 | Réglages (⌘6) | Modèles (rubrique d'arrivée), Dépenses, Apparence (rendue par la coque) ; puis le groupe « Avancé » : Agents, Fichiers, Parcours, Outils reliés, Fournisseurs, Autonomie, En test |
 

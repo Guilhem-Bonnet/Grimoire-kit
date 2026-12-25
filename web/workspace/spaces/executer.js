@@ -3720,7 +3720,10 @@ export async function mount(root, ctx) {
     const sessions = await sessionsRead;
     if (ctx.signal.aborted || seq !== drawSeq) return;
     sessionsCount = sessions.data ? sessions.data.count : null;
-    ctx.docbar.setBreadcrumb(view === 'sessions' ? (selectedSession ? [selectedSession.slice(0, 8)] : []) : (selected ? [selected.id] : []));
+    const crumb = view === 'sessions'
+      ? selectedSession && { label: 'Session', detail: selectedSession }
+      : selected && { label: tasks.find((t) => t.id === selected.id)?.title || selected.title || 'Tâche', detail: selected.id };
+    ctx.docbar.setBreadcrumb([crumb]);
     ctx.docbar.setViews(viewLabels(), view, setView);
 
     // Les données sont là : on remplace d'un geste synchrone, en gardant le

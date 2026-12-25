@@ -220,7 +220,10 @@ def test_un_lien_profond_rouvre_la_tache_dans_sa_portee_et_l_url_suit(page: Page
         "project": home,
         "name": HOME_NAME,
     }
-    assert task in page.locator("#breadcrumb").inner_text()
+    # Le fil d'Ariane dit le titre ; le numéro de la tâche reste au survol.
+    crumb = page.locator("#breadcrumb span").last
+    assert crumb.inner_text() == TASK_TITLE
+    assert crumb.get_attribute("title") == task
 
     # Changer d'espace réécrit l'URL sans perdre la portée…
     page.locator("#tab-space-configuration").click()

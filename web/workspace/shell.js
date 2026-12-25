@@ -1932,7 +1932,9 @@ const docbar = {
     [...crumbBase, ...parts.filter(Boolean)].forEach((part, index, all) => {
       if (index) el.append(Object.assign(document.createElement('span'), { textContent: '›' }));
       const span = document.createElement('span');
-      span.textContent = part;
+      // Une miette peut être `{ label, detail }` : le numéro technique reste au survol.
+      span.textContent = part.label ?? part;
+      if (part.detail) span.title = part.detail;
       if (index === all.length - 1) { span.style.color = 'var(--ink)'; span.style.fontWeight = '500'; }
       el.append(span);
     });
@@ -2020,7 +2022,7 @@ function empty(title, sentence, command, action, { compact = false, art = '' } =
   paragraph.textContent = sentence;
   block.append(paragraph);
   const argv = action ? null : consoleArgv(command);
-  const resolved = action || (argv ? { label: 'Lancer', title: `Lance ${command}`, run: () => runCommand(argv) } : null);
+  const resolved = action || (argv ? { label: 'Lancer dans la Console', run: () => runCommand(argv) } : null);
   // La commande n'est qu'un équivalent quand un bouton fait le geste ; sinon c'est le geste, annoncé.
   if (command) {
     const code = mk('code', { text: command });
@@ -2029,7 +2031,6 @@ function empty(title, sentence, command, action, { compact = false, art = '' } =
   }
   if (resolved) {
     const button = mk('button', { type: 'button', class: 'btn', 'data-empty-action': '', text: resolved.label });
-    if (resolved.title) button.title = resolved.title;
     button.addEventListener('click', () => resolved.run());
     block.append(mk('div', { class: 'empty-actions' }, button));
   }

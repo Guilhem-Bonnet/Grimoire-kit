@@ -430,7 +430,7 @@ def test_un_etat_vide_dont_la_commande_est_ouverte_a_la_console_la_lance_d_un_bo
         "window.GrimoireWorkspace.empty('Mémoire', 'Rien à montrer.', 'grimoire memory status'))"
     )
     button = page.locator("#canvas .empty [data-empty-action]")
-    assert button.inner_text() == "Lancer"
+    assert button.inner_text() == "Lancer dans la Console"
     button.click()
     page.wait_for_function(
         "() => document.querySelector('[data-dock-tab=\"console\"]').getAttribute('aria-selected') === 'true'"
