@@ -1,2 +1,3 @@
 - fix(atelier): sous Windows, le délai d'un moteur `https` compte aussi le chargement des certificats du système, et ne le dépasse plus d'autant
 - fix(orchestrateur): un worker Gemini CLI très bref n'est plus abandonné « identité non résolue » quand sa session finit au moment où Grimoire la lit
+- fix(init): sous Windows, `grimoire init` ne réécrit plus en CRLF un `.gitignore` en LF, et `grimoire uninstall` le rend tel qu'il était\n- fix(hosts): sous Windows, la capture d'une sonde d'hôte masque aussi ton dossier personnel écrit avec des « / »\n

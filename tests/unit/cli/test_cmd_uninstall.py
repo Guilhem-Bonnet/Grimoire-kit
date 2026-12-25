@@ -119,6 +119,18 @@ def test_round_trip_with_data_gives_the_tree_back(project: Path, host: str) -> N
     assert list((project / "_archive").rglob("grimoire-state*.tar.gz"))
 
 
+@pytest.mark.parametrize("eol", [b"\n", b"\r\n"])
+def test_init_keeps_the_line_endings_of_the_user_gitignore(tmp_path: Path, eol: bytes) -> None:
+    (tmp_path / ".gitignore").write_bytes(b"node_modules/" + eol)
+
+    result = runner.invoke(app, ["init", str(tmp_path), "--name", "p", "--backend", "local", "--no-cockpit"])
+
+    assert result.exit_code == 0, result.output
+    written = (tmp_path / ".gitignore").read_bytes()
+    assert written.count(eol) == written.count(b"\n") > 1
+    assert written.startswith(b"node_modules/" + eol)
+
+
 @pytest.mark.parametrize("host", HOSTS)
 def test_data_stays_without_with_data(project: Path, host: str) -> None:
     before = _tree(project)

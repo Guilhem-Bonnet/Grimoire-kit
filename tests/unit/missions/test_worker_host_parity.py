@@ -122,6 +122,7 @@ def _scrub(value: Any, root: Path, home: Path, ids: dict[str, str]) -> Any:
         text = text.replace(json.dumps(str(path), ensure_ascii=False)[1:-1], label)
     text = re.sub(r'<(?:ROOT|HOME)>(?:\\\\[^\\"]+)+', lambda found: found.group(0).replace("\\\\", "/"), text)
     # Ajout voulu à la consigne depuis la fixture : tout le reste de l'argv doit rester à l'identique.
+    text = re.sub(r"'(<(?:ROOT|HOME)>[^' \"\\]*)'", r"\1", text)  # un chemin Windows est cité par ``shlex.quote``
     text = text.replace(f" {WORKER_CLOSING_RULES}", "")
     for tid, alias in ids.items():
         text = text.replace(tid, alias)

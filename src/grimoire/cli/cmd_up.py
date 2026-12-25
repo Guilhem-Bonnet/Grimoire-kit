@@ -572,7 +572,7 @@ def repair_project_artifacts(target: Path) -> list[str]:
             continue
         # Report only what actually changed, so --fix stays a no-op on a
         # healthy project even though it regenerates everything.
-        if write_text_if_changed(template.dst, template.content):
+        if write_text_if_changed(template.dst, template.content, newline=template.newline):
             written.append(template.label or template.dst.relative_to(target).as_posix())
     # Les fichiers par hôte appartiennent aux émetteurs : ils sont régénérés
     # ici et nulle part ailleurs, pour qu'un seul écrivain possède le chemin.
