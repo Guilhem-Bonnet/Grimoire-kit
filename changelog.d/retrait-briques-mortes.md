@@ -1,0 +1,3 @@
+- chore: un projet neuf ne reçoit plus onze protocoles de référence (`agent-base.md` n'y renvoie plus) ni les fichiers de mémoire que rien n'y chargeait ; `grimoire migrate` dit maintenant quand il retire un fichier au lieu de le régénérer
+- chore: `grimoire debugger` (alias `dbg`) est retiré : ses verdicts décrivaient l'atelier du kit, pas ton projet
+- chore: l'aide de `grimoire` ne montre plus `gates` ni `ceremony budget`, réservées au développement du kit, ni le groupe `plugins`, qui marche toujours

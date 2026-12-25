@@ -82,6 +82,28 @@ def test_real_runtime_reference_still_wins(inventory, monkeypatch):
     assert counts["runtime"] == 1
 
 
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("> Implémentation : s'appuie sur `live-tool.py`.", "DOCS_ONLY"),
+        ("Exécuter `python {project-root}/_grimoire/kit/tools/live-tool.py check`.", "REFERENCED"),
+        ("Appeler `live-tool.py check` avant de répondre.", "REFERENCED"),
+    ],
+)
+def test_markdown_counts_only_when_it_runs_the_tool(inventory, monkeypatch, tmp_path, line, expected):
+    """Une documentation qui cite un outil ne l'appelle pas ; une persona qui le lance, si."""
+    (tmp_path / "framework").mkdir()
+    (tmp_path / "framework" / "agent-base.md").write_text(line + "\n", encoding="utf-8")
+
+    def fake_git(*args: str) -> str:
+        return "framework/agent-base.md\n" if "framework" in args else ""
+
+    monkeypatch.setattr(inventory, "git", fake_git)
+    monkeypatch.setattr(inventory, "ROOT", tmp_path)
+
+    assert inventory.classify("framework/tools/live-tool.py")[0] == expected
+
+
 def test_every_class_carries_a_decision(inventory):
     """Chaque classe du classement a une décision (geler ou supprimer), jamais « à décider »."""
     classes = ["UNREFERENCED", "INTERNAL", "DOCS_ONLY", "TEST_ONLY", "TRANSITIVE", "REFERENCED"]

@@ -12,13 +12,6 @@ audience: référence
 | `grimoire update` | Mettre à jour grimoire-kit — alias de `grimoire self update` ; la wheel est vérifiée avant installation (`--channel stable\|preview`, `--check`, `--offline`, `--from <bundle>`) |
 | `grimoire self bundle <dossier>` | Construire le bundle hors ligne que `self update --from` installe (wheel, dépendances, `SHA256SUMS`, `PROVENANCE.json`) |
 | `grimoire verify-install` | Vérifier l'installation de grimoire-kit (`--online` : contre la wheel et le `SHA256SUMS` publiés) |
-| `grimoire debugger status` | État de la réalité et du débogage des agents |
-| `grimoire debugger claims` | Affirmations enregistrées par les agents |
-| `grimoire debugger plan` | Plan de débogage courant |
-| `grimoire debugger generate` | Générer les artefacts de débogage |
-| `grimoire debugger serve` | Servir la vue de débogage |
-
-L'alias court `grimoire dbg` existe pour `debugger`.
 
 ### Confiance dans l'installation (`trust_level`)
 

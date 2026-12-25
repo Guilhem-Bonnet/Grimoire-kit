@@ -247,7 +247,6 @@ Un MVP livré vaut mieux qu'un produit parfait jamais terminé. Les imperfection
 | `bias-toolkit` | Détecter et gérer les biais cognitifs | Les lunettes anti-illusion |
 | `crescendo` | Progression beginner → expert | L'escalier pédagogique |
 | `new-game-plus` | Héritage intelligent cross-projets | Le New Game+ jeu vidéo |
-| `swarm-consensus` | Estimation multi-agent | Le vote de l'essaim |
 | `incubator` | Faire mûrir des idées | La couveuse à idées |
 
 ### Écosystème & visualisation (Vague 5)
@@ -257,7 +256,6 @@ Un MVP livré vaut mieux qu'un produit parfait jamais terminé. Les imperfection
 | `project-graph` | Graphe de dépendances du projet | La carte satellite |
 | `dashboard` | Tableau de bord santé complet | Le cockpit d'avion |
 | `mycelium` | Partager des patterns entre projets | Le réseau de champignons |
-| `distill` | Condenser un document (5 niveaux) | L'alambic à idées |
 | `harmony-check` | Score d'harmonie architecturale | L'accordeur de piano |
 | `digital-twin` | Simulation d'impact de changements | Le simulateur de vol |
 | `quantum-branch` | Timelines parallèles de configuration | Les mondes parallèles |

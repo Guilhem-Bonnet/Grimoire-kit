@@ -17,7 +17,7 @@ from typing import Annotated, Any
 import typer
 
 ceremony_app = typer.Typer(
-    help="Route de cérémonie déterministe (suggest) et budget de cérémonie (budget).",
+    help="Route de cérémonie déterministe (suggest).",
     no_args_is_help=True,
 )
 
@@ -138,7 +138,7 @@ def ceremony_suggest(
     _render_text(suggestion.to_dict())
 
 
-@ceremony_app.command("budget")
+@ceremony_app.command("budget", hidden=True)
 def ceremony_budget(
     ctx: typer.Context,
     file: Annotated[Path, typer.Option("--file", help="Fichier de budget.")] = Path("evals/ceremony-budget.yaml"),
