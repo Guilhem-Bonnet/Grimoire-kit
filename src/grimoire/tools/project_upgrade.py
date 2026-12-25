@@ -215,8 +215,8 @@ def write_memory_manifest(target: Path, dest: Path) -> int:
     return len(memory_files)
 
 
-def _backup_digest(target: Path) -> str:
-    """Content-only SHA-256 over every real file under :data:`BACKUP_PATHS`.
+def _backup_digest(target: Path, paths: tuple[str, ...]) -> str:
+    """Content-only SHA-256 over every real file under *paths*.
 
     Immune to the gzip stream's own embedded timestamp, which makes two
     ``tarfile.open(..., "w:gz")`` writes of byte-identical *input* produce
@@ -224,7 +224,7 @@ def _backup_digest(target: Path) -> str:
     tell "nothing changed" from "something changed" the way this can.
     """
     entries: dict[str, str] = {}
-    for rel in BACKUP_PATHS:
+    for rel in paths:
         base = target / rel
         if not base.exists():
             continue
@@ -264,11 +264,11 @@ def _tarball_digest(tarball: Path) -> str | None:
         return None
 
 
-def backup_project(target: Path) -> BackupResult:
+def backup_project(target: Path, paths: tuple[str, ...] = BACKUP_PATHS) -> BackupResult:
     """Tarball + memory manifest under ``_archive/<date>-pre-<version>/`` — the node's whole job.
 
     A second ``backup`` run on the same day, at the same kit version, whose
-    tracked files (:data:`BACKUP_PATHS`) have not changed since an earlier
+    tracked files (*paths*, by default :data:`BACKUP_PATHS`) have not changed since an earlier
     one is a no-op read of that earlier snapshot — the common case (the
     blueprint's own acceptance re-checking a node's output). One where that
     content genuinely changed since every existing snapshot of the day — a
@@ -291,7 +291,7 @@ def backup_project(target: Path) -> BackupResult:
     """
     root = archive_root(target)
     root.mkdir(parents=True, exist_ok=True)
-    digest = _backup_digest(target)
+    digest = _backup_digest(target, paths)
 
     suffix, n = "", 2
     while True:
@@ -315,7 +315,7 @@ def backup_project(target: Path) -> BackupResult:
     manifest = root / f"memory-manifest-sha256{suffix}.txt"
 
     with tarfile.open(tarball, "w:gz") as tar:
-        for rel in BACKUP_PATHS:
+        for rel in paths:
             path = target / rel
             if not path.exists():
                 continue

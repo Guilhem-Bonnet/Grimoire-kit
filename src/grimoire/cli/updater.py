@@ -120,6 +120,14 @@ def detect_update_cmd() -> tuple[list[str], str]:
     )
 
 
+def uninstall_hint() -> str:
+    """La commande qui retire l'outil, selon la façon dont il a été installé."""
+    kind, _ = _detect_manager()
+    return {"uv": "uv tool uninstall grimoire-kit", "pipx": "pipx uninstall grimoire-kit"}.get(
+        kind, f"{sys.executable} -m pip uninstall grimoire-kit"
+    )
+
+
 def extras_install_cmd(
     extras: Sequence[str],
     *,

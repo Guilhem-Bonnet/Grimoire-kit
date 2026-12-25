@@ -1,0 +1,41 @@
+# Retirer Grimoire d'un projet
+
+```bash
+grimoire uninstall              # montre ce qui partirait, puis demande oui ou non
+grimoire uninstall mon-projet   # un autre dossier
+grimoire uninstall --yes        # sans demander
+grimoire uninstall --with-data  # retire aussi tes données
+```
+
+Sans terminal et sans `--yes`, tu n'as que l'aperçu : rien n'est touché.
+
+## Ce qui part
+
+- Les fichiers que le kit a posés et que tu n'as pas modifiés.
+- Dans un fichier que tu partages avec lui (`CLAUDE.md`, `AGENTS.md`, `.claude/settings.json`,
+  `.mcp.json`, `.gitignore`…), seulement sa part.
+- Le projet sort de la liste du cockpit.
+
+## Ce qui reste
+
+- Tes données : la mémoire, les preuves, les tâches et `project-context.yaml`.
+  `--with-data` les retire aussi, et l'aperçu le dit.
+- Les fichiers du kit que tu as modifiés. Ils sont nommés un par un.
+- Les liens symboliques : ils ne sont jamais suivis.
+
+Deux choses ne sont pas touchées : les hooks Git posés par `grimoire hooks install` (dans
+`.git/hooks`, à supprimer à la main) et les extensions (`grimoire ext uninstall`, avant le retrait).
+
+## Revenir en arrière
+
+Tout ce qui part, ou change, est d'abord copié dans `_archive/<date>-pre-<version>/grimoire-state.tar.gz`.
+Pour tout remettre :
+
+```bash
+tar -xzf _archive/<date>-pre-<version>/grimoire-state.tar.gz
+```
+
+## Retirer l'outil
+
+La commande finit en te donnant la bonne : `uv tool uninstall grimoire-kit`,
+`pipx uninstall grimoire-kit` ou `pip uninstall grimoire-kit`.

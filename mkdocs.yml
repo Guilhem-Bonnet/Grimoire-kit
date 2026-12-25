@@ -183,6 +183,7 @@ nav:
           - La mémoire du projet: reference/cli/memoire.md
           - Le contrôle des preuves: reference/cli/preuve.md
           - La mise à jour: reference/cli/mise-a-jour.md
+          - Retirer Grimoire: reference/cli/retrait.md
           - Les flows: reference/cli/flows.md
           - Fournisseurs, routeur, file, pause et tick: reference/cli/fournisseurs.md
           - "Textes longs : résumé par le fournisseur le moins cher": reference/cli/digest.md
