@@ -573,10 +573,10 @@ def redact(text: str) -> str:
 
 
 def _mask(text: str, tmp: Path) -> str:
-    home = str(Path.home())
+    home = Path.home()
     paths = [(str(tmp / "project"), "<PROJECT>"), (str(tmp), "<PROBE>")]
-    if home not in ("", "/"):
-        paths.append((home, "~"))
+    if home != Path(home.anchor):  # un HOME à la racine (« / », « C:\\ ») : le masquer détruirait tous les chemins
+        paths.append((str(home), "~"))
     for native, label in paths:
         # Sous Windows un outil écrit aussi le même chemin avec des « / » : les deux formes sont masquées.
         for path in dict.fromkeys((native, native.replace(os.sep, "/"))):
