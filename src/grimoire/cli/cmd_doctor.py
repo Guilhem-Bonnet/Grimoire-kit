@@ -175,11 +175,28 @@ def _trust_level(ctx: Context) -> Iterable[Result]:
 
 
 def _host_brake(ctx: Context) -> Iterable[Result]:
-    """P86 : le frein de la version d'hôte courante est-il prouvé ? Puis notification et MOA/MOE."""
+    """P86 : le frein de la version d'hôte courante est-il prouvé ?"""
     from grimoire.cli.doctor_brake import apply_host_brake_check
 
     found: list[Result] = []
-    apply_host_brake_check(found, project_root=ctx.target)
+    apply_host_brake_check(found)
+    return found
+
+
+def _notify_command(ctx: Context) -> Iterable[Result]:
+    """I1 : la commande de notification du projet existe-t-elle ?"""
+    from grimoire.cli.doctor_notify import apply_notify_check
+
+    found: list[Result] = []
+    apply_notify_check(found, ctx.target)
+    return found
+
+
+def _moa_moe(ctx: Context) -> Iterable[Result]:
+    from grimoire.cli.doctor_moa_moe import apply_moa_moe_check
+
+    found: list[Result] = []
+    apply_moa_moe_check(found, ctx.target)
     return found
 
 
@@ -364,6 +381,8 @@ CHECKS: tuple[Check, ...] = (
     Check("tool_version", _tool_version, "tool_version"),
     Check("trust_level", _trust_level, "trust_level"),
     Check("host_brake", _host_brake, "host_brake"),
+    Check("notify_command", _notify_command, "notify_command"),
+    Check("moa_moe", _moa_moe, "moa_moe"),
     Check("override_drift", _override_drift, "override_drift"),
     Check("policy_budget_guard", _policy_budget_guard, "policy_budget_guard"),
     Check("task_unification", _task_unification, "task_unification"),

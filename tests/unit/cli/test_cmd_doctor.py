@@ -50,9 +50,9 @@ def test_a_crashing_check_is_reported_by_name_and_the_others_still_run(
 def test_checks_run_in_the_order_of_the_report() -> None:
     assert [check.name for check in CHECKS] == [
         "config_exists", "config_valid", "structure", "archetype", "model_rates_dated", "artifact_fix",
-        "agents_discoverable", "kit_integrity", "tool_version", "trust_level", "host_brake", "override_drift",
-        "policy_budget_guard", "task_unification", "profile_floor", "skill_spec", "semantic", "hosts_enabled",
-        "memory_checks", "voice", "dependency_scan", "env_scan", "agent_freshness", "python",
+        "agents_discoverable", "kit_integrity", "tool_version", "trust_level", "host_brake", "notify_command",
+        "moa_moe", "override_drift", "policy_budget_guard", "task_unification", "profile_floor", "skill_spec",
+        "semantic", "hosts_enabled", "memory_checks", "voice", "dependency_scan", "env_scan", "agent_freshness", "python",
     ]
 
 

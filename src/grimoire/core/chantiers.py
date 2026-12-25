@@ -277,7 +277,7 @@ def new_chantier(root: Path, titre: str, *, slug: str | None = None, mission: st
         raise GrimoireValidationError("un titre est requis")
     slug = _check_slug(slug if slug is not None else slugify(titre))
     base = root / CADRAGE_DIR
-    if base.is_dir() and any(child.name.casefold() == slug for child in base.iterdir()):
+    if base.is_dir() and any(child.name.lower() == slug for child in base.iterdir()):
         raise GrimoireValidationError(f"le chantier {slug!r} existe déjà — choisissez un autre --slug")
     scaffold(root, project_name=titre, chantier=slug)
     now = _now()
