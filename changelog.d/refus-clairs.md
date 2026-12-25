@@ -1,3 +1,0 @@
-- fix(hooks): les refus courants de Grimoire sont en français, disent pourquoi et comment continuer, y compris quand le seul fait de citer un fichier ou une commande a pu les déclencher (les décisions ne changent pas)
-- fix(hooks): le refus de clôture cite la phrase de dérogation à la session qui tient la tâche, et présente les gestes possibles en liste
-- fix(cockpit): la clé de contrôle est expliquée en une phrase, la commande pour la retrouver est repliée sous « Où la trouver ? »

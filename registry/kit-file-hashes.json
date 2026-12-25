@@ -1,6 +1,6 @@
 {
  "schema": "grimoire-kit-file-hashes/v1",
- "generated_for": "3.137.0",
+ "generated_for": "3.138.0",
  "digests": {
   "002d1e68ce00769ee09d1e94f4af260b952837f7d1557080c2fd505216c23ac0": {
    "version": "3.11.2",
@@ -449,6 +449,10 @@
   "1bc9797ab9a2b7d469c3940905a86594b501afadb1c513fc76f4edae723b410b": {
    "version": "3.4.4",
    "path": "framework/agentic-standard/templates/evidence-gates.yaml"
+  },
+  "1bea280a23dd3106f12c85bb8a6bde95502bc65e8aeb11745635a8c0bb7db4ae": {
+   "version": "3.138.0",
+   "path": "archetypes/meta/skills/upgrade-review.md"
   },
   "1bf2f2eb2a6da8f80b39ea489731955e349e19f5cea27e10db52c2e0c95d06e3": {
    "version": "3.4.2",
@@ -1714,6 +1718,10 @@
    "version": "3.32.0",
    "path": "framework/tools/doc-manifest.yaml"
   },
+  "6a36458bd0689ea173aa519973dc513435d345e974b28d1c08ba7d5f40bb67a3": {
+   "version": "3.138.0",
+   "path": "framework/hosts/skills/grimoire-agent-dispatch.md"
+  },
   "6a5f1b4be1cbe761998a728aa577855a5205e96c63479e60a19d31362f577183": {
    "version": "3.5.0",
    "path": "framework/agentic-standard/capability-map.yaml"
@@ -1942,6 +1950,10 @@
    "version": "3.64.0",
    "path": "framework/workflows/repo-map-generator.md"
   },
+  "75b67e44d087db8d2e23ef7e735ca7b317001927b56c8808cfd3c3824299bdc3": {
+   "version": "3.138.0",
+   "path": "framework/agentic-standard/capability-map.yaml"
+  },
   "7648233e615fcbd32ef705c795bf71cbe00fd99a9df52a1570caad86431a6809": {
    "version": "3.4.2",
    "path": "framework/tools/dashboard.py"
@@ -1974,6 +1986,10 @@
    "version": "3.32.0",
    "path": "framework/mcp/grimoire-mcp-server.md"
   },
+  "77710f88fd614c48aa6f99a19c4f631e47774c9f3baf352afa0647df00370cdc": {
+   "version": "3.138.0",
+   "path": "archetypes/stack/agents/stack-engineer.md"
+  },
   "77be814d94e537c8dedc514e339c56966a3da96eeec7bd7acd2d3e4e75397252": {
    "version": "3.16.0",
    "path": "framework/tools/decision-log.py"
@@ -2001,6 +2017,10 @@
   "79c897b11856f7c81ce21f76562b6433046323a42b0a015cec7b5cf02f42e4cc": {
    "version": "3.16.0",
    "path": "framework/tools/time-travel.py"
+  },
+  "79d8d7b8b58233f0a7833b07aeaea38d320ed226b55d5434aeb3b2757d749820": {
+   "version": "3.138.0",
+   "path": "framework/agentic-standard/needs-catalog.yaml"
   },
   "79df4f24c95028919546b38cbf0f58672c624c3389f8f832cc2b27c8f51e46fe": {
    "version": "3.35.0",
@@ -3190,6 +3210,10 @@
    "version": "3.32.0",
    "path": "archetypes/platform-engineering/agents/platform-architect.md"
   },
+  "ba91b2bfbba39c718cd67d578273dbd378afa40aa9710782ff9acd290fa05b3b": {
+   "version": "3.138.0",
+   "path": "framework/agentic-standard/templates/llm-provider-registry.yaml"
+  },
   "ba9df3e51643d12b5e560ea2c94ae2bbd8117fcc6f3bcb75196798e3708c75ff": {
    "version": "3.19.0",
    "path": "archetypes/minimal/agents/custom-agent.tpl.md"
@@ -3357,6 +3381,10 @@
   "c56b67ee0c03b7c8743a661ae5f2e1db81f255f49d1896f0270630c2e9d9afdb": {
    "version": "3.24.0",
    "path": "archetypes/stack/agents/python-expert.md"
+  },
+  "c5a6acd2943d96b107649b71a69797a13731575139528b622b9dfc83b208c703": {
+   "version": "3.138.0",
+   "path": "archetypes/meta/agents/concierge.md"
   },
   "c5b01b66ac8ba050179e67ea04584c4ab885c77ebc16578e119bb14d9cd77a02": {
    "version": "3.10.2",
@@ -3578,6 +3606,10 @@
    "version": "3.7.0",
    "path": "framework/agentic-standard/templates/flow-dsl-manifest.yaml"
   },
+  "ced68877e91829135b53830e8168e070d2635d8fef96530509590ef60d10f943": {
+   "version": "3.138.0",
+   "path": "framework/agent-base-compact.md"
+  },
   "cefd4b6acf0f6ef1249e32e20fac431aeb2568114df31aef473259fed46e832a": {
    "version": "3.8.0",
    "path": "framework/agentic-standard/templates/k8s-agent-manifest.yaml"
@@ -3609,6 +3641,10 @@
   "d0d375ca96a99f2e496ab59823c3c7a8e7936e090ca4b6cb3ce7afff2e3bcdb2": {
    "version": "3.4.2",
    "path": "archetypes/creative-studio/agents/illustration-expert.md"
+  },
+  "d0f8eb2bcdfee9ac597dc58190a33edb86d5108b7f0ab0a277b1b132a4e6929f": {
+   "version": "3.138.0",
+   "path": "framework/agent-base.md"
   },
   "d16e3e46b6d0aab874071939b3c2bd127cbe90ce464071d8e4458ba72f4e5e28": {
    "version": "3.59.0",
@@ -4229,6 +4265,10 @@
   "f4230898f3279c5fc23f72e4142f057d1ca9ad07e3fc442c30284e3ffbb5bef5": {
    "version": "3.4.2",
    "path": "framework/tools/synapse-trace.py"
+  },
+  "f458f6eb349d0455af3dd05d75e37016ec44ca6498c10a97adc502c34c1333e4": {
+   "version": "3.138.0",
+   "path": "framework/workflows/party-mode.md"
   },
   "f485adc387f9d14d223cb2b3262479f28d0695a22cce9abe8406985116dc2c8a": {
    "version": "3.32.0",

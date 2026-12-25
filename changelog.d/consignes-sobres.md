@@ -1,3 +1,0 @@
-- feat(hosts): par défaut, les agents proposent de lancer des sous-agents en parallèle et attendent ton oui (avant, ils le faisaient seuls) ; `agents.delegation: auto` ou `jamais` dans `project-context.yaml` change ça
-- feat(missions): les agents doivent dire qu'une demande est impossible plutôt que de contourner un test, et signaler ce qu'ils ont laissé de côté
-- feat(agents): moins cher et plus léger : `stack-engineer` passe sur le modèle intermédiaire et le concierge n'embarque plus tout le mode d'emploi de la revue de mise à jour
