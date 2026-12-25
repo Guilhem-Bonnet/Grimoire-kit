@@ -238,6 +238,12 @@ def test_payloads_keep_only_event_tool_and_args_and_are_redacted(tmp_path: Path)
     assert "--force" in fake.session and capture["captured_with"].startswith("/opt/bin/cursor-agent -p")
 
 
+def test_a_home_at_the_root_leaves_other_paths_readable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """HOME=/ (conteneur) : le remplacer par « ~ » détruirait tous les chemins de la capture."""
+    monkeypatch.setattr(Path, "home", lambda: Path("/"))
+    assert cp._mask(f"{tmp_path / 'project'}/x /etc/hosts", tmp_path) == "<PROJECT>/x /etc/hosts"
+
+
 @pytest.mark.parametrize(
     "secret",
     [

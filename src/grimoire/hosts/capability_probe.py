@@ -546,7 +546,7 @@ def _run_session(argv: list[str], *, cwd: Path, env: Mapping[str, str], timeout:
             try:
                 if os.name == "posix":
                     os.killpg(proc.pid, signal.SIGKILL)
-                else:  # pas de groupe de processus sous Windows
+                else:  # pragma: no cover - Windows (pas de groupe de processus)
                     proc.kill()
             except (ProcessLookupError, PermissionError):  # pragma: no cover - groupe déjà parti
                 proc.kill()
