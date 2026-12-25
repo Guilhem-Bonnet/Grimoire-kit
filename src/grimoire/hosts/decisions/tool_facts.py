@@ -515,13 +515,13 @@ def classify_tool(tool_name: str, tool_input: dict[str, Any] | None = None) -> T
     secret_target = ""
     for candidate in candidates:
         for rule in SECRET_RULES:
-            match = re.search(rule.pattern, candidate, flags=re.IGNORECASE)
-            if not match:
-                continue
-            fragment = match.group(0).strip().strip("'\"=")
-            if rule.name == "dotenv-variant" and any(ch.isupper() for ch in fragment):
-                # An env *file* suffix is lower-case (``.env.local``); an
-                # upper-case one is a jq field (``.env.CLAUDE_CODE_TMPDIR``).
+            found = (m.group(0).strip().strip("'\"=") for m in re.finditer(rule.pattern, candidate, flags=re.IGNORECASE))
+            # An env *file* suffix is lower-case (``.env.local``); an upper-case
+            # one is a jq field (``.env.CLAUDE_CODE_TMPDIR``): skip it, keep looking.
+            fragment = next(
+                (f for f in found if rule.name != "dotenv-variant" or not any(ch.isupper() for ch in f)), None
+            )
+            if fragment is None:
                 continue
             # Report the fragment that matched, not the whole command line:
             # the refusal must name the credential, not echo the shell.
