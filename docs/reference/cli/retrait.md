@@ -23,8 +23,12 @@ Sans terminal et sans `--yes`, tu n'as que l'aperçu : rien n'est touché.
 - Les fichiers du kit que tu as modifiés. Ils sont nommés un par un.
 - Les liens symboliques : ils ne sont jamais suivis.
 
-Deux choses ne sont pas touchées : les hooks Git posés par `grimoire hooks install` (dans
-`.git/hooks`, à supprimer à la main) et les extensions (`grimoire ext uninstall`, avant le retrait).
+## À faire avant, si tu t'en es servi
+
+- le minuteur : `grimoire orchestrate uninstall-timer` ;
+- les hooks de stigmergie : `grimoire stigmergy uninstall-hooks` ;
+- une extension : `grimoire ext uninstall` ;
+- les hooks Git posés par `grimoire hooks install` : à supprimer à la main dans `.git/hooks`.
 
 ## Revenir en arrière
 

@@ -29,7 +29,10 @@ _DATA_ROOTS = ("_grimoire", "_grimoire-output", "_grimoire-runtime-output", "pro
 _HOST_DIRS = (
     ".agents", ".claude", ".codex", ".cursor", ".gemini", ".github", ".kimi-code", ".opencode", ".vscode", ".zed",
 )
-_ROOT_FILES = (".gitignore", ".mcp.json", ".rules", "AGENTS.md", "CLAUDE.md", "GEMINI.md", "opencode.json")
+_ROOT_FILES = (
+    ".gitignore", ".mcp.json", ".project-context.yaml.lock", ".project-context.yaml.xlock", ".rules", "AGENTS.md",
+    "CLAUDE.md", "GEMINI.md", "opencode.json",
+)
 #: JSON que le kit partage avec le projet : seules ses entrées partent.
 _SHARED_JSON = frozenset({
     ".claude/settings.json", ".codex/hooks.json", ".cursor/hooks.json", ".gemini/settings.json",
@@ -169,9 +172,10 @@ def _strip_permissions(data: dict[str, Any], rules: dict[str, list[str]]) -> Non
         current = permissions.get(bucket)
         if isinstance(current, list) and (left := [r for r in current if r not in ours]) != current:
             removed = True
-            permissions.pop(bucket)
             if left:
-                permissions[bucket] = left
+                permissions[bucket] = left  # en place : l'ordre des clés de la personne ne bouge pas
+            else:
+                del permissions[bucket]
     if removed and not permissions:
         del data["permissions"]
 
@@ -191,11 +195,11 @@ def _strip_json(text: str, rules: dict[str, list[str]]) -> str | None:
 
 
 def _strip_gitignore(text: str) -> str | None:
-    if GITIGNORE_MARKER not in text:
-        return text
     lines = text.splitlines(keepends=True)
     ours = {line for line in GITIGNORE_SECTION.splitlines() if line}
-    start = next(i for i, line in enumerate(lines) if line.strip() == GITIGNORE_MARKER)
+    start = next((i for i, line in enumerate(lines) if line.strip() == GITIGNORE_MARKER), None)
+    if start is None:
+        return text
     end = start
     for index in range(start, len(lines)):
         bare = lines[index].rstrip("\r\n")
@@ -275,7 +279,8 @@ def plan_uninstall(root: Path, *, with_data: bool = False) -> UninstallPlan:
             if ours or rel in (*_ROOT_FILES, *_HOST_DIRS, *_DATA_ROOTS):
                 plan.keep[rel] = "lien symbolique, non suivi"
             continue
-        if _is_data(rel) and path.name.startswith(".") and path.name.endswith((".lock", ".xlock")):
+        is_lock = path.name.startswith(".") and path.name.endswith((".lock", ".xlock"))
+        if is_lock and (_is_data(rel) or rel.startswith(".project-context.yaml.")):
             plan.remove.append(rel)
             continue
         if rel in preserved:
@@ -292,7 +297,9 @@ def plan_uninstall(root: Path, *, with_data: bool = False) -> UninstallPlan:
             plan.remove.append(rel)
         elif _is_data(rel):
             untouched = not rel.startswith("_grimoire-output/") and generated.get(rel) == kit_hashes.digest_of(path)
-            if untouched or (with_data and not rel.startswith("_grimoire/overrides/")):
+            if rel.startswith("_grimoire/overrides/"):
+                plan.keep[rel] = "ta personnalisation"
+            elif untouched or with_data:
                 plan.remove.append(rel)
             else:
                 plan.data.append(rel)

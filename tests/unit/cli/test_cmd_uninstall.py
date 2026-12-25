@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from grimoire.cli import updater
 from grimoire.cli.app import app
 from grimoire.hosts.sync import sync_host_surfaces
 from grimoire.tools.project_registry import load_registry, register_project
@@ -23,7 +24,7 @@ USER_FILES = {
     "src/main.py": "print(1)\n",
     ".gitignore": "node_modules/\n",
     ".claude/settings.json": json.dumps(
-        {"permissions": {"allow": ["Bash(ls)"]}, "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "x.sh"}]}]}},
+        {"permissions": {"allow": ["Bash(ls)"], "deny": ["Read(./secret)"]}, "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "x.sh"}]}]}},
         indent=2,
     )
     + "\n",
@@ -34,15 +35,28 @@ USER_FILES = {
     "opencode.json": json.dumps({"$schema": "https://opencode.ai/config.json", "theme": "a"}, indent=2) + "\n",
 }
 
-DATA = ("_grimoire/", "_grimoire-output/", "_grimoire-runtime-output/", "project-context.yaml")
+DATA = ("_grimoire", "_grimoire-output", "_grimoire-runtime-output", "project-context.yaml")
 
 
-def _tree(root: Path) -> dict[str, bytes]:
+#: Un fichier que seul cet hôte reçoit : sans lui, l'aller-retour ne prouverait rien pour cet hôte.
+SIGNATURE = {
+    "claude": ".claude/agents", "copilot": ".github/agents", "codex": ".codex/agents", "cursor": ".cursor/agents",
+    "gemini": ".gemini/agents", "opencode": ".opencode/agent", "kimi": ".kimi-code/agents", "zed": ".rules",
+}
+
+
+def _tree(root: Path) -> dict[str, bytes | None]:
+    """Fichiers et dossiers (``None``), hors l'archive que le retrait ajoute."""
     return {
-        p.relative_to(root).as_posix(): p.read_bytes()
+        rel: p.read_bytes() if p.is_file() else None
         for p in root.rglob("*")
-        if p.is_file() and not p.relative_to(root).as_posix().startswith("_archive/")
+        if (rel := p.relative_to(root).as_posix()).split("/")[0] != "_archive"
     }
+
+
+@pytest.fixture(autouse=True)
+def _no_package_manager(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(updater, "_detect_manager", lambda: ("pip", None))
 
 
 def _write(root: Path, files: dict[str, str]) -> None:
@@ -60,6 +74,7 @@ def _install(root: Path, host: str) -> None:
     context.write_text(text + "\n", encoding="utf-8")
     outcome = sync_host_surfaces(root)
     assert not outcome.error, outcome.error
+    assert (root / SIGNATURE[host]).exists(), f"{host} n'a rien reçu"
 
 
 @pytest.fixture
@@ -82,9 +97,10 @@ def test_round_trip_with_data_gives_the_tree_back(project: Path, host: str) -> N
     assert list((project / "_archive").rglob("grimoire-state*.tar.gz"))
 
 
-def test_data_stays_without_with_data(project: Path) -> None:
+@pytest.mark.parametrize("host", HOSTS)
+def test_data_stays_without_with_data(project: Path, host: str) -> None:
     before = _tree(project)
-    _install(project, "claude")
+    _install(project, host)
     memory = project / "_grimoire/_memory/decisions-log.md"
     kept = memory.read_bytes()
 
@@ -92,7 +108,7 @@ def test_data_stays_without_with_data(project: Path) -> None:
 
     assert result.exit_code == 0, result.output
     after = _tree(project)
-    assert {rel: data for rel, data in after.items() if not rel.startswith(DATA)} == before
+    assert {rel: data for rel, data in after.items() if rel.split("/")[0] not in DATA} == before
     assert memory.read_bytes() == kept
     assert (project / "project-context.yaml").is_file()
     assert not (project / "_grimoire/kit").exists()
@@ -165,6 +181,28 @@ def test_a_memory_note_quoting_the_marker_is_still_data(project: Path) -> None:
 
     assert result.exit_code == 0, result.output
     assert note.is_file()
+
+
+def test_overrides_stay_even_with_data(project: Path) -> None:
+    _install(project, "claude")
+    mine = project / "_grimoire/overrides/agents/moi.md"
+    mine.parent.mkdir(parents=True, exist_ok=True)
+    mine.write_text("à moi\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["uninstall", str(project), "--yes", "--with-data"])
+
+    assert mine.is_file()
+    assert "ta personnalisation" in result.output
+
+
+@pytest.mark.parametrize(
+    ("kind", "command"),
+    [("uv", "uv tool uninstall"), ("pipx", "pipx uninstall"), ("pip", "-m pip uninstall")],
+)
+def test_uninstall_hint_follows_the_install(monkeypatch: pytest.MonkeyPatch, kind: str, command: str) -> None:
+    monkeypatch.setattr(updater, "_detect_manager", lambda: (kind, None))
+
+    assert f"{command} grimoire-kit" in updater.uninstall_hint()
 
 
 def test_a_folder_without_grimoire_is_left_alone(project: Path) -> None:
