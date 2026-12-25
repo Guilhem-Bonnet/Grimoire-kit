@@ -14,6 +14,7 @@
 // sur un brouillon par usage. Aucun `innerHTML` : tout le texte passe par `textContent`.
 
 import { badge, spaceHead, toType } from '../shell.js';
+import { assistantCard, localSection } from './modeles-simple.js';
 import { runGesture } from './pilotage.js';
 
 function el(tag, className, text, attrs) {
@@ -306,13 +307,18 @@ export async function mount(root, ctx) {
     view = next;
     wrap.replaceChildren();
     const inventory = view.inventory;
-    const verify = el('button', 'btn', 'Vérifier maintenant', { type: 'button', 'data-role': 'verify' });
+    const verify = el('button', 'btn', 'Actualiser', { type: 'button', 'data-role': 'verify' });
     const verifyStatus = el('span', 'ma-note', '', { role: 'status', 'aria-live': 'polite', 'data-role': 'verify-status' });
-    const remote = el('button', 'btn', 'Vérifier les connexions…', { type: 'button', 'data-role': 'verify-remote' });
+    const remote = el('button', 'btn tech-only', 'Vérifier les connexions…', { type: 'button', 'data-role': 'verify-remote' });
     const sub = inventory.verified
       ? `Connexions vérifiées à ${inventory.at.slice(11, 16)} (UTC)`
       : `Relu à ${inventory.at.slice(11, 16)} (UTC) : lecture locale, aucune clé transmise, aucun service distant joint`;
-    wrap.append(spaceHead('Modèles autorisés', sub, verify, remote, verifyStatus));
+    const head = spaceHead('Modèles', sub, verify, remote, verifyStatus);
+    head.querySelector('p')?.classList.add('tech-only'); // l'heure de lecture et ce qu'elle a touché
+    wrap.append(head, assistantCard(ctx));
+    const locals = localSection(ctx, view, { draw, target: targetLine(ctx), badge: stateBadge });
+    if (locals) wrap.append(locals);
+    const details = el('div', 'ma-tech tech-only');
     remote.addEventListener('click', async () => {
       remote.disabled = true;
       let changed = false;
@@ -362,8 +368,8 @@ export async function mount(root, ctx) {
     });
 
     const notice = el('p', 'ma-note', '', { role: 'status', 'aria-live': 'polite', 'data-role': 'notice' });
-    wrap.append(notice);
-    if (!view.any_authorized) wrap.append(el('p', 'ma-empty', EMPTY_NOTE, { 'data-role': 'empty-note', role: 'note' }));
+    details.append(notice);
+    if (!view.any_authorized) details.append(el('p', 'ma-empty', EMPTY_NOTE, { 'data-role': 'empty-note', role: 'note' }));
     if (view.hold) wrap.append(el('p', 'ma-warn', `Une règle d’usage retient les modèles payants : ${view.hold}`));
     for (const problem of view.problems) wrap.append(el('p', 'ma-warn', problem));
     for (const gone of view.ignored) wrap.append(el('p', 'ma-warn', `Autorisation ignorée, modèle non détecté — ${gone}`));
@@ -391,15 +397,16 @@ export async function mount(root, ctx) {
       more.append(rest);
       detected.append(more);
     }
-    wrap.append(detected);
+    details.append(detected);
 
     const usages = el('div', 'ma-usages', null, { 'data-role': 'usages' });
     const handlers = { save: (usage, draft, models, status) => saveUsage(ctx, usage, draft, models, status, draw) };
     for (const usage of view.usages) usages.append(usageCard(view, usage, handlers));
-    wrap.append(el('h3', 'ma-h', 'Pour quel usage'), usages);
-    wrap.append(el('p', 'ma-note', 'Le repli automatique ne va jamais vers un modèle plus coûteux ni plus exposé que le courant : Grimoire te le propose. '
+    details.append(el('h3', 'ma-h', 'Pour quel usage'), usages);
+    details.append(el('p', 'ma-note', 'Le repli automatique ne va jamais vers un modèle plus coûteux ni plus exposé que le courant : Grimoire te le propose. '
       + view.used_note));
-    wrap.append(formula('grimoire providers direct'));
+    details.append(formula('grimoire providers direct'));
+    wrap.append(details);
   };
 
   draw(view);
