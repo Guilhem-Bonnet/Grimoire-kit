@@ -1267,7 +1267,7 @@ Dès que la tâche résolue est un claim du ledger, `user_prompt_submit` (et
 `task.session_attached` — `claim.session_id` et `claim.session_host`
 apparaissent au rejeu, l'historique n'est jamais réécrit, et un claim déjà
 rattaché à une autre session n'est pas volé. Le journal `session-<id>.json`
-porte alors `task_id`. Le cockpit (espace Exécuter) montre sur la carte la
+porte alors `task_id`. Le cockpit (page Travail) montre sur la carte la
 session et l'hôte, et dans l'inspecteur la commande de reprise quand l'hôte
 en a une (`claude --resume <session_id>` pour Claude Code ; identifiant seul
 pour les autres).

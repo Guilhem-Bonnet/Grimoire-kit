@@ -50,13 +50,13 @@ l'atelier ni sur le cockpit. Ce n'est pas une ligne manquante de la table « Rou
 | Section | Lignes | Couvertes | % |
 |---|---:|---:|---:|
 | Coque (shell.js) | 32 | 32 | 100% |
-| Piloter | 34 | 34 | 100% |
-| Concevoir | 23 | 23 | 100% |
-| Executer | 18 | 18 | 100% |
-| Observer | 8 | 8 | 100% |
-| Mémoire | 20 | 20 | 100% |
-| Savoir › Santé et carte (P25) | 4 | 4 | 100% |
-| Source | 17 | 17 | 100% |
+| Projets › Vue d'ensemble | 34 | 34 | 100% |
+| Réglages › Parcours | 23 | 23 | 100% |
+| Travail | 18 | 18 | 100% |
+| Mémoire › Journal | 8 | 8 | 100% |
+| Mémoire › Recherche | 20 | 20 | 100% |
+| Mémoire › Santé et carte (P25) | 4 | 4 | 100% |
+| Réglages › Fichiers | 17 | 17 | 100% |
 | Contrôles × états (coque) | 80 | 80 | 100% |
 | Routes API | 29 | 29 | 100% |
 | **TOTAL** | **265** | **265** | **100%** |
@@ -78,7 +78,7 @@ l'atelier ni sur le cockpit. Ce n'est pas une ligne manquante de la table « Rou
   au rechargement malgré le message de succès affiché. **Corrigé par #535** : indicateur « modifié,
   non enregistré » dans la barre d'outils, bouton « Enregistrer » qui appelle `blueprintPut`
   (`PUT /api/blueprints/<id>`, déjà servi côté serveur — jamais d'écriture automatique), confirmation
-  avant de rouvrir un blueprint modifié (même mécanisme que Source). `blueprint_put` gagne au passage
+  avant de rouvrir un blueprint modifié (même mécanisme que Fichiers). `blueprint_put` gagne au passage
   une garde structurelle : un corps invalide (`nodes` non-liste…) levait une `AttributeError` non
   rattrapée (500) au lieu d'un refus explicite (400).
 
@@ -107,7 +107,7 @@ mais à garder en tête si Guilhem constate un jour « la palette ne voit pas ma
 | `⌘/Ctrl`+clic sur rail | `.rail-btn` | épingle direct sans passer par peek | aucune | pinned | `test_le_cmd_clic_sur_le_rail_epingle_sans_passer_par_l_entrouvert` | oui |
 | Poignée de redimension | `.panel-resize` | drag largeur panneau | aucune | largeur augmente | `test_la_poignee_redimensionne_le_panneau_epingle` | oui |
 | Raccourci panneau `1`/`4` | `document keydown` | `togglePanel(id)` | aucune | bascule explorer/inspector | `test_les_raccourcis_de_panneau_basculent` | oui |
-| Raccourci panneau `2` (bibliothèque) | `document keydown` | `triggerRailAction('library')` | aucune | délégué à Concevoir seul | `test_le_raccourci_2_du_rail_ouvre_la_bibliotheque_de_noeuds` | oui |
+| Raccourci panneau `2` (bibliothèque) | `document keydown` | `triggerRailAction('library')` | aucune | délégué à Parcours seul | `test_le_raccourci_2_du_rail_ouvre_la_bibliotheque_de_noeuds` | oui |
 | Raccourci panneau `3` (preuves) | `document keydown` | `togglePanel('evidence')` (`evidence` a rejoint `PANELS`, corrigé par #534/PR #539) | `GET /api/workspace/evidence` | ouvre le panneau Preuves, tenu par la coque comme Explorateur/Inspecteur | `test_le_raccourci_3_ouvre_les_preuves_depuis_l_espace_par_defaut` | oui |
 | Raccourci panneau `5` (dock) | `document keydown` | bascule `#dock` pinned/collapsed | aucune | bascule | `tests/e2e/test_workspace_shell.py::test_le_raccourci_5_bascule_le_dock_et_le_bouton_du_rail` | oui |
 | Raccourci backtick `` ` `` | `document keydown` | `selectDockTab('console')` + pin | aucune | ouvre le dock sur Console | `test_le_raccourci_accent_grave_ouvre_la_console_du_dock` | oui |
@@ -120,8 +120,8 @@ mais à garder en tête si Guilhem constate un jour « la palette ne voit pas ma
 | Palette section Projets (liste) | `#palette-list li` | — | `GET /api/projects` | en tête quand ouverte depuis le chip | `test_le_chip_projet_ouvre_la_palette_sur_la_section_projets` | oui |
 | Palette section Projets (sélection) | `#palette-list li` | `location.search = '?project=' + slug` | rechargement complet | change de projet servi | `test_choisir_un_projet_dans_la_palette_recharge_sur_ce_projet` | oui |
 | Palette section Tâches (sélection) | `#palette-list li` | `runCommand(['task','show',id])` | `POST /api/workspace/command` | exécute `task show` | `test_choisir_une_tache_dans_la_palette_execute_task_show` | oui |
-| Palette section Workflows (sélection) | `#palette-list li` | `goto('concevoir')` | aucune | va sur Concevoir | `test_choisir_un_workflow_dans_la_palette_va_sur_concevoir` | oui |
-| Palette section Fichiers | `#palette-list li` | `goto('source', {file})` | `GET /api/workspace/files` | ouvre le fichier dans Source | `test_la_palette_atteint_les_fichiers_de_source`, `test_choisir_un_fichier_dans_la_palette_l_ouvre_dans_source` | oui |
+| Palette section Workflows (sélection) | `#palette-list li` | `goto('concevoir')` | aucune | va sur Parcours | `test_choisir_un_workflow_dans_la_palette_va_sur_concevoir` | oui |
+| Palette section Fichiers | `#palette-list li` | `goto('source', {file})` | `GET /api/workspace/files` | ouvre le fichier dans Fichiers | `test_la_palette_atteint_les_fichiers_de_source`, `test_choisir_un_fichier_dans_la_palette_l_ouvre_dans_source` | oui |
 | Chip projet | `#project-chip` | `openPalette('Projets')` | aucune | ouvre palette, section Projets en tête | `test_le_chip_projet_ouvre_la_palette_sur_la_section_projets` | oui |
 | Chip projet — indice visuel | `#project-chip` | curseur/chevron/survol | aucune | curseur pointer, chevron, fond change au survol | `test_le_chip_projet_a_un_indice_visuel_de_clic` | oui |
 | Bouton thème | `#st-theme` | `toggleTheme()` | aucune (client, `localStorage`) | bascule + survit au rechargement | `test_le_theme_et_la_densite_se_choisissent_et_survivent_au_rechargement` | oui |
@@ -130,7 +130,7 @@ mais à garder en tête si Guilhem constate un jour « la palette ne voit pas ma
 | Infobulle glossaire (survol/Alt/pile) | `.tip` | `glossary.open(...)` | `GET /api/workspace/glossary` | ouvre, empile (3 niveaux max), ferme sur Échap | `test_une_bulle_s_ouvre_se_fige_et_la_pile_se_ferme` | oui |
 | Absence d'erreur console au boot | — | — | — | 0 erreur sur les 6 espaces | `test_aucune_erreur_de_console_a_l_amorcage` | oui |
 
-### Espace : Piloter
+### Espace : Projets › Vue d'ensemble
 
 Note (lot A) : « garde d'écriture 403 » pour le bouton « Mettre à jour » n'apparaît pas ci-dessous —
 vérifié sur le code, `POST /api/projects/update` n'est délibérément **pas** soumise à la garde
@@ -142,7 +142,7 @@ tester pour ce contrôle précis.
 |---|---|---|---|---|---|---|
 | Zoom Flotte/Projet | `#zoom-seg button` | `setZoom` | — | bascule visuelle (aria-pressed) | `test_piloter_zoom_seg_bascule_correctement` | oui |
 | Rafraîchir la flotte | `.btn` « Rafraîchir » | `refreshBtn.click` → `forceFleet` | `GET /api/projects` (+ health par projet) | invalide le cache 60 s | `test_revenir_sur_la_flotte_sert_le_cache_dans_la_fenetre_de_60s`, `test_le_changement_de_projet_n_interroge_que_le_projet_cible` | oui |
-| Ligne projet (Flotte) | `tr`/`.card` | `onSelect(slug)` | — | ouvre le niveau Projet | `test_piloter_cockpit_flotte_montre_un_tableau_avec_inconnue` | oui |
+| Ligne projet (Projets) | `tr`/`.card` | `onSelect(slug)` | — | ouvre le niveau Projet | `test_piloter_cockpit_flotte_montre_un_tableau_avec_inconnue` | oui |
 | Bouton « Ouvrir ce projet » | `.btn` texte « Ouvrir ce projet » | `ctx.goto('piloter', {openProject})` | — | affiché seulement si cockpit + slug ≠ projet servi | `tests/e2e/test_workspace_lot4_spaces.py::test_ouvrir_ce_projet_reste_sur_l_ecran_projet_sans_recharger` | oui |
 | Mettre à jour — aperçu | `.btn` texte « Mettre à jour — aperçu » | `updateProject(slug, false)` | `POST /api/projects/update` `{confirm:false}` | en cours → succès (preview.md rendu) | `test_mettre_a_jour_depuis_piloter_ne_repond_pas_404_sur_un_projet_selectionne` | oui |
 | Mettre à jour — aperçu | idem | idem | idem | échec (erreur affichée, bouton réactivé) | `test_apercu_en_echec_affiche_l_erreur_et_reactive_le_bouton` | oui |
@@ -160,7 +160,7 @@ tester pour ce contrôle précis.
 | Accepter une proposition | idem | idem | idem | type `override-migration` (refus « revue nécessaire ») | `test_accepter_une_proposition_override_migration_refusee_journalise_le_motif` | oui |
 | Accepter une proposition | idem | idem | idem | type `memory-link` (refus sans porteur) | `test_accepter_une_proposition_memory_link_refusee_sans_porteur` | oui |
 | Accepter une proposition | idem | idem | idem | type `needs-hosts` | `test_accepter_une_proposition_type_needs_hosts_declare_les_hotes_actives` | oui |
-| Accepter une proposition | idem | idem | idem | sur un projet non-home de la Flotte (dérogation #490) | `test_accept_works_on_a_non_home_project_even_when_another_is_home` (HTTP direct) et, par le clic dans Piloter, `tests/e2e/test_workspace_piloter_proposal_gaps.py::test_accepter_une_proposition_depuis_un_projet_qui_n_est_pas_le_projet_de_lancement` | oui |
+| Accepter une proposition | idem | idem | idem | sur un projet non-home de la page Projets (dérogation #490) | `test_accept_works_on_a_non_home_project_even_when_another_is_home` (HTTP direct) et, par le clic dans Piloter, `tests/e2e/test_workspace_piloter_proposal_gaps.py::test_accepter_une_proposition_depuis_un_projet_qui_n_est_pas_le_projet_de_lancement` | oui |
 | Refuser une proposition | `.btn` « Refuser » | `rejectBtn.click` | `POST /api/workspace/proposals/<slug>/reject` | disparaît de la liste « en attente » | `test_lister_accepter_et_refuser_une_proposition` | oui |
 | Ouvrir la référence (proposition `repair`) | `.btn` (bloc repair) | `ctx.goto('source', {file, line})` | — | ouvre le fichier citant à la ligne | `tests/e2e/test_workspace_piloter_proposal_gaps.py::test_ouvrir_le_fichier_d_une_reparation_selectionne_la_ligne_citee` | oui |
 | Ligne d'agent (table) | `tr` | `onSelect(agent.name)` | `GET /api/workspace/agents` | ouvre l'inspecteur agent | `test_la_vue_expose_la_clause_d_emploi_et_la_couche` | oui |
@@ -169,13 +169,13 @@ tester pour ce contrôle précis.
 | Sauver le contexte | `.btn` « Sauver » (contexte) | `saveContextBtn.click` | idem | succès + chemin inexistant refusé | `test_un_contexte_existant_est_accepte_et_efface_ensuite`, `test_un_contexte_inexistant_sur_disque_est_refuse_avec_le_message_de_collect` | oui |
 | Assigner un skill | `.btn` « Assigner » | `assignBtn.click` | `POST /api/workspace/agents/<name>/skill` `{action:"assign"}` | crée l'override | `test_assigner_un_skill_cree_l_override_vu_par_le_diagnostic` | oui |
 | Retirer un skill | `.chip` bouton retrait | `remove.click` | idem `{action:"remove"}` | override disparaît | `test_retirer_le_skill_fait_disparaitre_le_chip_et_la_declaration` | oui |
-| Créer un projet | `.btn` « Créer » (Flotte) | `createBtn.click` | `POST /api/projects/create` | succès, apparaît dans la liste | `test_creating_a_project_from_the_fleet_makes_it_appear` | oui |
+| Créer un projet | `.btn` « Créer » (Projets) | `createBtn.click` | `POST /api/projects/create` | succès, apparaît dans la liste | `test_creating_a_project_from_the_fleet_makes_it_appear` | oui |
 | Créer un projet | idem | idem | idem | chemin déjà existant → 409 refusé | `test_creating_a_project_on_an_existing_path_is_refused` | oui |
 | Créer un projet | idem | idem | idem | archétype inconnu / chemin hors racines → 400/403 | `test_refuses_an_unknown_archetype_before_writing`, `test_refuses_a_path_outside_allowed_roots` (route directe, `tests/unit/cli/test_cmd_cockpit_create_project.py` — correction : marqué à tort « non » dans la première version de cette matrice) | oui |
 | Wizard — lancer une étape | `.btn` « Lancer » (wizard) | `runBtn.click` | `POST /api/setup` | succès bout en bout | `test_wizard_initializes_a_blank_project_end_to_end` | oui |
 | Wizard — repli (fallback) | `.btn` (fallback) | `fallbackBtn.click` | `POST /api/setup` | plan écrit + commande à copier sans rien exécuter ; refus du serveur lisible, bouton réactivé | `tests/e2e/test_workspace_piloter_setup_wizard.py::test_wizard_fallback_rend_la_commande_sans_rien_executer`, `tests/e2e/test_workspace_piloter_setup_wizard.py::test_wizard_fallback_en_erreur_est_refuse_lisiblement` | oui |
 
-### Espace : Concevoir
+### Espace : Réglages › Parcours
 
 | Contrôle | Sélecteur | Handler | Route | État | Test(s) | Couvert |
 |---|---|---|---|---|---|---|
@@ -184,7 +184,7 @@ tester pour ce contrôle précis.
 | Carte de container (clic) | `.card`/`tr` | `selectContainer(id)` | `GET /api/blueprints/<id>` | remplit l'inspecteur | `test_la_selection_d_un_container_remplit_l_inspecteur` | oui |
 | Carte de container (double-clic) | idem | `zoomToWorkflow(id)` | idem + validate/simulate | dessine le graphe niveau Workflow | `test_le_double_clic_zoome_sur_le_workflow_et_dessine_le_graphe` | oui |
 | Carte de container (clavier `Enter`) | idem | idem | idem | même effet au clavier | `tests/e2e/test_workspace_concevoir_navigation.py::test_entree_sur_une_carte_ouvre_le_workflow` | oui |
-| Carte projet (Flotte) | `.card` | `location.search = '?project='+slug` | rechargement | choisir un projet ouvre sa fiche, par son nom (le zoom Flotte/Projet a quitté Concevoir, P31) | `tests/e2e/test_workspace_coque_p31.py::test_choisir_un_projet_ouvre_sa_fiche_nom_et_non_slug` | oui |
+| Carte projet (Projets) | `.card` | `location.search = '?project='+slug` | rechargement | choisir un projet ouvre sa fiche, par son nom (le zoom Flotte/Projet a quitté Concevoir, P31) | `tests/e2e/test_workspace_coque_p31.py::test_choisir_un_projet_ouvre_sa_fiche_nom_et_non_slug` | oui |
 | Ouvrir le workflow (bouton) | `.btn` « Ouvrir le workflow → » (inspecteur) | `zoomToWorkflow(id)` | idem | équivalent bouton du double-clic | `tests/e2e/test_workspace_concevoir_navigation.py::test_le_bouton_ouvrir_le_workflow_de_l_inspecteur_equivaut_au_double_clic` | oui |
 | Valider (bouton) | `.btn` « Valider » | `runValidate` | `POST /api/blueprints/<id>/validate` | verdict écrit dans le dock Problèmes | `test_valider_ecrit_le_verdict_dans_le_dock_problemes` | oui |
 | Simuler (bouton) | `.btn` « Simuler » | `runSimulate` | `POST /api/blueprints/<id>/simulate` | verdict écrit dans le dock Problèmes ; refus du serveur dit (`simulation refusée`) | `tests/e2e/test_workspace_concevoir_navigation.py::test_simuler_ecrit_le_verdict_dans_le_dock_problemes`, `tests/e2e/test_workspace_concevoir_navigation.py::test_simuler_refuse_est_dit_dans_le_dock` | oui |
@@ -192,18 +192,18 @@ tester pour ce contrôle précis.
 | Bibliothèque (rail 2 / bouton toolbar) | `.rail-btn`/`btnLib` | ouvre/ferme `state.paletteOpen` | `GET /api/primitives` | 7 primitives listées | `test_la_bibliotheque_de_noeuds_liste_les_sept_primitives`, `test_le_raccourci_2_du_rail_ouvre_la_bibliotheque_de_noeuds` | oui |
 | Primitive de la Bibliothèque (clic) | `.cv-prim` | `addNode(name)` | `PUT /api/blueprints/<id>` via le bouton « Enregistrer » (corrigé par #535 — n'écrit plus automatiquement) | nœud ajouté au brouillon, indicateur « modifié », persiste après « Enregistrer » + rechargement | `test_ajouter_un_noeud_affiche_modifie_non_enregistre`, `test_enregistrer_apres_ajout_de_noeud_persiste_apres_rechargement` | oui |
 | Enregistrer (bouton toolbar, nouveau — #535) | `.cv-toolbar button` « Enregistrer » | `saveBlueprint()` | `PUT /api/blueprints/<id>` | désactivé sans modification, écrit et retire l'indicateur « modifié » | `test_enregistrer_apres_ajout_de_noeud_persiste_apres_rechargement` | oui |
-| Changer de blueprint avec modifications non enregistrées (nouveau — #535) | `.cv-card` double-clic | `zoomToWorkflow(id)` | — | confirmation avant d'écraser le brouillon (même mécanisme que Source) | `test_changer_de_blueprint_avec_des_modifications_non_enregistrees_demande_confirmation` | oui |
+| Changer de blueprint avec modifications non enregistrées (nouveau — #535) | `.cv-card` double-clic | `zoomToWorkflow(id)` | — | confirmation avant d'écraser le brouillon (même mécanisme que Fichiers) | `test_changer_de_blueprint_avec_des_modifications_non_enregistrees_demande_confirmation` | oui |
 | Nœud du graphe (clic) | `.node`/box | `selectedNodeId = id` | — | sélection + 4 onglets inspecteur | `test_le_niveau_noeud_montre_un_inspecteur_a_quatre_onglets` | oui |
 | Nœud du graphe (double-clic) | idem | `zoomToNode(id)` | — | zoom niveau Nœud | `tests/e2e/test_workspace_concevoir_navigation.py::test_le_double_clic_sur_un_noeud_zoome_au_niveau_noeud` | oui |
 | Nœud du graphe (clavier `Enter`) | idem | idem | — | équivalent clavier | `tests/e2e/test_workspace_concevoir_navigation.py::test_entree_sur_un_noeud_zoome_au_niveau_noeud` | oui |
 | Onglet nœud (4 onglets) | `.tab` inspecteur nœud | change `_cvTab` | — | contenu change par onglet | `test_les_quatre_onglets_du_noeud_changent_le_contenu_affiche` | oui |
 | Aucun texte sous le plancher sombre | — | — | — | contraste/tailles du graphe | `test_aucun_texte_du_graphe_sous_le_plancher_dark` | oui |
-| Rail « Preuves » depuis Concevoir | `.rail-btn[data-panel=evidence]` | `togglePanel('evidence')` (corrigé par #534/PR #539, `evidence` tenu par la coque) | `GET /api/workspace/evidence` | ouvre le panneau Preuves comme dans les cinq autres espaces | `test_le_raccourci_3_ouvre_les_preuves_depuis_l_espace_par_defaut` (couvre le comportement générique, pas un test dédié à Concevoir) | oui |
+| Rail « Preuves » depuis Parcours | `.rail-btn[data-panel=evidence]` | `togglePanel('evidence')` (corrigé par #534/PR #539, `evidence` tenu par la coque) | `GET /api/workspace/evidence` | ouvre le panneau Preuves comme dans les cinq autres espaces | `test_le_raccourci_3_ouvre_les_preuves_depuis_l_espace_par_defaut` (couvre le comportement générique, pas un test dédié à Concevoir) | oui |
 | Zoom Blueprints/Workflow/Nœud | `#zoom-seg button` | `setZoom` | — | 3 niveaux depuis P31 (Flotte et Projet ont quitté le zoom) ; « Workflow » charge le blueprint sélectionné d'un simple clic (corrigé : restait sur « Chargement… ») | `tests/e2e/test_workspace_concevoir_zoom.py::test_les_segments_du_zoom_changent_de_niveau`, `tests/unit/test_concevoir_zoom_source.py::test_chaque_segment_du_zoom_passe_par_pick_zoom`, `tests/unit/test_concevoir_zoom_source.py::test_pick_zoom_charge_le_blueprint_selectionne_avant_workflow` | oui |
 | Trois vues au niveau Projet | `#view-seg` | — | — | présence des 3 vues | `test_les_trois_vues_sont_proposees_au_niveau_projet` | oui |
 | Blueprint réel s'ouvre | — | `mount` | `GET /api/workspace/blueprints` | rend un blueprint réel, jamais démo | `test_concevoir_s_ouvre_sur_le_blueprint_reel_du_projet` | oui |
 
-### Espace : Executer
+### Espace : Travail
 
 | Contrôle | Sélecteur | Handler | Route | État | Test(s) | Couvert |
 |---|---|---|---|---|---|---|
@@ -226,7 +226,7 @@ tester pour ce contrôle précis.
 | Migrer les tâches (ADR-007, #559) | `button` « Migrer les tâches » (état vide) | `migrateStandardTasks()` | `POST /api/workspace/tasks/migrate-standard` | board sans ledger enrôlé → bouton visible, migration réelle, board recharge | `test_executer_etat_non_migre_propose_le_bouton_migrer_les_taches` | oui |
 | Finition (lecture seule, lot 4.3, #561) | `.ex-insp-block` (inspecteur) | affichage seul | `GET /api/workspace/tasks/<id>` | absente tant que non posée, sinon libellé (Maquette/Peaufinée) | `test_task_view_expose_le_champ_finition_en_lecture_seule` (unitaire, pas d'e2e : aucun chemin d'écriture avant le lot 4.3) | oui |
 
-### Espace : Observer
+### Espace : Mémoire › Journal
 
 | Contrôle | Sélecteur | Handler | Route | État | Test(s) | Couvert |
 |---|---|---|---|---|---|---|
@@ -234,12 +234,12 @@ tester pour ce contrôle précis.
 | Vue Activité — jamais muette | idem | idem | idem | jamais un écran vide silencieux | `test_observer_activite_ne_reste_jamais_muet` | oui |
 | Span OTel (ligne, clic) | `tr` | `onSelect(span)` | `GET /api/otel` | sélection dans l'inspecteur | `tests/e2e/test_workspace_observer_selection.py::test_le_clic_sur_un_span_lent_le_montre_dans_l_inspecteur`, `tests/e2e/test_workspace_observer_selection.py::test_un_span_en_erreur_affiche_son_message` | oui |
 | Ligne d'agent (« Traces par agent », clic) | `.ob-bar-row` | `onSelect(list[0])` | `GET /api/otel` | sélectionne le premier span de l'agent | `tests/e2e/test_workspace_observer_selection.py::test_la_ligne_d_un_agent_selectionne_son_premier_span` | oui |
-| Bouton « Voir la timeline de <tâche> » (inspecteur de span) | `.btn` | `goto('executer', {task, view:'timeline'})` | — | navigue vers Exécuter sur la Chronologie ; absent sans `grimoire.task_id` | `tests/e2e/test_workspace_observer_selection.py::test_voir_la_timeline_d_une_tache_ouvre_executer_sur_la_timeline`, `tests/e2e/test_workspace_observer_selection.py::test_le_clic_sur_un_span_lent_le_montre_dans_l_inspecteur` (absence du bouton) | oui |
+| Bouton « Voir la timeline de <tâche> » (inspecteur de span) | `.btn` | `goto('executer', {task, view:'timeline'})` | — | navigue vers Travail sur la Chronologie ; absent sans `grimoire.task_id` | `tests/e2e/test_workspace_observer_selection.py::test_voir_la_timeline_d_une_tache_ouvre_executer_sur_la_timeline`, `tests/e2e/test_workspace_observer_selection.py::test_le_clic_sur_un_span_lent_le_montre_dans_l_inspecteur` (absence du bouton) | oui |
 | Run de flow visible sans TraceLedger | — | `mount` | `GET /api/workspace/flows/runs` | affiche le run même TraceLedger vide | `test_observer_montre_le_run_de_flow_meme_traceledger_vide` | oui |
 | Sans trace — bloc vide unique | — | `mount` | toutes routes vides | un seul bloc vide, 0 erreur console | `test_observer_sans_trace_rend_un_seul_bloc_vide_sans_erreur_console` | oui |
 | Aucune donnée de démo | — | — | — | jamais le mot « démo » | `test_chaque_espace_s_ouvre_sur_un_projet_reel` (paramétré) | oui |
 
-### Espace : Mémoire
+### Espace : Mémoire › Recherche
 
 | Contrôle | Sélecteur | Handler | Route | État | Test(s) | Couvert |
 |---|---|---|---|---|---|---|
@@ -260,20 +260,20 @@ tester pour ce contrôle précis.
 | Corriger › Source (tâche, session, fichier et ligne, commit) | `.kn-gesture select[name='source-kind']` | `openGesture` | `POST /api/memory` (`gesture: source`) | « Source rattachée : … » ; fichier haché, fraîcheur recalculée | `tests/e2e/test_workspace_memoire_p34.py::test_rattacher_une_source_tache_session_fichier_et_ligne_commit` | oui |
 | Historique › Annuler… | `#inspector-body .kn-hist .kn-undo` | `historyList` | `POST /api/memory` (`gesture: undo`) | aperçu de l'annulation puis application ; l'annulation se défait à son tour | `tests/e2e/test_workspace_memoire_p34.py::test_corriger_les_etiquettes_avec_apercu_puis_annuler_depuis_l_historique`, `tests/e2e/test_workspace_memoire_p34.py::test_marquer_remplacee_exige_une_raison_et_s_annule` | oui |
 | Aperçu périmé | `.kn-gesture .action-status[data-tone='bad']` | `apply` | `POST /api/memory` (409, `stale`) | refus sur place, aperçu recalculé (version des entrées) | `tests/e2e/test_workspace_memoire_p34.py::test_un_apercu_perime_est_refuse_puis_recalcule` | oui |
-| Projection › Corriger la source | `#inspector-body .kn-fix[data-fix='source']` | `sourceFix` | — (navigation vers Source ou Travail) | aucun geste d'édition ; commande de régénération à copier | `tests/e2e/test_workspace_memoire_p34.py::test_une_projection_montre_corriger_la_source` | oui |
+| Projection › Corriger la source | `#inspector-body .kn-fix[data-fix='source']` | `sourceFix` | — (navigation vers Fichiers ou Travail) | aucun geste d'édition ; commande de régénération à copier | `tests/e2e/test_workspace_memoire_p34.py::test_une_projection_montre_corriger_la_source` | oui |
 | Gestes hors du projet servi | `.kn-note[data-note='readonly']` | `drawDetail` | `POST /api/memory` (403 hors projet servi) | gestes absents, raison écrite | `tests/e2e/test_workspace_memoire_p34.py::test_hors_du_projet_servi_les_gestes_sont_absents_avec_leur_raison`, `tests/unit/cli/test_cmd_cockpit_memory_gestures.py::test_another_project_is_read_only_even_for_a_preview` | oui |
 | Projet illisible ou non initialisé | `.kn-note[data-note='failed']` | `drawResults` | `memory/search`, `memory/entries` (`reason`) | motif nommé, jamais un zéro muet | `tests/e2e/test_workspace_memoire_fleet_states.py::test_un_projet_illisible_est_nomme_avec_son_motif`, `tests/e2e/test_workspace_memoire_fleet_states.py::test_un_projet_sans_memoire_dit_pourquoi_au_lieu_d_une_liste_vide` | oui |
 
-### Espace : Savoir › Santé et carte (P25)
+### Espace : Mémoire › Santé et carte (P25)
 
 | Contrôle | Sélecteur | Handler | Route | État | Test(s) | Couvert |
 |---|---|---|---|---|---|---|
-| Segmenté de Savoir : Santé et carte, Recherche, Journal ; entrée par la Recherche | `#section-tabs [data-section='sante']` | `goto` | — | aucune vue qui ne marche pas encore | `tests/e2e/test_workspace_sante_p25.py::test_le_segmente_de_savoir_et_l_entree_par_la_recherche` | oui |
+| Segmenté de Mémoire : Santé et carte, Recherche, Journal ; entrée par la Recherche | `#section-tabs [data-section='sante']` | `goto` | — | aucune vue qui ne marche pas encore | `tests/e2e/test_workspace_sante_p25.py::test_le_segmente_de_savoir_et_l_entree_par_la_recherche` | oui |
 | Carte « Santé de la mémoire » | `.sm-crit[data-criterion]` | `load` | `GET /api/workspace/memory/quality` | chaque critère en échec / réussi / inconnu avec sa mesure ; projet en alerte | `tests/e2e/test_workspace_sante_p25.py::test_la_sante_rend_chaque_critere_et_le_projet_sort_en_alerte` | oui |
 | File d'hygiène : aperçu puis commande à copier | `.sm-hyg button[aria-expanded]`, `.sm-preview` | `toggle` | idem | ce qui sera touché, export avant purge, « Commande copiée » sur place | `tests/e2e/test_workspace_sante_p25.py::test_le_geste_passe_par_un_apercu_puis_la_commande_a_copier` | oui |
 | Alerte mémoire dans À traiter | `.at-row[data-kind='memory_quality']` | `open` | `GET /api/workspace/attention` | l'action ouvre la Santé sur le constat, aperçu ouvert | `tests/e2e/test_workspace_sante_p25.py::test_a_traiter_montre_l_alerte_memoire_et_ouvre_la_sante` | oui |
 
-### Espace : Source
+### Espace : Réglages › Fichiers
 
 | Contrôle | Sélecteur | Handler | Route | État | Test(s) | Couvert |
 |---|---|---|---|---|---|---|
