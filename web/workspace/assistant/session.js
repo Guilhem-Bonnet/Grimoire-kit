@@ -26,6 +26,31 @@ function createNotes(project) {
 /** Le `follow` de la conversation quittée en dernier : elle seule garde son flux pour une demande qui attend. */
 let left = null;
 
+/**
+ * Les flux que gardent les conversations hors de l'écran : au plus `max`. Le navigateur n'en accorde que six par serveur ;
+ * tous pris, plus rien ne se chargerait dans le cockpit. Une réponse sans place se relit dès qu'une autre a fini.
+ */
+export function createPlaces(max = 2) {
+  const taken = new Set();
+  const waiting = new Set();
+  return {
+    /** Vrai si `follow` a une place ; sinon elle est rappelée quand une se libère. */
+    take(follow) {
+      const free = taken.has(follow) || taken.size < max;
+      (free ? taken : waiting).add(follow);
+      if (free) waiting.delete(follow);
+      return free;
+    },
+    release(follow) {
+      waiting.delete(follow);
+      const [next] = waiting;
+      if (taken.delete(follow) && next) next();
+    },
+  };
+}
+
+const shared = createPlaces();
+
 /** Des textes l'un sous l'autre ; un texte absent ne laisse pas de ligne vide. */
 const stacked = (...texts) => texts.filter(Boolean).join('\n');
 
@@ -39,6 +64,7 @@ export function createSession({
   frame = (paint) => requestAnimationFrame(paint),
   later = (retry) => setTimeout(retry, RETRY_MS),
   isVisible = () => document.visibilityState !== 'hidden',
+  places = shared,
 } = {}) {
   const state = {
     thread: createThread(),
@@ -122,15 +148,18 @@ export function createSession({
   // ── Le flux ────────────────────────────────────────────────────────────────
 
   /**
-   * Ouvre ou ferme le flux selon le besoin : le navigateur n'en accorde que six par serveur, tous onglets compris. Hors de la
-   * page, une demande qui attend garde le flux ouvert, pour se taire si elle est tranchée ailleurs. Elle n'en ouvre jamais :
-   * pour le serveur, c'est une visite, et il ne redirait pas ce que le pilote a décidé entre-temps.
+   * Ouvre ou ferme le flux selon le besoin et, hors de la page, selon les places (`createPlaces`). Hors de la page, une
+   * demande qui attend garde le flux ouvert, pour se taire si elle est tranchée ailleurs. Elle n'en ouvre jamais : pour le
+   * serveur, c'est une visite, et il ne redirait pas ce que le pilote a décidé entre-temps.
    */
   function follow() {
     const needed = Boolean(state.queued) || ((onScreen || answering || sending) && isVisible());
     const kept = left === follow && isWaiting(state.thread) && !state.lost && isVisible();
-    if (needed && !stream) connect();
-    if (!needed && !kept) disconnect();
+    const wanted = needed || kept;
+    if (onScreen || !wanted) places.release(follow);
+    const placed = onScreen || (wanted && places.take(follow));
+    if (needed && placed && !stream) connect();
+    if (!wanted || !placed) disconnect();
     changed();
   }
 

@@ -9,9 +9,10 @@ Le tableau de bord est une page locale, servie par ta machine, où tu vois tes p
 ## Ce qu'on y fait
 
 ```bash
-grimoire cockpit start
-grimoire cockpit open
+grimoire start
 ```
+
+Il s'ouvre sur l'assistant : tu lui écris ou tu lui parles, et le Claude Code de ta machine te répond. La page Dépenses, dans les réglages, dit ce que les agents ont consommé, fixe une limite par jour et arrête les lancements automatiques.
 
 La coque s'ouvre sur six espaces, un par intention :
 
@@ -30,7 +31,7 @@ Le choix d'un projet se fait dans la page même ; lancé depuis un dossier Grimo
 
 - Il ne sort pas de ta machine : il est servi sur `127.0.0.1` uniquement.
 - Il ne cherche pas tes projets sur le disque. Il lit un registre (`~/.grimoire/cockpit/registry.json`) où `grimoire init` inscrit le projet ; `grimoire cockpit add` ou `grimoire cockpit scan` en ajoutent d'autres, à ta demande.
-- Il ne démarre pas de session d'agent : les sessions se lancent depuis ton hôte (Claude Code, Copilot). Le tableau de bord montre et organise le travail, il ne le fait pas à ta place.
+- Il ne lance rien sans toi : un agent part quand tu écris à l'assistant ou quand tu assignes une tâche. Les lancements automatiques n'existent que si tu les as activés.
 
 ## Pour aller plus loin
 

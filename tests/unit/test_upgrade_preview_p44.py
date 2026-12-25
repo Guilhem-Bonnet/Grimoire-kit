@@ -102,7 +102,7 @@ def projet(tmp_path_factory: pytest.TempPathFactory) -> Path:
     root = tmp_path_factory.mktemp("p44") / "projet"
     root.mkdir()
     done = subprocess.run(
-        [sys.executable, "-m", "grimoire", "init", ".", "-y", "--name", "p44-fixture"],
+        [sys.executable, "-m", "grimoire", "init", ".", "-y", "--name", "p44-fixture", "--backend", "local"],
         cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace",
         check=False, timeout=180,
     )

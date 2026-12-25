@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
 import { host } from '../../web/workspace/api.js';
-import { createSession, elsewhere, sessionOf, signalOf } from '../../web/workspace/assistant/session.js';
+import { createPlaces, createSession, elsewhere, sessionOf, signalOf } from '../../web/workspace/assistant/session.js';
 
 let streams;
 let sent;
@@ -14,6 +14,7 @@ let session;
 let retries;
 let visible;
 let stored;
+let places;
 
 class FakeStream {
   constructor(url) { this.url = url; this.handlers = {}; this.closed = false; this.readyState = 1; streams.push(this); }
@@ -44,7 +45,7 @@ function newSession() {
   const notes = { read: (name) => stored[name] || '', write: (name, text) => { stored[name] = text; } };
   return createSession({
     project: 'alpha', chat, notes, open: (url) => new FakeStream(url), now: () => 1000, frame: (paint) => paint(),
-    later: (retry) => { retries.push(retry); }, isVisible: () => visible,
+    later: (retry) => { retries.push(retry); }, isVisible: () => visible, places,
   });
 }
 
@@ -57,6 +58,7 @@ beforeEach(() => {
   retries = [];
   visible = true;
   stored = {};
+  places = createPlaces();
   session = newSession();
   session.enter();
   hello();
@@ -302,6 +304,39 @@ test('une question par projet visité n’épuise pas les connexions : seule la 
   newSession().enter();
   assert.equal(stream.closed, true);
   assert.equal(signalOf(session.state), 'waiting');
+});
+
+test('hors de l’écran, deux réponses au plus gardent leur flux : la suivante reprend le sien dès qu’une autre finit', () => {
+  const answers = () => { hello(); startTurn(); return live(); };
+  const first = answers();
+  session.leave();
+  const [second, third] = [newSession(), newSession()].map((other) => { other.enter(); const stream = answers(); other.leave(); return { other, stream }; });
+  assert.deepEqual([first.closed, second.stream.closed, third.stream.closed], [false, false, true]);
+  assert.equal(signalOf(third.other.state), 'answering');
+
+  const shown = newSession(); // la page affichée ne partage pas ces places
+  shown.enter();
+  assert.deepEqual([live().closed, streams.length], [false, 4]);
+  first.push({ type: 'turn_ended', stop_reason: 'end_turn', seq: 2 });
+  assert.deepEqual([first.closed, streams.length], [true, 5]);
+  hello({ seq: 2 });
+  startTurn();
+  endTurn();
+  assert.deepEqual([signalOf(third.other.state), live().closed], ['done', true]);
+  assert.equal(second.stream.closed, false);
+});
+
+test('de retour à l’écran, une conversation sans place retrouve son flux et rend la sienne', () => {
+  const quit = (other) => { other.enter(); hello(); startTurn(); other.leave(); return live(); };
+  const [first, second, third] = [session, newSession(), newSession()];
+  quit(first);
+  const held = quit(second);
+  assert.equal(quit(third).closed, true);
+  third.enter();
+  assert.equal(live().closed, false);
+  const before = streams.length;
+  third.leave();
+  assert.deepEqual([live().closed, held.closed, streams.length], [true, false, before]);
 });
 
 test('hors de la page, une demande qui attend n’ouvre jamais de flux : le serveur croirait à une visite', () => {

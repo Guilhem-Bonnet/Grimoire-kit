@@ -358,7 +358,7 @@ footer .sp{flex:1}
 <p class="h5s">Grimoire s'installe dans ton dépôt et te donne, pour le code que tu confies à des agents (Claude Code, Copilot, opencode, Gemini CLI), un tableau de bord local, des tâches, la mémoire du projet et un contrôle des preuves.</p>
 <div class="wrap tools">
   <article class="tool"><span class="pict"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="4.5" height="16" rx="1"/><rect x="9.75" y="4" width="4.5" height="11" rx="1"/><rect x="16" y="4" width="4.5" height="13.5" rx="1"/></svg></span><h3>Le tableau de bord</h3>
-    <p>Tes projets, un par onglet, dans ton navigateur, sur ta machine. Tu vois où en est chaque tâche et chaque session qui tourne, tu lances une tâche et tu actives ou coupes le pilote automatique.</p></article>
+    <p>Une page sur ta machine, qui s'ouvre sur l'assistant : dis ce que tu veux, par écrit ou à voix haute, et le Claude Code déjà installé chez toi te répond. Au même endroit, tes projets, leurs tâches, et ce que les agents dépensent, avec une limite par jour et un bouton qui arrête les lancements automatiques.</p></article>
   <article class="tool"><span class="pict"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l2.4-7.2A2.5 2.5 0 0 1 7.8 4h8.4a2.5 2.5 0 0 1 2.4 1.8L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/></svg></span><h3>Les tâches</h3>
     <p>Tu écris une tâche. Une session d'agent la prend, avance seule dessus et rend son travail à relire. Si tu actives l'orchestration, le kit lance lui-même la session dans une copie isolée du dépôt (un worktree git), la fait relire par un autre agent et fusionne quand la CI est verte.</p></article>
   <article class="tool"><span class="pict"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/><path d="M6.5 8h2M15.5 8h2"/></svg></span><h3>La mémoire du projet</h3>
@@ -396,12 +396,14 @@ footer .sp{flex:1}
 </div>
     </details></article>
   <article class="tool wide" id="installer"><span class="pict"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg></span><h3>L'installation</h3>
-    <p>Trois commandes : installer le kit, équiper ton dépôt, rendre le contrôle bloquant. Tu commences petit et tu ajoutes le reste quand tu en as besoin. La mise à jour passe par le même outil.</p>
-    <div class="cmds"><div class="cmd"><code><span class="p">$ </span>uv tool install grimoire-kit</code><button class="btn copy" type="button" id="copy-1" data-copy="uv tool install grimoire-kit"><span class="i i-copy"></span><span class="lbl">Copier</span></button></div></div>
-    <details class="more"><summary>Les deux autres commandes</summary>
+    <p>Deux commandes : la première installe le kit, la seconde se lance dans le dossier de ton projet. Elle le prépare s'il le faut, en te demandant d'abord, et ouvre le tableau de bord.</p>
+    <div class="cmds"><div class="cmd"><code><span class="p">$ </span>uv tool install grimoire-kit</code><button class="btn copy" type="button" id="copy-1" data-copy="uv tool install grimoire-kit"><span class="i i-copy"></span><span class="lbl">Copier</span></button></div>
+      <div class="cmd"><code><span class="p">$ </span>grimoire start</code><button class="btn copy" type="button" id="copy-2" data-copy="grimoire start"><span class="i i-copy"></span><span class="lbl">Copier</span></button></div></div>
+    <details class="more"><summary>Mettre à jour, rendre le contrôle bloquant, tout retirer</summary>
       <div class="cmds">
-        <div class="cmd"><code><span class="p">$ </span>grimoire init . --lite -y</code><button class="btn copy" type="button" id="copy-2" data-copy="grimoire init . --lite -y"><span class="i i-copy"></span><span class="lbl">Copier</span></button></div>
-        <div class="cmd"><code><span class="p">$ </span>grimoire standard init . --profile governed</code><button class="btn copy" type="button" id="copy-3" data-copy="grimoire standard init . --profile governed"><span class="i i-copy"></span><span class="lbl">Copier</span></button></div>
+        <div class="cmd"><code><span class="p">$ </span>grimoire update</code><button class="btn copy" type="button" id="copy-3" data-copy="grimoire update"><span class="i i-copy"></span><span class="lbl">Copier</span></button></div>
+        <div class="cmd"><code><span class="p">$ </span>grimoire standard init . --profile governed</code><button class="btn copy" type="button" id="copy-4" data-copy="grimoire standard init . --profile governed"><span class="i i-copy"></span><span class="lbl">Copier</span></button></div>
+        <div class="cmd"><code><span class="p">$ </span>grimoire uninstall</code><button class="btn copy" type="button" id="copy-5" data-copy="grimoire uninstall"><span class="i i-copy"></span><span class="lbl">Copier</span></button></div>
       </div>
     </details></article>
 </div>

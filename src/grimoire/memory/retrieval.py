@@ -14,6 +14,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
 from grimoire.memory.backends.base import MemoryBackend, MemoryEntry
+from grimoire.memory.embedding import EmbeddingEngineError
 from grimoire.memory.supersession import search_live
 
 if TYPE_CHECKING:
@@ -73,7 +74,8 @@ class HybridRetriever:
         """Search every backend and fuse the rankings.
 
         A failing backend is skipped (issue recorded); the search only
-        raises when every backend fails.
+        raises when every backend fails, or when the embedding model does not
+        load: half the ranking would otherwise pass for the whole.
         """
         self._issues = []
         self._lanes = {}
@@ -85,6 +87,8 @@ class HybridRetriever:
                 ranking = backend.search(query, user_id=user_id, limit=fetch)
                 rankings.append(ranking)
                 self._lanes[name] = [(entry.id, entry.score) for entry in ranking]
+            except EmbeddingEngineError:
+                raise
             except Exception as exc:
                 self._issues.append(f"{name}: {exc}")
         if not rankings:

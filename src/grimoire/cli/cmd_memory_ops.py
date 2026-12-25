@@ -252,6 +252,16 @@ def memory_graph_purge_orphans(ctx: typer.Context, apply: bool = _purge_orphans_
 # ── grimoire memory status ────────────────────────────────────────────────────
 
 
+def _open_for_diagnosis(cfg: Any, root: Path) -> tuple[MemoryManager | None, str]:
+    """La mémoire, modèle de recherche compris, ou la raison pour laquelle elle ne sert pas."""
+    try:
+        mgr = MemoryManager.from_config(cfg, project_root=root)
+        mgr.backend.load_model()
+    except GrimoireMemoryError as exc:
+        return None, str(exc)
+    return mgr, ""
+
+
 def _store_graph_parity(mgr: MemoryManager | None, store_entries: int) -> dict[str, Any]:
     """Cheap store↔graph parity probe — the drift a broken projection produces.
 
@@ -293,13 +303,7 @@ def memory_status(ctx: typer.Context) -> None:
     """
     cfg, root = _load_config_context()
     fmt = _get_fmt(ctx)
-
-    mgr: MemoryManager | None = None
-    backend_error = ""
-    try:
-        mgr = MemoryManager.from_config(cfg, project_root=root)
-    except GrimoireMemoryError as exc:
-        backend_error = str(exc)
+    mgr, backend_error = _open_for_diagnosis(cfg, root)
 
     if mgr is not None:
         health = mgr.health_check()
@@ -460,13 +464,7 @@ def memory_doctor(ctx: typer.Context, apply: bool = _doctor_apply_opt) -> None:
     """
     cfg, root = _load_config_context()
     fmt = _get_fmt(ctx)
-
-    mgr: MemoryManager | None = None
-    backend_error = ""
-    try:
-        mgr = MemoryManager.from_config(cfg, project_root=root)
-    except GrimoireMemoryError as exc:
-        backend_error = str(exc)
+    mgr, backend_error = _open_for_diagnosis(cfg, root)
 
     health = (
         mgr.health_check() if mgr is not None
@@ -866,6 +864,9 @@ def memory_migrate_run(
                 console.print("[yellow]Cible injoignable : l'aperçu ne peut pas dire ce qui existe déjà.[/yellow]")
     elif _get_fmt(ctx) != "json":
         console.print("[dim]La cible n'existe pas encore (rien n'est créé par l'aperçu) : tout y serait nouveau.[/dim]")
+
+    if apply and target_mgr is not None:
+        target_mgr.backend.load_model()  # un modèle cassé arrête la copie ici, pas un refus par souvenir
 
     registry = copied_registry_path(root, source_key, target_key)
     copied = load_copied(registry)

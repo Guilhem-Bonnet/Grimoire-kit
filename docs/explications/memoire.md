@@ -327,7 +327,12 @@ et ordre de classement identique.
 La dimension n'est jamais devinée depuis une table de correspondance : elle est
 lue sur un vecteur sonde au chargement, donc juste pour n'importe quel modèle.
 Si une collection Qdrant existante a une autre largeur que le modèle courant,
-le backend refuse de démarrer au lieu d'écrire des vecteurs incohérents.
+la recherche et l'écriture refusent au lieu de mêler des vecteurs incohérents.
+
+Le modèle se charge à la première recherche ou au premier souvenir écrit : lire,
+compter et afficher la mémoire s'en passent. S'il ne se charge pas, les souvenirs
+restent lisibles ; la recherche, l'écriture et `grimoire memory status` en disent
+la raison.
 
 Clés de `project-context.yaml` :
 
