@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+import subprocess
 import tarfile
 from pathlib import Path
 
@@ -54,6 +56,19 @@ def _tree(root: Path) -> dict[str, bytes | None]:
     }
 
 
+def _without_guards(after: dict[str, bytes | None], before: dict[str, bytes | None]) -> dict[str, bytes | None]:
+    """*after* où les réglages Claude reprennent leur état d'avant si seules des protections s'y sont ajoutées."""
+    rel = ".claude/settings.json"
+    old, new = json.loads(before[rel] or b"{}"), json.loads(after[rel] or b"{}")
+    for bucket in ("deny", "ask"):
+        kept = new["permissions"].pop(bucket, [])
+        assert set(old["permissions"].get(bucket, [])) <= set(kept)
+        if bucket in old["permissions"]:
+            new["permissions"][bucket] = old["permissions"][bucket]
+    assert new == old
+    return {**after, rel: before[rel]}
+
+
 @pytest.fixture(autouse=True)
 def _no_package_manager(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(updater, "_detect_manager", lambda: ("pip", None))
@@ -66,6 +81,7 @@ def _write(root: Path, files: dict[str, str]) -> None:
 
 
 def _install(root: Path, host: str) -> None:
+    (root / SIGNATURE[host]).parent.mkdir(exist_ok=True)  # l'hôte est là avant ``init``, comme chez la personne
     result = runner.invoke(app, ["init", str(root), "--name", "p", "--backend", "local", "--no-cockpit"])
     assert result.exit_code == 0, result.output
     context = root / "project-context.yaml"
@@ -92,7 +108,7 @@ def test_round_trip_with_data_gives_the_tree_back(project: Path, host: str) -> N
     result = runner.invoke(app, ["uninstall", str(project), "--yes", "--with-data"])
 
     assert result.exit_code == 0, result.output
-    assert _tree(project) == before
+    assert _without_guards(_tree(project), before) == before
     assert not (project / "_grimoire").exists()
     assert list((project / "_archive").rglob("grimoire-state*.tar.gz"))
 
@@ -108,7 +124,7 @@ def test_data_stays_without_with_data(project: Path, host: str) -> None:
 
     assert result.exit_code == 0, result.output
     after = _tree(project)
-    assert {rel: data for rel, data in after.items() if rel.split("/")[0] not in DATA} == before
+    assert {r: d for r, d in _without_guards(after, before).items() if r.split("/")[0] not in DATA} == before
     assert memory.read_bytes() == kept
     assert (project / "project-context.yaml").is_file()
     assert not (project / "_grimoire/kit").exists()
@@ -213,3 +229,131 @@ def test_a_folder_without_grimoire_is_left_alone(project: Path) -> None:
     assert result.exit_code == 0, result.output
     assert "Rien à retirer" in result.output
     assert _tree(project) == before
+
+
+def _uninstall(root: Path, *args: str) -> str:
+    result = runner.invoke(app, ["uninstall", str(root), "--yes", *args])
+    assert result.exit_code == 0, result.output
+    return result.output
+
+
+def test_a_marker_without_digest_is_not_a_proof(project: Path) -> None:
+    _install(project, "claude")
+    old = project / ".claude/agents/ancien.md"
+    old.write_text("<!-- grimoire:managed -->\nune ligne à moi\n", encoding="utf-8")
+
+    output = _uninstall(project)
+
+    assert old.is_file()
+    assert "ancienne version" in output
+
+
+def test_user_hooks_whose_name_contains_grimoire_hook_stay(project: Path) -> None:
+    _install(project, "codex")
+    mine = {"type": "command", "command": "./scripts/journal-grimoire-hook.sh"}
+    wrapper = {"command": "./my-grimoire-hook-wrapper.sh --host cursor"}
+    _write(
+        project,
+        {
+            ".codex/hooks.json": json.dumps({"hooks": {"Stop": [{"hooks": [mine]}]}}),
+            ".cursor/hooks.json": json.dumps({"version": 1, "hooks": {"stop": [wrapper]}}),
+        },
+    )
+
+    _uninstall(project)
+
+    assert "journal-grimoire-hook" in (project / ".codex/hooks.json").read_text(encoding="utf-8")
+    assert "my-grimoire-hook-wrapper" in (project / ".cursor/hooks.json").read_text(encoding="utf-8")
+
+
+def test_hooks_behind_a_link_are_named_and_the_tool_is_kept(project: Path, tmp_path: Path) -> None:
+    settings = project / ".claude/settings.json"
+    shared = tmp_path / "partage.json"
+    shared.write_bytes(settings.read_bytes())
+    settings.unlink()
+    settings.symlink_to(shared)
+    _install(project, "claude")
+    before = shared.read_bytes()
+
+    output = _uninstall(project, "--with-data")
+
+    assert shared.read_bytes() == before
+    assert "settings.json passe par un lien" in output
+    assert "pas entièrement retiré" in output
+    assert "uninstall grimoire-kit" not in output
+
+
+def test_protections_stay_and_are_named(project: Path) -> None:
+    _install(project, "claude")
+    settings = project / ".claude/settings.json"
+    guards = json.loads(settings.read_text(encoding="utf-8"))["permissions"]["deny"]
+
+    output = _uninstall(project)
+
+    assert json.loads(settings.read_text(encoding="utf-8"))["permissions"]["deny"] == guards
+    assert guards[-1] in output
+
+
+@pytest.mark.parametrize("backend", ["qdrant-server", "weaviate-server"])
+def test_memory_compose_file_leaves(tmp_path: Path, backend: str) -> None:
+    root = tmp_path / "p"
+    root.mkdir()
+    result = runner.invoke(app, ["init", str(root), "--name", "p", "--backend", backend, "--no-cockpit"])
+    assert result.exit_code == 0, result.output
+    assert list(root.glob("docker-compose.memory*.yml"))
+
+    _uninstall(root)
+
+    assert not list(root.glob("docker-compose.memory*.yml"))
+
+
+def test_copilot_instructions_leave_without_a_known_stack_and_after_an_update(tmp_path: Path) -> None:
+    root = tmp_path / "p"
+    _write(root, {"README.md": "# x\n"})
+    assert runner.invoke(app, ["init", str(root), "--name", "p", "--backend", "local", "--no-cockpit"]).exit_code == 0
+    instructions = root / ".github/copilot-instructions.md"
+    text = instructions.read_text(encoding="utf-8")
+    instructions.write_text(re.sub(r"Grimoire Kit v\S+", "Grimoire Kit v3.0.0", text), encoding="utf-8")
+
+    _uninstall(root)
+
+    assert not instructions.exists()
+
+
+def test_with_data_names_the_long_documents(project: Path) -> None:
+    _install(project, "claude")
+    _write(project, {"_grimoire/cadrage/brief.md": "x\n", "_grimoire/_config/custom/agents/moi.md": "x\n"})
+
+    output = runner.invoke(app, ["uninstall", str(project), "--with-data"]).output
+
+    assert "cahier des charges" in output
+    assert "agents maison" in output
+
+
+def test_an_agent_cannot_remove_a_governed_project(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(project, "claude")
+    (project / "_grimoire/standard").mkdir()
+    monkeypatch.setenv("CLAUDECODE", "1")
+    before = _tree(project)
+
+    result = runner.invoke(app, ["uninstall", str(project), "--yes", "--with-data"])
+
+    assert result.exit_code == 1
+    assert _tree(project) == before
+
+
+def test_git_hooks_are_named_and_keep_their_scripts(project: Path) -> None:
+    _install(project, "claude")
+    subprocess.run(["git", "init", "-q", str(project)], check=True)
+    assert runner.invoke(app, ["hooks", "install", str(project)]).exit_code == 0
+
+    output = _uninstall(project)
+
+    assert ".git/hooks" in output
+    assert (project / "_grimoire/kit/hooks/mnemo-consolidate.sh").is_file()
+
+
+def test_from_a_subfolder_the_project_is_pointed_at(project: Path) -> None:
+    _install(project, "claude")
+
+    assert str(project.resolve()) in _uninstall(project / "src")

@@ -1,3 +1,7 @@
+---
+audience: référence
+---
+
 # Retirer Grimoire d'un projet
 
 ```bash
@@ -13,21 +17,28 @@ Sans terminal et sans `--yes`, tu n'as que l'aperçu : rien n'est touché.
 
 - Les fichiers que le kit a posés et que tu n'as pas modifiés.
 - Dans un fichier que tu partages avec lui (`CLAUDE.md`, `AGENTS.md`, `.claude/settings.json`,
-  `.mcp.json`, `.gitignore`…), seulement sa part.
+  `.mcp.json`, `.gitignore`…), sa part. Un fichier JSON qui ne contient plus rien d'utile est supprimé,
+  même s'il existait avant.
 - Le projet sort de la liste du cockpit.
 
 ## Ce qui reste
 
 - Tes données : la mémoire, les preuves, les tâches et `project-context.yaml`.
-  `--with-data` les retire aussi, et l'aperçu le dit.
-- Les fichiers du kit que tu as modifiés. Ils sont nommés un par un.
-- Les liens symboliques : ils ne sont jamais suivis.
+  `--with-data` les retire aussi, avec le brief et le cahier des charges, tes agents maison et tes plans ;
+  l'aperçu le dit.
+- Dans `.claude/settings.json`, les règles `deny` et `ask` : elles te protègent, et elles sont nommées.
+- Les fichiers du kit que tu as modifiés, ou posés par une ancienne version sans moyen de le savoir.
+  Ils sont nommés un par un.
+- Les liens symboliques : ils ne sont jamais suivis. S'ils mènent à une part de Grimoire, la commande le
+  dit : retire-la à la main avant d'enlever l'outil.
+
+Dans un projet gouverné (`_grimoire/standard/`), seul un humain dans un terminal peut confirmer le retrait.
 
 ## À faire avant, si tu t'en es servi
 
 - le minuteur : `grimoire orchestrate uninstall-timer` ;
 - les hooks de stigmergie : `grimoire stigmergy uninstall-hooks` ;
-- une extension : `grimoire ext uninstall` ;
+- une extension : `grimoire ext remove <nom>` ;
 - les hooks Git posés par `grimoire hooks install` : à supprimer à la main dans `.git/hooks`.
 
 ## Revenir en arrière

@@ -30,8 +30,9 @@ _HOST_DIRS = (
     ".agents", ".claude", ".codex", ".cursor", ".gemini", ".github", ".kimi-code", ".opencode", ".vscode", ".zed",
 )
 _ROOT_FILES = (
-    ".gitignore", ".mcp.json", ".project-context.yaml.lock", ".project-context.yaml.xlock", ".rules", "AGENTS.md",
-    "CLAUDE.md", "GEMINI.md", "opencode.json",
+    ".cursorrules", ".gitignore", ".mcp.json", ".project-context.yaml.lock", ".project-context.yaml.xlock", ".rules",
+    "AGENTS.md", "CLAUDE.md", "GEMINI.md", "docker-compose.memory-target.yml", "docker-compose.memory.yml",
+    "opencode.json",
 )
 #: JSON que le kit partage avec le projet : seules ses entrées partent.
 _SHARED_JSON = frozenset({
@@ -45,6 +46,15 @@ _CODEX_SERVER = re.compile(
     r'\n*# Serveur MCP ajouté par `grimoire host sync`[^\n]*\n\[mcp_servers\.grimoire\]\n'
     r'command = "[^"\n]*grimoire-mcp(?:\.exe)?"\n(?=\n|\[|\Z)'
 )
+#: La commande entière d'un hook du kit. Une sous-chaîne prendrait pour siens les scripts de la personne
+#: dont le nom cite ``grimoire-hook``.
+_KIT_HOOK = re.compile(
+    r'(?:& )?(?:"\$\(git rev-parse --show-toplevel\)"/(?:\S*/)?|"[^"]*[/\\]|\S*[/\\])?'
+    r'(?:(?:grimoire-hook(?:\.exe)?"?|grimoire host hook)'
+    r" --host [a-z-]+ --event [A-Za-z]+(?: --decision [A-Za-z0-9_.-]+)?"
+    r"|grimoire standard activation-context[^;&|]*)"
+)
+_COPILOT_FILE = ".github/copilot-instructions.md"
 
 
 @dataclass
@@ -55,6 +65,8 @@ class UninstallPlan:
     """Fichiers partagés : chemin relatif -> texte une fois la part de Grimoire retirée."""
     keep: dict[str, str] = field(default_factory=dict)
     """Fichiers gardés qu'il faut nommer : chemin relatif -> pourquoi."""
+    linked: dict[str, str] = field(default_factory=dict)
+    """Part du kit atteinte par un lien, jamais suivi pour écrire : chemin relatif -> cible."""
     data: list[str] = field(default_factory=list)
     """Données gardées (présentes, et ``--with-data`` absent)."""
     directories: list[Path] = field(default_factory=list)
@@ -126,7 +138,7 @@ def _kit_entry(item: Any) -> bool:
     if item == ".opencode/grimoire.md":
         return True
     command = item.get("command") if isinstance(item, dict) else None
-    return isinstance(command, str) and any(marker in command for marker in base.OWNED_COMMAND_MARKERS)
+    return isinstance(command, str) and _KIT_HOOK.fullmatch(command.strip()) is not None
 
 
 def _without_kit(value: Any, key: str = "") -> Any:
@@ -164,20 +176,32 @@ def _kit_permissions(root: Path) -> dict[str, list[str]]:
 
 
 def _strip_permissions(data: dict[str, Any], rules: dict[str, list[str]]) -> None:
+    """Retirer les seules autorisations du kit. ``deny`` et ``ask`` restent : elles ne font que protéger,
+    et la personne avait peut-être écrit la même règle avant lui."""
     permissions = data.get("permissions")
     if not isinstance(permissions, dict):
         return
-    removed = False
-    for bucket, ours in rules.items():
-        current = permissions.get(bucket)
-        if isinstance(current, list) and (left := [r for r in current if r not in ours]) != current:
-            removed = True
-            if left:
-                permissions[bucket] = left  # en place : l'ordre des clés de la personne ne bouge pas
-            else:
-                del permissions[bucket]
-    if removed and not permissions:
-        del data["permissions"]
+    current = permissions.get("allow")
+    if not isinstance(current, list):
+        return
+    left = [r for r in current if r not in rules.get("allow", [])]
+    if left == current:
+        return
+    if left:
+        permissions["allow"] = left  # en place : l'ordre des clés de la personne ne bouge pas
+    else:
+        del permissions["allow"]
+        if not permissions:
+            del data["permissions"]
+
+
+def _guards(text: str, rules: dict[str, list[str]]) -> list[str]:
+    """Les règles ``deny`` et ``ask`` de *text* que le kit pose aussi."""
+    try:
+        permissions = json.loads(text)["permissions"]
+        return [r for bucket in ("deny", "ask") for r in permissions.get(bucket, []) if r in rules.get(bucket, [])]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return []
 
 
 def _strip_json(text: str, rules: dict[str, list[str]]) -> str | None:
@@ -247,6 +271,46 @@ def _is_shared(rel: str) -> bool:
     return rel in _SHARED_JSON or rel in (".gitignore", ".codex/config.toml", ".zed/tasks.json")
 
 
+def _linked(root: Path, rules: dict[str, list[str]]) -> dict[str, str]:
+    """Les fichiers partagés atteints par un lien et qui portent une part du kit."""
+    hooks = (f".github/hooks/{p.name}" for p in (root / ".github/hooks").glob("*.json"))
+    found: dict[str, str] = {}
+    for rel in sorted({*_SHARED_JSON, ".codex/config.toml", ".zed/tasks.json", *_ROOT_FILES, *hooks}):
+        path = root / rel
+        target = path.resolve()
+        if target == path or not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+            if base.MANAGED_MARKER in text or base._BLOCK.search(text):
+                part = True
+            else:
+                part = _is_shared(rel) and _shared(rel, text, rules) != text
+        except (OSError, ValueError):
+            part = False
+        if part:
+            found[rel] = str(target)
+    return found
+
+
+def _git_hooks(root: Path) -> list[str]:
+    """Les hooks Git posés par ``grimoire hooks install`` : on les nomme, on n'y touche pas."""
+    from grimoire.cli.cmd_hooks import _HOOK_MAP, _is_grimoire_hook
+
+    hooks = root / ".git" / "hooks"
+    return [name for name in _HOOK_MAP if (hooks / name).is_file() and _is_grimoire_hook(hooks / name)]
+
+
+def _comparable(rel: str, data: bytes) -> bytes:
+    """Les instructions Copilot gardent le numéro de la version d'installation, et le rendu d'aujourd'hui
+    peut citer deux fois le même agent : ni l'un ni l'autre ne vient de la personne."""
+    data = data.replace(b"\r\n", b"\n")
+    if rel != _COPILOT_FILE:
+        return data
+    data = re.sub(rb"(Grimoire Kit v)[0-9][\w.+-]*", rb"\1", data)
+    return re.sub(rb"^(\|.*\n)\1+", rb"\1", data, flags=re.MULTILINE)
+
+
 def _is_data(rel: str) -> bool:
     if rel.startswith(("_grimoire/kit/", "_grimoire/hosts/")):
         return False
@@ -271,6 +335,15 @@ def plan_uninstall(root: Path, *, with_data: bool = False) -> UninstallPlan:
         preserved = set()
 
     rules = _kit_permissions(root) if enrolled else {}
+    plan.linked = _linked(root, rules)
+    git_hooks = _git_hooks(root)
+    if git_hooks:
+        plan.keep[".git/hooks"] = f"hooks Git de Grimoire ({', '.join(git_hooks)}) : à supprimer à la main"
+    try:
+        if "_grimoire/kit/hooks/" in (root / ".pre-commit-config.yaml").read_text(encoding="utf-8"):
+            plan.keep[".pre-commit-config.yaml"] = "appelle des scripts du kit : à retirer à la main"
+    except (OSError, ValueError):
+        pass
     kit_found = False
     for rel in sorted(set(_walk(root))):
         path = root / rel
@@ -293,10 +366,12 @@ def plan_uninstall(root: Path, *, with_data: bool = False) -> UninstallPlan:
             continue
         text = content.decode("utf-8", errors="replace")
         # Les données d'abord : une note de mémoire qui cite un marqueur du kit reste une donnée.
-        if rel == STANDARD_GENERATION_MANIFEST.as_posix():
+        if rel.startswith("_grimoire/kit/hooks/") and (git_hooks or ".pre-commit-config.yaml" in plan.keep):
+            plan.keep[rel] = "tes hooks Git l'appellent"  # le retirer bloquerait tes commits
+        elif rel == STANDARD_GENERATION_MANIFEST.as_posix():
             plan.remove.append(rel)
         elif _is_data(rel):
-            untouched = not rel.startswith("_grimoire-output/") and generated.get(rel) == kit_hashes.digest_of(path)
+            untouched = rel.startswith("_grimoire/standard/") and generated.get(rel) == kit_hashes.digest_of(path)
             if rel.startswith("_grimoire/overrides/"):
                 plan.keep[rel] = "ta personnalisation"
             elif untouched or with_data:
@@ -307,9 +382,12 @@ def plan_uninstall(root: Path, *, with_data: bool = False) -> UninstallPlan:
             try:
                 new = _shared(rel, content.decode("utf-8"), rules)
             except ValueError:
+                new = text
                 if "grimoire" in text.lower():
                     plan.keep[rel] = "illisible (commentaires ?), retire l'entrée Grimoire à la main"
                 continue
+            if rel == ".claude/settings.json" and new and (guards := _guards(new, rules)):
+                plan.keep[rel] = f"les règles qui te protègent restent : {', '.join(guards)}"
             if new is None:
                 plan.remove.append(rel)
             else:
@@ -336,17 +414,18 @@ def plan_uninstall(root: Path, *, with_data: bool = False) -> UninstallPlan:
                 plan.remove.append(rel)
             else:
                 plan.keep[rel] = "tu l'as modifié"
-        elif (
-            re.search(rf"^(<!--|#|//) {base.MANAGED_MARKER}", text[:4096], re.MULTILINE)
-            or expected.get(rel) in (content, content.replace(b"\r\n", b"\n"))
-            or (ours and kit_hashes.shipped_by_kit(path))
+        elif (rel in expected and _comparable(rel, content) == _comparable(rel, expected[rel])) or (
+            ours and kit_hashes.shipped_by_kit(path)
         ):
             plan.remove.append(rel)
+        elif re.search(rf"^(<!--|#|//) {base.MANAGED_MARKER}", text[:4096], re.MULTILINE):
+            # Marqueur sans empreinte : rien ne dit si la personne l'a retouché depuis.
+            plan.keep[rel] = "posé par une ancienne version, je ne sais pas si tu l'as modifié"
         elif rel.startswith("_grimoire/kit/") or (rel in expected and "grimoire" in text.lower()):
-            plan.keep[rel] = "différent de ce que le kit pose"
+            plan.keep[rel] = "je ne reconnais pas ce contenu, je le laisse"
         else:
             continue
         kit_found = True
     if not kit_found and not enrolled:
-        return UninstallPlan(root)
+        return UninstallPlan(root, linked=plan.linked)
     return plan
