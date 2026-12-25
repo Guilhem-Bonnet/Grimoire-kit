@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -173,6 +173,7 @@ def providers_status(
 
     if not providers:
         console.print("[dim]Aucun registre de fournisseurs (`grimoire standard init`).[/dim]")
+        _warn_old_model_table()
         return
 
     table = Table(title="Fournisseurs LLM")
@@ -194,6 +195,15 @@ def providers_status(
         spec = next_choice[tier]
         label = spec.id if spec is not None else "[yellow]aucun fournisseur disponible[/yellow]"
         console.print(f"  {tier}: {label}")
+    _warn_old_model_table()
+
+
+def _warn_old_model_table() -> None:
+    from grimoire.tools.cost_model import rate_card_age_warning
+
+    warning = rate_card_age_warning(date.today())
+    if warning:
+        console.print(f"\n[yellow]{warning}[/yellow]")
 
 
 @providers_app.command("direct")
@@ -558,7 +568,7 @@ def _parse_model_specs(raw: list[str]) -> tuple[ModelSpec, ...]:
     for item in raw:
         model_id, _, tier = item.partition(":")
         if not model_id or not tier:
-            console.print(f"[red]modèle invalide {item!r} — attendu id:tier (ex: deepseek-chat:cheap).[/red]")
+            console.print(f"[red]modèle invalide {item!r} — attendu id:tier (ex: deepseek-flash:cheap).[/red]")
             raise typer.Exit(2)
         if tier not in SUPPORTED_MODEL_TIERS:
             console.print(f"[red]tier {tier!r} invalide — l'un de {SUPPORTED_MODEL_TIERS}.[/red]")
@@ -572,7 +582,7 @@ def providers_add(
     provider_id: Annotated[str, typer.Argument(help="Identifiant du fournisseur (ex: deepseek, mistral, kimi).")],
     invocation: Annotated[str, typer.Option("--invocation", help="Commande gabarit avec {model} et {prompt}.")],
     model: Annotated[
-        list[str], typer.Option("--model", help="Modèle déclaré, format id:tier (ex: deepseek-chat:cheap). Répétable.")
+        list[str], typer.Option("--model", help="Modèle déclaré, format id:tier (ex: deepseek-flash:cheap). Répétable.")
     ] = [],  # noqa: B006 — Typer a besoin d'un défaut mutable littéral pour un Option répétable
     currency: Annotated[str, typer.Option("--currency", help=f"L'une de {SUPPORTED_CURRENCIES}.")] = "api",
     enabled: Annotated[bool, typer.Option("--enabled/--disabled", help="Activer tout de suite.")] = True,

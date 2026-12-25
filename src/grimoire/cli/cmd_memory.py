@@ -15,6 +15,7 @@ from typing import Any
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from grimoire.core.config import GrimoireConfig
@@ -125,7 +126,7 @@ def _load_manager_context(path: Path = Path()) -> tuple[MemoryManager, GrimoireC
         mgr.surface = "cli"
         return mgr, cfg, root
     except GrimoireMemoryError as exc:
-        console.print(f"[red]Memory backend error:[/red] {exc}")
+        console.print(f"[red]Memory backend error:[/red] {escape(str(exc))}")
         raise typer.Exit(1) from None
 
 
@@ -149,7 +150,7 @@ def _load_config_context(path: Path = Path()) -> tuple[GrimoireConfig, Path]:
     try:
         return GrimoireConfig.from_yaml(config_path), root
     except GrimoireConfigError as exc:
-        console.print(f"[red]Config error:[/red] {exc}")
+        console.print(f"[red]Config error:[/red] {escape(str(exc))}")
         raise typer.Exit(2) from None
 
 
@@ -175,7 +176,7 @@ def _load_mempalace_backend(palace: Path) -> Any:
     try:
         from grimoire.memory.backends.mempalace import MemPalaceBackend
     except ImportError as exc:
-        console.print(f"[red]MemPalace backend unavailable:[/red] {exc}")
+        console.print(f"[red]MemPalace backend unavailable:[/red] {escape(str(exc))}")
         raise typer.Exit(1) from None
     return MemPalaceBackend(palace_path=str(palace))
 
@@ -220,10 +221,10 @@ def _load_neo4j_graph(cfg: GrimoireConfig, *, ensure_schema: bool = False) -> An
             graph.ensure_schema()
         return graph
     except ImportError as exc:
-        console.print(f"[red]Neo4j graph unavailable:[/red] {exc}")
+        console.print(f"[red]Neo4j graph unavailable:[/red] {escape(str(exc))}")
         raise typer.Exit(2) from None
     except Exception as exc:
-        console.print(f"[red]Neo4j graph unavailable:[/red] {exc}")
+        console.print(f"[red]Neo4j graph unavailable:[/red] {escape(str(exc))}")
         raise typer.Exit(1) from None
 
 
@@ -591,7 +592,7 @@ def memory_migrate_import_weaviate(
             dry_run=dry_run,
         )
     except Exception as exc:
-        console.print(f"[red]Weaviate import failed:[/red] {exc}")
+        console.print(f"[red]Weaviate import failed:[/red] {escape(str(exc))}")
         raise typer.Exit(1) from None
 
     fmt = _get_fmt(ctx)
@@ -643,7 +644,7 @@ def memory_migrate_import_neo4j(
             dry_run=dry_run,
         )
     except Exception as exc:
-        console.print(f"[red]Neo4j import failed:[/red] {exc}")
+        console.print(f"[red]Neo4j import failed:[/red] {escape(str(exc))}")
         raise typer.Exit(1) from None
 
     fmt = _get_fmt(ctx)
@@ -695,7 +696,7 @@ def memory_migrate_verify(
             require_neo4j=not skip_neo4j,
         )
     except Exception as exc:
-        console.print(f"[red]Migration verification failed:[/red] {exc}")
+        console.print(f"[red]Migration verification failed:[/red] {escape(str(exc))}")
         raise typer.Exit(1) from None
 
     fmt = _get_fmt(ctx)
@@ -813,7 +814,7 @@ def memory_bench(
         try:
             lme = run_longmemeval(dataset, k=limit)
         except (OSError, ValueError) as exc:
-            console.print(f"[red]{exc}[/red]")
+            console.print(f"[red]{escape(str(exc))}[/red]")
             raise typer.Exit(1) from None
         written = publish(lme, out_dir)
         if _get_fmt(ctx) == "json":
@@ -865,7 +866,7 @@ def memory_remember(
     try:
         entry = mgr.remember(type_, agent, text, tags=tag_tuple, **({"source": source} if source else {}))
     except GrimoireMemoryError as exc:
-        console.print(f"[red]{exc}[/red]")
+        console.print(f"[red]{escape(str(exc))}[/red]")
         raise typer.Exit(1) from None
 
     if _get_fmt(ctx) == "json":
@@ -894,7 +895,7 @@ def memory_recall(
             include_superseded=include_superseded, include_retracted=include_retracted,
         )
     except GrimoireMemoryError as exc:
-        console.print(f"[red]{exc}[/red]")
+        console.print(f"[red]{escape(str(exc))}[/red]")
         raise typer.Exit(1) from None
 
     if _get_fmt(ctx) == "json":
@@ -948,7 +949,7 @@ def memory_correct_propose(
             root, task_id, action=action, text=text, source=source, reason=reason, proposed_by=by
         )
     except (ValueError, GrimoireMemoryError) as exc:
-        console.print(f"[red]{exc}[/red]")
+        console.print(f"[red]{escape(str(exc))}[/red]")
         raise typer.Exit(1) from None
     console.print(f"Proposition {out['slug']} déposée (en attente) — à accepter : grimoire proposals accept {out['slug']}")
 
@@ -1116,7 +1117,7 @@ def memory_import(
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
-        console.print(f"[red]Invalid JSON:[/red] {exc}")
+        console.print(f"[red]Invalid JSON:[/red] {escape(str(exc))}")
         raise typer.Exit(1) from None
 
     entries = _validate_import_data(data)

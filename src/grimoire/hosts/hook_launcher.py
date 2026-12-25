@@ -89,7 +89,7 @@ def path_without_active_venv(
     return os.pathsep.join(kept)
 
 
-def _script_next_to(executable: str, script: str) -> Path | None:
+def script_next_to(executable: str, script: str) -> Path | None:
     scripts = Path(executable).parent
     for name in (script, f"{script}.exe"):
         candidate = scripts / name
@@ -121,7 +121,7 @@ def resolve_hook_launcher(
     global_path = path_without_active_venv(env, prefix=prefix, base_prefix=base_prefix)
     if shutil.which(script, path=global_path):
         return bare
-    found = _script_next_to(sys.executable if executable is None else executable, script)
+    found = script_next_to(sys.executable if executable is None else executable, script)
     if found is None:
         # rien de mieux à écrire ; ``grimoire doctor`` le signale
         return UNRESOLVED if script == HOOK_SCRIPT else HookLauncher(posix=script, found=False)

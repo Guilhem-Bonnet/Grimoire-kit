@@ -53,7 +53,7 @@ def _emit(root: Path, host: HostId) -> tuple[dict[str, str], EmitPlan]:
     assert emitter is not None
     plan = emitter.plan(build_surface(root), root)
     apply_plan(plan, root)
-    return {str(f.relpath): f.content for f in plan.files}, plan
+    return {f.relpath.as_posix(): f.content for f in plan.files}, plan
 
 
 def _copilot(root: Path) -> tuple[dict[str, str], EmitPlan]:

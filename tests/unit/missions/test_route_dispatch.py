@@ -456,17 +456,17 @@ def test_routed_event_replays_identically_and_carries_a_digest(tmp_path: Path) -
 
 def test_replay_survives_the_ledger_round_trip_with_prices_and_costs(tmp_path: Path) -> None:
     """Les flottants (prix catalogue, coûts observés) ne changent pas l'empreinte en passant par le disque."""
-    _registry(tmp_path, {"p": ["claude-haiku-4-5", "claude-haiku-3-5"]})
+    _registry(tmp_path, {"p": ["claude-haiku-4-5", "claude-haiku-5-5"]})
     service = TaskService(tmp_path, LEDGER)
     _seed(service, "claude-haiku-4-5", green=5, red=0, cost=0.0123)
-    _seed(service, "claude-haiku-3-5", green=5, red=0, cost=1.0)
+    _seed(service, "claude-haiku-5-5", green=5, red=0, cost=1.0)
     tid = _task(service)
     run_dispatch(service, tid, checks=CHECK)
     reloaded = MissionLedger(tmp_path / LEDGER)
     payload = next(e.payload for e in reloaded.list_events(tid) if e.event_type == ROUTED_EVENT)
     _, same, _ = replay_event(payload)
     assert same
-    assert payload["decision"]["model"] == "claude-haiku-3-5", "à réussite égale, le prix catalogue le plus bas"  # type: ignore[index]
+    assert payload["decision"]["model"] == "claude-haiku-5-5", "à réussite égale, le prix catalogue le plus bas"  # type: ignore[index]
 
 
 def test_replay_is_identical_with_a_cost_that_the_serialisation_must_not_round(tmp_path: Path) -> None:

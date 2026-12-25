@@ -369,6 +369,7 @@ def test_a_forged_cache_cannot_make_an_unmeasured_session_look_read(
     assert _use(service).tokens == 4500
 
 
+@pytest.mark.skipif(os.name != "posix", reason="pas de tube nommé (mkfifo) sous Windows")
 def test_an_unsafe_cache_file_is_ignored_and_never_blocks_the_tick(
     service: TaskService, projet: Path, tmp_path: Path
 ) -> None:

@@ -1793,7 +1793,7 @@ cmd_doctor() {
             echo -e "  ${GREEN}✓${NC}  grimoire.mcp.server importable"
         else
             echo -e "  ${YELLOW}⚠${NC}  grimoire.mcp.server non importable"
-            echo -e "       Installez : pip install grimoire-kit[mcp]"
+            echo -e "       Installez : pip install grimoire-kit"
             warnings=$((warnings + 1))
         fi
     fi
@@ -3209,7 +3209,7 @@ setup_mcp_wizard() {
         echo -e "  ${GREEN}✓${NC}  grimoire.mcp.server disponible (${detect_py})"
     else
         echo -e "  ${YELLOW}⚠${NC}  grimoire.mcp.server non trouvé"
-        echo -e "       Configurez maintenant — activez après : pip install grimoire-kit[mcp]"
+        echo -e "       Configurez maintenant — activez après : pip install grimoire-kit"
     fi
     echo ""
 

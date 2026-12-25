@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 
 import typer
+from rich.markup import escape
 
 from grimoire.cli.cmd_memory import (
     _get_fmt,
@@ -75,7 +76,7 @@ def shared_promote(
             verdict = sh.check_promotable(text, project_name=cfg.project.name, domain=domain)
             typer.echo(json.dumps({"promoted": False, **verdict.to_dict()}, indent=2))
         else:
-            console.print(f"[red]{exc}[/red]")
+            console.print(f"[red]{escape(str(exc))}[/red]")
             console.print(
                 "\n[dim]Un motif reste vrai quand on efface le nom du projet. "
                 "Si celui-ci en est un, relancez avec --force.[/dim]"

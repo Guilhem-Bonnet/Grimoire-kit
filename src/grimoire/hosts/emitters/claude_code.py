@@ -233,7 +233,7 @@ def _model_label(verifiability: Verifiability, models: dict[str, str] | None = N
     return f"`{model}`" if model else _SESSION_LABEL
 
 
-def _dispatch_policy_section(models: dict[str, str] | None = None) -> str:
+def _dispatch_policy_section(models: dict[str, str] | None = None, delegation: str = "demander") -> str:
     """Section "Politique de dispatch" (issue #329, révisée #655) — quel
     modèle pour quelle tâche.
 
@@ -293,7 +293,7 @@ portant une liste JSON d'objets `{{"where": ..., "what": ..., "why": ...}}` —
 un par point qu'il n'a pas pu vérifier. Un sous-agent qui clôt sans ce bloc
 n'a pas rendu un résultat vérifiable, il a rendu une opinion.
 
-{parallel_brainstorm_section("modèle selon la classe ci-dessus")}"""
+{parallel_brainstorm_section("modèle selon la classe ci-dessus", delegation)}"""
 
 
 def _attached_skill_section(skill: SkillSpec) -> str:
@@ -365,7 +365,7 @@ Tu incarnes la persona Grimoire **{agent.name}** du projet {surface.project_name
 4. {GROUNDING_RULE}
 """
     body = (
-        f"{body}\n{_dispatch_policy_section(models)}" if agent.entry_point else f"{body}5. {UNCERTAINTIES_BLOCK_RULE}\n"
+        f"{body}\n{_dispatch_policy_section(models, surface.delegation)}" if agent.entry_point else f"{body}5. {UNCERTAINTIES_BLOCK_RULE}\n"
     )
     for skill in owned_skills:
         body = f"{body}\n{_attached_skill_section(skill)}"

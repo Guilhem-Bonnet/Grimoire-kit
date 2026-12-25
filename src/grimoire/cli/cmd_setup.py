@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from grimoire.hosts.emitters.base import restamp_seed
+
 # ── Data Classes ──────────────────────────────────────────────────────────────
 
 
@@ -263,7 +265,7 @@ def _apply_copilot(path: Path, vals: UserValues) -> bool:
 
         updated = re.sub(pat, replace_value, updated)
     if updated != text:
-        path.write_text(updated, encoding="utf-8")
+        path.write_text(restamp_seed(text, updated), encoding="utf-8")
         return True
     return False
 

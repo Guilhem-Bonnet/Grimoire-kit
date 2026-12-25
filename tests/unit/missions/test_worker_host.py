@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from lot2_doubles import FakeHost, make_repo
 
+from grimoire.missions import worker_host as host_module
 from grimoire.missions.admission import Admit
 from grimoire.missions.launcher import (
     LAUNCH_FAILED_EVENT,
@@ -1529,3 +1530,25 @@ def test_un_gitignore_present_mais_different_est_reecrit(tmp_path: Path, plugin_
     (tmp_path / ".opencode" / ".gitignore").write_text("*\n", encoding="utf-8")
     assert prepare_opencode_worktree(tmp_path) == ""
     assert (tmp_path / ".opencode" / ".gitignore").read_text(encoding="utf-8").splitlines() == list(OPENCODE_IGNORED)
+
+
+@pytest.mark.parametrize(
+    ("spec", "posix", "expected"),
+    [
+        ("file:///wt/a%20b.js", True, True),
+        ("/wt/a b.js", True, True),
+        ("file:////localhost/wt/a b.js", True, False),  # quatre barres : le chemin est « //localhost/… », pas « /wt/… »
+        ("file:////hote/x.js", True, False),
+        ("file:///wt/a%20b.js", False, True),
+    ],
+)
+def test_l_adresse_du_plugin_designe_un_seul_fichier(
+    spec: str, posix: bool, expected: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(host_module, "_POSIX", posix)
+    assert host_module._same_file(spec, Path("/wt/a b.js")) is expected
+
+
+def test_sous_windows_la_barre_devant_le_disque_est_retiree(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(host_module, "_POSIX", False)
+    assert host_module._same_file("file:///C:/wt/x.js", Path("C:/wt/x.js"))

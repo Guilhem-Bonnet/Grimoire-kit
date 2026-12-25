@@ -72,6 +72,9 @@ __all__ = [
     "recommended_model_for",
 ]
 
+#: Plusieurs agents coûtent plusieurs contextes et ne font pas mieux sur une seule tâche.
+AGENTS_ADVICE = "un seul agent ; plusieurs seulement pour des tâches indépendantes"
+
 #: Le modèle que chaque classe de vérifiabilité recommande pour un sous-agent
 #: dispatché en mode interactif (#654) — table opposable, à réutiliser
 #: plutôt qu'à recopier (voir le docstring du module). Contrat *interne* :
@@ -162,4 +165,5 @@ def dispatch_advice(task: MissionTask, project_root: Path | None = None) -> dict
         "verifiability": as_dict(task),
         "recommended_model": recommended_model_for(verifiability, project_root, _task_host(task)),
         "model_tier": model_tier_for(verifiability),
+        "agents_advice": AGENTS_ADVICE,
     }

@@ -38,7 +38,7 @@ tech_extras:
     degrades_to: "hosted provider routing"
   mcp:
     pip_extra: mcp
-    role: "Model Context Protocol server, tools and bridges."
+    role: "Model Context Protocol server, tools and bridges (ships with grimoire-kit)."
     degrades_to: "no MCP tool mediation"
 
 # profile_min uses the profile ladder: starter < controlled < orchestrated < governed < production.

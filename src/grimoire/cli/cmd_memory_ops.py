@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import typer
+from rich.markup import escape
 from rich.table import Table
 
 from grimoire.cli.cmd_memory import (
@@ -110,7 +111,7 @@ def memory_up(
             if fmt == "json":
                 typer.echo(json.dumps({"ok": False, "error": str(exc)}, indent=2))
             else:
-                console.print(f"[red]{exc}[/red]")
+                console.print(f"[red]{escape(str(exc))}[/red]")
             raise typer.Exit(1) from exc
         if fmt != "json":
             for message in started:
@@ -157,7 +158,6 @@ def memory_up(
 
     # Les extras s'écrivent ``grimoire-kit[redis]`` : sans échappement, Rich
     # lit ``[redis]`` comme une balise et affiche une commande fausse.
-    from rich.markup import escape
 
     if plan.warnings:
         console.print("\n[bold yellow]Non activé[/bold yellow]")
@@ -343,7 +343,7 @@ def memory_status(ctx: typer.Context) -> None:
         note = "" if retrieval["honored"] else f" (le profil {retrieval['profile']} annonce l'hybride)"
         console.print(f"  Recherche : {retrieval['label']}{note}")
     if backend_error:
-        console.print(f"  [red]Backend unavailable:[/red] {backend_error}")
+        console.print(f"  [red]Backend unavailable:[/red] {escape(str(backend_error))}")
     if health.detail:
         for k, v in health.detail.items():
             console.print(f"  {k}: {v}")
@@ -516,7 +516,7 @@ def memory_doctor(ctx: typer.Context, apply: bool = _doctor_apply_opt) -> None:
     status_icon = r"[green]\[OK][/green]" if health.healthy else r"[red]\[XX][/red]"
     console.print(f"{status_icon} Backend : [bold]{health.backend}[/bold] (profil {cfg.memory.layer_profile})")
     if backend_error:
-        console.print(f"  [red]Indisponible :[/red] {backend_error}")
+        console.print(f"  [red]Indisponible :[/red] {escape(str(backend_error))}")
 
     if not_started:
         console.print(
@@ -649,7 +649,7 @@ def memory_split(
     try:
         source_mgr = MemoryManager.from_config(source_cfg, project_root=root)
     except GrimoireMemoryError as exc:
-        console.print(f"[red]Backend source indisponible ({source_mem.backend}) :[/red] {exc}")
+        console.print(f"[red]Backend source indisponible ({source_mem.backend}) :[/red] {escape(str(exc))}")
         raise typer.Exit(1) from None
     entries = source_mgr.get_all(**INCLUDE_ALL)
 
@@ -662,7 +662,7 @@ def memory_split(
             only=wanted,
         )
     except SplitError as exc:
-        console.print(f"[red]{exc}[/red]")
+        console.print(f"[red]{escape(str(exc))}[/red]")
         raise typer.Exit(2) from None
 
     def _target_cfg(collection: str) -> Any:
@@ -701,7 +701,7 @@ def memory_split(
                 plan, entries, export_path=export_path, open_target=_open_target, render_config=render_collection_prefix,
             )
         except SplitError as exc:
-            console.print(f"[red]{exc}[/red]")
+            console.print(f"[red]{escape(str(exc))}[/red]")
             raise typer.Exit(1) from None
 
     if _get_fmt(ctx) == "json":
@@ -840,7 +840,7 @@ def memory_migrate_run(
     try:
         source_mgr = MemoryManager.from_config(source_cfg, project_root=root)
     except GrimoireMemoryError as exc:
-        console.print(f"[red]Backend source indisponible ({source_backend}):[/red] {exc}")
+        console.print(f"[red]Backend source indisponible ({source_backend}):[/red] {escape(str(exc))}")
         raise typer.Exit(1) from None
     entries = source_mgr.get_all(**INCLUDE_ALL)
 
@@ -900,14 +900,14 @@ def memory_migrate_run(
             project=project,
         )
     except MigrationInterruptedError as exc:
-        console.print(f"[red]{exc}[/red]")
+        console.print(f"[red]{escape(str(exc))}[/red]")
         raise typer.Exit(1) from None
     finally:
         if apply:  # même interrompue, la copie déjà faite est consignée
             try:
                 save_copied(registry, copied, source_key=source_key, target_key=target_key)
             except OSError as exc:
-                console.print(f"[yellow]Registre des copies non écrit ({exc}) : une suppression dans la cible pourrait revenir.[/yellow]")
+                console.print(f"[yellow]Registre des copies non écrit ({escape(str(exc))}) : une suppression dans la cible pourrait revenir.[/yellow]")
 
     all_refused = apply and bool(result.refused) and result.imported == 0
     if _get_fmt(ctx) == "json":

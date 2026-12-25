@@ -16,6 +16,7 @@ from typing import Any, cast
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from grimoire.__version__ import __version__
@@ -442,7 +443,7 @@ def doctor(
         results.append({"name": name, "passed": passed, "detail": detail})
         if fmt != "json":
             tag = "[green]OK[/green]" if passed else "[red]FAIL[/red]"
-            console.print(f"  {tag}  {detail or name}")
+            console.print(f"  {tag}  {escape(detail or name)}")
 
     if fmt != "json":
         console.print(f"[bold]Grimoire Doctor[/bold] — grimoire-kit {__version__}")
@@ -487,7 +488,7 @@ def doctor(
     if cfg and cfg.agents.archetype:
         _record("archetype", passed=True, detail=f"Archetype configured: {cfg.agents.archetype}")
 
-    # 4ter. Tarifs de coût : une table datée depuis plus de 90 jours est signalée
+    # 4ter. Tarifs de coût : une table datée depuis plus de 120 jours est signalée
     # (avertissement, sans échec : le coût reste un ordre de grandeur).
     from datetime import date as _date
 
@@ -629,7 +630,7 @@ def doctor(
             results.append(drift_entry)
             if fmt != "json":
                 tag = "[yellow]WARN[/yellow]" if level == "warn" else "[dim]○[/dim]"
-                console.print(f"  {tag}  {detail}")
+                console.print(f"  {tag}  {escape(detail)}")
 
     with _timed_phase("policy_budget_guard"):  # 4sexies. Design guard (#463), see that module's docstring.
         from grimoire.core.policy_budget_guard_check import apply_policy_budget_guard_check
@@ -680,7 +681,7 @@ def doctor(
                         )
                         results.append({"name": f"host_missing_{alias}", "passed": True, "detail": detail, "level": "warn"})
                         if fmt != "json":
-                            console.print(f"  [yellow]WARN[/yellow]  {detail}")
+                            console.print(f"  [yellow]WARN[/yellow]  {escape(detail)}")
                 elif owned:
                     rels = [p.resolve().relative_to(target.resolve()).as_posix() for p in owned]
                     detail = (
@@ -689,7 +690,7 @@ def doctor(
                     )
                     results.append({"name": f"host_orphan_{alias}", "passed": True, "detail": detail, "level": "info"})
                     if fmt != "json":
-                        console.print(f"  [dim]○[/dim]  {detail}")
+                        console.print(f"  [dim]○[/dim]  {escape(detail)}")
 
     # 5ter. Contrôles mémoire de `doctor` (#619 pile non démarrée, #1059 index
     # natif de chromadb fatal). Le détail vit hors de ce fichier, sous cliquet
@@ -708,7 +709,7 @@ def doctor(
         from importlib.metadata import PackageNotFoundError
         from importlib.metadata import version as pkg_version
 
-        for _use_case, pkg_name in (("qdrant", "qdrant-client"), ("ollama", "ollama"), ("mcp", "mcp")):
+        for _use_case, pkg_name in (("qdrant", "qdrant-client"), ("ollama", "ollama")):
             try:
                 ver = pkg_version(pkg_name)
                 _record(f"optional_{pkg_name}", passed=True, detail=f"Optional: {pkg_name} {ver}")
@@ -734,15 +735,15 @@ def doctor(
             results.append(entry)
             if fmt != "json":
                 if not chk.passed:
-                    console.print(f"  [red]FAIL[/red]  {chk.detail}")
+                    console.print(f"  [red]FAIL[/red]  {escape(chk.detail)}")
                 elif chk.level == "warn":
-                    console.print(f"  [yellow]WARN[/yellow]  {chk.detail}")
+                    console.print(f"  [yellow]WARN[/yellow]  {escape(chk.detail)}")
                 elif chk.level == "info":
-                    console.print(f"  [dim]○[/dim]  {chk.detail}")
+                    console.print(f"  [dim]○[/dim]  {escape(chk.detail)}")
                 else:
-                    console.print(f"  [green]OK[/green]  {chk.detail}")
+                    console.print(f"  [green]OK[/green]  {escape(chk.detail)}")
                 if chk.remedy and (not chk.passed or chk.level == "warn"):
-                    console.print(f"        [dim]remedy:[/dim] [cyan]{chk.remedy}[/cyan]")
+                    console.print(f"        [dim]remedy:[/dim] [cyan]{escape(chk.remedy)}[/cyan]")
 
     # 7bis. Agent freshness (issue #396) — jamais FAIL : une dette de dette
     # d'usage, pas une panne. L'absence de données (journal absent ou plus
@@ -776,11 +777,11 @@ def doctor(
             results.append(freshness_entry)
             if fmt != "json":
                 if level == "warn":
-                    console.print(f"  [yellow]WARN[/yellow]  {detail}")
+                    console.print(f"  [yellow]WARN[/yellow]  {escape(detail)}")
                 elif level == "info":
-                    console.print(f"  [dim]○[/dim]  {detail}")
+                    console.print(f"  [dim]○[/dim]  {escape(detail)}")
                 else:
-                    console.print(f"  [green]OK[/green]  {detail}")
+                    console.print(f"  [green]OK[/green]  {escape(detail)}")
 
     # 8. Python version
     _record("python", passed=True, detail=f"Python {sys.version.split()[0]}")
@@ -2069,8 +2070,11 @@ def self_diagnose(ctx: typer.Context) -> None:
     checks: list[dict[str, Any]] = []
 
     # Check core dependencies
-    required_deps = ("ruamel.yaml", "typer", "rich")
-    optional_deps = ("mcp",)
+    from grimoire.cli.doctor_mcp import mcp_sdk_is_bundled
+
+    bundled = mcp_sdk_is_bundled()
+    required_deps = ("ruamel.yaml", "typer", "rich", *(("mcp",) if bundled else ()))
+    optional_deps = () if bundled else ("mcp",)
 
     for dep in required_deps:
         try:

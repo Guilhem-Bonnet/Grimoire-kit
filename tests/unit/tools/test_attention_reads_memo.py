@@ -153,6 +153,7 @@ class TestViewJournal:
         assert view.read() == base.read()
         assert view.read() == base.read()  # chaud
 
+    @pytest.mark.skipif(os.name != "posix", reason="cache de la vue désactivé sous Windows (st_ctime n'y dit pas un changement)")
     def test_chaud_ne_reverifie_pas_la_chaine(
         self, _vieux_pour_la_vue: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -207,6 +208,7 @@ class TestViewJournal:
         ViewJournal(base.path).read()
         assert not autopilot_view._view_verified
 
+    @pytest.mark.skipif(os.name != "posix", reason="cache de la vue désactivé sous Windows (st_ctime n'y dit pas un changement)")
     def test_une_ecriture_ne_passe_jamais_par_la_lecture_allegee(
         self, _vieux_pour_la_vue: None, tmp_path: Path
     ) -> None:
@@ -340,6 +342,7 @@ class TestViewNeverWritesThroughTheLightRead:
         )
         return store, journal, root
 
+    @pytest.mark.skipif(os.name != "posix", reason="cache de la vue désactivé sous Windows (st_ctime n'y dit pas un changement)")
     def test_revocation_d_office_par_expiration(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         store, journal, _ = self._armed(tmp_path, monkeypatch)
         before = journal.path.read_bytes()
@@ -347,6 +350,7 @@ class TestViewNeverWritesThroughTheLightRead:
             store.state(datetime.now(UTC) + timedelta(days=3))
         assert journal.path.read_bytes() == before
 
+    @pytest.mark.skipif(os.name != "posix", reason="cache de la vue désactivé sous Windows (st_ctime n'y dit pas un changement)")
     def test_revocation_par_changement_de_politique(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         from grimoire.missions.mandate import MandateRefusedError
 
@@ -376,6 +380,7 @@ class TestViewJournalEdges:
         with pytest.raises(JournalError, match="tronqué"):
             view.read()
 
+    @pytest.mark.skipif(os.name != "posix", reason="cache de la vue désactivé sous Windows (st_ctime n'y dit pas un changement)")
     def test_la_memoire_de_la_vue_est_bornee(
         self, _vieux_pour_la_vue: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

@@ -118,3 +118,31 @@ def test_confirmer_upgraded_but_failed_devrait_rafraichir_les_propositions(works
     # y est aveugle aujourd'hui.
     preview_text = workspace.locator(".pl-preview").inner_text()
     assert "proposition(s) en attente" in preview_text
+
+
+def test_confirmer_sans_rien_a_retirer_annonce_la_fin_sans_checkpoint(workspace: Page) -> None:
+    aperçu_payload = {
+        "ok": True, "dryRun": True, "path": "/dev/null", "code": 0,
+        "state": "preview-only", "nodes": [], "done": ["backup", "preview"],
+        "stoppedAt": "preview", "output": "", "error": None, "preview": "aperçu de test",
+    }
+    confirm_payload = {
+        "ok": True, "dryRun": False, "path": "/dev/null", "code": 0, "runId": "WFI-x",
+        "state": "completed", "error": None, "output": "", "done": ["destructive"],
+        "stoppedAt": None, "nodes": [], "report": "", "proposals": [], "removals": [],
+    }
+
+    def _route(route: Route) -> None:
+        body = json.loads(route.request.post_data or "{}")
+        _fulfill(route, confirm_payload if body.get("confirm") else aperçu_payload)
+
+    workspace.route("**/api/projects/update*", _route)
+    _goto(workspace, "piloter")
+    _open_project_level(workspace)
+    workspace.locator("button", has_text="Mettre à jour — aperçu").click()
+    workspace.locator("button", has_text="Confirmer la mise à jour").click()
+
+    workspace.wait_for_function(
+        "() => document.querySelector('.pl-preview')?.textContent.includes('Mise à jour terminée.')"
+    )
+    assert "checkpoint destructif en attente" not in workspace.locator("body").inner_text()

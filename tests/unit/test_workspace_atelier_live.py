@@ -42,6 +42,7 @@ def _own_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))  # Path.home() sous Windows
     for name in _AGENT_ENVS:
         monkeypatch.delenv(name, raising=False)
 
@@ -422,7 +423,7 @@ def test_two_processes_split_the_same_chantier_without_duplicates(project: Path)
     lines = ["# Exigences", ""] + [f"- REQ-{i:03d} (Should) : e{i}\n  - c{i}" for i in range(1, 21)]
     slug = _chantier(project, "\n".join(lines) + "\n")
     digest = _get(project, slug, "decoupage")["digest"]
-    ctx = multiprocessing.get_context("fork")
+    ctx = multiprocessing.get_context("spawn")  # « fork » n'existe pas sous Windows
     barrier, queue = ctx.Barrier(2), ctx.Queue()
     procs = [
         ctx.Process(target=_worker, args=(str(project), slug, digest, barrier, queue, cli)) for cli in (False, True)

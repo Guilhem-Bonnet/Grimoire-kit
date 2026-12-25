@@ -1,62 +1,41 @@
-"""Anti-drift guard: one model-window table, shared by every consumer.
+"""Tailles de contexte : la table datée, ou « inconnu » — jamais la fenêtre d'un voisin.
 
-Les anciens context_router et context_guard portaient chacun une copie
-privée de MODEL_WINDOWS ; les copies avaient dérivé ensemble (issue #39,
-C6). Ces tests posent deux invariants : les ids exacts historiques gardent
-leur budget historique, et les ids de génération courante se résolvent par
-préfixe au lieu de retomber silencieusement sur la fenêtre par défaut.
+Les anciens context_router et context_guard portaient chacun une copie privée
+de la table (issue #39). Ensuite, l'appariement par préfixe a donné 200 000
+jetons à des modèles qui en ont un million, et 32 000 à tout « mistral-… ».
 """
 
 from __future__ import annotations
 
-from grimoire.tools import model_windows
-from grimoire.tools.model_windows import DEFAULT_MODEL, MODEL_WINDOWS, resolve_window
+import pytest
+
+from grimoire.tools.model_windows import resolve_window
 
 
-def test_historical_exact_ids_unchanged() -> None:
-    assert resolve_window("claude-opus-4") == 200_000
-    assert resolve_window("gpt-4o") == 128_000
-    assert resolve_window("gpt-4o-mini") == 128_000
-    assert resolve_window("codex") == 192_000
-    assert resolve_window("gemini-1.5-pro") == 1_000_000
-    assert resolve_window("codestral") == 32_000
-    assert resolve_window("llama3") == 8_000
+@pytest.mark.parametrize(
+    ("model", "window"),
+    [
+        ("claude-opus-5-6", 1_000_000),
+        ("claude-sonnet-4.6", 1_000_000),
+        ("claude-haiku-4.5-20251001", 200_000),
+        ("claude-opus-4-5", 200_000),
+        (" Sonnet ", 1_000_000),  # alias de la CLI
+        ("gpt-6.2-sol", 1_050_000),
+        ("grok-4.7", 500_000),
+        ("deepseek-flash", 1_000_000),
+        ("claude-opus-4-5[1m]", 1_000_000),
+        ("claude-sonnet-4-5-1m", 1_000_000),
+    ],
+)
+def test_listed_models_have_their_published_window(model: str, window: int) -> None:
+    assert resolve_window(model) == window
 
 
-def test_current_generation_ids_resolve_by_prefix() -> None:
-    assert resolve_window("claude-sonnet-4.6") == 200_000
-    assert resolve_window("claude-opus-4.7") == 200_000
-    assert resolve_window("claude-haiku-4.5") == 200_000
-    assert resolve_window("gpt-5.4") == 272_000
-    assert resolve_window("gpt-5-mini") == 272_000
-    assert resolve_window("gpt-5.3-codex") == 272_000
-    assert resolve_window("gemini-2.5-pro") == 1_000_000
-    assert resolve_window("gemini-3-flash") == 1_000_000
-    assert resolve_window("o4-mini") == 200_000
-    assert resolve_window("qwen3-coder") == 256_000
+@pytest.mark.parametrize("model", ["totally-unknown-model", "claude-opus-9", "mistral-5-nano", "gpt-6-9", "claude"])
+def test_unknown_model_has_no_window(model: str) -> None:
+    assert resolve_window(model) is None
 
 
-def test_prefix_requires_name_boundary() -> None:
-    # "o3" must not swallow arbitrary tokens that merely start with it.
-    assert resolve_window("o3") == 200_000
-    assert resolve_window("o3000-custom") == MODEL_WINDOWS[DEFAULT_MODEL]
-
-
-def test_unknown_and_empty_fall_back_to_default() -> None:
-    assert resolve_window("totally-unknown-model") == MODEL_WINDOWS[DEFAULT_MODEL]
-    assert resolve_window(None) == MODEL_WINDOWS[DEFAULT_MODEL]
-    assert resolve_window("") == MODEL_WINDOWS[DEFAULT_MODEL]
-
-
-def test_normalisation_is_case_and_space_tolerant() -> None:
-    assert resolve_window(" Claude-Sonnet-4.6 ") == 200_000
-    assert model_windows.resolve_window("GPT-5.4") == 272_000
-
-
-def test_long_context_variants_are_not_budgeted_as_standard_ones() -> None:
-    """A 1M variant resolved to its family window under-budgets it 5x."""
-    assert resolve_window("claude-opus-5[1m]") == 1_000_000
-    assert resolve_window("claude-sonnet-5[1m]") == 1_000_000
-    assert resolve_window("claude-sonnet-4-5-1m") == 1_000_000
-    # The family id alone keeps its published standard window.
-    assert resolve_window("claude-opus-5") == 200_000
+def test_no_model_keeps_a_planning_default() -> None:
+    assert resolve_window(None) == 200_000
+    assert resolve_window("") == 200_000

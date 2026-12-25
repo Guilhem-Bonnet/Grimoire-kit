@@ -20,7 +20,9 @@ class TestCostModel:
     def test_window_follows_target_model(self) -> None:
         # copilot par défaut (200k) ; un modèle à grande fenêtre remonte.
         assert cm.cost_model()["window"] == 200_000
-        assert cm.cost_model("gemini-3-pro")["window"] == 1_000_000
+        assert cm.cost_model("gemini-4-neon")["window"] == 1_000_000
+        assert cm.cost_model("modele-inconnu")["window"] is None
+        assert cm.tier_ceiling("deep", "modele-inconnu") is None
 
     def test_node_entry_tokens_calibrated_per_pattern(self) -> None:
         # ORC-01 : in 4.5k × runs 3 = 13500 tokens d'entrée.
@@ -36,14 +38,13 @@ class TestCostModel:
         assert cm.tier_ceiling("bogus") == cm.tier_ceiling("medium")
 
     def test_cost_under_assertion_against_rates(self) -> None:
-        # sonnet : 3 $/MTok in, 15 $/MTok out. 100k in + 20k out = 0.6 $.
-        assert cm.estimate_usd(100_000, 20_000, "sonnet") == 0.6
+        # sonnet (dernière version) : 2 $/MTok in, 10 $/MTok out. 100k in + 20k out = 0.4 $.
+        assert cm.estimate_usd(100_000, 20_000, "sonnet") == 0.4
         assert cm.cost_under(100_000, 20_000, cap_usd=1.0, model="sonnet") is True
-        assert cm.cost_under(100_000, 20_000, cap_usd=0.5, model="sonnet") is False
-        # modèle inconnu → repli sonnet (jamais d'exception).
-        assert cm.estimate_usd(1_000, 0, "inconnu") == cm.estimate_usd(
-            1_000, 0, "sonnet"
-        )
+        assert cm.cost_under(100_000, 20_000, cap_usd=0.3, model="sonnet") is False
+        # modèle inconnu → coût inconnu, jamais le prix d'un autre ; il ne « tient » pas.
+        assert cm.estimate_usd(1_000, 0, "inconnu") is None
+        assert cm.cost_under(1_000, 0, cap_usd=100.0, model="inconnu") is False
 
     def test_endpoint_returns_model(self, tmp_path: Path) -> None:
         api = ForgeAPI(tmp_path, tmp_path, None)
