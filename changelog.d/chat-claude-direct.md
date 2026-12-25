@@ -1,8 +1,0 @@
-- feat(chat): le chat du cockpit parle directement à Claude Code (`claude`), sans adaptateur à installer ; le serveur sait changer de modèle et d'effort en cours de conversation et publie le coût du tour et l'état du quota (la page qui les montre suit)
-- feat(chat): rouvrir la page montre la conversation gardée sur le poste, hors du projet, sans lancer d'agent ; au repos depuis dix minutes, l'agent s'arrête et le message suivant reprend la session, ou dit qu'il l'a oubliée
-- feat(chat): premier message dans un dossier inconnu de Claude Code : le chat demande s'il est de confiance avant d'appliquer ses réglages (commandes automatiques, permissions, serveurs MCP) ; ouvrir la page n'en applique aucun
-- fix(chat): une demande de permission montre la commande exacte et tous ses paramètres, « Toujours » nomme ce qu'il accorde, et la touche Entrée n'accorde plus rien par accident
-- fix(chat): Stop arrête aussi un message envoyé pendant que l'agent démarre, et une nouvelle conversation ne reçoit plus la fin du tour précédent
-- fix(chat): une clé `ANTHROPIC_API_KEY` présente dans l'environnement ne fait plus payer à l'usage une personne connectée avec son abonnement
-- fix(chat): un agent qui meurt au démarrage donne sa cause, et il est relancé au message suivant ; un message envoyé dès la fin d'un tour n'est plus refusé
-- fix(chat): un agent ACP qui ne rappelle que le numéro d'une action déjà annoncée la montre quand même en entier ; si rien ne dit ce qu'il fera, la demande ne peut qu'être refusée
