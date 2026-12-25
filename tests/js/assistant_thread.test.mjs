@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { apply, createThread, doneSteps, isSpeaking, isWaiting, lastExchange, passages, remarksOf, runningStep, waitedFor } from '../../web/workspace/assistant/thread.js';
+import {
+  apply, createThread, doneSteps, isSpeaking, isWaiting, lastExchange, limitsOf, passages, remarksOf, runningStep, waitedFor,
+} from '../../web/workspace/assistant/thread.js';
 
 /** Rejoue `events` à la suite ; chacun arrive une seconde après le précédent. */
 function play(events, { thread = createThread(), hello = { thread: 'a', seq: 0 } } = {}) {
@@ -43,6 +45,16 @@ test('un assistant qui démarre dira son modèle : celui d’avant ne vaut plus'
   assert.equal(thread.model, '');
 });
 
+test('la limite et le modèle d’un assistant ne valent pas pour un autre, et se retrouvent quand il revient', () => {
+  const limit = update('limits_update', { overage: true });
+  const thread = play([{ type: 'ready', host: 'claude' }, update('current_model_update', { model: 'grand' }), limit]);
+  assert.equal(limitsOf(thread).overage, true);
+  apply(thread, { seq: 9, type: 'host', host: 'copilot' }, 9000);
+  assert.deepEqual([limitsOf(thread), thread.model, thread.agent], [null, '', 'asleep']);
+  apply(thread, { seq: 10, type: 'ready', host: 'claude' }, 10000);
+  assert.deepEqual([limitsOf(thread).overage, thread.agent], [true, 'ready']);
+});
+
 test('une action coupe la phrase : la suite est un nouveau passage', () => {
   const thread = play([user('va'), said('Je regarde.'), update('tool_call', { toolCallId: 't1', kind: 'read' }), said('Voilà.')]);
   assert.deepEqual(passages(lastExchange(thread)), ['Je regarde.', 'Voilà.']);
@@ -63,9 +75,9 @@ test('une action interrompue avec la réponse reste dans la liste, et le dit', (
 });
 
 test('chaque réponse garde qui l’a payée, même si l’abonnement s’épuise en route', () => {
-  const thread = play([user('un'), { type: 'turn_started', billing: 'quota' }, update('usage_update', { tokens: {} }), end(),
-    user('deux'), { type: 'turn_started', billing: 'quota' }, update('usage_update', { tokens: {}, overage: true }), end()]);
-  assert.deepEqual(thread.exchanges.map(({ billing }) => billing), ['quota', 'overage']);
+  const thread = play([user('un'), { type: 'turn_started', paid_by: 'quota' }, update('usage_update', { tokens: {} }), end(),
+    user('deux'), { type: 'turn_started', paid_by: 'quota' }, update('usage_update', { tokens: {}, overage: true }), end()]);
+  assert.deepEqual(thread.exchanges.map(({ paidBy }) => paidBy), ['quota', 'overage']);
 });
 
 test('l’attente ne compte ni ses mots, ni le temps où c’est lui qui attend la personne', () => {

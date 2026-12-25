@@ -1,5 +1,6 @@
 // La conversation vue de la page : une par projet, la même à chaque visite. Le flux du serveur n'est ouvert que s'il sert :
-// la page est là, ou une réponse est en cours, et l'onglet est visible. Quitter la page ne coupe donc pas une réponse.
+// la page est là, une réponse est en cours ou un message attend son tour. Quitter la page ne coupe donc pas une réponse, et
+// rien de ce que la personne a écrit ne se perd : un message qui n'est pas parti redevient son brouillon.
 
 import { api } from '../api.js';
 import { apply, createThread, isWaiting, lastExchange } from './thread.js';
@@ -21,6 +22,9 @@ function createNotes(project) {
   };
 }
 
+/** Des textes l'un sous l'autre ; un texte absent ne laisse pas de ligne vide. */
+const stacked = (...texts) => texts.filter(Boolean).join('\n');
+
 /** `chat` : les routes du projet (`api.chatOf`). Les autres options se remplacent dans un test. */
 export function createSession({
   project = '',
@@ -34,8 +38,10 @@ export function createSession({
 } = {}) {
   const state = {
     thread: createThread(),
+    draft: notes.read('draft'), // le message que la personne écrit
+    reply: readReply(), // sa réponse à une question, avec ses mots : { question, text } ; le message, lui, attend à côté
     queued: null, // le message écrit pendant une réponse : il part quand elle est finie
-    returned: null, // celui qui n'est pas parti : { text, reason }
+    unsent: notes.read('unsent'), // pourquoi son dernier message lui est revenu, tant que la page ne l'a pas dit
     lost: false, // le cockpit ne répond plus
     unseen: '', // comment s'est finie une réponse que la personne n'a pas vue : `done`, `stopped`, ou vide
   };
@@ -47,8 +53,11 @@ export function createSession({
   let sending = false;
   let answering = false; // une réponse est en cours, ou l'était au dernier regard
 
-  const unsent = notes.read('queued');
-  if (unsent) state.returned = { text: unsent, reason: 'la page a été rechargée avant' };
+  const waited = notes.read('queued');
+  if (waited) {
+    notes.write('queued', '');
+    giveBack(waited, 'la page a été rechargée avant');
+  }
 
   /** Prévient au plus une fois par image : une réponse arrive en centaines de morceaux. */
   function changed() {
@@ -57,9 +66,59 @@ export function createSession({
     frame(() => { scheduled = false; for (const listener of listeners) listener(state); });
   }
 
+  // ── Ce que la personne écrit ───────────────────────────────────────────────
+
+  function readReply() {
+    try { return JSON.parse(notes.read('reply')); } catch { return null; }
+  }
+
+  function setReply(reply) {
+    state.reply = reply;
+    notes.write('reply', reply ? JSON.stringify(reply) : '');
+  }
+
+  function setUnsent(reason) {
+    state.unsent = reason;
+    notes.write('unsent', reason);
+  }
+
+  /** Garde ce qu'elle vient d'écrire : son message, ou sa réponse à une question. */
+  function write(text) {
+    if (state.reply) { setReply({ ...state.reply, text }); return; }
+    state.draft = text;
+    notes.write('draft', text);
+  }
+
+  /** `text` n'est pas parti : il redevient son message, devant ce qu'elle a commencé d'écrire depuis. */
+  function giveBack(text, reason = '') {
+    state.draft = stacked(text, state.draft);
+    notes.write('draft', state.draft);
+    setUnsent(reason);
+    changed();
+  }
+
+  /** Elle répond à `question` avec ses mots : le message qu'elle écrivait est mis de côté jusque-là. */
+  function replyTo(question) {
+    if (state.reply && state.reply.question.id === question.id) return;
+    leaveReply();
+    setReply({ question, text: '' });
+    changed();
+  }
+
+  /** Elle ne répond plus à la question : ce qu'elle avait écrit redevient son message. */
+  function leaveReply(reason = '') {
+    if (!state.reply) return;
+    const { text } = state.reply;
+    setReply(null);
+    if (text) giveBack(text, reason);
+    changed();
+  }
+
+  // ── Le flux ────────────────────────────────────────────────────────────────
+
   /** Ouvre ou ferme le flux selon le besoin : le navigateur n'en accorde que six par serveur, tous onglets compris. */
   function follow() {
-    const needed = isVisible() && (onScreen || answering || sending);
+    const needed = Boolean(state.queued) || ((onScreen || answering || sending) && isVisible());
     if (needed && !stream) connect();
     if (!needed) disconnect();
     changed();
@@ -83,32 +142,31 @@ export function createSession({
   }
 
   function receive(event) {
-    const { thread } = state;
-    apply(thread, event, now());
-    if (thread.busy) answering = true;
-    else if (answering && !sending && thread.seq >= thread.replayUntil) { answering = false; answered(); }
-    changed();
-  }
-
-  /** La réponse est finie. Le message en attente ne part que si elle l'est vraiment : arrêtée ou coupée, il revient. */
-  function answered() {
-    const last = lastExchange(state.thread);
-    const complete = Boolean(last) && last.stop === 'end_turn';
-    if (!onScreen) state.unseen = complete ? 'done' : 'stopped';
-    if (state.queued && complete) sendQueued();
-    else giveBack('ma réponse s’est arrêtée avant la fin');
+    apply(state.thread, event, now());
+    if (event.type === 'question_resolved' && state.reply && state.reply.question.id === `${event.task_id}/${event.question_id}`) {
+      leaveReply('cette question a déjà sa réponse');
+    }
+    settle();
     follow();
   }
 
-  async function sendQueued() {
-    const { text, spoken } = takeBack();
-    try { await deliver(text, spoken); } catch (error) { state.returned = { text, reason: error.message }; follow(); }
+  /**
+   * Plus rien n'est en cours ? Le message en attente part, sauf si la réponse a été arrêtée ou coupée : il revient alors à la
+   * personne. Jamais pendant un envoi : ce qui attend lui passerait devant.
+   */
+  function settle() {
+    const { thread } = state;
+    if (thread.busy) answering = true;
+    if (thread.busy || sending || thread.seq < thread.replayUntil) return;
+    const complete = !answering || lastExchange(thread)?.stop === 'end_turn';
+    if (answering && !onScreen) state.unseen = complete ? 'done' : 'stopped';
+    answering = false;
+    const next = takeQueued();
+    if (next && complete) deliver(next.text, next.spoken).catch(() => {}); // refusé, il est déjà redevenu son message
+    else if (next) giveBack(next.text, 'ma réponse s’est arrêtée avant la fin');
   }
 
-  /** Le message en attente ne partira pas : la page le rend à la personne, avec la raison. */
-  function giveBack(reason) {
-    if (state.queued) state.returned = { text: takeBack().text, reason };
-  }
+  // ── L'envoi ────────────────────────────────────────────────────────────────
 
   function keep(queued) {
     state.queued = queued;
@@ -116,28 +174,54 @@ export function createSession({
     changed();
   }
 
-  /** Reprend le message en attente avant qu'il ne parte. */
-  function takeBack() {
+  function takeQueued() {
     const { queued } = state;
-    keep(null);
+    if (queued) keep(null);
     return queued;
   }
 
+  /** Envoie `text`. Un message refusé redevient le sien, avec celui qui attendait derrière, dans l'ordre où elle les a écrits. */
   async function deliver(text, spoken, answerTo = null) {
     sending = true;
     try {
-      await chat.chatSend(text, answerTo, { ...spoken, fallback: false });
+      const taken = await chat.chatSend(text, answerTo, { ...spoken, fallback: false });
+      if (taken && state.thread.seq < taken.seq) state.thread.busy = true; // la réponse vient, même si le flux ne l'a pas encore dit
     } catch (error) {
-      giveBack(error.message); // écrit derrière celui-ci : il n'a plus de réponse à attendre
+      if (!answerTo) giveBack(stacked(text, takeQueued()?.text), error.message);
       throw error;
-    } finally { sending = false; }
+    } finally {
+      sending = false;
+      settle();
+      follow();
+    }
   }
 
   /** Dit `text` à l'assistant, ou le garde pour la fin de sa réponse. `spoken` : ce que la dictée doit déclarer. */
   async function say(text, spoken = {}) {
     if (!state.thread.busy && !sending) { await deliver(text, spoken); return; }
     const before = state.queued;
-    keep(before ? { text: `${before.text}\n${text}`, spoken: joined(before.spoken, spoken) } : { text, spoken });
+    keep(before ? { text: stacked(before.text, text), spoken: joined(before.spoken, spoken) } : { text, spoken });
+  }
+
+  /** Répond à une question posée : elle est tranchée sans passer par l'assistant. */
+  const answer = (text, { task_id, question_id }, spoken = {}) => deliver(text, spoken, { task_id, question_id });
+
+  /** Répond à `question` avec ses mots. Refusée, sa réponse redevient un message ; coupée en route, elle reste une réponse. */
+  async function answerInWords(text, question, spoken = {}) {
+    setReply(null);
+    try { await answer(text, question, spoken); } catch (error) {
+      if (error.code || state.reply) giveBack(text, error.message);
+      else { setReply({ question, text }); setUnsent(error.message); }
+      changed();
+      throw error;
+    }
+  }
+
+  /** Arrête la réponse. Le message écrit derrière elle ne part plus : il revient tout de suite. */
+  function stop() {
+    const next = takeQueued();
+    if (next) giveBack(next.text, 'tu m’as arrêté avant');
+    return chat.chatCancel();
   }
 
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', follow);
@@ -145,12 +229,21 @@ export function createSession({
   return {
     project,
     chat,
-    notes,
     state,
+    write,
     say,
-    takeBack,
-    /** Répond à une question posée : elle est tranchée sans passer par l'assistant. */
-    answer: (text, { task_id, question_id }, spoken = {}) => deliver(text, spoken, { task_id, question_id }),
+    replyTo,
+    leaveReply,
+    answer,
+    answerInWords,
+    stop,
+    /** Reprend le message en attente avant qu'il ne parte. */
+    takeBack() {
+      const next = takeQueued();
+      if (next) giveBack(next.text);
+    },
+    /** La page l'a dit : pourquoi le dernier message est revenu. */
+    told: () => setUnsent(''),
     /** La page de cette conversation s'affiche. */
     enter() {
       onScreen = true;

@@ -18,6 +18,9 @@ const VERBS = {
   think: ['Je confie une partie du travail à un autre assistant', 'confier une partie du travail à un autre assistant'],
 };
 
+/** Leur phrase ne dit pas sur quoi elles portent : la commande, ou la consigne, se lit à part. */
+const UNNAMED = new Set(['execute', 'think']);
+
 /** Sur quoi porte l'action : un fichier, un site, ce qu'on cherche. Vide si on ne le sait pas. */
 function objectOf(call) {
   const given = call.rawInput || {};
@@ -47,7 +50,7 @@ function sentence(call, form) {
   const nature = natureOf(call);
   const verbs = VERBS[nature];
   if (!verbs) return '';
-  if (nature === 'execute' || nature === 'think') return verbs[form];
+  if (UNNAMED.has(nature)) return verbs[form];
   const bare = { search: 'dans le projet', fetch: 'une page web' };
   return `${verbs[form]} ${objectOf(call) || bare[nature] || 'un fichier'}`;
 }
@@ -63,6 +66,9 @@ export function wants(call) {
   if (action) return `Je voudrais ${action}`;
   return /\?\s*$/.test(call.title) ? call.title : `Je voudrais utiliser un outil : ${call.title || 'sans nom'}`;
 }
+
+/** `wants` suffit-il à comprendre l'action ? Il lui faut les mots de l'agent, ou un geste connu sur une chose nommée. */
+export const isNamed = (call) => Boolean(call.title || (VERBS[natureOf(call)] && !UNNAMED.has(call.kind) && objectOf(call)));
 
 /** Avant ses premiers mots : il arrive, il relit, il réfléchit. */
 export function preparing(agent, seconds) {
@@ -107,13 +113,13 @@ export function duration(ms) {
 }
 
 /** Ce qu'une réponse a coûté : durée, jetons, et qui paie, quand on le sait. */
-export function bill({ startedAt, endedAt, tokens, cost, billing }) {
+export function bill({ startedAt, endedAt, tokens, cost, paidBy }) {
   const facts = [];
   if (startedAt !== null && endedAt !== null) facts.push(duration(endedAt - startedAt));
   if (tokens) facts.push(`${tokens.toLocaleString('fr-FR')} jetons`);
-  if (tokens && billing === 'quota') facts.push('compris dans ton abonnement');
-  if (billing === 'overage') facts.push(`en plus de ton abonnement${cost ? ` : ${money(cost)}` : ''}`);
-  if (cost && billing === 'api') facts.push(`payé à l’usage : ${money(cost)}`);
+  if (tokens && paidBy === 'quota') facts.push('compris dans ton abonnement');
+  if (paidBy === 'overage') facts.push(`en plus de ton abonnement${cost ? ` : ${money(cost)}` : ''}`);
+  if (cost && paidBy === 'api') facts.push(`payé à l’usage : ${money(cost)}`);
   return facts.join(' · ');
 }
 

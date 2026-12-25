@@ -66,11 +66,11 @@ class ModelChoice:
 class AgentOffer:
     """Ce qu'un agent dit de lui avant tout message.
 
-    ``billing`` : ``quota`` (compté sur l'abonnement), ``api`` (payé à l'usage), vide si l'agent ne le dit pas.
+    ``paid_by`` : ``quota`` (compté sur l'abonnement), ``api`` (payé à l'usage), vide si l'agent ne le dit pas.
     """
 
     models: tuple[ModelChoice, ...] = ()
-    billing: str = ""
+    paid_by: str = ""
 
 
 def _models(answer: Mapping[str, Any]) -> tuple[ModelChoice, ...]:

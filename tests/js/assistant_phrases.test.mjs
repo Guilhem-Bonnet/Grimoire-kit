@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { askedFor, bill, doing, limitNotice, modelName, needsReading, preparing, sayElsewhere, stopped, wants } from '../../web/workspace/assistant/phrases.js';
+import {
+  askedFor, bill, doing, isNamed, limitNotice, modelName, needsReading, preparing, sayElsewhere, stopped, wants,
+} from '../../web/workspace/assistant/phrases.js';
 
 const at = (path) => ({ locations: [{ path }] });
 
@@ -25,6 +27,13 @@ test('créer, retoucher et remplacer un fichier ne se demandent pas pareil', () 
   assert.equal(wants(several), 'Je voudrais modifier 2 fichiers');
 });
 
+test('une demande ne se comprend que si elle nomme ce qu’elle fait, et à quoi', () => {
+  const named = [{ title: 'Delete files' }, { kind: 'delete', ...at('a.txt') }, { kind: 'fetch', rawInput: { url: 'https://exemple.fr' } }];
+  assert.deepEqual(named.map(isNamed), [true, true, true]);
+  const unnamed = [{ toolCallId: 't1' }, at('a.txt'), { kind: 'delete' }, { kind: 'execute', ...at('a.txt') }, { kind: 'think' }];
+  assert.deepEqual(unnamed.map(isNamed), [false, false, false, false, false]);
+});
+
 test('un outil inconnu garde son nom, une question se pose telle quelle', () => {
   assert.equal(doing({ kind: 'other', title: 'mcp__calendrier' }), "J'utilise un outil : mcp__calendrier");
   assert.equal(wants({ kind: 'other', title: 'Fais-tu confiance à ce dossier ?' }), 'Fais-tu confiance à ce dossier ?');
@@ -39,12 +48,12 @@ test('avant de répondre, il arrive, relit ou réfléchit', () => {
 
 test('le coût dit la durée, les jetons et qui paie', () => {
   const exchange = { startedAt: 0, endedAt: 72000, tokens: 1200, cost: 0.034 };
-  assert.match(bill({ ...exchange, billing: 'quota' }), /^1 min 12 · 1\s200 jetons · compris dans ton abonnement$/);
-  assert.match(bill({ ...exchange, billing: 'overage' }), /1\s200 jetons · en plus de ton abonnement : 0,03 \$$/);
-  assert.match(bill({ ...exchange, billing: 'api' }), /payé à l’usage : 0,03 \$$/);
-  assert.match(bill({ ...exchange, billing: 'api', cost: 0.001 }), /moins de 0,01 \$$/);
-  assert.match(bill({ ...exchange, billing: '' }), /jetons$/);
-  assert.equal(bill({ startedAt: null, endedAt: null, tokens: 0, cost: null, billing: 'quota' }), '');
+  assert.match(bill({ ...exchange, paidBy: 'quota' }), /^1 min 12 · 1\s200 jetons · compris dans ton abonnement$/);
+  assert.match(bill({ ...exchange, paidBy: 'overage' }), /1\s200 jetons · en plus de ton abonnement : 0,03 \$$/);
+  assert.match(bill({ ...exchange, paidBy: 'api' }), /payé à l’usage : 0,03 \$$/);
+  assert.match(bill({ ...exchange, paidBy: 'api', cost: 0.001 }), /moins de 0,01 \$$/);
+  assert.match(bill({ ...exchange, paidBy: '' }), /jetons$/);
+  assert.equal(bill({ startedAt: null, endedAt: null, tokens: 0, cost: null, paidBy: 'quota' }), '');
 });
 
 test('une limite passée ne se dit plus, un abonnement dépassé toujours', () => {

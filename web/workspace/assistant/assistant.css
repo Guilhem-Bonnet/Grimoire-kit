@@ -14,13 +14,13 @@
   background: radial-gradient(60% 50% at 50% 36%, var(--m-glow), transparent 70%);
 }
 .as [hidden] { display: none; }
-/* Si la place manque, le texte cède le premier (la mascotte, devant une demande), puis le détail de la demande ;
- * la saisie et les réponses restent entières. */
+/* Si la place manque, le texte cède le premier (la mascotte, devant une demande), puis la page défile ; la saisie et les
+ * demandes restent entières. */
 .as > * { flex: none; }
 .as > .as-face { flex: 1 0 110px; }
 .as > .as-text { flex: 0 9999 auto; }
-.as > .as-asks { flex: 0 1 auto; }
 .as:has(.as-ask) > .as-face { flex-shrink: 99999; }
+.as:has(.as-ask) > :is(.as-hello, .as-starters) { display: none; } /* une seule chose à la fois : ce qu'elle demande */
 .as[data-view="home"] > .as-face { flex-basis: 140px; }
 .as[data-view="home"] > .as-foot { flex: .7 0 auto; }
 .as[data-view="reading"] > .as-face { flex: none; }
@@ -143,11 +143,8 @@ body[data-active-space="assistant"] .mascotte-launcher { display: none; }
 .as-cost { margin: var(--sp-3) 0 0; font-size: var(--t-s); color: var(--ink3); }
 
 /* ── Ce qu'elle demande ── */
-.as-asks { display: flex; flex-direction: column; width: 100%; max-width: 760px; min-height: 0; padding: 0 var(--sp-5); box-sizing: border-box; overflow-y: auto; }
+.as-asks { width: 100%; max-width: 760px; padding: 0 var(--sp-5); box-sizing: border-box; }
 .as-ask {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
   margin: var(--sp-1) 0 var(--sp-3); /* en haut, la place de l'anneau de focus */
   padding: var(--sp-4) var(--sp-5);
   border: 1px solid var(--warn-mark);
@@ -156,8 +153,9 @@ body[data-active-space="assistant"] .mascotte-launcher { display: none; }
   box-shadow: var(--shadow);
 }
 .as-ask-title { margin: 0; font: 500 clamp(18px, 1.8vw, 22px)/1.35 var(--voice); }
-.as-ask > * { flex: none; }
-.as-ask > .as-ask-what { flex: 0 1 auto; min-height: 0; max-height: 36cqh; margin-top: var(--sp-3); overflow: auto; font-size: var(--t-m); color: var(--ink2); }
+/* Un détail long défile dans sa carte, haute de ce que laissent le titre, les réponses et la saisie (420px), jamais moins de cinq lignes. */
+.as-ask-what { max-height: clamp(120px, 100cqh - 420px, 36cqh); margin-top: var(--sp-3); overflow: auto; font-size: var(--t-m); color: var(--ink2); }
+.as-ask-end { display: block; height: 1px; }
 .as-ask-what p { margin: 0 0 var(--sp-2); }
 .as-ask-what [data-role="warning"] { color: var(--bad); }
 .as-ask-rest { margin: var(--sp-2) 0 0; font-size: var(--t-s); color: var(--ink2); }
@@ -204,8 +202,9 @@ body[data-active-space="assistant"] .mascotte-launcher { display: none; }
 .as-input::placeholder { color: var(--ink3); }
 .as-talk-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3) var(--sp-3); }
 .as-talk-status { flex: 1; min-width: 0; margin: 0; font-size: var(--t-s); color: var(--ink3); }
-.as-queued { display: flex; justify-content: space-between; gap: var(--sp-3); margin: 0; padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--line); font-size: var(--t-s); color: var(--ink2); }
-.as-queued span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-beside { display: flex; justify-content: space-between; gap: var(--sp-3); margin: 0; padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--line); font-size: var(--t-s); color: var(--ink2); }
+.as-beside span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-beside .as-link { flex: none; }
 .as-link { padding: 0; border: 0; background: none; color: var(--ink2); font: inherit; font-size: var(--t-s); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .as-link:hover { color: var(--acc); }
 .as-starters { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2); margin-top: var(--sp-4); padding: 0 var(--sp-5); }
@@ -320,7 +319,7 @@ body[data-active-space="assistant"] .mascotte-launcher { display: none; }
   [data-view="home"] .as-input, .as-input { min-height: 44px; }
   .as:has(.as-ask) > .as-talk { position: static; } /* la réponse aux boutons passe avant la saisie */
   /* La demande d'abord, entière : ce qu'on a dit se relit dans « Notre échange ». */
-  .as:has(.as-ask) > :is(.as-face, .as-text, .as-hello, .as-foot:empty) { display: none; }
+  .as:has(.as-ask) > :is(.as-face, .as-text, .as-foot:empty) { display: none; }
   [data-view="reading"] > .as-face { display: none; } /* ce qu'elle dit passe avant sa figure */
 }
 @container assistant (max-height: 380px) {

@@ -5,9 +5,9 @@
 const CONTEXT = 3;
 
 /**
- * `{ title, diffs, texts, command, others }` : les mots de l'agent, les textes modifiés, les textes joints, la commande exacte,
- * et tout autre paramètre en JSON. `said` : ce que l'écran dit déjà de l'action. Un fait n'est omis que s'il est déjà à l'écran
- * mot pour mot ; certains agents n'écrivent leur commande que dans le titre.
+ * `{ title, diffs, texts, command, others, places }` : les mots de l'agent, les textes modifiés, les textes joints, la commande
+ * exacte, tout autre paramètre en JSON, et le chemin entier des fichiers touchés. `said` : ce que l'écran dit déjà de l'action.
+ * Un fait n'est omis que s'il est déjà à l'écran mot pour mot ; certains agents n'écrivent leur commande que dans le titre.
  */
 export function factsOf(call, said = call.title || '') {
   const items = Array.isArray(call.content) ? call.content : [];
@@ -27,7 +27,11 @@ export function factsOf(call, said = call.title || '') {
   if (command) delete given.command;
   let title = hides(said, call.title) || command === call.title ? '' : call.title;
   if (title && call.kind === 'execute' && !command && !given.command) [command, title] = [title, ''];
-  return { title, diffs, texts, command, others: written(structured ? given : raw) };
+  const others = written(structured ? given : raw);
+  const words = [said, title, command, others].flatMap((text) => (text || '').split(/[\s"«»,]+/));
+  const seen = (path) => diffs.some((diff) => diff.path === path) || words.some((word) => word === path || word.endsWith(`/${path}`));
+  const places = (call.locations || []).map((place) => place.path).filter((path) => path && !seen(path));
+  return { title, diffs, texts, command, others, places };
 }
 
 /** Des paramètres tels qu'ils sont, en JSON ; vide s'il n'y en a pas. */

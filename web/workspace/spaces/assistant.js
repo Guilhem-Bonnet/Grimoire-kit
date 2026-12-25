@@ -9,7 +9,7 @@ import { createMascot, moodOf } from '../assistant/mascot.js';
 import { limitNotice, needsReading, pilotDecided, sayElsewhere } from '../assistant/phrases.js';
 import { elsewhere, sessionOf, watchSessions } from '../assistant/session.js';
 import { createStage } from '../assistant/stage.js';
-import { lastExchange, passages, waitedFor } from '../assistant/thread.js';
+import { lastExchange, limitsOf, passages, waitedFor } from '../assistant/thread.js';
 import { createWho } from '../assistant/who.js';
 
 /** Des débuts de phrase : ils remplissent le champ, la personne complète et envoie. */
@@ -61,7 +61,9 @@ function converse(canvas, ctx, project) {
   const mascot = createMascot(ctx.signal);
   const stage = createStage(mascot.element);
   const who = createWho({ session, onChange: draw });
-  const composer = createComposer({ session, readOnly: () => ctx.host.readOnly, onActivity: draw, onRefused: () => who.glance() });
+  const composer = createComposer({
+    session, readOnly: () => ctx.host.readOnly, onActivity: draw, onRefused: () => who.glance(), toConfirm: (...reply) => asks.confirm(...reply),
+  });
   const asks = createAsks({ session, inOwnWords: composer.aim, onSettled: takeFocus });
   const history = createHistory({ session });
   const again = sheet({ title: 'On repart de zéro ?', name: 'restart', fill: restartQuestion });
@@ -117,7 +119,7 @@ function converse(canvas, ctx, project) {
     if (lost) return 'Je ne capte plus le cockpit. Je réessaie…';
     if (refused.why && refused.during === lastExchange(thread)) return refused.why;
     if (ctx.host.readOnly) return 'Lecture seule : tu peux relire notre échange, pas m’écrire.';
-    const limit = limitNotice(thread.limits);
+    const limit = limitNotice(limitsOf(thread));
     if (limit) return limit;
     return thread.agent === 'asleep' && !thread.busy ? 'Rien ne tourne. Je ne démarre que quand tu m’écris.' : '';
   }
@@ -164,9 +166,9 @@ function converse(canvas, ctx, project) {
     return !composer.typing() && (activeElement === document.body || root.contains(activeElement));
   }
 
-  /** Une lettre tapée hors du champ y va, au lieu de déclencher un raccourci du cockpit : « non » s'écrit, il n'agit pas. */
+  /** Une lettre tapée hors du champ y va, au lieu de déclencher un raccourci du cockpit : « non » s'écrit, il n'agit pas. « ? » ouvre l'aide, comme ailleurs. */
   function catchTyping(event) {
-    const letter = event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey;
+    const letter = event.key.length === 1 && !' ?'.includes(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey;
     const here = event.target === document.body || root.contains(event.target);
     if (!letter || !here || composer.element.hidden || event.target.closest('input, textarea, select, dialog')) return;
     event.stopPropagation();

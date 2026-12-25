@@ -8,6 +8,8 @@ import { createSession, elsewhere, sessionOf, signalOf } from '../../web/workspa
 let streams;
 let sent;
 let refusal;
+let cancels;
+let seqOfNext; // le numéro que le cockpit donne au message, quand le flux ne l'a pas encore raconté
 let session;
 let retries;
 let visible;
@@ -25,11 +27,19 @@ const settled = () => new Promise((resolve) => { setImmediate(resolve); });
 const hello = (state = {}) => live().push({ type: 'hello', seq: 0, state: { thread: 'a', seq: 0, ...state } });
 const startTurn = (seq = 1) => live().push({ type: 'user', text: 'salut', turn: true, seq });
 const endTurn = (reason = 'end_turn', seq = 2) => live().push({ type: 'turn_ended', stop_reason: reason, seq });
+/** Ce que le champ montre, et ce que la page dit d'un message revenu. */
+const field = () => [session.state.reply ? session.state.reply.text : session.state.draft, session.state.unsent];
+const texts = () => sent.map(([text]) => text);
+
+const QUESTION = { id: 't/q', task_id: 't', question_id: 'q', text: 'On publie ?' };
+const TARGET = { task_id: 't', question_id: 'q' };
+const cut = new Error('API locale injoignable');
 
 function newSession() {
   const chat = {
     chatStreamUrl: () => '/flux',
-    chatSend: async (text, target, options) => { if (refusal) throw new Error(refusal); sent.push([text, target, options]); },
+    chatSend: async (text, target, options) => { if (refusal) throw refusal; sent.push([text, target, options]); return { seq: target ? undefined : seqOfNext }; },
+    chatCancel: async () => { cancels += 1; },
   };
   const notes = { read: (name) => stored[name] || '', write: (name, text) => { stored[name] = text; } };
   return createSession({
@@ -42,6 +52,8 @@ beforeEach(() => {
   streams = [];
   sent = [];
   refusal = null;
+  cancels = 0;
+  seqOfNext = 0;
   retries = [];
   visible = true;
   stored = {};
@@ -76,7 +88,8 @@ test('un second message écrit pendant la réponse s’ajoute au premier, avec c
 test('un message en attente se reprend', async () => {
   startTurn();
   await session.say('non rien');
-  assert.equal(session.takeBack().text, 'non rien');
+  session.takeBack();
+  assert.deepEqual(field(), ['non rien', '']);
   endTurn();
   assert.deepEqual(sent, []);
 });
@@ -88,7 +101,7 @@ for (const reason of ['cancelled', 'error', 'max_tokens']) {
     endTurn(reason);
     assert.deepEqual(sent, []);
     assert.equal(session.state.queued, null);
-    assert.equal(session.state.returned.text, 'et après ?');
+    assert.deepEqual(field(), ['et après ?', 'ma réponse s’est arrêtée avant la fin']);
   });
 }
 
@@ -97,35 +110,147 @@ test('le cockpit redémarré ou une nouvelle conversation rend le message en att
   await session.say('et après ?');
   live().push({ type: 'hello', seq: 0, state: { thread: 'b', seq: 0 } });
   assert.deepEqual(sent, []);
-  assert.equal(session.state.returned.text, 'et après ?');
+  assert.equal(field()[0], 'et après ?');
 });
 
-test('un message en attente survit au rechargement de la page, sans partir tout seul', async () => {
+test('« Arrêter » rend aussitôt le message en attente, même si la réponse finissait à l’instant', async () => {
+  startTurn();
+  await session.say('ensuite, supprime le dossier');
+  const stopping = session.stop();
+  endTurn('end_turn');
+  await stopping;
+  assert.deepEqual(sent, []);
+  assert.deepEqual(field(), ['ensuite, supprime le dossier', 'tu m’as arrêté avant']);
+  assert.equal(cancels, 1);
+});
+
+test('un message en attente survit au rechargement de la page, une seule fois, sans partir tout seul', async () => {
   startTurn();
   await session.say('et après ?');
   session = newSession();
-  assert.equal(session.state.returned.text, 'et après ?');
+  assert.deepEqual(field(), ['et après ?', 'la page a été rechargée avant']);
+  session.told();
+  session = newSession();
+  assert.deepEqual(field(), ['et après ?', '']);
   session.enter();
   hello({ busy: false });
   assert.deepEqual(sent, []);
 });
 
+test('un message parti ne revient pas au rechargement', async () => {
+  startTurn();
+  await session.say('et après ?');
+  endTurn();
+  session = newSession();
+  assert.deepEqual([texts(), field()], [['et après ?'], ['', '']]);
+});
+
+test('un message revenu pendant qu’on est ailleurs survit aussi au rechargement', async () => {
+  startTurn();
+  await session.say('et après ?');
+  session.leave();
+  endTurn('cancelled');
+  session = newSession();
+  assert.deepEqual(field(), ['et après ?', 'ma réponse s’est arrêtée avant la fin']);
+});
+
 test('un message en attente qui ne part pas revient avec sa raison', async () => {
   startTurn();
   await session.say('et après ?');
-  refusal = 'cockpit arrêté';
+  session.write('un début');
+  refusal = cut;
   endTurn();
   await settled();
-  assert.deepEqual(session.state.returned, { text: 'et après ?', reason: 'cockpit arrêté' });
+  assert.deepEqual(field(), ['et après ?\nun début', cut.message]);
 });
 
-test('deux messages coup sur coup : le second attend, et revient si le premier échoue', async () => {
-  refusal = 'cockpit arrêté';
-  const first = assert.rejects(session.say('un'), /cockpit arrêté/);
+test('deux messages coup sur coup : si le premier échoue, les deux reviennent, dans l’ordre', async () => {
+  refusal = cut;
+  const first = assert.rejects(session.say('un'), cut);
   await session.say('deux');
   await first;
-  assert.deepEqual(sent, []);
-  assert.deepEqual(session.state.returned, { text: 'deux', reason: 'cockpit arrêté' });
+  assert.deepEqual([sent, session.state.queued, field()], [[], null, ['un\ndeux', cut.message]]);
+});
+
+test('un message écrit pendant que celui en attente part se garde aussi', async () => {
+  startTurn();
+  await session.say('un');
+  refusal = cut;
+  endTurn();
+  await session.say('deux');
+  await settled();
+  assert.deepEqual(field(), ['un\ndeux', cut.message]);
+});
+
+test('la réponse finie pendant un autre envoi, le message en attente part juste après lui', async () => {
+  startTurn();
+  await session.say('la suite');
+  const decided = session.answer('Oui', QUESTION);
+  endTurn();
+  assert.deepEqual(texts(), ['Oui']);
+  await decided;
+  await settled();
+  assert.deepEqual(texts(), ['Oui', 'la suite']);
+});
+
+test('un message écrit pendant que part une réponse à une question part juste après elle', async () => {
+  const decided = session.answer('Oui', QUESTION);
+  await session.say('et maintenant ?');
+  await decided;
+  await settled();
+  assert.deepEqual([texts(), session.state.queued], [['Oui', 'et maintenant ?'], null]);
+});
+
+test('le cockpit a pris le message, le flux ne l’a pas encore dit : le suivant attend, et la page quittée suit la réponse', async () => {
+  seqOfNext = 1;
+  await session.say('un');
+  await session.say('deux');
+  assert.deepEqual([texts(), session.state.queued.text], [['un'], 'deux']);
+  session.takeBack();
+  session.leave();
+  assert.deepEqual([signalOf(session.state), live().closed], ['answering', false]);
+  startTurn();
+  endTurn();
+  assert.deepEqual([signalOf(session.state), live().closed], ['done', true]);
+});
+
+test('répondre avec ses mots met de côté le message commencé, et ne vise que cette question', async () => {
+  session.write('supprime les vieux brouillons');
+  session.replyTo(QUESTION);
+  assert.deepEqual(field(), ['', '']);
+  session.write('oui');
+  await session.answerInWords('oui', QUESTION);
+  assert.deepEqual(sent, [['oui', TARGET, { fallback: false }]]);
+  assert.deepEqual([session.state.reply, field()], [null, ['supprime les vieux brouillons', '']]);
+});
+
+test('une réponse commencée garde sa question d’une page à l’autre et au rechargement', () => {
+  session.replyTo(QUESTION);
+  session.write('oui, publie');
+  session.leave();
+  session = newSession();
+  assert.deepEqual(session.state.reply, { question: QUESTION, text: 'oui, publie' });
+  session.leaveReply();
+  assert.deepEqual([session.state.reply, field()], [null, ['oui, publie', '']]);
+});
+
+test('une question tranchée ailleurs rend sa réponse à la personne au lieu de l’envoyer à une autre', () => {
+  session.replyTo(QUESTION);
+  session.write('surtout pas');
+  live().push({ type: 'question_resolved', task_id: 't', question_id: 'autre', seq: 1 });
+  assert.equal(session.state.reply.question, QUESTION);
+  live().push({ type: 'question_resolved', ...TARGET, seq: 2 });
+  assert.deepEqual([session.state.reply, field()], [null, ['surtout pas', 'cette question a déjà sa réponse']]);
+});
+
+test('une réponse coupée en route reste une réponse ; refusée, elle redevient un message', async () => {
+  session.replyTo(QUESTION);
+  refusal = cut;
+  await assert.rejects(session.answerInWords('oui', QUESTION), cut);
+  assert.deepEqual([session.state.reply.question, field()], [QUESTION, ['oui', cut.message]]);
+  refusal = Object.assign(new Error('aucune question en attente'), { code: 409 });
+  await assert.rejects(session.answerInWords('oui', QUESTION), refusal);
+  assert.deepEqual([session.state.reply, field()], [null, ['oui', 'aucune question en attente']]);
 });
 
 test('quitter la page laisse finir la réponse, puis ferme le flux et le signale', () => {
@@ -152,9 +277,8 @@ test('quitter la page quand rien ne tourne ferme le flux', () => {
   assert.equal(live().closed, true);
 });
 
-test('un onglet masqué ne garde aucune connexion ; revenu, il retrouve la fin et envoie ce qui attendait', async () => {
+test('un onglet masqué ne garde aucune connexion ; revenu, il retrouve la fin de la réponse', () => {
   startTurn();
-  await session.say('et après ?');
   visible = false;
   session.follow();
   assert.equal(live().closed, true);
@@ -162,10 +286,28 @@ test('un onglet masqué ne garde aucune connexion ; revenu, il retrouve la fin e
   session.follow();
   assert.equal(streams.length, 2);
   hello({ seq: 2, busy: false });
-  assert.deepEqual(sent, [], 'la fin de la réponse n’est pas encore relue');
   startTurn();
   endTurn();
-  assert.deepEqual(sent, [['et après ?', null, { fallback: false }]]);
+  assert.equal(session.state.thread.busy, false);
+});
+
+test('un onglet masqué où un message attend garde sa connexion : le message part à la fin de la réponse', async () => {
+  startTurn();
+  await session.say('et après ?');
+  visible = false;
+  session.follow();
+  assert.equal(live().closed, false);
+  endTurn();
+  assert.deepEqual([texts(), live().closed], [['et après ?'], true]);
+});
+
+test('reconnecté, le message en attente ne part qu’une fois la fin de la réponse relue', async () => {
+  startTurn();
+  await session.say('et après ?');
+  hello({ seq: 2, busy: false });
+  assert.deepEqual(sent, []);
+  endTurn();
+  assert.deepEqual(texts(), ['et après ?']);
 });
 
 test('une demande pendant qu’on est ailleurs se voit', () => {
@@ -204,6 +346,7 @@ test('un flux refusé se rouvre, et la page le dit en attendant', () => {
 test('chaque projet a sa conversation, et chaque appel nomme le sien', async () => {
   const calls = [];
   globalThis.fetch = async (url, options) => { calls.push([url, options]); return { ok: true, status: 200, text: async () => '{}' }; };
+  globalThis.requestAnimationFrame = () => {};
   host.kind = 'cockpit';
   host.scopeAll = true;
   host.readOnly = false;

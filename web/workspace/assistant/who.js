@@ -2,7 +2,8 @@
 // Regarder la page ne lance aucun programme : les assistants installés ne sont essayés qu'en ouvrant ce choix.
 
 import { el, sheet } from './dom.js';
-import { modelName } from './phrases.js';
+import { limitNotice, modelName } from './phrases.js';
+import { limitsOf } from './thread.js';
 
 const PAID_BY = { quota: 'Compris dans ton abonnement.', api: 'Payé à l’usage, avec ta clé.' };
 const EFFORTS = { '': 'Par défaut', low: 'Rapide', medium: 'Normal', high: 'Poussé', xhigh: 'Très poussé', max: 'Maximum' };
@@ -23,6 +24,12 @@ export function createWho({ session, onChange }) {
 
   const chosen = () => state && state.hosts.find((host) => host.selected && host.alias !== LATER);
   const chosenModel = () => state.models.find((model) => model.id === state.model) || state.models[0];
+
+  /** Qui paie : un abonnement épuisé ne comprend plus rien, quoi que l'assistant ait annoncé au démarrage. */
+  function whoPays() {
+    const limits = limitsOf(session.state.thread);
+    return (limits && limits.overage && limitNotice(limits)) || PAID_BY[state.paid_by] || '';
+  }
 
   /** Lit ou change le choix, puis redessine tout ce qui en dépend. */
   async function settle(request) {
@@ -88,7 +95,7 @@ export function createWho({ session, onChange }) {
       checking ? el('p', { class: 'as-remark', role: 'status', text: 'J’essaie ceux qui sont installés ici…' }) : null,
       session.state.thread.busy ? el('p', { class: 'as-remark', text: 'Une réponse est en cours : attends sa fin ou arrête-la pour changer d’assistant.' }) : null,
       el('div', { class: 'as-options' }, ...here.map(hostOption)),
-      PAID_BY[state.billing] ? el('p', { class: 'as-paid', text: PAID_BY[state.billing] }) : null,
+      whoPays() ? el('p', { class: 'as-paid', text: whoPays() }) : null,
       ...modelPart(),
       missing.length ? el('details', { class: 'as-missing' },
         el('summary', { text: `Pas prêts sur cette machine (${missing.length})` }),

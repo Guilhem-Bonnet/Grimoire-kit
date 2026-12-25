@@ -27,16 +27,20 @@ __all__ = ["AcpClient", "AcpError", "PermissionHandler", "PermissionRequest", "i
 PROTOCOL_VERSION = 1
 _METHOD_NOT_FOUND = -32601
 #: Ce qui efface, cache ou réordonne un texte à l'écran : codes de contrôle, blancs invisibles, sens d'écriture forcé.
-_HIDDEN = re.compile(
-    "[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u00ad\u061c\u115f\u1160\u180e\u200b\u200e\u200f\u2028-\u202e"
-    "\u2060-\u206f\u3164\ufeff\uffa0\U000e0000-\U000e007f]|\r(?!\n)"
+_HIDDEN_RANGES = (
+    (0x00, 0x08), (0x0B, 0x0C), (0x0E, 0x1F), (0x7F, 0x9F), (0xAD, 0xAD), (0x061C, 0x061C), (0x115F, 0x1160), (0x180E, 0x180E),
+    (0x200B, 0x200B), (0x200E, 0x200F), (0x2028, 0x202E), (0x2060, 0x206F), (0x3164, 0x3164), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0),
+    (0xE0000, 0xE007F),
 )
+_AS_CODE = {code: f"\\u{code:04x}" for first, last in _HIDDEN_RANGES for code in range(first, last + 1)}
+#: Seul, il ramène au début de la ligne : la suite recouvre ce qui précède.
+_LONE_RETURN = re.compile(r"\r(?!\n)")
 
 
 def in_plain_sight(value: Any) -> Any:
     """*value* où chaque caractère qui tromperait l'œil est remplacé par son code : on n'autorise que ce qu'on lit."""
     if isinstance(value, str):
-        return _HIDDEN.sub(lambda found: f"\\u{ord(found[0]):04x}", value)
+        return _LONE_RETURN.sub(r"\\u000d", value).translate(_AS_CODE)
     if isinstance(value, Mapping):
         return {in_plain_sight(key): in_plain_sight(item) for key, item in value.items()}
     if isinstance(value, list | tuple):
@@ -110,6 +114,7 @@ class AcpClient:
         self._next_id = 0
         self._process: JsonLineProcess | None = None
         self._asked: Mapping[str, Any] = {}  # l'action de la dernière demande : la machine n'en garde que l'identifiant
+        self._calls: dict[str, dict[str, Any]] = {}  # les actions annoncées pendant ce tour, par identifiant
         self.session_id: str | None = None
         self.agent_events: list[Event] = []
 
@@ -198,10 +203,7 @@ class AcpClient:
         msg = self._running().read(timeout)  # une ligne hors JSON arrive en texte : la machine la refuse
         if self._observer is not None:
             self._observer(msg)
-        if isinstance(msg, dict) and msg.get("method") == "session/request_permission":
-            params = msg.get("params")
-            asked = params.get("toolCall") if isinstance(params, dict) else None
-            self._asked = asked if isinstance(asked, dict) else {}
+        self._remember_action(msg)
         with self._lock:
             events = self._machine.on_incoming(msg)
         self.agent_events.extend(events)
@@ -209,6 +211,20 @@ class AcpClient:
             if event["type"] == "unsupported_request":
                 self._reply_not_found(event["request_id"], event["method"])
         return events
+
+    def _remember_action(self, msg: Any) -> None:
+        """Retient chaque action annoncée : une demande de permission peut n'en rappeler que l'identifiant (l'ACP le permet)."""
+        params = msg.get("params") if isinstance(msg, dict) else None
+        if not isinstance(params, dict):
+            return
+        asking = msg.get("method") == "session/request_permission"
+        call = params.get("toolCall") if asking else params.get("update")
+        if not isinstance(call, dict) or not (asking or call.get("sessionUpdate") in ("tool_call", "tool_call_update")):
+            return
+        known = self._calls.setdefault(str(call.get("toolCallId")), {})
+        known.update({key: value for key, value in call.items() if value is not None and key != "sessionUpdate"})
+        if asking:
+            self._asked = dict(known)
 
     def _reply_not_found(self, request_id: Any, method: str) -> None:
         reply = {
@@ -253,6 +269,7 @@ class AcpClient:
         """
         if self.session_id is None:
             raise AcpError("aucune session ouverte : appeler new_session() ou load_session()")
+        self._calls.clear()
         with self._lock:
             self._next_id += 1
             msg = {

@@ -18,8 +18,9 @@ export function createThread() {
     busy: false, // il répond, ou s'apprête à répondre : un nouveau message attendrait la fin
     heardAt: 0, // la dernière fois qu'il a dit quelque chose
     quietSince: 0, // depuis quand rien de neuf ne se voit : ni mot, ni action, ni réponse de la personne
+    host: '', // qui répond : son modèle et sa limite d'utilisation ne sont pas ceux d'un autre
     model: '',
-    limits: null,
+    limits: {}, // ce que chacun a dit de sa limite, par assistant
     exchanges: [],
     permissions: [],
     questions: [],
@@ -28,11 +29,11 @@ export function createThread() {
 }
 
 /**
- * Un échange : ce que la personne a dit, puis tout ce que l'assistant a dit et fait, dans l'ordre (`parts`). `billing` : qui
+ * Un échange : ce que la personne a dit, puis tout ce que l'assistant a dit et fait, dans l'ordre (`parts`). `paidBy` : qui
  * paie cette réponse-là (`quota`, `overage` au-delà de l'abonnement, `api`, ou vide si on l'ignore).
  */
 function newExchange(text = '') {
-  return { text, parts: [], plan: [], tokens: 0, cost: null, billing: '', startedAt: null, endedAt: null, stop: '', spokenToken: '', gesture: '' };
+  return { text, parts: [], plan: [], tokens: 0, cost: null, paidBy: '', startedAt: null, endedAt: null, stop: '', spokenToken: '', gesture: '' };
 }
 
 export const lastExchange = (thread) => thread.exchanges.at(-1) || null;
@@ -78,7 +79,8 @@ function finish(exchange, stop) {
 
 const HANDLERS = {
   status(thread, event) { thread.agent = event.state; },
-  ready(thread) { thread.agent = 'ready'; thread.model = ''; }, // un autre assistant, peut-être : il dira son modèle
+  ready(thread, event) { answeredBy(thread, event.host); thread.agent = 'ready'; },
+  host(thread, event) { answeredBy(thread, event.host); thread.agent = 'asleep'; },
   user(thread, event, now) {
     thread.exchanges.push({ ...newExchange(event.text), startedAt: now });
     if (event.turn && now !== null) thread.busy = true;
@@ -87,7 +89,7 @@ const HANDLERS = {
   turn_started(thread, event) {
     const exchange = answering(thread);
     exchange.spokenToken = event.spoken_token || '';
-    exchange.billing = event.billing || '';
+    exchange.paidBy = event.paid_by || '';
   },
   update(thread, event, now) { onUpdate(thread, event.update || {}, now); },
   turn_ended(thread, event, now) {
@@ -128,6 +130,12 @@ const HANDLERS = {
   },
 };
 
+/** Un assistant démarre, ou vient d'être choisi : il dira son modèle. */
+function answeredBy(thread, host = '') {
+  thread.host = host;
+  thread.model = '';
+}
+
 /** L'échange auquel l'assistant répond ; il parle parfois sans qu'on lui ait rien dit. */
 function answering(thread) {
   if (!thread.exchanges.length) thread.exchanges.push(newExchange());
@@ -148,11 +156,11 @@ function onUpdate(thread, update, now) {
     case 'tool_call_update': addStep(exchange, update); break;
     case 'plan': exchange.plan = update.entries || []; break;
     case 'current_model_update': thread.model = update.model || ''; break;
-    case 'limits_update': thread.limits = update; break;
+    case 'limits_update': thread.limits[thread.host] = update; break;
     case 'usage_update':
       exchange.tokens += Object.values(update.tokens || {}).reduce((sum, count) => sum + count, 0);
       if (update.cost) exchange.cost = (exchange.cost || 0) + update.cost.amount;
-      if (update.overage) exchange.billing = 'overage';
+      if (update.overage) exchange.paidBy = 'overage';
       break;
     default:
   }
@@ -185,6 +193,9 @@ export function passages(exchange) {
 export const stepsOf = (exchange) => exchange.parts.filter((part) => part.kind === 'step');
 export const doneSteps = (exchange) => stepsOf(exchange).filter((step) => !RUNNING.has(step.call.status));
 export const remarksOf = (exchange) => exchange.parts.filter((part) => part.kind === 'notice' || part.kind === 'error');
+
+/** Ce que l'assistant en place a dit de sa limite d'utilisation, ou `null`. */
+export const limitsOf = (thread) => thread.limits[thread.host] || null;
 
 /** L'action en cours : la dernière commencée qui n'a pas fini. */
 export function runningStep(exchange) {

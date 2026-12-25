@@ -3,18 +3,22 @@
 import { answersTo } from '../tool_call.js';
 import { callDetails } from '../tool_call_view.js';
 import { el } from './dom.js';
-import { askedFor, wants } from './phrases.js';
+import { askedFor, isNamed, wants } from './phrases.js';
 
 /** Une carte qui vient d'arriver n'écoute pas encore : le second clic d'un double clic tomberait sur elle. */
 const ARM_MS = 700;
-/** Ce qu'on voit toujours du détail, même sur un écran très bas : deux ou trois lignes. */
-const LEAST_DETAIL_PX = 56;
+/** Une demande dont rien ne dit ce qu'elle fera : on ne peut que la refuser. */
+const UNKNOWN = {
+  title: 'Je voudrais agir, mais ma demande ne dit pas ce que je ferais.',
+  advice: 'Sans ça, tu ne peux pas accepter. Refuse, puis demande-moi de préciser.',
+};
 
 /**
  * `inOwnWords(question)` : la personne préfère écrire sa réponse ; `onSettled()` : elle a répondu, et plus rien n'est demandé.
  */
 export function createAsks({ session, inOwnWords, onSettled }) {
   const element = el('div', { class: 'as-asks' });
+  let waiting = { permissions: [], questions: [] };
   let shown = '';
 
   /**
@@ -26,7 +30,8 @@ export function createAsks({ session, inOwnWords, onSettled }) {
     let armed = false;
     let sent = false;
     let read = !details.length || !answers.some((answer) => answer.grants);
-    const what = !details.length ? null : el('div', { class: 'as-ask-what', tabindex: '0', role: 'group', 'aria-label': 'Le détail', on: { scroll: look } }, ...details);
+    const end = el('i', { class: 'as-ask-end' });
+    const what = !details.length ? null : el('div', { class: 'as-ask-what', tabindex: '0', role: 'group', 'aria-label': 'Le détail' }, ...details, end);
     const rest = el('p', { class: 'as-ask-rest', hidden: true });
     const result = el('p', { class: 'as-ask-result', role: 'status' });
     const buttons = answers.map(({ name, main, data, send, turn }) => el('button', {
@@ -41,25 +46,19 @@ export function createAsks({ session, inOwnWords, onSettled }) {
 
     function refresh() {
       buttons.forEach((button, rank) => { button.disabled = !armed || sent || (Boolean(answers[rank].grants) && !read); });
-      rest.hidden = read;
+      rest.hidden = read || !rest.textContent;
     }
 
-    /** Ce qu'il faut à la carte pour tout montrer : son titre, ses boutons, et quelques lignes de son détail (qui, lui, défile). */
-    function leastHeight() {
-      const end = Math.max(...[...node.children].map((part) => part.offsetTop + part.offsetHeight));
-      return Math.ceil(end - node.offsetTop + parseFloat(getComputedStyle(node).paddingBottom) - what.offsetHeight + Math.min(what.scrollHeight, LEAST_DETAIL_PX));
-    }
-
-    /** La fin du détail est-elle passée à l'écran ? Une fois lue, elle le reste. */
-    function look() {
-      if (!node.offsetHeight) return; // la page n'est pas affichée
-      element.style.minHeight = `${leastHeight()}px`;
-      if (read || !what.clientHeight) return;
-      read = what.scrollTop + what.clientHeight >= what.scrollHeight - 8;
-      const lines = what.innerText.trimEnd().split('\n').length;
-      rest.textContent = `C’est long${lines > 1 ? ` (${lines} lignes)` : ''} : descends jusqu’au bout pour pouvoir accepter.`;
+    /** La fin du détail est passée à l'écran, qu'il ait fallu faire défiler le détail ou la page : il est lu, et le reste. */
+    const reading = new IntersectionObserver((sights) => {
+      read = sights.some((sight) => sight.isIntersecting);
+      if (read) reading.disconnect();
+      else if (what.scrollHeight > what.clientHeight) {
+        const lines = what.innerText.trimEnd().split('\n').length;
+        rest.textContent = `C’est long${lines > 1 ? ` (${lines} lignes)` : ''} : descends jusqu’au bout pour pouvoir accepter.`;
+      }
       refresh();
-    }
+    });
 
     async function reply(send) {
       node.focus({ preventScroll: true }); // le bouton va se griser : au clavier, on ne se retrouve pas nulle part
@@ -72,50 +71,65 @@ export function createAsks({ session, inOwnWords, onSettled }) {
       }
     }
 
-    if (what) new ResizeObserver(look).observe(what);
+    if (!read) reading.observe(end);
     setTimeout(() => { armed = true; refresh(); }, ARM_MS);
     return node;
   }
 
   function permissionCard({ id, call, options }, more) {
     const title = wants(call);
+    const details = callDetails(call, title);
     const answers = answersTo(options, { plain: true }).map(({ decision, name }) => ({
       name, main: decision === 'allow_once', grants: decision !== 'reject', data: { 'data-decision': decision },
       send: () => session.chat.chatPermission(id, decision),
     }));
-    return card({ title, details: callDetails(call, title), answers, more });
+    const told = isNamed(call) || details.some((part) => part.dataset.role !== 'places'); // un fichier seul ne dit pas ce qu'il subit
+    if (told) return card({ title, details, answers, more });
+    return card({ title: UNKNOWN.title, details: [el('p', { text: UNKNOWN.advice }), ...details], answers: answers.filter((answer) => !answer.grants), more });
   }
 
   function questionCard(question, more) {
     const decide = (option) => () => session.answer(option, question);
     const answers = (question.options || []).map((option) => ({
       name: option, main: option === question.recommended,
-      ...(question.reserved ? { turn: () => show(confirmCard(question, option, decide(option), more)) } : { send: decide(option) }),
+      ...(question.reserved ? { turn: () => confirm(question, option, decide(option)) } : { send: decide(option) }),
     }));
     answers.push({ name: 'Répondre avec mes mots', turn: () => inOwnWords(question) });
     return card({ title: question.text, details: askedFor(question).map((text) => el('p', { text })), answers, more });
   }
 
-  /** Une décision qui engage (fusion, publication, dépense…) se confirme : on relit ce qu'on a choisi. */
-  function confirmCard(question, option, send, more) {
-    return card({
-      title: `Tu confirmes : « ${option} » ?`, details: [el('p', { text: question.text })],
-      answers: [{ name: 'Oui, je confirme', main: true, send }, { name: 'Revenir', turn: () => show(questionCard(question, more)) }],
-    });
+  /** Une décision qui engage (fusion, publication, dépense…) se confirme : on relit la question et sa réponse, bouton ou mots. */
+  function confirm(question, answer, send) {
+    show(card({
+      title: 'Tu confirmes ta réponse ?', details: [question.text, `« ${answer} »`].map((text) => el('p', { text })),
+      answers: [{ name: 'Oui, je confirme', main: true, send }, { name: 'Revenir', turn: () => show(firstCard()) }],
+    }));
+    element.firstElementChild.focus({ preventScroll: true });
+  }
+
+  /** La première demande, et combien d'autres suivent. */
+  function first() {
+    const [asked] = [...waiting.permissions, ...waiting.questions];
+    return { asked, more: waiting.permissions.length + waiting.questions.length - 1 };
+  }
+
+  function firstCard() {
+    const { asked, more } = first();
+    return waiting.permissions.length ? permissionCard(asked, more) : questionCard(asked, more);
   }
 
   function show(...nodes) {
-    element.style.minHeight = '';
     element.replaceChildren(...nodes);
     nodes[0]?.scrollIntoView({ block: 'nearest' });
   }
 
   return {
     element,
+    confirm,
     /** Montre la première demande ; `mayFocus()` dit si elle peut prendre le focus sans couper la personne. */
     render({ permissions, questions }, mayFocus) {
-      const more = permissions.length + questions.length - 1;
-      const [asked] = [...permissions, ...questions];
+      waiting = { permissions, questions };
+      const { asked, more } = first();
       const key = asked ? `${asked.key} ${more}` : '';
       if (key === shown) return;
       shown = key;
@@ -125,7 +139,7 @@ export function createAsks({ session, inOwnWords, onSettled }) {
         if (held) onSettled();
         return;
       }
-      show(permissions.length ? permissionCard(asked, more) : questionCard(asked, more));
+      show(firstCard());
       if (held || mayFocus()) element.firstElementChild.focus({ preventScroll: true });
     },
   };

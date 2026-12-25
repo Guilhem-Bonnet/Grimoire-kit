@@ -34,6 +34,7 @@ from __future__ import annotations
 import atexit
 import contextlib
 import json
+import logging
 import os
 import shlex
 import threading
@@ -73,6 +74,8 @@ __all__ = [
     "chat_stream",
     "shutdown_all",
 ]
+
+_log = logging.getLogger(__name__)
 
 #: Hôte de l'orchestrateur (alias de ``grimoire chat --host``) ; Claude Code par défaut.
 HOST_ENV = acp_hosts.HOST_ENV
@@ -297,6 +300,11 @@ class Conversation:
             client = self._detach_locked()
         self._release(client)
 
+    def change_host(self, alias: str) -> None:
+        """Un autre agent répondra : celui en marche s'arrête, et la page oublie ce qui ne valait que pour lui."""
+        self.close()
+        self._emit({"type": "host", "host": alias})
+
     def retire(self) -> None:
         """La personne en commence une autre : celle-ci se tait et s'efface du poste (:meth:`close` arrête son agent)."""
         with self._cond:
@@ -392,7 +400,8 @@ class Conversation:
             with self._cond:
                 self._starting = False
                 self._cond.notify_all()
-        self._emit({"type": "ready", "session_id": self.session_id, "resumed": self.resumed})
+        host = acp_hosts.chosen_alias(self.root, launch=False)
+        self._emit({"type": "ready", "session_id": self.session_id, "resumed": self.resumed, "host": host})
         if notice:
             self._emit({"type": "notice", "text": notice})
 
@@ -507,8 +516,9 @@ class Conversation:
         except Exception:
             self._busy = False
             raise
+        seq = self._seq  # le numéro du message : la page sait si son flux le lui a déjà raconté
         threading.Thread(target=self._run_turn, args=(text,), name="chat-turn", daemon=True).start()
-        return {"ok": True, "accepted": True}
+        return {"ok": True, "accepted": True, "seq": seq}
 
     def atelier_facts(self, slug: str) -> tuple[dict[str, Any], dict[str, str] | None]:
         """Faits lisibles du chat pour l'Atelier : le tour en cours (et son geste) et la dernière question du chantier."""
@@ -639,8 +649,7 @@ class Conversation:
                 from grimoire.tools.workspace_atelier_assistant import brief
 
                 prompt = f"{prompt}\n\n{brief(self._atelier['slug'], self._atelier.get('phase', ''))}"
-            paid_by = client.offer.billing if isinstance(client, ClaudeCliClient) else ""
-            started: dict[str, Any] = {"type": "turn_started", "billing": paid_by}  # qui paie CETTE réponse
+            started: dict[str, Any] = {"type": "turn_started", "paid_by": client.offer.paid_by if isinstance(client, ClaudeCliClient) else ""}
             if self._spoken_token:  # le navigateur masque cette balise-là, et elle seule
                 started["spoken_token"] = self._spoken_token
             if self._stop_asked:
@@ -654,6 +663,8 @@ class Conversation:
                     stop_reason = event["stop_reason"]
                 elif event["type"] == "error":
                     self._emit({"type": "error", "message": event.get("message", "")})
+            if self._stop_asked:
+                stop_reason = "cancelled"  # l'agent finissait quand on l'a arrêté : pour la personne, c'est un arrêt
             self._propose_gestures()
         except _StoppedError:
             stop_reason = "cancelled"
@@ -662,6 +673,10 @@ class Conversation:
                 self._emit({"type": "error", "message": str(exc)})
             if self._client is not None and self._client.state == "closed":
                 self.close()
+        except Exception as exc:  # imprévue : la réponse ne meurt pas en silence, et l'agent resté au milieu ne sert plus
+            _log.exception("réponse interrompue par une erreur imprévue")
+            self._emit({"type": "error", "message": f"erreur imprévue ({type(exc).__name__}). Renvoie ton message : je repars."})
+            self.close()
         finally:
             with self._cond:  # la fin du tour et le droit d'en ouvrir un autre ne font qu'un pour la page
                 self._busy = False
@@ -995,7 +1010,7 @@ def chat_hosts(root: Path, query: dict[str, list[str]]) -> dict[str, Any]:
         "hosts": hosts,
         # Ce que l'agent annonce (vide s'il ne le dit pas), et le modèle qui servira au prochain message.
         "models": [m.to_dict() for m in offer.models],
-        "billing": offer.billing,
+        "paid_by": offer.paid_by,
         "model": model,
         "effort": effort,
     }
@@ -1007,12 +1022,12 @@ def chat_host(root: Path, body: dict[str, Any]) -> dict[str, Any]:
     ``host`` (``""`` : revenir à l'hôte détecté) arrête l'agent en cours, le suivant ne connaît pas sa session.
     ``model`` et ``effort`` (``""`` : le défaut de l'agent) valent dès le prochain message, conversation gardée.
     """
-    from grimoire.hosts.acp_hosts import set_chosen_alias, set_chosen_model
+    from grimoire.hosts.acp_hosts import chosen_alias, set_chosen_alias, set_chosen_model
 
     alias, model, effort = body.get("host"), body.get("model"), body.get("effort", "")
     if isinstance(alias, str):
         set_chosen_alias(root, alias)
-        _conversation(root).close()
+        _conversation(root).change_host(chosen_alias(root, launch=False))
     if isinstance(model, str) and isinstance(effort, str):
         set_chosen_model(root, model, effort)
     elif not isinstance(alias, str):

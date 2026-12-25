@@ -110,7 +110,7 @@ def test_regarder_la_page_et_qui_repond_ne_lance_aucun_programme(
     assert claude.received() == [], "rien ne démarre tant que la personne n'a rien écrit"
     tried = workspace_chat.chat_hosts(root, {})
     assert [m["id"] for m in tried["models"]] == ["default", "petit", "grand"] and len(claude.launches()) == 1
-    assert workspace_chat.chat_hosts(root, {"quick": ["1"]})["billing"] == "quota", "ce qu'on sait déjà se redit"
+    assert workspace_chat.chat_hosts(root, {"quick": ["1"]})["paid_by"] == "quota", "ce qu'on sait déjà se redit"
     opened.close()
 
 
@@ -136,7 +136,7 @@ def test_un_message_a_un_assistant_absent_ne_devient_pas_une_consigne(
 
 def test_chaque_reponse_dit_qui_la_paie(page: Page, claude: FakeClaude) -> None:
     (started,) = [e for e in page.say("bonjour") if e["type"] == "turn_started"]
-    assert started["billing"] == "quota"
+    assert started["paid_by"] == "quota"
 
 
 def test_un_fil_trop_long_dit_que_son_debut_manque(root: Path, claude: FakeClaude, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -189,6 +189,17 @@ def test_changer_d_agent_remet_le_modele_par_defaut(root: Path, claude: FakeClau
     assert acp_hosts.chosen_model(root) == ("petit", "")
     workspace_chat.chat_host(root, {"host": "claude"})
     assert acp_hosts.chosen_model(root) == ("", "")
+
+
+def test_changer_d_assistant_se_dit_dans_le_fil_et_arrete_l_ancien(
+    page: Page, claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (ready,) = [e for e in page.say("bonjour") if e["type"] == "ready"]
+    assert ready["host"] == "claude"
+    monkeypatch.delenv(acp_hosts.HOST_ENV)
+    workspace_chat.chat_host(page.root, {"host": "kanban"})
+    assert page.until(lambda e: e["type"] == "host")["host"] == "kanban"
+    assert workspace_chat.chat_state(page.root, {})["running"] is False
 
 
 def test_sans_message_l_agent_s_arrete_page_ouverte_puis_reprend(

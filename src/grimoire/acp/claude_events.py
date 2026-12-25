@@ -6,6 +6,7 @@ ceux du SDK officiel de Claude Code ; un message inconnu ne donne rien, il ne ca
 
 from __future__ import annotations
 
+import stat
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -162,7 +163,7 @@ class Translator:
         """L'appel tel que la demande de permission le montre : si un fichier va être remplacé, ce qu'il perd s'y lit aussi."""
         call = self._tool({"name": name, "input": tool_input, "id": tool_use_id})
         target = self._cwd / str(tool_input.get("file_path") or "")
-        if name == "Write" and "content" in call and target.is_file():
+        if name == "Write" and "content" in call and _may_exist(target):
             call["replaces"] = True
             call["content"][0]["oldText"] = self._current_text(target)
         return call
@@ -286,6 +287,16 @@ def _plan(given: Mapping[str, Any]) -> Update:
         if isinstance(todo, dict)
     ]
     return {"sessionUpdate": "plan", "entries": entries}
+
+
+def _may_exist(path: Path) -> bool:
+    """Un fichier est-il déjà là ? Oui aussi quand le système refuse de le dire (dossier fermé) : on annonce alors le pire."""
+    try:
+        return stat.S_ISREG(path.stat().st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except (OSError, ValueError):
+        return True
 
 
 def _result_text(content: Any) -> str:
