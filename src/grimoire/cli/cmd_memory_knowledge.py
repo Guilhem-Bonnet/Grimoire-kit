@@ -11,6 +11,7 @@ import json
 from typing import Any
 
 import typer
+from rich.markup import escape
 from rich.table import Table
 
 from grimoire.cli import cmd_memory
@@ -80,7 +81,7 @@ def memory_supersede(
         if fmt == "json":
             typer.echo(json.dumps({"superseded": False, "old_id": old_id, "new_id": new_id, "error": str(exc)}, indent=2))
         else:
-            console.print(f"[red]{exc}[/red]")
+            console.print(f"[red]{escape(str(exc))}[/red]")
         raise typer.Exit(1) from None
     if updated is None:
         if fmt == "json":

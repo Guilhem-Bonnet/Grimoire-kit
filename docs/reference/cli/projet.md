@@ -124,6 +124,7 @@ grimoire doctor [PATH] [--fix]
 | `--fix` | Auto-correction des répertoires manquants |
 
 Vérifie : config YAML, répertoires, archétype, backend, validation sémantique, dépendances optionnelles, version Python.
+Elle lance aussi le serveur MCP `grimoire` déclaré dans `.mcp.json` (`grimoire-mcp --help`), seulement si c'est celui du `grimoire` en cours ou celui de ton `PATH` ; sinon elle dit « démarrage non vérifié » et donne la commande.
 Avec `--fix`, les répertoires manquants sont créés automatiquement.
 
 ### `grimoire status`

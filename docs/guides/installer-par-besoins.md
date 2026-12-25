@@ -143,7 +143,7 @@ est importable et la conséquence par pattern.
 | `qdrant` | Backend vectoriel legacy, limité à la migration/rollback. | weaviate ou local |
 | `mempalace` | Store vectoriel local expérimental (chromadb). | sidecar SQLite local |
 | `ollama` | Provider LLM local pour routage local-first / hors-ligne. | routage provider hébergé |
-| `mcp` | Serveur Model Context Protocol, outils et bridges. | pas de médiation outil MCP |
+| `mcp` | Serveur Model Context Protocol, outils et bridges (compris dans l'installation simple). | pas de médiation outil MCP |
 
 ## Politique de sous-ensemble d'artefacts
 

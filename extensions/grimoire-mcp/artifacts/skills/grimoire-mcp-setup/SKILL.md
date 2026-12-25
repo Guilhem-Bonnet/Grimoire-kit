@@ -24,8 +24,8 @@ respectant `mcp-trust-gate.instructions.md`.
    {
      "mcpServers": {
        "grimoire": {
-         "command": "python3",
-         "args": ["-m", "grimoire.mcp"],
+         "command": "grimoire-mcp",
+         "args": [],
          "env": { "GRIMOIRE_PROJECT_ROOT": "." }
        }
      }
