@@ -19,6 +19,7 @@ import os
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from grimoire.core.exceptions import GrimoireError
 from grimoire.missions import admission
@@ -27,7 +28,7 @@ from grimoire.missions.liveness import DEFAULT_ACTIVE_WINDOW
 from grimoire.missions.pause import home_root, read_pause
 from grimoire.missions.quota_usage import kit_call_refusal
 from grimoire.missions.service import TaskService
-from grimoire.missions.usage_rules import SESSION_EVENTS, launch_session_key
+from grimoire.missions.usage_rules import SESSION_EVENTS, UNREAD_HOSTS, launch_session_key
 
 __all__ = ["Journals", "LaunchHeldError", "day_use", "find_journals", "launch_refusal", "limit_state"]
 
@@ -35,7 +36,14 @@ _LIFT = " Pour lever : une personne le fait dans le cockpit, avec la clé de con
 
 
 class LaunchHeldError(GrimoireError):
-    """Un appel de modèle retenu avant de partir : ni un échec, ni une tentative."""
+    """Un appel de modèle retenu avant de partir : ni un échec, ni une tentative.
+
+    ``paid`` : les tentatives déjà faites (et payées) d'une cascade retenue en cours de route.
+    """
+
+    def __init__(self, reason: str, paid: tuple[Any, ...] = ()) -> None:
+        super().__init__(reason)
+        self.paid = paid
 
 
 @dataclass(slots=True)
@@ -145,7 +153,7 @@ def limit_state(capacity: admission.Capacity, used: admission.TokenUse) -> tuple
     return reached, not reached and partial and capacity.on_unknown == admission.ON_UNKNOWN_REFUSE
 
 
-def launch_refusal(root: Path, *, task_id: str = "", now: datetime | None = None) -> str:
+def launch_refusal(root: Path, *, task_id: str = "", now: datetime | None = None, host: str = "") -> str:
     """Pourquoi l'appel de modèle ne part pas (``""`` : il peut partir). Lecture seule, échec fermé."""
     moment = now or datetime.now(UTC)
     try:
@@ -160,6 +168,11 @@ def launch_refusal(root: Path, *, task_id: str = "", now: datetime | None = None
         if error := capacity.error_for("quota"):
             return f"limite du jour illisible ({error}) : aucun lancement tant qu'elle n'est pas réparée.{_LIFT}"
         if not capacity.unlimited:
+            if host in UNREAD_HOSTS and capacity.on_unknown == admission.ON_UNKNOWN_REFUSE:
+                return (
+                    f"Grimoire ne sait pas compter les jetons de {host}. Sous une limite par jour, il ne le lance pas. "
+                    "Retire la limite, ou choisis un autre outil."
+                )
             reached, unknown = limit_state(capacity, day_use(home, moment))
             if reached:
                 return f"limite du jour atteinte ({capacity.tokens_per_day} jetons), remise à zéro à minuit UTC.{_LIFT}"

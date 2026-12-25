@@ -199,6 +199,10 @@ def _num(value: Any) -> float | None:
     return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
+#: Les hôtes dont Grimoire ne lit pas les journaux : leur consommation ne peut pas être comptée.
+UNREAD_HOSTS = ("opencode", "gemini")
+
+
 def launch_session_key(event: Any) -> tuple[str, bool]:
     """``(clé, sans identité)`` d'un événement de lancement : l'identifiant de session, sinon son condensé.
 

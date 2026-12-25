@@ -109,7 +109,7 @@ def test_a_single_dot_in_the_model_is_accepted(projet: Path, service: TaskServic
 
 def test_a_kit_call_never_turns_an_unknown_day_into_a_known_one(projet: Path, service: TaskService) -> None:
     now = datetime.now(UTC)
-    service.ledger.append_event("task.dispatched", "T-1", "task", "tick", {})  # un appel de session sans chiffre
+    service.ledger.append_event(QUOTA_CONSUMED_EVENT, "T-1", "task", "tick", {"session": "muette", "status": "unknown"})  # une session sans chiffre
     before = _consumed_today(service.ledger.list_events(), now)
     assert before.tokens is None and before.status == "unknown"
     assert _call(projet, "flip", input_tokens=10, output_tokens=5) == "recorded"
@@ -159,7 +159,7 @@ def test_queue_plan_says_unknown_with_the_known_kit_tokens_not_a_plain_lower_bou
 
     from grimoire.cli.app import app
 
-    service.ledger.append_event("task.dispatched", "T-1", "task", "tick", {})  # un appel de session sans chiffre
+    service.ledger.append_event(QUOTA_CONSUMED_EVENT, "T-1", "task", "tick", {"session": "muette", "status": "unknown"})  # une session sans chiffre
     _call(projet, "k", input_tokens=10, output_tokens=5)
     result = CliRunner().invoke(app, ["queue", "plan", "--project-root", str(projet)], terminal_width=200)
     assert "inconnue (au moins 15 connus)" in result.output and ">= 15" not in result.output

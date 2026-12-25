@@ -1200,6 +1200,15 @@ _VERDICT_ICON: dict[str, str] = {
 }
 
 
+def _print_attempt(attempt: Any) -> None:
+    icon = _VERDICT_ICON.get(attempt.verdict, attempt.verdict)
+    tokens = f", {attempt.usage.render()}" if attempt.usage else ""
+    console.print(
+        f"  [{attempt.attempt}] {attempt.tier:6} {attempt.provider}/{attempt.model} "
+        f"— {icon} [dim]({attempt.duration_s:.1f}s{tokens})[/dim]"
+    )
+
+
 def _emit_dispatch(ctx: typer.Context, report: Any) -> None:
     if _fmt(ctx) == "json":
         typer.echo(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
@@ -1224,11 +1233,7 @@ def _emit_dispatch(ctx: typer.Context, report: Any) -> None:
 
     console.print(f"[dim]départ : {report.start_tier} — {escape(report.start_tier_reason or '')}[/dim]")
     for attempt in report.attempts:
-        icon = _VERDICT_ICON.get(attempt.verdict, attempt.verdict)
-        console.print(
-            f"  [{attempt.attempt}] {attempt.tier:6} {attempt.provider}/{attempt.model} "
-            f"— {icon} [dim]({attempt.duration_s:.1f}s)[/dim]"
-        )
+        _print_attempt(attempt)
         for check in attempt.checks:
             marque = "[green]OK[/green]" if check.ok else "[red]✗[/red]"
             console.print(f"        {marque} {escape(check.cmd)}")
@@ -1363,10 +1368,14 @@ def task_dispatch(
             agent=agent,
             project_root=project_root,
         )
-    except LaunchHeldError as exc:  # retenu (pause, limite) : aucun fournisseur appelé, la tâche attend
+    except LaunchHeldError as exc:  # retenu (pause, limite) : rien d'autre ne part, la tâche attend
         if _fmt(ctx) == "json":
-            typer.echo(json.dumps({"task_id": task_id, "refusal": "held", "reason": str(exc)}, ensure_ascii=False))
+            paid = [attempt.to_dict() for attempt in exc.paid]
+            held = {"task_id": task_id, "refusal": "held", "reason": str(exc), "attempts": paid}
+            typer.echo(json.dumps(held, ensure_ascii=False))
         else:
+            for attempt in exc.paid:  # déjà payées avant que le frein tombe
+                _print_attempt(attempt)
             console.print(f"[red]✗[/red] {task_id} — {escape(str(exc))}")
         raise typer.Exit(1) from exc
     _emit_dispatch(ctx, report)

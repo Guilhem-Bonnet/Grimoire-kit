@@ -51,11 +51,14 @@ from grimoire.missions.pause import PAUSE_LIFTED_CAUSE, PauseState
 from grimoire.missions.schemas import MissionTask, TaskState
 from grimoire.missions.usage_rules import (
     KIT_KEY_PREFIX,
+    SESSION_EVENTS,
+    UNREAD_HOSTS,
     RuleStatus,
     UsageRule,
     describe,
     evaluate,
     event_day,
+    launch_session_key,
     next_midnight,
     parse_rules,
     unknown_counts_today,
@@ -422,7 +425,6 @@ def _today(now: datetime) -> str:
 def _consumed_today(events: list[Any], now: datetime, live: Mapping[str, int | None] | None = None) -> TokenUse:
     """*live* : les jetons du jour lus dans les journaux, par session (``None`` : illisible). Le plus grand fait foi."""
     today = _today(now)
-    dispatched = 0
     per: dict[str, int] = {}  # session -> ses jetons du jour écrits au ledger
     kit, kit_seen = 0, set[str]()  # les appels de modèle du kit : ils s'ajoutent, sans jamais être la mesure d'une session
     latest: dict[str, bool] = {}  # session -> son dernier état connu pèse-t-il « inconnu » sur aujourd'hui ?
@@ -445,16 +447,22 @@ def _consumed_today(events: list[Any], now: datetime, live: Mapping[str, int | N
                 if event_day(event.payload, _today(stamp)) == today:
                     per[key] = per.get(key, 0) + tokens
         elif event.event_type == "task.dispatched" and _today(stamp) == today:
-            dispatched += 1
+            tokens = event.payload.get("tokens")  # absent d'un événement d'avant la mise à jour : il ne ferme rien
+            if isinstance(tokens, int) and not isinstance(tokens, bool) and tokens >= 0:
+                kit += tokens
     for key, seen in (live or {}).items():
         latest[key] = seen is None  # un journal lu à l'instant défait l'inconnu que le tick avait noté
         if seen:
             per[key] = max(per.get(key, 0), seen)
-    unknown = {key for key, weighs in latest.items() if weighs}
+    # Une session d'un hôte sans lecteur, déjà partie, ne ferme pas la journée : c'est son lancement qui est refusé.
+    blind = {
+        launch_session_key(e)[0] for e in events if e.event_type in SESSION_EVENTS and e.payload.get("host") in UNREAD_HOSTS
+    }
+    unknown = {key for key, weighs in latest.items() if weighs and key not in blind}
     if per:
         return TokenUse(sum(per.values()) + kit, "partial" if unknown else "lower_bound", len(unknown))
-    # Des appels ont eu lieu aujourd'hui sans qu'aucun chiffre de tokens n'existe : on ne sait pas.
-    if dispatched or unknown:  # le statut d'avant est conservé ; les jetons du kit s'ajoutent à ce qui est connu
+    # Des sessions du jour sans aucun chiffre de tokens : on ne sait pas.
+    if unknown:  # les jetons du kit s'ajoutent à ce qui est connu
         return TokenUse(kit or None, "unknown", len(unknown))
     return TokenUse(kit, "lower_bound")
 

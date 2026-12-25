@@ -995,7 +995,7 @@ class ReviewStage:
                 self._record_judged(task, review, NOT_READY, cycle, extra)
                 self._stop(review)
             return escalated
-        if held := launch_refusal(self._service.home_root, task_id=tid, now=self._now):  # rien n'est jugé : au tick suivant
+        if held := launch_refusal(self._service.home_root, task_id=tid, now=self._now, host=str(launch.get("host") or "")):  # rien n'est jugé : au tick suivant
             return ReviewOutcome(tid, "bounce", "skipped", held)
         ledger = self._service.ledger
         try:

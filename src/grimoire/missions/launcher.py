@@ -1096,6 +1096,8 @@ class WorkerLauncher:
             ahead = service.require(tid)
             sensitive = self.routing_for(ahead)
             host, fallback = self.host_for(ahead, sensitive)
+            if uncounted := launch_refusal(service.home_root, task_id=tid, now=self._now, host=host):
+                return LaunchOutcome(tid, "skipped", uncounted)
             if host == GEMINI_HOST and (unproven := self._gemini_refusal()):
                 # Sans frein prouvé pour cette version de gemini, rien n'est créé ni réclamé : la raison est dite.
                 return LaunchOutcome(tid, "skipped", f"worker Gemini CLI non lancé : {unproven}")

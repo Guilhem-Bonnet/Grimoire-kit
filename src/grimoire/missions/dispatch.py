@@ -79,6 +79,8 @@ from grimoire.core.exceptions import GrimoireMissionError
 from grimoire.core.grounding import GROUNDING_RULE, HONESTY_RULE, UNATTENDED_RULE
 from grimoire.core.standard_generation import STANDARD_DIR
 from grimoire.costs import POLICY_STOP, Cost, cap_reason, validate_policy
+from grimoire.missions.call_usage import CallTokens, call_tokens, partial_output
+from grimoire.missions.call_usage import record_call_failure as _record_call_failure
 from grimoire.missions.diff_fingerprint import signal_if_stuck
 from grimoire.missions.dispatch_history import recommend_start_tier
 from grimoire.missions.dispatch_provider_env import provider_env
@@ -95,10 +97,8 @@ from grimoire.providers.routing import candidates as provider_candidates
 from grimoire.providers.state import (
     available_models,
     load_state,
-    record_failure,
     record_quota_observation,
     record_success,
-    record_suspension,
 )
 
 if TYPE_CHECKING:
@@ -670,6 +670,7 @@ class DispatchAttempt:
     review_note: str | None = None
     uncertainties: tuple[Uncertainty, ...] = ()
     uncertainty_warnings: tuple[str, ...] = ()
+    usage: CallTokens | None = None
 
     @property
     def cost(self) -> Cost:
@@ -687,6 +688,7 @@ class DispatchAttempt:
             "checks": [c.to_dict() for c in self.checks],
             "verdict": self.verdict,
             "cost_usd": self.cost_usd,
+            **(self.usage.payload() if self.usage else {}),
             "review": self.review,
             "review_files": list(self.review_files),
             "review_note": self.review_note,
@@ -835,7 +837,8 @@ class DispatchReport:
 
 
 def _run_provider_call(
-    project_root: Path, provider: ProviderSpec, model: str, prompt: str, *, call_timeout: float, task_id: str = ""
+    project_root: Path, provider: ProviderSpec, model: str, prompt: str, *, call_timeout: float, task_id: str = "",
+    paid: tuple[DispatchAttempt, ...] = (),
 ) -> tuple[int | None, str, str, float, str | None, QuotaSignal | None]:
     """Exécute l'invocation rendue ; rend (code, stdout, stderr, durée, kind d'échec, signal).
 
@@ -849,7 +852,7 @@ def _run_provider_call(
     ``subprocess`` — pas de garde supplémentaire nécessaire ici.
     """
     if held := launch_refusal(project_root, task_id=task_id):  # avant tout appel de fournisseur (#1532)
-        raise LaunchHeldError(held)
+        raise LaunchHeldError(held, paid)
     argv = render_invocation(provider.invocation or "", prompt=prompt, model=model)
     started = time.monotonic()
     env = provider_env(provider.id)
@@ -858,8 +861,8 @@ def _run_provider_call(
             argv, cwd=project_root, capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=call_timeout, shell=False, env=env,
         )
-    except subprocess.TimeoutExpired:
-        return None, "", "", time.monotonic() - started, "timeout", None
+    except subprocess.TimeoutExpired as exc:
+        return None, partial_output(exc.stdout), "", time.monotonic() - started, "timeout", None
     duration = time.monotonic() - started
     # `ollama run` colore même hors terminal : nettoyé ici, pour tout appelant.
     stdout, stderr = strip_ansi(completed.stdout), strip_ansi(completed.stderr)
@@ -880,22 +883,6 @@ def _run_provider_call(
     else:
         kind = None
     return completed.returncode, stdout, stderr, duration, kind, signal
-
-
-def _record_call_failure(
-    root: Path, provider_id: str, model: str, failure_kind: str, signal: QuotaSignal | None
-) -> None:
-    """Pose l'état runtime d'un appel raté : suspension datée, ou refroidissement.
-
-    Un forfait épuisé (``quota``), ou une limite de débit dont la sortie donne
-    une date, suspend jusqu'à cette date (``unknown`` si elle est illisible).
-    Un 529, un timeout, un 429 sans date ou une panne refroidissent.
-    """
-    if signal is not None and (signal.kind == "quota" or signal.until is not None) and failure_kind != "overloaded":
-        scoped = signal.model_hint is not None and signal.model_hint in model.lower()
-        record_suspension(root, provider_id, until=signal.until, source=signal.source, model=model if scoped else None)
-        return
-    record_failure(root, provider_id, kind=failure_kind)
 
 
 #: Combien de la sortie (stdout puis stderr) survit dans ``CheckResult.output_excerpt``
@@ -1301,7 +1288,7 @@ def run_dispatch(
             model = routing.pick(provider, tier, available_models(provider, tier, load_state(root), now=datetime.now(UTC)))
             attempt_no += 1
             code, stdout, _stderr, duration, failure_kind, signal = _run_provider_call(
-                root, provider, model, prompt, call_timeout=call_timeout, task_id=task_id
+                root, provider, model, prompt, call_timeout=call_timeout, task_id=task_id, paid=tuple(attempts)
             )
             window = observe_window(stdout, now=datetime.now().astimezone())
             if window is not None:
@@ -1318,6 +1305,7 @@ def run_dispatch(
                     checks=(),
                     verdict=failure_kind,
                     cost_usd=None,
+                    usage=call_tokens(provider.provider_type, failure_kind, prompt, stdout),
                 )
                 attempts.append(attempt)
                 last_event = log_attempt(attempt)
@@ -1361,6 +1349,7 @@ def run_dispatch(
                 review_note=review_note,
                 uncertainties=uncertainties,
                 uncertainty_warnings=uncertainty_warnings,
+                usage=call_tokens(provider.provider_type, None, prompt, stdout),
             )
             attempts.append(attempt)
             last_event = log_attempt(attempt)

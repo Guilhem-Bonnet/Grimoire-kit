@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 import test_arbiter as ta
 import test_dispatch as td
+import test_launcher as tl
 import test_merger as tm
 import test_orchestrator_session as tos
 import test_reviewer as tr
@@ -130,7 +131,9 @@ def test_la_limite_atteinte_retient(tmp_path: Path) -> None:
 def test_une_consommation_inconnue_suit_on_unknown(tmp_path: Path, on_unknown: str, retenu: bool) -> None:
     root = make_repo(tmp_path)
     capacity(root, f"quota:\n  tokens_per_day: 1000\n  on_unknown: {on_unknown}\n")
-    TaskService(root).ledger.append_event("task.dispatched", "x", "task", "t", {})
+    TaskService(root).ledger.append_event(
+        QUOTA_CONSUMED_EVENT, "x", "task", "t", {"session": "s", "status": "unknown", "ongoing": True}
+    )
     assert ("inconnue" in launch_gate.launch_refusal(root)) is retenu
 
 
@@ -425,6 +428,135 @@ def test_les_sondes_d_hote_ne_lancent_rien(tmp_path: Path, monkeypatch: pytest.M
         runner=lambda *a, **k: pytest.fail("session lancée"),
     )
     assert "lancements bloqués" in capture["reason"]
+
+
+# ── Les jetons des dispatchs ─────────────────────────────────────────────────
+
+
+def repond(root: Path, sortie: str, *, code: int = 0, kind: str = "hosted") -> str:
+    """Un faux fournisseur qui écrit *sortie* ; rend l'identifiant d'une tâche à lui confier."""
+    script = td._script(root, "repond", f"import sys\nprint({sortie!r})\nsys.exit({code})\n")
+    block = td._provider_yaml("faux", "cheap", td._invocation(script))
+    td._write_registry(root, block.replace('provider_type: "hosted"', f'provider_type: "{kind}"'))
+    return td._task(TaskService(root), acceptance=(td.V0_CRITERION,))
+
+
+def dispatche(root: Path, tid: str) -> Any:
+    argv = ["task", "dispatch", tid, "--check", f"{sys.executable} -V", "--provider", "faux", "--project-root", str(root)]
+    return CliRunner().invoke(app, argv)
+
+
+def payes(root: Path, tid: str) -> list[dict[str, Any]]:
+    return [e.payload for e in TaskService(root).ledger.events_for(tid) if e.event_type == "task.dispatched"]
+
+
+CLAUDE_JSON = json.dumps({"usage": {"input_tokens": 700, "output_tokens": 300, "cache_read_input_tokens": 200}})
+
+
+@pytest.mark.parametrize("sortie", [CLAUDE_JSON, json.dumps({"usage": {"total_tokens": 1200}})])
+def test_le_compte_de_la_reponse_est_ecrit_et_la_journee_reste_ouverte(tmp_path: Path, sortie: str) -> None:
+    capacity(tmp_path, "quota:\n  tokens_per_day: 1000000\n")
+    tid = repond(tmp_path, sortie)
+    assert dispatche(tmp_path, tid).exit_code == 0
+    [event] = payes(tmp_path, tid)
+    assert event["tokens"] == 1200 and "tokens_estimated" not in event
+    assert launch_gate.day_use(tmp_path, datetime.now(UTC)).tokens == 1200
+    assert launch_gate.launch_refusal(tmp_path) == ""
+
+
+@pytest.mark.parametrize("sortie", ["bien reçu", json.dumps({"usage": {"autre_forme": 5}})])
+def test_sans_compte_les_jetons_sont_estimes_et_dits_environ(tmp_path: Path, sortie: str) -> None:
+    capacity(tmp_path, "quota:\n  tokens_per_day: 1000000\n")
+    tid = repond(tmp_path, sortie)
+    result = dispatche(tmp_path, tid)
+    [event] = payes(tmp_path, tid)
+    assert event["tokens_estimated"] is True and event["tokens"] > len(sortie) // 3
+    assert f"environ {event['tokens']} jetons" in result.output, result.output
+    assert launch_gate.launch_refusal(tmp_path) == ""
+
+
+@pytest.mark.parametrize(("sortie", "code", "kind"), [("429 rate limit", 1, "hosted"), ("", 127, "hosted"), ("ok", 0, "local")])
+def test_un_appel_qui_ne_genere_rien_ou_local_compte_zero(tmp_path: Path, sortie: str, code: int, kind: str) -> None:
+    capacity(tmp_path, "quota:\n  tokens_per_day: 1000\n")
+    tid = repond(tmp_path, sortie, code=code, kind=kind)
+    dispatche(tmp_path, tid)
+    assert [e["tokens"] for e in payes(tmp_path, tid)] == [0]
+    assert launch_gate.launch_refusal(tmp_path) == ""
+
+
+def test_un_delai_depasse_est_estime(tmp_path: Path) -> None:
+    script = td._script(tmp_path, "lent", "import sys, time\nprint('début' * 30, flush=True)\ntime.sleep(30)\n")
+    td._write_registry(tmp_path, td._provider_yaml("faux", "cheap", td._invocation(script)))
+    tid = td._task(TaskService(tmp_path), acceptance=(td.V0_CRITERION,))
+    argv = ["task", "dispatch", tid, "--check", "true", "--provider", "faux", "--timeout", "3", "--project-root", str(tmp_path)]
+    CliRunner().invoke(app, argv)
+    [event] = payes(tmp_path, tid)
+    assert event["verdict"] == "timeout" and event["tokens_estimated"] is True and event["tokens"] > 40
+
+
+def test_les_dispatchs_s_ajoutent_meme_quand_une_session_a_un_compte(tmp_path: Path) -> None:
+    reach(tmp_path)  # une session à 5 000
+    for _ in range(2):
+        TaskService(tmp_path).ledger.append_event("task.dispatched", "x", "task", "t", {"tokens": 1200})
+    TaskService(tmp_path).ledger.append_event("task.dispatched", "x", "task", "t", {})  # écrit avant la mise à jour
+    TaskService(tmp_path).ledger.append_event("task.dispatched", "x", "task", "t", {"tokens": -9})
+    use = launch_gate.day_use(tmp_path, datetime.now(UTC))
+    assert (use.tokens, use.status) == (7400, "lower_bound")
+
+
+def test_un_dispatch_d_avant_la_mise_a_jour_ne_ferme_pas_la_journee(tmp_path: Path) -> None:
+    capacity(tmp_path, "quota:\n  tokens_per_day: 1000\n")
+    TaskService(tmp_path).ledger.append_event("task.dispatched", "x", "task", "t", {})
+    assert launch_gate.launch_refusal(tmp_path) == ""
+
+
+def test_l_essai_deja_paye_apparait_quand_la_cascade_est_retenue(tmp_path: Path) -> None:
+    capacity(tmp_path, "quota:\n  tokens_per_day: 1000\n")
+    tid = repond(tmp_path, CLAUDE_JSON)
+    block = td._provider_yaml("faux", "cheap", td._invocation(tmp_path / "scripts" / "repond")).replace('tier: "cheap"\n', 'tier: "cheap"\n      - id: "faux-mid"\n        tier: "mid"\n')
+    td._write_registry(tmp_path, block)
+    argv = ["task", "dispatch", tid, "--check", "false", "--provider", "faux", "--project-root", str(tmp_path)]
+    result = CliRunner().invoke(app, argv)
+    assert result.exit_code == 1 and len(payes(tmp_path, tid)) == 1
+    assert "faux/faux-model" in result.output and "1200 jetons" in result.output, result.output
+
+
+# ── Les hôtes dont Grimoire ne lit pas les journaux ──────────────────────────
+
+
+@pytest.mark.parametrize(("on_unknown", "part"), [("refuse", False), ("count_known", True)])
+@pytest.mark.parametrize("hote", ["opencode", "gemini"])
+def test_un_hote_sans_journal_n_est_pas_lance_sous_une_limite(tmp_path: Path, hote: str, on_unknown: str, part: bool) -> None:
+    root = make_repo(tmp_path)
+    capacity(root, f"quota:\n  tokens_per_day: 1000\n  on_unknown: {on_unknown}\n")
+    refus = launch_gate.launch_refusal(root, host=hote)
+    assert (refus == "") is part
+    assert part or f"ne sait pas compter les jetons de {hote}" in refus
+    assert launch_gate.launch_refusal(root, host="claude-code") == ""
+    lift(root)
+    assert launch_gate.launch_refusal(root, host=hote) == ""
+
+
+def test_le_worker_d_un_hote_sans_journal_est_refuse_avant_de_partir(tmp_path: Path) -> None:
+    root, host = make_repo(tmp_path), FakeHost()
+    tl.write_policy(root, extra="      host: gemini\n")
+    tid = tr.ready(TaskService(root))
+    capacity(root, "quota:\n  tokens_per_day: 1000\n")
+    report = tr.tick(root, host)
+    assert "ne sait pas compter les jetons de gemini" in str(report.to_dict())
+    assert TaskService(root).require(tid).status is TaskState.READY and transitions(root, tid) == 1
+
+
+def test_une_session_d_un_hote_sans_journal_deja_partie_ne_ferme_pas_la_journee(tmp_path: Path) -> None:
+    root = make_repo(tmp_path)
+    capacity(root, "quota:\n  tokens_per_day: 1000\n")
+    ledger = TaskService(root).ledger
+    ledger.append_event("task.session_launched", "x", "task", "w", {"host": "opencode", "session_id": "ses-opencode-1"})
+    ledger.append_event(QUOTA_CONSUMED_EVENT, "x", "task", "tick", {"session": "ses-opencode-1", "status": "unknown", "ongoing": True})
+    assert launch_gate.launch_refusal(root) == ""
+    ledger.append_event("task.session_launched", "y", "task", "w", {"session_id": "ses-claude-1"})
+    ledger.append_event(QUOTA_CONSUMED_EVENT, "y", "task", "tick", {"session": "ses-claude-1", "status": "unknown", "ongoing": True})
+    assert "inconnue" in launch_gate.launch_refusal(root)
 
 
 # ── Le garde : aucun chemin de lancement sans contrôle ───────────────────────

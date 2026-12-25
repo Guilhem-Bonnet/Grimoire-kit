@@ -1113,7 +1113,7 @@ class ArbiterStage:
             )
         # Ces décisions reprennent le worker : retenues, rien n'est écrit et la décision scellée s'applique plus tard.
         if decision.decision in (AMEND_CRITERION, SPLIT_FOLLOWUP, BACK_TO_WORKER) and (
-            held := launch_refusal(self._root, task_id=request.task_id, now=self._now)
+            held := launch_refusal(self._root, task_id=request.task_id, now=self._now, host=self._worker_host(request.task_id))
         ):
             return ArbiterOutcome(request.task_id, "apply", "skipped", held, request.id, decision.decision)
         launch = next(iter(_after(self._events(request), request, ARBITRATION_LAUNCHED_EVENT)), None)
@@ -1129,6 +1129,9 @@ class ArbiterStage:
             return self._fallback(request, f"décision non applicable : {exc}", analysis=decision.justification)
         return ArbiterOutcome(request.task_id, "apply", "done", f"{decision.decision} : {detail}",
                               request.id, decision.decision)
+
+    def _worker_host(self, task_id: str) -> str:
+        return str((launched_sessions(self._service).get(task_id) or {}).get("host") or "")
 
     def _fallback(self, request: ArbitrationRequest, why: str, *, analysis: str = "") -> ArbiterOutcome:
         """Le JSON invalide, la confiance basse ou le silence rendent la question à l'humain, l'analyse jointe."""
