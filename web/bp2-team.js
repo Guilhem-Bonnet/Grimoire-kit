@@ -58,47 +58,41 @@
   /* ══ Fournisseurs LLM — pas forcément Claude ══ */
   const PROVIDERS = [
     { id: 'anthropic', name: 'Anthropic', models: [
-      /* Pas de tarif ici : ceux d'Anthropic viennent de /api/cost-model (table Python unique). */
+      /* Pas de tarif ici : ils viennent de /api/cost-model (table Python unique). */
       { id: 'haiku',  label: 'haiku',  hint: 'rapide' },
       { id: 'sonnet', label: 'sonnet', hint: 'équilibré' },
       { id: 'opus',   label: 'opus',   hint: 'profond' }
     ] },
     { id: 'openai', name: 'OpenAI', models: [
-      { id: 'gpt-4.1-mini', label: '4.1-mini', in: 0.4, out: 1.6 },
-      { id: 'gpt-4.1',      label: '4.1',      in: 2,   out: 8 },
-      { id: 'o3',           label: 'o3',       in: 2,   out: 8 }
+      { id: 'gpt-6-luna',    label: '6 luna' },
+      { id: 'gpt-6.2-sol',   label: '6.2 sol' },
+      { id: 'gpt-6.3-astra', label: '6.3 astra' }
     ] },
     { id: 'google', name: 'Google', models: [
-      { id: 'gemini-flash', label: 'gemini flash', in: 0.3,  out: 2.5 },
-      { id: 'gemini-pro',   label: 'gemini pro',   in: 1.25, out: 10 }
+      { id: 'gemini-4-hydrogen', label: '4 hydrogen' },
+      { id: 'gemini-4-neon',     label: '4 neon' }
     ] },
     { id: 'mistral', name: 'Mistral', models: [
-      { id: 'mistral-small', label: 'small', in: 0.1, out: 0.3 },
-      { id: 'mistral-large', label: 'large', in: 2,   out: 6 }
+      { id: 'mistral-small', label: 'small' },
+      { id: 'mistral-large', label: 'large' }
     ] },
     { id: 'local', name: 'Local (Ollama)', note: '0 $ · votre machine', models: [
-      { id: 'llama-3.3',  label: 'llama 3.3 70b', in: 0, out: 0 },
-      { id: 'qwen-coder', label: 'qwen coder',    in: 0, out: 0 }
+      { id: 'llama-3.3',  label: 'llama 3.3 70b' },
+      { id: 'qwen-coder', label: 'qwen coder' }
     ] }
   ];
-  /* Tarifs Anthropic : alias de famille → version → ligne de la table du kit.
-     Rien en dur : sans réponse de /api/cost-model, le tarif est inconnu (null). */
-  let ANTHROPIC_CARD = null;
-  function setAnthropicRates(payload) {
+  /* Tarifs : la table datée du kit, servie par /api/cost-model. Un alias désigne une version.
+     Sans réponse ou sans ligne, le tarif est inconnu (null). Le local ne se facture pas. */
+  let RATE_CARD = null;
+  function setModelRates(payload) {
     const rates = payload && payload.modelRates, aliases = payload && payload.modelAliases;
-    ANTHROPIC_CARD = rates && aliases ? { rates, aliases } : null;
+    RATE_CARD = rates && aliases ? { rates, aliases } : null;
   }
   function rateOf(mid) {
-    for (const p of PROVIDERS) {
-      const m = p.models.find(x => x.id === mid);
-      if (!m) continue;
-      if (p.id === 'anthropic') {
-        const key = ANTHROPIC_CARD && ANTHROPIC_CARD.aliases[mid];
-        return key && ANTHROPIC_CARD.rates[key] ? ANTHROPIC_CARD.rates[key] : null;
-      }
-      return { in: m.in, out: m.out };
-    }
-    return null;
+    if (PROVIDERS.some(p => p.id === 'local' && p.models.some(m => m.id === mid))) return { in: 0, out: 0 };
+    if (!RATE_CARD) return null;
+    const key = RATE_CARD.aliases[mid] || String(mid).replace(/\./g, '-');
+    return RATE_CARD.rates[key] || null;
   }
   const rateLabel = mid => { const r = rateOf(mid); return r ? r.in + '/' + r.out + ' $ par MTok' : 'tarif inconnu'; };
   const LS_LLM = 'grimoire.atelier.llm';
@@ -425,7 +419,7 @@
   window.BP2Team = {
     init(c) { core = c; },
     COLOR, TOOLS, MCPS, SKILLS, WHEN, THEN, MODELS, CARDS,
-    PROVIDERS, setAnthropicRates, rateOf, rateLabel, TRIGS, llmConnected, connectLLM, providerOf, llmOk,
+    PROVIDERS, setModelRates, rateOf, rateLabel, TRIGS, llmConnected, connectLLM, providerOf, llmOk,
     isTeamRef, cardSpec, newNode, specOf, bodyMeta, initials,
     promptOverheadK, counts, inspector, openSheet, openTriggerSheet, triggerInspector, risky, guarded
   };

@@ -185,8 +185,8 @@ def test_reformuler_depose_une_suggestion_avec_haiku_et_ne_touche_pas_le_documen
 
 
 @pytest.mark.parametrize(("geste", "alias", "model"), [
-    ("modele-suggerer", "sonnet", "claude-sonnet-5-5"),
-    ("modele-challenger", "sonnet", "claude-sonnet-5-5"),
+    ("modele-suggerer", "sonnet", "claude-sonnet-5-6"),
+    ("modele-challenger", "sonnet", "claude-sonnet-5-6"),
     ("modele-reformuler", "haiku", "claude-haiku-5-5"),
     ("modele-relance", "haiku", "claude-haiku-5-5"),
 ])
@@ -198,7 +198,7 @@ def test_modele_par_defaut_de_chaque_geste(project: Path, keyed: None, transport
 
 def test_le_choix_de_la_personne_l_emporte_et_se_valide(project: Path, keyed: None, transport: _Transport) -> None:
     asst.act(project, "un", {"geste": "modele-reformuler", "block_id": _block(project), "modele": "sonnet"})
-    assert transport.calls[0]["body"]["model"] == "claude-sonnet-5-5"
+    assert transport.calls[0]["body"]["model"] == "claude-sonnet-5-6"
     for bad in ("opus", "claude-haiku-5-5; x", "HAIKU"):
         with pytest.raises(am.ModelError, match="modèle inconnu"):
             asst.act(project, "un", {"geste": "modele-reformuler", "block_id": _block(project), "modele": bad})
@@ -211,7 +211,7 @@ def test_surcharge_par_geste_et_par_alias_dans_la_configuration(project: Path, k
     asst.act(project, "un", {"geste": "modele-suggerer", "block_id": _block(project)})
     asst.act(project, "un", {"geste": "modele-challenger", "block_id": _block(project)})
     models = [c["body"]["model"] for c in transport.calls]
-    assert models == ["haiku-maison", "sonnet-du-jour", "claude-sonnet-5-5"]  # l'id invalide est ignoré
+    assert models == ["haiku-maison", "sonnet-du-jour", "claude-sonnet-5-6"]  # l'id invalide est ignoré
 
 
 def test_relance_depose_un_commentaire_de_l_agent(project: Path, keyed: None, transport: _Transport) -> None:

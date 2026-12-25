@@ -113,9 +113,9 @@ PROVIDER_ALIASES = {
 }
 PROVIDER_DEFAULT_MODELS = {
     "github-copilot": ("copilot-integrated-models",),
-    "openai": ("gpt-5.5", "gpt-5.4", "gpt-5.3-codex"),
-    "anthropic": ("claude-sonnet-4.6", "claude-opus-4.7", "claude-haiku-4.5"),
-    "google-gemini": ("gemini-family",),
+    "openai": ("gpt-6.2-sol", "gpt-6.3-astra", "gpt-6-luna"),
+    "anthropic": ("sonnet", "opus", "haiku"),  # alias de la CLI : toujours la dernière version
+    "google-gemini": ("gemini-4-hydrogen", "gemini-4-neon"),
     "local": ("local-open-weight",),
 }
 
