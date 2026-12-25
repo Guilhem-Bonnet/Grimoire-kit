@@ -124,7 +124,7 @@ def test_une_regle_maison_sans_motif_lisible_garde_sa_decision(
     assert "None" not in decision.reason
 
 
-@pytest.mark.parametrize("fichier", [".env", ".env.example", "certs/serveur.pem"])
+@pytest.mark.parametrize("fichier", [".env", ".env.local", "certs/serveur.pem"])
 def test_le_refus_d_un_secret_ne_pousse_pas_a_en_demander_le_contenu(tmp_path: Path, fichier: str) -> None:
     reason = _pre(_project(tmp_path / "p", "governed"), "Read", fichier).reason
     assert "réservé aux secrets" in reason

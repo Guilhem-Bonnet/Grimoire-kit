@@ -42,56 +42,35 @@ class SecretRule:
     """Regex for the runtime decision, matched against paths and command lines."""
     globs: tuple[str, ...]
     """Gitignore-style globs for a host's declarative permission table."""
-    samples: tuple[str, ...] = ()
-    """Concrete names the family catches, when ``globs`` cannot be turned into one by
-    substituting ``*`` (negated character classes). Empty: derived from ``globs``."""
 
 
-#: Versioned *templates* of an env file: they document the variable names and, by
-#: convention, hold no value. A real env file never carries one of these suffixes
-#: (``.env.local``, ``.env.production``). The list is closed on purpose, never a
-#: heuristic: any other suffix, known or not, stays a secret. Ambiguous names stay
-#: blocked too: ``.env.example.local`` is a local override of a template (it can hold
-#: values) and ``.env.examples`` is not the template.
-DOTENV_TEMPLATE_SUFFIXES: tuple[str, ...] = ("example", "sample", "template", "dist", "defaults")
+#: Gabarits versionnés d'un fichier d'environnement : les noms des variables, aucune valeur. Liste fermée,
+#: comparée au suffixe entier (``.env.examples`` n'en est pas un). Tous commencent par d, e, s ou t.
+DOTENV_TEMPLATE_SUFFIXES: tuple[str, ...] = ("example", "sample", "template", "dist", "default", "defaults", "schema")
 
-_TEMPLATE_ALT = "|".join(DOTENV_TEMPLATE_SUFFIXES)
-
-#: ``.env.<suffix>`` is a secret unless ``<suffix>`` is *exactly* a template word.
-#: A template word followed by further dotted parts (``.env.example.local``) is a
-#: secret again. Plain negative lookahead and alternation only: the source is also
-#: compiled as a JavaScript ``RegExp`` by the opencode plugin.
+#: ``.env.<suffixe>`` est un secret sauf gabarit ; ``.env.<mot>.local`` l'est toujours. Anticipation simple :
+#: la source est aussi compilée en ``RegExp`` JavaScript par le plugin opencode.
 _DOTENV_VARIANT_PATTERN = (
-    rf"{_BEFORE}\.env\.(?:(?!(?:{_TEMPLATE_ALT}){_AFTER})[a-z0-9_-]+"
-    rf"|(?:{_TEMPLATE_ALT})(?:\.[a-z0-9_-]+)+){_AFTER}"
+    rf"{_BEFORE}\.env\.(?:(?!(?:{'|'.join(DOTENV_TEMPLATE_SUFFIXES)}){_AFTER})[a-z0-9_-]+(?:\.local)?"
+    rf"|[a-z0-9_-]+\.local){_AFTER}"
 )
 
+#: Une liste de refus n'a pas d'exception : tout ce qui ne commence pas par d, e, s ou t, puis les noms
+#: courants qui commencent par ces lettres. Un nom rare (``.env.e2e``) échappe à la table, pas à la regex.
+_DOTENV_VARIANT_GLOBS: tuple[str, ...] = (
+    "**/.env.[!dest]*",
+    "**/.env.de[!f]*",  # dev, development, demo (pas ``default``)
+    "**/.env.do*",  # docker
+    "**/.env.enc*",
+    "**/.env.sec*",
+    "**/.env.sta*",
+    "**/.env.test*",
+    "**/.env.tmp*",
+    "**/.env.*.local",
+)
 
-def _dotenv_variant_globs() -> tuple[str, ...]:
-    """Deny globs for the env variants *minus* the template names.
-
-    A deny list has no negation (deny always wins over allow), so the exclusion is
-    spelled with negated character classes, one trie node at a time: after the
-    prefix ``.env.exa`` of ``example``, anything whose next character is not ``m`` is
-    denied, and so is anything that runs past the whole word (``.env.example?*``,
-    which covers ``.env.example.local``). A name that is a strict prefix of a
-    template (``.env.default``, ``.env.exam``) is not a template either: it gets its
-    own literal glob.
-    """
-    trie: dict[str, set[str]] = {"": set()}
-    for word in DOTENV_TEMPLATE_SUFFIXES:
-        for i, char in enumerate(word):
-            trie.setdefault(word[:i], set()).add(char)
-            trie.setdefault(word[: i + 1], set())
-    globs: list[str] = []
-    for prefix, children in trie.items():
-        if prefix in DOTENV_TEMPLATE_SUFFIXES:
-            globs.append(f"**/.env.{prefix}?*")
-        else:
-            globs.append(f"**/.env.{prefix}[!{''.join(sorted(children))}]*")
-            if prefix:
-                globs.append(f"**/.env.{prefix}")  # a strict prefix of a template is a real name
-    return tuple(globs)
+#: Anciennes règles du kit (ancien glob → celui qui le remplace), que ``up`` retire des réglages déjà écrits.
+RETIRED_SECRET_GLOBS: dict[str, str] = {"**/.env.*": "**/.env.[!dest]*"}
 
 
 SECRET_RULES: tuple[SecretRule, ...] = (
@@ -102,14 +81,7 @@ SECRET_RULES: tuple[SecretRule, ...] = (
     # is a jq field, not a file) — in ``classify_tool``, not here: these
     # sources are also compiled by the opencode plugin as JavaScript ``RegExp``
     # with the ``i`` flag, which has no inline ``(?-i:…)`` group.
-    # The versioned templates (``.env.example``…) are not secrets, see
-    # :data:`DOTENV_TEMPLATE_SUFFIXES`: an agent needs them to learn the variable names.
-    SecretRule(
-        "dotenv-variant",
-        _DOTENV_VARIANT_PATTERN,
-        _dotenv_variant_globs(),
-        samples=(".env.local", ".env.production"),
-    ),
+    SecretRule("dotenv-variant", _DOTENV_VARIANT_PATTERN, _DOTENV_VARIANT_GLOBS),
     SecretRule("npmrc", rf"{_BEFORE}\.npmrc{_AFTER}", ("**/.npmrc",)),
     SecretRule("pypirc", rf"{_BEFORE}\.pypirc{_AFTER}", ("**/.pypirc",)),
     SecretRule(

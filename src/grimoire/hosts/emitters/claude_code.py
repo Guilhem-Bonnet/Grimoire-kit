@@ -33,6 +33,7 @@ from grimoire.hosts.emitters.base import (
 from grimoire.hosts.emitters.rules import with_rule_layers
 from grimoire.hosts.hook_launcher import BARE, HookLauncher, resolve_hook_launcher
 from grimoire.hosts.model_table import CLAUDE_CODE, TIERS, load_model_table, resolve_model
+from grimoire.hosts.secrets import RETIRED_SECRET_GLOBS
 from grimoire.hosts.surface import (
     AgentSpec,
     CommandSpec,
@@ -579,6 +580,12 @@ def _settings_merge(surface: ProjectSurface, launcher: HookLauncher = BARE) -> J
             for bucket, rules in permissions.items():
                 existing_rules = current.get(bucket)
                 merged = list(existing_rules) if isinstance(existing_rules, list) else []
+                # Une règle retirée ne part qu'au passage qui pose sa remplaçante : remise à la main ensuite,
+                # elle reste.
+                if bucket == "deny":
+                    for old, new in RETIRED_SECRET_GLOBS.items():
+                        if f"Read(./{old})" in merged and f"Read(./{new})" not in merged:
+                            merged.remove(f"Read(./{old})")
                 for rule in rules:
                     if rule not in merged:
                         merged.append(rule)
