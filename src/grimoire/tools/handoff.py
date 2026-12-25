@@ -15,7 +15,7 @@ from typing import Any
 
 HANDOFF_SCHEMA_VERSION = "grimoire-handoff-packet/v1"
 _SUMMARY_MAX = 600
-_NEEDS_ENRICHMENT = "à enrichir (context-summarizer)"
+_NEEDS_ENRICHMENT = "à compléter"
 
 
 def build_handoff(capsule: dict[str, Any]) -> dict[str, Any]:

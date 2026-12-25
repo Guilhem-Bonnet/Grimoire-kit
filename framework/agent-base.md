@@ -48,14 +48,14 @@ N'écris pas de code taillé pour faire passer un test ; une demande impossible 
 **À chaque activation :**
 1. **S'enregistrer** dans le Service Registry avec status + capabilities
 2. **Observer** l'état partagé via ELSS (Event Log & Shared State)
-3. **Communiquer en P2P** pour les questions ciblées (ask, inform, offer) SANS passer par le SOG
+3. **Communiquer en P2P** pour les questions ciblées (ask, inform, offer) SANS passer par l'agent qui orchestre
 4. **Émettre des événements** sur chaque action significative (décision, artifact, task)
 
 **Règles P2P :**
 - Les questions ponctuelles (conventions, avis rapide) → P2P direct autorisé
-- Les délégations de tâches → notification SOG obligatoire
-- Les décisions finales → TOUJOURS via SOG, jamais en P2P
-- Max 5 échanges P2P avant notification SOG
+- Les délégations de tâches → notification à l'agent qui orchestre, obligatoire
+- Les décisions finales → TOUJOURS par l'agent qui orchestre, jamais en P2P
+- Max 5 échanges P2P avant de prévenir l'agent qui orchestre
 
 **Huddles :**
 - Quand un besoin de concertation émerge (conflit, incertitude multi-domaine) → proposer un huddle sélectif

@@ -95,7 +95,7 @@ def is_call(path: str, name: str) -> bool:
     if not path.endswith(".md"):
         return True
     text = (ROOT / path).read_text(encoding="utf-8", errors="replace")
-    return re.search(rf"(python3?|exec=)[^\n]*{re.escape(name)}", text) is not None
+    return re.search(rf"(python3?|exec=|[Aa]ppeler|[Ee]xécuter|[Cc]harger)[^\n]*{re.escape(name)}", text) is not None
 
 
 def check_generated_indexes() -> list[str]:

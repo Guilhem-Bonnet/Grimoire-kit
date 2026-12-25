@@ -988,11 +988,6 @@ class ProjectScaffolder:
                         label="feature/vectus",
                     ))
 
-    #: Protocol references ``agent-base.md`` tells every agent to load on demand.
-    #: The socle is deployed, so its siblings must be too: a "voir
-    #: ``framework/x.md``" that resolves nowhere is an instruction no agent can
-    #: follow. Kept explicit rather than globbing ``framework/*.md`` — the
-    #: directory also holds schemas and kit-internal notes a project never reads.
     #: Tools a shipped persona or the socle *invokes* — an ``exec=`` item or a
     #: numbered step, not a passing mention. ``framework/tools/`` holds fifty
     #: scripts; a project has no use for the forty nothing calls, and shipping
@@ -1025,10 +1020,6 @@ class ProjectScaffolder:
         "github-cc-check.yml.tpl",
     })
 
-    #: Vide : plus rien dans un projet ne chargeait les protocoles « à la demande ».
-    #: Les sources restent dans ``framework/``.
-    _PROTOCOL_DOCS: ClassVar[tuple[str, ...]] = ()
-
     @staticmethod
     def _extract_tool_description(path: Path) -> str:
         """First sentence of a tool's module docstring, or its stem."""
@@ -1046,7 +1037,7 @@ class ProjectScaffolder:
         dst_custom = self._kit_dir() / layout.FRAMEWORK_SUBDIR
 
         # Core framework files
-        for name in ("agent-base.md", "agent-base-compact.md", *self._PROTOCOL_DOCS):
+        for name in ("agent-base.md", "agent-base-compact.md"):
             src = fw / name
             if src.is_file():
                 p.copies.append(FileCopy(src=src, dst=dst_custom / name, label=f"framework/{name}"))

@@ -184,3 +184,15 @@ class TestShadowDetection:
         # When the plan cannot be built, the coarse set holds base names.
         kit = frozenset({"concierge.md"})
         assert cmd_migrate._shadowed(f"{layout.OVERRIDES_DIR}/agents/concierge.md", kit)
+
+
+def test_a_file_the_kit_no_longer_ships_is_announced_as_removed(project: Path, monkeypatch) -> None:
+    kept = project / "_grimoire" / "_memory" / "maintenance.py"
+    retired = kept.with_name("session-save.py")
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text("maintenance", encoding="utf-8")
+    retired.write_text("session save", encoding="utf-8")
+    _as_kit_content(monkeypatch, kept, retired)
+    plan = cmd_migrate.plan_migration(project)
+    assert [v.relative for v in plan.retired] == ["_grimoire/_memory/session-save.py"]
+    assert len(plan.regenerate) == 2

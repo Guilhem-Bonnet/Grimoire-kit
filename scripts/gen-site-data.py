@@ -698,7 +698,6 @@ def _context_pressure(root: Path) -> dict:
 
     NB : ce log contient des SNAPSHOTS d'occupation de contexte (used/window/pct),
     PAS de la consommation par appel — on en tire le pic et la moyenne d'occupation.
-    La vraie consommation de tokens vient désormais des spans Synapse (in/out par modèle).
     """
     path = root / "_grimoire/_memory/token-usage.jsonl"
     if not path.is_file():

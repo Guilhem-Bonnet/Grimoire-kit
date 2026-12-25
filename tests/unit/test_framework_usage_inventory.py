@@ -87,6 +87,7 @@ def test_real_runtime_reference_still_wins(inventory, monkeypatch):
     [
         ("> Implémentation : s'appuie sur `live-tool.py`.", "DOCS_ONLY"),
         ("Exécuter `python {project-root}/_grimoire/kit/tools/live-tool.py check`.", "REFERENCED"),
+        ("Appeler `live-tool.py check` avant de répondre.", "REFERENCED"),
     ],
 )
 def test_markdown_counts_only_when_it_runs_the_tool(inventory, monkeypatch, tmp_path, line, expected):

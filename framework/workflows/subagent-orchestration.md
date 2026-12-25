@@ -57,7 +57,7 @@ patterns: [ORC-01]
 | `first-wins` | Premier sous-agent à terminer décide, les autres valident ou overrident | Decisions rapides avec validation |
 | `vote` | Chaque agent vote pour la meilleure option — majorité gagne | Choix techniques controversés |
 | `structured` | Chaque output va dans une section prédéfinie du résultat final | Rapports multi-sections |
-| `cross-validate` | Un agent produit, un second valide par dimension — verdict pass/fail/unverified avec preuve (BM-52 CVTL) | Outputs critiques, ADRs, décisions irréversibles |
+| `cross-validate` | Un agent produit, un second valide par dimension — verdict pass/fail/unverified avec preuve | Outputs critiques, ADRs, décisions irréversibles |
 
 <img src="../../docs/assets/divider.svg" width="100%" alt="">
 
@@ -198,7 +198,7 @@ on_escalation:
 6. **Bloc d'incertitudes exigé sur chaque sub-agent** — point bloquant déclaré = Uncertainty Report, pas d'hallucination (BM-50)
 7. **Escalations QEC agrégées** — les questions des sub-agents sont collectées et présentées en lot (BM-51)
 8. **Dispatch via AMN** — les tâches sont dispatchées via le mesh (BM-55), avec discovery et load balancing
-9. **Assignation via ARG** — l'agent optimal est sélectionné par le graphe relationnel (BM-57)
+9. **Assignation** — l'agent le mieux placé est choisi selon les relations entre agents
 10. **Events ELSS émis** — chaque spawn, completion, et failure émet un événement dans l'event bus (BM-59)
 11. **Tool Resolution pré-step** — l'orchestrateur (v1.2+) appelle `tool-resolver.py resolve` automatiquement avant chaque step pour identifier et vérifier les outils nécessaires. Les outils résolus sont injectés dans le contexte du sub-agent via `resolved_tools`.
 
@@ -235,7 +235,7 @@ Pour les workflows complexes avec dépendances mixtes, utiliser `type: hybrid-or
       on_failure: pause-and-escalate
 ```
 
-Le HPE construit le DAG, identifie le chemin critique, et exécute en parallèle
+L'orchestrateur construit le DAG, identifie le chemin critique, et exécute en parallèle
 tout ce qui peut l'être.
 
 

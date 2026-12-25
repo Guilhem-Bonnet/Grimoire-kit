@@ -32,7 +32,7 @@ _JSON_OPTION = typer.Option("--json", help="Sortie JSON.")
 _MARK = {"passed": "ok  ", "failed": "FAIL", "unevaluated": "????"}
 
 
-@gates_app.command("repo", hidden=True)
+@gates_app.command("repo")
 def gates_repo(
     ctx: typer.Context,
     root: Annotated[Path | None, _ROOT_OPTION] = None,
