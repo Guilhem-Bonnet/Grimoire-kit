@@ -8,6 +8,7 @@ au moment du contrôle, par le même calcul que la page « Dépenses » ; tout m
 from __future__ import annotations
 
 import json
+import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -26,7 +27,7 @@ from typer.testing import CliRunner
 from grimoire.cli.app import app
 from grimoire.missions import arbiter, launch_gate, mandate
 from grimoire.missions.admission import QUOTA_CONSUMED_EVENT, load_capacity
-from grimoire.missions.breaker import read_breaker, trip
+from grimoire.missions.breaker import BREAKER_RELPATH, read_breaker, trip
 from grimoire.missions.launcher import launched_sessions
 from grimoire.missions.pause import DRAIN, HOLD, PAUSE_RELPATH, SCOPE_GLOBAL, SCOPE_PROJECT, write_pause
 from grimoire.missions.schemas import TaskState
@@ -450,6 +451,87 @@ def test_les_sondes_d_hote_ne_lancent_rien(tmp_path: Path, monkeypatch: pytest.M
         runner=lambda *a, **k: pytest.fail("session lancée"),
     )
     assert "lancements bloqués" in capture["reason"]
+
+
+# ── Un accident ne desserre pas la limite ────────────────────────────────────
+
+
+def lance(root: Path) -> tuple[Path, str]:
+    """Une session de worker lancée par Grimoire : ``(worktree, session)``."""
+    host = FakeHost()
+    tr.write_policy(root)
+    tid = tr.ready(TaskService(root))
+    tr.tick(root, host)
+    launch = launched_sessions(TaskService(root))[tid]
+    return Path(str(launch["cwd"])), str(launch["session_id"])
+
+
+@pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="droits POSIX, sans super-utilisateur")
+@pytest.mark.parametrize("quoi", ["projet", "session", "sous-agents"])
+def test_un_dossier_de_journaux_ferme_rend_ses_sessions_illisibles(tmp_path: Path, quoi: str) -> None:
+    root = make_repo(tmp_path)
+    cwd, session = lance(root)
+    path = journal(cwd, session, 10, sub="1")
+    closed = {"projet": path.parents[2], "session": path.parents[1], "sous-agents": path.parent}[quoi]
+    capacity(root, "quota:\n  tokens_per_day: 1000\n")
+    mode = closed.stat().st_mode
+    closed.chmod(0)
+    try:
+        assert launch_gate.day_use(root, datetime.now(UTC)).status == "unknown"
+        assert "inconnue" in launch_gate.launch_refusal(root)
+    finally:
+        closed.chmod(mode)
+
+
+@pytest.mark.parametrize("compte", [-5, "5000", 2.5])
+def test_un_compte_negatif_ou_en_texte_rend_la_session_illisible(tmp_path: Path, compte: object) -> None:
+    root = make_repo(tmp_path)
+    cwd, session = lance(root)
+    path = journal(cwd, session, 10)
+    bad = json.loads(path.read_text(encoding="utf-8"))
+    bad["message"]["id"], bad["message"]["usage"]["input_tokens"] = "m2", compte
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(bad) + "\n")
+    assert launch_gate.day_use(root, datetime.now(UTC)).status == "unknown"
+
+
+def _abime(path: Path, forme: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        path.rename(path.with_name(path.name + ".avant"))
+    if forme == "lien mort":
+        path.symlink_to(path.parent / "nulle-part")
+    elif forme == "dossier":
+        path.mkdir()
+    else:
+        os.mkfifo(path)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="liens et tubes POSIX")
+@pytest.mark.parametrize("forme", ["lien mort", "dossier", "tube"])
+@pytest.mark.parametrize("fichier", ["capacity", "pause", "disjoncteur", "ledger"])
+def test_un_fichier_de_controle_present_mais_illisible_refuse(tmp_path: Path, fichier: str, forme: str) -> None:
+    root = make_repo(tmp_path)
+    if fichier == "ledger":
+        reach(root)
+    path = {
+        "capacity": root / CAPACITY,
+        "pause": root / PAUSE_RELPATH,
+        "disjoncteur": root / BREAKER_RELPATH,
+        "ledger": TaskService(root).ledger_root / "events.jsonl",
+    }[fichier]
+    _abime(path, forme)
+    assert launch_gate.launch_refusal(root)
+
+
+@pytest.mark.parametrize("ou", ["worktree", "ailleurs"])
+def test_une_session_lancee_dans_un_autre_dossier_est_comptee(tmp_path: Path, ou: str) -> None:
+    root = make_repo(tmp_path)
+    cwd = tmp_path / ou
+    cwd.mkdir()
+    TaskService(root).ledger.append_event("task.review_launched", "x", "task", "t", {"session_id": "s-ailleurs-1", "cwd": str(cwd)})
+    journal(cwd, "s-ailleurs-1", 4321)
+    assert launch_gate.day_use(root, datetime.now(UTC)).tokens == 4321
 
 
 # ── Les jetons des dispatchs ─────────────────────────────────────────────────

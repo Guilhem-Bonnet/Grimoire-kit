@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -89,17 +90,26 @@ def find_journals(directories: list[Path], cutoff: float) -> Journals:
             if not entry.is_dir():
                 continue
             subagents = Path(entry.path) / "subagents"
-            if subagents.is_symlink():
+            try:
+                if subagents.is_symlink():
+                    raise OSError("lien")
+                children = _entries(subagents, found)
+            except OSError:
+                children = []
                 found.refused.add(entry.name)
-                continue
-            for child in _entries(subagents, found):
+            if str(subagents) in found.refused:  # fermé en lecture : la session de ce nom est illisible
+                found.refused.add(entry.name)
+            for child in children:
                 if child.name.startswith("agent-") and child.name.endswith(".jsonl") and _recent(child, cutoff):
                     found.journals.append((entry.name, Path(child.path)))
     return found
 
 
-def _live_sessions(home: Path, keys: set[str], now: datetime) -> dict[str, int | None]:
-    """Les jetons du jour lus dans les journaux des sessions de *keys* (``None`` : journal illisible)."""
+def _live_sessions(home: Path, launches: dict[str, str], now: datetime) -> dict[str, int | None]:
+    """Les jetons du jour lus dans les journaux des sessions de *launches* (``None`` : journal illisible).
+
+    *launches* : par session, le dossier où elle a été lancée (``cwd`` de son événement, sinon celui du projet).
+    """
     # Import tardif : la lecture des journaux vit avec le cockpit, qui importe lui-même ``missions``.
     from grimoire.tools import workspace_fleet_live as fleet
     from grimoire.tools.workspace_work import claude_projects_dir
@@ -108,17 +118,19 @@ def _live_sessions(home: Path, keys: set[str], now: datetime) -> dict[str, int |
     start = moment.replace(hour=0, minute=0, second=0, microsecond=0)
     base = claude_projects_dir()
     listing = [entry for entry in base.iterdir() if entry.is_dir()] if base.exists() else []
+    # Comme le tick (``quota_usage``) : le dossier de journaux se déduit aussi du ``cwd`` de chaque lancement.
+    places = {key: base / re.sub(r"[^A-Za-z0-9]", "-", str(Path(cwd).resolve())) for key, cwd in launches.items()}
     found = find_journals(
-        fleet._project_dirs(base, fleet._roots(home, None)[0], listing),
+        list(dict.fromkeys((*fleet._project_dirs(base, fleet._roots(home, None)[0], listing), *places.values()))),
         min(start, moment - DEFAULT_ACTIVE_WINDOW).timestamp(),
     )
     seen: dict[str, int | None] = {}
 
     def key_of(session: str) -> str:
-        if session in keys:
+        if session in launches:
             return session
         digest = hashlib.sha256(session.encode("utf-8")).hexdigest()
-        return digest if digest in keys else ""
+        return digest if digest in launches else ""
 
     for session, path in found.journals:
         if not (key := key_of(session)):
@@ -132,6 +144,7 @@ def _live_sessions(home: Path, keys: set[str], now: datetime) -> dict[str, int |
     for name in found.refused:  # un dossier jamais parcouru (lien, droit) : sa consommation est inconnue
         if key := key_of(name):
             seen[key] = None
+        seen.update({key: None for key, folder in places.items() if str(folder) == name})
     return seen
 
 
@@ -140,8 +153,12 @@ def day_use(root: Path, now: datetime) -> admission.TokenUse:
     home = home_root(root)
     service = TaskService(home)
     events = service.ledger.list_events() if service.has_ledger else []
-    keys = {launch_session_key(event)[0] for event in events if event.event_type in SESSION_EVENTS}
-    return admission._consumed_today(events, now, _live_sessions(home, keys, now) if keys else {})
+    launches = {
+        launch_session_key(event)[0]: str(event.payload.get("cwd") or home)
+        for event in events
+        if event.event_type in SESSION_EVENTS
+    }
+    return admission._consumed_today(events, now, _live_sessions(home, launches, now) if launches else {})
 
 
 def limit_state(capacity: admission.Capacity, used: admission.TokenUse) -> tuple[bool, bool]:
@@ -158,6 +175,9 @@ def launch_refusal(root: Path, *, task_id: str = "", now: datetime | None = None
     moment = now or datetime.now(UTC)
     try:
         home = home_root(root)
+        ledger = TaskService(home).ledger_root / "events.jsonl"
+        if os.path.lexists(ledger) and not ledger.is_file():
+            return f"ledger présent mais illisible : aucun lancement tant qu'il n'est pas réparé.{_LIFT}"
         pause = read_pause(home)
         if pause.mode_for(task_id or None) is not None:
             return f"lancements bloqués : {pause.reason_for(task_id or None)}.{_LIFT}"

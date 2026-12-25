@@ -285,7 +285,9 @@ def load_capacity(root: Path) -> Capacity:
     fields: dict[str, Any] = {}
     path = root / CAPACITY_FILE
     data: Any = {}
-    if path.is_file():
+    if os.path.lexists(path) and not path.is_file():  # « absent » : rien ne porte ce nom
+        errors["*"] = f"{CAPACITY_FILE} présent mais illisible (lien mort, dossier ou tube)"
+    elif path.is_file():
         try:
             data = _load_yaml(path) or {}
         except (YAMLError, OSError, UnicodeDecodeError) as exc:

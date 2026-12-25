@@ -214,6 +214,8 @@ def _unreadable(scope: str, why: str) -> PauseFlag:
 
 def read_flag(path: Path, scope: str) -> PauseFlag | None:
     """Le drapeau de *path* ; ``None`` seulement si le fichier n'existe pas. Tout le reste, illisible, vaut ``drain``."""
+    if os.path.lexists(path) and not path.is_file():  # un tube bloquerait la lecture
+        return _unreadable(scope, "présent mais illisible (lien mort, dossier ou tube)")
     try:
         raw = path.read_text(encoding="utf-8")
     except FileNotFoundError:
