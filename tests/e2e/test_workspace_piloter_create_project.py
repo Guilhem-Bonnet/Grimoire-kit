@@ -7,9 +7,9 @@ Flotte) le montre sans redémarrer le cockpit.
 
 `tests/unit/cli/test_cmd_cockpit_create_project.py` couvre déjà
 ``POST /api/projects/create`` en isolation (scaffold, refus nommés) ; ce
-module prouve que le bouton de l'espace Piloter (niveau Flotte) déclenche la
-même exécution, jusqu'à la navigation sur la fiche du projet créé et sa
-réapparition dans le tableau.
+module prouve que le formulaire de la page Projets déclenche la même
+exécution, sans demander autre chose qu'un nom et un dossier, puis ouvre
+l'assistant du projet créé et le montre dans la liste.
 
 Un cockpit sans AUCUN projet enregistré ne répond même pas à ``/api/status``
 (aucune racine à servir) : le harnais enregistre un premier projet jetable
@@ -33,7 +33,7 @@ import pytest
 
 pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais e2e ignoré")
 
-from playwright.sync_api import Browser, Page
+from playwright.sync_api import Browser, Locator, Page, expect
 
 from .conftest import open_scope_all
 
@@ -122,63 +122,49 @@ def fleet_workspace(browser: Browser, served_fleet: tuple[str, Path]) -> Iterato
         context.close()
 
 
-def test_creating_a_project_from_the_fleet_makes_it_appear(
-    fleet_workspace: Page, served_fleet: tuple[str, Path],
-) -> None:
-    _served, root = served_fleet
-    page = fleet_workspace
-    target = root / "nouveau-jetable"
-
-    # Lancement bare (sans --project-root) sur un registre déjà peuplé : la
-    # table de la Flotte est la portée « Tous les projets » (P31).
-    open_scope_all(page)
-    page.wait_for_function("() => window.GrimoireWorkspace.module === 'piloter'")
-
-    new_btn = page.get_by_role("button", name="Nouveau projet")
-    new_btn.wait_for(timeout=15_000)
-    new_btn.click()
-
-    path_input = page.locator("input[placeholder='/chemin/absolu/du/nouveau-projet']")
-    path_input.wait_for(timeout=10_000)
-    path_input.fill(str(target))
-    page.get_by_role("button", name="Créer le projet").click()
-
-    # Navigation directe sur la fiche du projet créé — la même mécanique que
-    # cliquer une ligne du tableau (`onSelect`, qui change la portée), pas une
-    # route dédiée.
-    page.wait_for_url(lambda url: "project=" in url, timeout=30_000)
-    page.wait_for_selector("body[data-ready='1']", timeout=30_000)
-    page.wait_for_function(
-        "() => document.querySelector('.pl-sheet h2')?.textContent.includes('nouveau-jetable')",
-        timeout=30_000,
-    )
-
-    # Vérité sur disque : le plan a réellement exécuté `grimoire up`.
-    assert (target / "project-context.yaml").is_file()
-
-    # Le sélecteur de projets (le tableau Flotte) le montre, sans redémarrer
-    # le cockpit : retour à la portée « Tous les projets », même navigateur.
-    open_scope_all(page)
-    page.wait_for_selector(".tbl-wrap")
-    table_text = page.locator(".tbl-wrap").inner_text()
-    assert "nouveau-jetable" in table_text
-
-
-def test_creating_a_project_on_an_existing_path_is_refused(
-    fleet_workspace: Page, served_fleet: tuple[str, Path],
-) -> None:
-    """Refus nommé : un chemin qui EST DÉJÀ un projet n'est jamais écrasé."""
-    _served, root = served_fleet
-    page = fleet_workspace
-    existing = root / "projet-existant"
-
+def _open_form(page: Page) -> Locator:
     open_scope_all(page)
     page.wait_for_function("() => window.GrimoireWorkspace.module === 'piloter'")
     page.get_by_role("button", name="Nouveau projet").click()
+    return page.get_by_role("form", name="Nouveau projet")
 
-    path_input = page.locator("input[placeholder='/chemin/absolu/du/nouveau-projet']")
-    path_input.wait_for(timeout=10_000)
-    path_input.fill(str(existing))
-    page.get_by_role("button", name="Créer le projet").click()
 
-    page.wait_for_selector("text=refusé")
+def test_un_nom_suffit_et_l_assistant_du_projet_s_ouvre(fleet_workspace: Page, served_fleet: tuple[str, Path]) -> None:
+    _served, root = served_fleet
+    page = fleet_workspace
+    form = _open_form(page)
+    name, folder = form.get_by_label("Comment s’appelle ton projet ?"), form.get_by_label("Où le ranger sur cet ordinateur ?")
+    expect(name).to_be_focused()
+    assert [field.is_visible() for field in form.locator("select, input[type='checkbox']").all()].count(True) == 0, "aucun choix technique"
+
+    form.get_by_role("button", name="Créer le projet").click()
+    expect(form.get_by_role("status")).to_have_text("Donne-lui d’abord un nom.")
+
+    # Rangé avec les autres, sous un nom sans surprise ; ce que la personne écrit elle-même n'est plus changé.
+    name.fill("Site de la boulangerie")
+    target = root / "site-de-la-boulangerie"
+    expect(folder).to_have_value(str(target))
+    folder.fill(str(root / "ailleurs"))
+    name.fill("Site de la boulangerie d’été")
+    expect(folder).to_have_value(str(root / "ailleurs"))
+    folder.fill(str(target))
+
+    form.get_by_role("button", name="Créer le projet").click()
+    page.wait_for_url(lambda url: "project=" in url, wait_until="commit", timeout=60_000)
+    page.wait_for_selector("body[data-ready='1']", timeout=30_000)
+    assert page.evaluate("() => window.GrimoireWorkspace.space") == "assistant"
+    assert (target / "project-context.yaml").is_file(), "le projet est vraiment créé"
+
+    # La liste le montre, sans redémarrer le cockpit.
+    open_scope_all(page)
+    expect(page.locator(".pl-fleet .tbl-wrap .pl-name", has_text="Site de la boulangerie d’été")).to_be_visible()
+
+
+def test_un_dossier_deja_pris_est_refuse_sans_rien_perdre(fleet_workspace: Page, served_fleet: tuple[str, Path]) -> None:
+    _served, root = served_fleet
+    form = _open_form(fleet_workspace)
+    form.get_by_label("Comment s’appelle ton projet ?").fill("Projet existant")
+    form.get_by_role("button", name="Créer le projet").click()
+    expect(form.get_by_role("status")).to_contain_text("Il y a déjà un projet dans ce dossier")
+    expect(form.get_by_label("Où le ranger sur cet ordinateur ?")).to_have_value(str(root / "projet-existant"))
+    expect(form.get_by_role("button", name="Créer le projet")).to_be_enabled()

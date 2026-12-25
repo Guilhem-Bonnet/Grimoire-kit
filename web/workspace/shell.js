@@ -278,11 +278,15 @@ export function glyph(name, label, tone, { alone = false } = {}) {
   return span;
 }
 
-/** Deux lettres d'un nom : initiales des deux premiers mots, sinon ses deux
+/** Les petits mots qui ne distinguent pas deux noms (« Boutique de pains », « Blog de voyage »). */
+const LINK_WORDS = new Set(['a', 'à', 'au', 'aux', 'd', 'de', 'des', 'du', 'et', 'l', 'la', 'le', 'les', 'and', 'of', 'the']);
+
+/** Deux lettres d'un nom : initiales des deux premiers mots pleins, sinon ses deux
  *  premières lettres (« Grimoire-Forge » → GF, « kit » → KI). Calculé ici,
  *  rien n'est demandé au serveur. */
 export function monogramText(name) {
-  const words = String(name || '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const words = String(name || '').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+    .filter((word, index) => index === 0 || !LINK_WORDS.has(word.toLowerCase()));
   if (!words.length) return '?';
   const letters = words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 2);
   return letters.toUpperCase();

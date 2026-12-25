@@ -148,11 +148,7 @@ async function loadFleet(ctx, { force = false } = {}) {
     return fleetCache.rows;
   }
   const payload = await ctx.api.fleet();
-  // `_fleet_entry` (best-effort côté serveur) rend `{ error }` plutôt que
-  // `null` pour un projet cassé — jamais le contrat qu'attendaient
-  // `renderFleet` (ex. `health.kit`, `memory.state`), qui
-  // lisaient jusqu'ici toujours soit un payload complet, soit `null` (`ctx.
-  // api.health(slug).catch(() => null)`). On aligne ici sur ce contrat.
+  // Un projet dont la lecture a échoué arrive avec `{ error }` : la page n'attend que des données complètes, ou rien.
   const rows = (payload.projects || []).map((p) => ({
     entry: { slug: p.slug, path: p.path, name: p.name, managed: p.managed, exists: p.exists !== false },
     health: p.health && !p.health.error ? p.health : null,

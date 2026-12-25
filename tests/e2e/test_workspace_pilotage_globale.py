@@ -261,7 +261,7 @@ def test_le_chantier_de_l_atelier_n_est_pas_prete_a_un_autre_projet(
     open_scope_all(page, "#flotte")
     _talk_to(page, "projet-beta")
     page.evaluate("(slug) => window.GrimoireWorkspace.goto('atelier', { chantier: slug })", slug)
-    page.locator(".at-projects").get_by_role("button", name="projet-alpha").click()
+    page.locator("[data-role='project-question']").get_by_role("button", name="projet-alpha").click()
     expect(page.locator("#canvas")).to_contain_text("Refaire la page des photos", timeout=15_000)
     page.evaluate("() => window.GrimoireWorkspace.goto('assistant')")
     expect(page.locator(".as-about")).to_contain_text("Refaire la page des photos")

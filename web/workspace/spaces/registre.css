@@ -24,4 +24,12 @@
 .rg-confirm td { background: var(--hover); }
 .rg-confirm .rg-card { box-shadow: none; }
 @container canvas (max-width: 720px) { .rg-wrap { padding: var(--sp-3); } .rg-note { margin-left: 0; } }
-@container canvas (max-width: 700px) { .rg-wrap .tbl { table-layout: auto; } }
+/* Étroit : une ligne devient une fiche (nom, dossier, état), le bouton à droite. */
+@container canvas (max-width: 700px) {
+  .rg-wrap .tbl :is(tbody, .rg-confirm, .rg-confirm td) { display: block; }
+  .rg-wrap .tbl thead { display: none; }
+  .rg-wrap .tbl tr:not(.rg-confirm) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: var(--sp-2) 0;
+    border-bottom: 1px solid var(--line); }
+  .rg-wrap .tbl tr:not(.rg-confirm) > td { height: auto; padding: 2px var(--sp-3); border: 0; }
+  .rg-wrap .tbl tr:not(.rg-confirm) > td:last-child { grid-column: 2; grid-row: 1 / span 3; }
+}

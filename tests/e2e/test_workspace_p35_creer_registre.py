@@ -40,7 +40,7 @@ import pytest
 
 pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais e2e ignoré")
 
-from playwright.sync_api import Browser, Page
+from playwright.sync_api import Browser, Page, expect
 
 APPEAR_MS = 30_000
 
@@ -274,16 +274,34 @@ def test_nouvelle_tache_appelle_task_service_et_confirme_sur_place(page_p35: tup
     page.wait_for_function("() => !document.querySelector(\"[data-role='new-task-done']\")")
 
 
+def test_nouvelle_tache_en_vue_globale_demande_d_abord_le_projet(page_p35: tuple[Page, dict[str, Any]]) -> None:
+    page, srv = page_p35
+    before = {t["id"] for t in _tasks(srv)}
+    _open(page, srv, "?scope=all", "travail")
+    page.locator("[data-role='new-task']").click()
+    form = page.locator("[data-role='new-task-form']")
+    where = form.locator("[data-role='new-task-project']")
+    expect(where).to_have_value("")  # aucun projet choisi d'avance
+    form.locator("[data-role='new-task-title']").fill("Écrite pour le voisin")
+    form.locator("[data-role='new-task-acceptance']").fill("elle est chez lui")
+    form.locator("[data-role='new-task-submit']").click()
+    expect(form.locator(".action-status")).to_have_text("Choisis d’abord le projet.")
+    expect(where).to_be_focused()
+
+    where.select_option(value="voisin-p35")
+    form.locator("[data-role='new-task-submit']").click()
+    done = page.locator("[data-role='new-task-done']")
+    expect(done).to_contain_text("Écrite pour le voisin")
+    expect(done).to_contain_text("voisin-p35")
+    assert {t["id"] for t in _tasks(srv)} == before, "rien n'est écrit dans un autre projet"
+    done.locator("[data-role='open-created']").click()
+    expect(page.locator("#inspector-body")).to_contain_text("Écrite pour le voisin")
+
+
 def test_nouvelle_tache_ouverte_sur_le_projet_regarde(page_p35: tuple[Page, dict[str, Any]]) -> None:
     """Lot 1 : un projet enrôlé autre que le projet servi n'est plus en
     lecture seule — « Nouvelle tâche » y ouvre son formulaire."""
     page, srv = page_p35
-    _open(page, srv, "?scope=all", "travail")
-    button = page.locator("[data-role='new-task']")
-    button.wait_for(timeout=APPEAR_MS)
-    assert button.is_disabled()
-    assert "Choisis un projet" in page.locator("[data-role='new-task-reason']").inner_text()
-
     _open(page, srv, "?project=voisin-p35", "travail")
     button = page.locator("[data-role='new-task']")
     button.wait_for(timeout=APPEAR_MS)
@@ -302,10 +320,21 @@ def _notice(page: Page, words: str) -> None:
     )
 
 
+def test_sur_telephone_chaque_projet_garde_son_etat_et_son_bouton_a_l_ecran(page_p35: tuple[Page, dict[str, Any]]) -> None:
+    page, srv = page_p35
+    page.set_viewport_size({"width": 390, "height": 844})
+    _open(page, srv, "?project=forge-p35", "configuration/projets")
+    row = page.locator("tr[data-slug='voisin-p35']")
+    row.wait_for(timeout=APPEAR_MS)
+    for part in (".rg-name", ".rg-path", ".badge", "[data-role='registry-remove']"):
+        box = row.locator(part).bounding_box()
+        assert box and box["x"] + box["width"] <= 390, part
+
+
 def test_entretenir_le_registre_ajouter_scanner_retirer_purger(page_p35: tuple[Page, dict[str, Any]]) -> None:
     page, srv = page_p35
     _open(page, srv, "?project=forge-p35", "configuration/projets")
-    table = page.locator("table[aria-label='Projets du registre']")
+    table = page.locator("table[aria-label='Tes projets']")
     table.wait_for(timeout=APPEAR_MS)
 
     # Le projet servi ne se retire pas d'ici.
@@ -315,7 +344,7 @@ def test_entretenir_le_registre_ajouter_scanner_retirer_purger(page_p35: tuple[P
     page.locator("[data-role='registry-open-add']").click()
     page.locator("[data-role='registry-add-path']").fill(str(srv["addable"]))
     page.locator("[data-role='registry-add-submit']").click()
-    _notice(page, "ajouté au registre")
+    _notice(page, "« a-ajouter » est dans la liste")
     assert "a-ajouter" in _registry(srv)
     page.locator("tr[data-slug='a-ajouter']").wait_for(timeout=APPEAR_MS)
 
@@ -328,7 +357,7 @@ def test_entretenir_le_registre_ajouter_scanner_retirer_purger(page_p35: tuple[P
     assert "a-scanner" not in _registry(srv)
     candidate.locator("[data-role='registry-scan-add']").click()
     page.wait_for_function(
-        "() => (document.querySelector(\"[data-role='registry-scan'] .action-status\")?.textContent || '').includes('ajouté')"
+        "() => (document.querySelector(\"[data-role='registry-scan'] .action-status\")?.textContent || '').includes('est dans la liste')"
     )
     page.locator("tr[data-slug='a-scanner']").wait_for(timeout=APPEAR_MS)
     assert "a-scanner" in _registry(srv)
@@ -338,7 +367,7 @@ def test_entretenir_le_registre_ajouter_scanner_retirer_purger(page_p35: tuple[P
     # (P57, couvert par test_workspace_overlays_p55_p57_p59).
     page.locator("tr[data-slug='a-retirer'] [data-role='registry-remove']").click()
     page.wait_for_function(
-        "() => (document.querySelector('#toast .toast-msg')?.textContent || '').includes('retiré du registre')"
+        "() => (document.querySelector('#toast .toast-msg')?.textContent || '').includes('n’est plus dans la liste')"
     )
     page.wait_for_function("() => !document.querySelector(\"tr[data-slug='a-retirer']\")")
     assert "a-retirer" not in _registry(srv)
@@ -351,10 +380,8 @@ def test_entretenir_le_registre_ajouter_scanner_retirer_purger(page_p35: tuple[P
     page.locator("tr[data-slug='disparu'] [data-role='registry-remove']").click()
     confirm = page.locator("[data-role='registry-remove-confirm'][data-slug='disparu']")
     confirm.wait_for(timeout=APPEAR_MS)
-    page.wait_for_function(
-        "() => (document.querySelector(\"[data-role='registry-remove-confirm'] .action-status\")?.textContent || '')"
-        ".includes('reste sur le disque')"
-    )
+    expect(confirm.locator("[data-role='registry-remove-yes']")).to_be_enabled()
+    expect(confirm).to_contain_text("ne touche jamais à son dossier")
     assert page.locator("#toast .toast-card").count() == 0, "un geste à confirmer n'a pas de toast"
     assert _low_contrast(page, "[data-role='registry-remove-confirm']") == []
     _capture(page, "p35-registre-retirer-confirmation-clair")
@@ -377,6 +404,6 @@ def test_entretenir_le_registre_ajouter_scanner_retirer_purger(page_p35: tuple[P
     _capture(page, "p35-registre-purger-apercu-sombre")
     _set_theme(page, "light")
     prune.locator("[data-role='registry-prune-confirm']").click()
-    _notice(page, "1 entrée retirée")
+    _notice(page, "1 projet retiré de la liste")
     assert _registry(srv) == ["forge-p35", "voisin-p35", "a-ajouter", "a-scanner"]
     assert srv["forge"].is_dir() and srv["other"].is_dir()

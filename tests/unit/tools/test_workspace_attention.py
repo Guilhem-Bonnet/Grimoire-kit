@@ -345,6 +345,9 @@ class TestUnreadableProject:
         rows = {p["slug"]: p for p in view["projects"]}
         assert set(rows) == {"projet-a", "projet-b", "projet-c", "projet-d"}
         assert rows["projet-c"]["state"] == rows["projet-d"]["state"] == "unreadable"
+        # Un dossier disparu et une liste illisible n'appellent pas le même geste.
+        assert (rows["projet-c"]["missing"], rows["projet-d"]["missing"]) == (True, False)
+        assert (gamma[0]["ref"]["missing"], delta[0]["ref"].get("missing", False)) == (True, False)
         assert view["summary"] == {"projects": 4, "readable": 2}
         repair = next(s for s in view["sections"] if s["id"] == "repair")
         assert {i["project"]["slug"] for i in repair["items"] if i["kind"] == wa.UNREADABLE} == {

@@ -14,13 +14,17 @@
 .pl-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-min); }
 .pl-badges { display: flex; flex-wrap: wrap; gap: 6px; }
 .pl-fleet .tbl { table-layout: fixed; }
-.pl-c-waiting { width: 34%; }
-.pl-c-grimoire { width: 190px; }
-.pl-c-sessions { width: 100px; }
-.pl-c-sign { width: 120px; }
-/* Actions de ligne (P56) puis ouverture : trois boutons de 28 px, 36 px au doigt. */
+.pl-c-waiting { width: 30%; }
+.pl-c-grimoire { width: 170px; }
+.pl-c-sessions { width: 90px; }
+.pl-c-sign { width: 100px; }
+/* Menu « … » puis ouverture ; à la souris, les détails techniques ajoutent les trois actions directes. */
 .pl-c-open { width: 160px; }
-@media (hover: none), (pointer: coarse) { .pl-c-open { width: 168px; } }
+:root[data-technical="on"] .pl-c-open { width: 192px; }
+@media (hover: none), (pointer: coarse) {
+  .pl-fleet .row-act { display: none; }
+  :root[data-technical="on"] .pl-c-open { width: 160px; }
+}
 .pl-none { margin: 0; }
 @container canvas (max-width: 720px) {
   .pl-sheet, .pl-wrap, .pl-fleet { padding: var(--sp-3); }
@@ -28,10 +32,11 @@
 .pl-section h3 { font-size: var(--t-m); font-weight: 500; margin: 0 0 var(--sp-2); color: var(--ink); }
 .pl-cards { display: none; flex-direction: column; gap: var(--sp-2); }
 .pl-card { border: 1px solid var(--line); border-radius: var(--r-l); background: var(--card); box-shadow: var(--shadow); padding: var(--sp-3) var(--sp-4); cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
-.pl-card-row { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
+.pl-card-row { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); }
+.pl-card-row > :first-child { min-width: 0; }
+.pl-card > :is(.badge, .btn) { align-self: flex-start; }
 .pl-open-cell { width: 1%; white-space: nowrap; text-align: right; }
 .pl-open-cell > .row-actions { margin-right: 4px; vertical-align: middle; }
-.pl-card > .row-actions { align-self: flex-end; }
 @container canvas (max-width: 760px) {
   .pl-desktop { display: none; }
   .pl-cards { display: flex; }

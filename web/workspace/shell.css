@@ -2583,6 +2583,11 @@ body[data-active-space] .panel-head {
     max-width: none;
   }
 
+  /* Posé à même la toile, sans page autour : il garde sa marge. */
+  #canvas > .empty {
+    margin-inline: var(--sp-3);
+  }
+
   /* Un tableau plus large que l'écran défile dans sa propre boîte : c'est
      lui qui défile, pas la toile ni la page. */
   #canvas table {

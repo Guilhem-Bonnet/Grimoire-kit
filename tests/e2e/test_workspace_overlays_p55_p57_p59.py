@@ -321,20 +321,20 @@ def test_p55_les_menus_sont_des_popovers_qui_rendent_le_focus(page: Page, served
 
 
 def test_p55_les_infobulles_sont_des_popovers_et_echap_les_ferme(page: Page, served_lotb: dict[str, Any]) -> None:
-    _open(page, served_lotb, "?scope=all#flotte")
-    anchor = page.locator(".pl-fleet th[data-term='projet']")
+    _travail(page, served_lotb)
+    anchor = page.locator("#canvas [data-term='porte-de-preuve']").first
     anchor.wait_for(timeout=30_000)
     anchor.focus()
-    tip = page.locator(".tip[data-term='projet']")
+    tip = page.locator(".tip[data-term='porte-de-preuve']")
     tip.wait_for()
     assert tip.get_attribute("popover") == "manual"
     assert tip.get_attribute("role") == "tooltip"
     assert tip.evaluate("(n) => n.matches(':popover-open')") is True
     # La bulle ne prend pas le focus : il reste sur le terme.
-    assert page.evaluate("() => document.activeElement.dataset.term") == "projet"
+    assert page.evaluate("() => document.activeElement.dataset.term") == "porte-de-preuve"
     page.keyboard.press("Escape")
     assert page.locator(".tip").count() == 0
-    assert page.evaluate("() => document.activeElement.dataset.term") == "projet"
+    assert page.evaluate("() => document.activeElement.dataset.term") == "porte-de-preuve"
 
 
 def test_p55_sans_popover_api_le_menu_s_ouvre_et_se_ferme_au_bouton(browser: Browser, served_lotb: dict[str, Any]) -> None:
@@ -421,11 +421,11 @@ def test_p57_retirer_un_projet_du_registre_s_annule(page: Page, served_lotb: dic
     remove = row.locator("[data-role='registry-remove']")
     assert remove.inner_text().strip() == "Retirer", "un geste réversible n'annonce pas de second temps"
     remove.click()
-    _toast_says(page, "« calme-lotb » retiré du registre")
+    _toast_says(page, "« calme-lotb » n’est plus dans la liste")
     assert "calme-lotb" not in _registry(served_lotb)
     assert page.locator("[data-role='registry-remove-confirm']").count() == 0
 
-    _undo_and_wait(page, "de nouveau au registre")
+    _undo_and_wait(page, "de nouveau dans la liste")
     assert "calme-lotb" in _registry(served_lotb)
     page.locator("tr[data-slug='calme-lotb']").wait_for(timeout=30_000)
 
@@ -437,12 +437,13 @@ def test_p57_retirer_de_la_flotte_s_annule(page: Page, served_lotb: dict[str, An
     # Le projet servi ne se retire pas d'ici.
     assert page.locator(".pl-fleet tbody tr[data-project='forge-lotb'] .row-act[data-action='remove']").count() == 0
     row.hover()
-    row.locator(".row-act[data-action='remove']").click()
-    _toast_says(page, "« voisin-lotb » retiré du registre")
+    row.locator("[data-role='row-more']").click()
+    row.locator(".more-item[data-action='remove']").click()
+    _toast_says(page, "« voisin-lotb » n’est plus dans la liste")
     assert "voisin-lotb" not in _registry(served_lotb)
     page.wait_for_function("() => !document.querySelector(\".pl-fleet tbody tr[data-project='voisin-lotb']\")")
 
-    _undo_and_wait(page, "de nouveau au registre")
+    _undo_and_wait(page, "de nouveau dans la liste")
     assert "voisin-lotb" in _registry(served_lotb)
     page.locator(".pl-fleet tbody tr[data-project='voisin-lotb']").wait_for(timeout=30_000)
 
@@ -535,10 +536,10 @@ def test_p57_le_toast_tient_4_5_pour_1_dans_les_deux_themes(browser: Browser, se
         shot = context.new_page()
         _open(shot, served_lotb, "?project=forge-lotb#configuration/projets")
         shot.locator("tr[data-slug='calme-lotb'] [data-role='registry-remove']").click()
-        _toast_says(shot, "retiré du registre")
+        _toast_says(shot, "n’est plus dans la liste")
         ratios = shot.evaluate(_TOAST_CONTRAST_JS)
         assert len(ratios) == 2 and min(ratios) >= 4.5, ratios
-        _undo_and_wait(shot, "de nouveau au registre")
+        _undo_and_wait(shot, "de nouveau dans la liste")
         ratios = shot.evaluate(_TOAST_CONTRAST_JS)
         assert ratios and min(ratios) >= 4.5, ratios
         assert "calme-lotb" in _registry(served_lotb)
@@ -717,10 +718,10 @@ def test_captures_palette_menu_toast_et_largeurs(browser: Browser, served_lotb: 
             # Un geste réversible, puis son annulation, pour laisser la tâche prête.
             _open(shot, served_lotb, "?project=forge-lotb#configuration/projets")
             shot.locator("tr[data-slug='calme-lotb'] [data-role='registry-remove']").click()
-            _toast_says(shot, "retiré du registre")
+            _toast_says(shot, "n’est plus dans la liste")
             shot.mouse.move(5, 450)
             shot.screenshot(path=str(out / f"p57-toast-annuler-{word}.png"))
-            _undo_and_wait(shot, "de nouveau au registre")
+            _undo_and_wait(shot, "de nouveau dans la liste")
             for width in (1440, 1024, 768):
                 shot.set_viewport_size({"width": width, "height": 900})
                 _travail(shot, served_lotb)

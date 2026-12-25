@@ -24,7 +24,6 @@ from grimoire.tools import memory_setup
 from grimoire.tools.ext_manager import ExtensionError, InstallResult
 from grimoire.tools.project_setup import execute_setup_plan, needs_catalogue, read_setup_run
 
-
 #: Le vrai contrôle : ``conftest.py`` le remplace par « pas de Docker » dans chaque test.
 _DOCKER_ANSWERS = memory_setup.docker_daemon_reachable
 

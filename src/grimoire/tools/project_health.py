@@ -800,7 +800,7 @@ def _fleet_entry(entry: dict[str, str]) -> dict[str, Any]:
     # (`project_registry.load_registry`) et `is_grimoire_managed` sait déjà
     # dire si un projet est initialisé Grimoire ou seulement un dépôt git
     # nu — cette route n'exposait ni l'un ni l'autre. La Flotte du cockpit
-    # (`piloter.js::renderFleet`/`watchReasons`) les lit sur `r.entry`
+    # (`flotte.js::fleetPage`) les lit sur `row.entry`
     # (`entry.name || entry.slug`, `entry.managed`) et n'a plus d'autre appel
     # pour aller les chercher depuis que `loadFleet` ne fait plus qu'UN appel
     # à `/api/fleet`. Défaut sur `slug` si le registre ne portait pas de nom

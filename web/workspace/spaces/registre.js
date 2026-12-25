@@ -21,7 +21,7 @@
 
 import { actionStatus, badge, failureText, icon, listNav, monogram, setActionStatus, spaceHead, undoToast } from '../shell.js';
 
-const FOLDER_NOTE = 'Retirer ne touche pas au dossier, seulement au registre du cockpit.';
+const FOLDER_NOTE = 'Retirer un projet de la liste ne touche jamais à son dossier.';
 
 /** Ce qui survit à un redessin : le panneau ouvert et le dernier retour. */
 const view = { panel: '', notice: null, removing: '' };
@@ -55,29 +55,29 @@ function formula(command) {
 const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 
 function stateBadge(project, home) {
-  if (project.slug === home) return badge('servi par ce cockpit', 'acc');
-  if (!project.exists) return badge('dossier absent', 'warn');
-  return project.is_grimoire ? badge('présent', 'ok') : badge('sans marqueur', '');
+  if (project.slug === home) return badge('ouvert ici', 'acc');
+  if (!project.exists) return badge('dossier introuvable', 'bad');
+  return project.is_grimoire ? badge('prêt', 'ok') : badge('Grimoire pas installé', '');
 }
 
 // ── Panneaux : ajouter, scanner, purger ─────────────────────────────────────
 
 function addPanel(ctx, reload) {
-  const card = el('section', 'rg-card', null, { 'data-role': 'registry-add', 'aria-label': 'Ajouter un projet existant' });
+  const card = el('section', 'rg-card', null, { 'data-role': 'registry-add', 'aria-label': 'Ajouter un dossier' });
   const input = el('input', null, null, { type: 'text', 'aria-label': 'Chemin du dossier', placeholder: '~/chemin/du/projet', 'data-role': 'registry-add-path' });
-  const go = button('Ajouter au registre', { pri: true, role: 'registry-add-submit' });
+  const go = button('Ajouter', { pri: true, role: 'registry-add-submit' });
   const cancel = button('Fermer');
   const status = actionStatus();
   cancel.addEventListener('click', () => { view.panel = ''; reload(); });
   go.addEventListener('click', async () => {
-    if (!input.value.trim()) { setActionStatus(status, 'Refusé : écris le chemin d’un dossier.', 'bad'); input.focus(); return; }
+    if (!input.value.trim()) { setActionStatus(status, 'Écris d’abord où est le dossier.', 'bad'); input.focus(); return; }
     go.disabled = true;
     setActionStatus(status, 'Ajout…');
     ctx.dock.echo(`grimoire cockpit add ${input.value.trim()}`);
     try {
       const done = await ctx.api.registryAdd(input.value.trim());
       view.panel = '';
-      view.notice = { tone: 'ok', text: done.already ? `${done.path} était déjà au registre (${done.slug}).` : `${done.path} ajouté au registre (${done.slug}).` };
+      view.notice = { tone: 'ok', text: `« ${folderName(done.path)} » ${done.already ? 'était déjà' : 'est'} dans la liste.` };
       reload();
     } catch (error) {
       go.disabled = false;
@@ -86,17 +86,17 @@ function addPanel(ctx, reload) {
   });
   const line = el('div', 'rg-line');
   line.append(input, go, cancel);
-  card.append(el('h3', null, 'Ajouter un projet existant'),
-    el('p', 'rg-sub', 'Un dossier sous ton répertoire personnel ou à côté d’un projet déjà suivi. Rien n’est écrit dans le dossier.'),
+  card.append(el('h3', null, 'Ajouter un dossier'),
+    el('p', 'rg-sub', 'Un dossier de ton dossier personnel, ou à côté d’un de tes projets. Rien n’y est écrit.'),
     line, status);
   queueMicrotask(() => { if (input.isConnected) input.focus(); });
   return card;
 }
 
 function scanPanel(ctx, reload) {
-  const card = el('section', 'rg-card', null, { 'data-role': 'registry-scan', 'aria-label': 'Scanner un dossier' });
-  const input = el('input', null, null, { type: 'text', 'aria-label': 'Dossier à scanner', placeholder: '~/Projets', 'data-role': 'registry-scan-root' });
-  const go = button('Scanner', { pri: true, iconName: 'search', role: 'registry-scan-submit' });
+  const card = el('section', 'rg-card', null, { 'data-role': 'registry-scan', 'aria-label': 'Chercher dans un dossier' });
+  const input = el('input', null, null, { type: 'text', 'aria-label': 'Dossier où chercher', placeholder: '~/Projets', 'data-role': 'registry-scan-root' });
+  const go = button('Chercher', { pri: true, iconName: 'search', role: 'registry-scan-submit' });
   const cancel = button('Fermer');
   const status = actionStatus();
   const results = el('ul', 'rg-list', null, { 'data-role': 'registry-scan-results' });
@@ -108,7 +108,7 @@ function scanPanel(ctx, reload) {
       item.dataset.path = candidate.path;
       item.append(el('span', 'rg-name', candidate.name), el('span', 'rg-path', candidate.path, { title: candidate.path }));
       if (candidate.registered) {
-        item.append(badge('déjà au registre', ''));
+        item.append(badge('déjà dans la liste', ''));
       } else {
         const add = button('Ajouter', { role: 'registry-scan-add' });
         add.addEventListener('click', async () => {
@@ -117,9 +117,9 @@ function scanPanel(ctx, reload) {
           try {
             await ctx.api.registryAdd(candidate.path);
             candidate.registered = true;
-            view.notice = { tone: 'ok', text: `${candidate.path} ajouté au registre.` };
+            view.notice = { tone: 'ok', text: `« ${candidate.name} » est dans la liste.` };
             drawResults(payload);
-            setActionStatus(status, `${candidate.name} ajouté au registre.`, 'ok');
+            setActionStatus(status, `« ${candidate.name} » est dans la liste.`, 'ok');
             reload({ keepPanel: true });
           } catch (error) {
             add.disabled = false;
@@ -133,7 +133,7 @@ function scanPanel(ctx, reload) {
   };
   go.addEventListener('click', async () => {
     go.disabled = true;
-    setActionStatus(status, 'Scan…');
+    setActionStatus(status, 'Je cherche…');
     ctx.dock.echo(`grimoire cockpit scan ${input.value.trim() || '~'}`);
     try {
       const payload = await ctx.api.registryScan(input.value.trim());
@@ -149,27 +149,27 @@ function scanPanel(ctx, reload) {
   });
   const line = el('div', 'rg-line');
   line.append(input, go, cancel);
-  card.append(el('h3', null, 'Scanner un dossier'),
-    el('p', 'rg-sub', 'Le scan propose, tu choisis : rien n’est ajouté sans ton clic.'),
+  card.append(el('h3', null, 'Chercher dans un dossier'),
+    el('p', 'rg-sub', 'Les projets trouvés s’affichent, tu choisis lesquels ajouter.'),
     line, status, results);
   queueMicrotask(() => { if (input.isConnected) input.focus(); });
   return card;
 }
 
 function prunePanel(ctx, reload) {
-  const card = el('section', 'rg-card', null, { 'data-role': 'registry-prune', 'aria-label': 'Purger le registre' });
+  const card = el('section', 'rg-card', null, { 'data-role': 'registry-prune', 'aria-label': 'Retirer les projets introuvables' });
   const stale = el('input', null, null, { type: 'checkbox', 'data-role': 'registry-prune-stale' });
   const check = el('label', 'rg-check');
-  check.append(stale, el('span', null, 'Inclure les dossiers présents sans marqueur Grimoire'));
+  check.append(stale, el('span', null, 'Aussi les dossiers où Grimoire n’est pas installé'));
   const list = el('ul', 'rg-list', null, { 'data-role': 'registry-prune-list' });
   const status = actionStatus();
   const actions = el('div', 'rg-line');
   let candidates = [];
-  const confirm = button('Retirer du registre', { pri: true, iconName: 'trash', role: 'registry-prune-confirm' });
+  const confirm = button('Retirer de la liste', { pri: true, iconName: 'trash', role: 'registry-prune-confirm' });
   const cancel = button('Annuler');
   cancel.addEventListener('click', () => { view.panel = ''; reload(); });
   const preview = async () => {
-    setActionStatus(status, 'Aperçu…');
+    setActionStatus(status, 'Lecture…');
     confirm.disabled = true;
     ctx.dock.echo(`grimoire cockpit prune --dry-run${stale.checked ? ' --stale' : ''}`);
     try {
@@ -181,11 +181,10 @@ function prunePanel(ctx, reload) {
         item.append(el('span', 'rg-name', c.name || c.slug), el('span', 'rg-path', c.path, { title: c.path }));
         return item;
       }));
-      confirm.querySelector('span').textContent = candidates.length ? `Retirer ${plural(candidates.length, 'entrée', 'entrées')} du registre` : 'Retirer du registre';
+      confirm.querySelector('span').textContent = candidates.length ? `Retirer ${plural(candidates.length, 'projet', 'projets')} de la liste` : 'Retirer de la liste';
       confirm.disabled = !candidates.length;
       setActionStatus(status, candidates.length
-        ? `Aperçu : ${plural(candidates.length, 'entrée', 'entrées')} sur ${payload.total} partirai${candidates.length > 1 ? 'ent' : 't'}. Rien n’est encore retiré. ${payload.note}`
-        : `Registre propre : aucune entrée à retirer sur ${payload.total}.`, candidates.length ? '' : 'ok');
+        ? 'Rien n’est encore retiré.' : 'Tous les dossiers sont là : rien à retirer.', candidates.length ? '' : 'ok');
     } catch (error) {
       setActionStatus(status, failureText(error), 'bad');
     }
@@ -198,7 +197,7 @@ function prunePanel(ctx, reload) {
     try {
       const done = await ctx.api.registryPrune({ confirm: true, stale: stale.checked, slugs: candidates.map((c) => c.slug) });
       view.panel = '';
-      view.notice = { tone: 'ok', text: `${plural(done.removed.length, 'entrée retirée', 'entrées retirées')} du registre, ${done.remaining} conservée${done.remaining > 1 ? 's' : ''}. ${done.note}` };
+      view.notice = { tone: 'ok', text: `${plural(done.removed.length, 'projet retiré', 'projets retirés')} de la liste. Aucun dossier n’a été touché.` };
       reload();
     } catch (error) {
       confirm.disabled = false;
@@ -206,8 +205,8 @@ function prunePanel(ctx, reload) {
     }
   });
   actions.append(confirm, cancel);
-  card.append(el('h3', null, 'Purger les entrées mortes'),
-    el('p', 'rg-sub', 'Retire du registre les projets dont le dossier a disparu. ' + FOLDER_NOTE),
+  card.append(el('h3', null, 'Retirer les projets introuvables'),
+    el('p', 'rg-sub', 'Ceux dont le dossier a été déplacé ou supprimé. ' + FOLDER_NOTE),
     check, status, list, actions);
   preview();
   return card;
@@ -238,8 +237,8 @@ export async function removeWithUndo(ctx, project, { onChange, onError } = {}) {
     return false;
   }
   if (onChange) await onChange();
-  undoToast(`« ${name} » retiré du registre. Le dossier reste sur le disque.`, {
-    undone: `« ${name} » est de nouveau au registre.`,
+  undoToast(`« ${name} » n’est plus dans la liste. Son dossier n’a pas bougé.`, {
+    undone: `« ${name} » est de nouveau dans la liste.`,
     undo: async () => {
       ctx.dock.echo(`grimoire cockpit add ${project.path}`);
       await ctx.api.registryAdd(project.path);
@@ -254,14 +253,14 @@ function confirmRow(ctx, project, colspan, reload) {
   const td = el('td', null, null, { colspan: String(colspan) });
   const card = el('div', 'rg-card');
   const status = actionStatus();
-  const yes = button('Retirer du registre', { pri: true, iconName: 'trash', role: 'registry-remove-yes' });
+  const yes = button('Retirer de la liste', { pri: true, iconName: 'trash', role: 'registry-remove-yes' });
   const no = button('Annuler');
   no.addEventListener('click', () => { view.removing = ''; reload(); });
   yes.disabled = true;
   ctx.api.registryRemove(project.slug, false).then((preview) => {
     if (ctx.signal.aborted) return;
     yes.disabled = false;
-    setActionStatus(status, preview.note);
+    setActionStatus(status, '');
   }, (error) => setActionStatus(status, failureText(error), 'bad'));
   yes.addEventListener('click', async () => {
     yes.disabled = true;
@@ -269,7 +268,7 @@ function confirmRow(ctx, project, colspan, reload) {
     try {
       const done = await ctx.api.registryRemove(project.slug, true);
       view.removing = '';
-      view.notice = { tone: 'ok', text: `« ${done.removed.name || done.removed.slug} » retiré du registre. ${done.note}` };
+      view.notice = { tone: 'ok', text: `« ${done.removed.name || done.removed.slug} » n’est plus dans la liste.` };
       reload();
     } catch (error) {
       yes.disabled = false;
@@ -278,8 +277,8 @@ function confirmRow(ctx, project, colspan, reload) {
   });
   const line = el('div', 'rg-line');
   line.append(yes, no);
-  card.append(el('h3', null, `Retirer « ${project.name || project.slug} » du registre ?`),
-    el('p', 'rg-sub', project.path), status, line);
+  card.append(el('h3', null, `Retirer « ${project.name || project.slug} » de la liste ?`),
+    el('p', 'rg-sub', FOLDER_NOTE), el('p', 'rg-path', project.path), status, line);
   td.append(card);
   tr.append(td);
   return tr;
@@ -287,9 +286,9 @@ function confirmRow(ctx, project, colspan, reload) {
 
 function projectsTable(ctx, data, home, reload) {
   const wrap = el('div', 'tbl-wrap');
-  const tbl = el('table', 'tbl', null, { 'aria-label': 'Projets du registre' });
+  const tbl = el('table', 'tbl', null, { 'aria-label': 'Tes projets' });
   const head = el('tr');
-  [['Projet', '24%'], ['Chemin', ''], ['État', '180px'], ['', '132px']].forEach(([label, width]) => {
+  [['Projet', '24%'], ['Dossier', ''], ['État', '180px'], ['', '132px']].forEach(([label, width]) => {
     const th = el('th', null, label, { scope: 'col' });
     if (width) th.style.width = width;
     head.append(th);
@@ -307,7 +306,7 @@ function projectsTable(ctx, data, home, reload) {
     const remove = button(restorableEntry(project) || project.slug === home ? 'Retirer' : 'Retirer…', { iconName: 'trash', role: 'registry-remove' });
     if (project.slug === home) {
       remove.disabled = true;
-      remove.title = 'C’est le projet que ce cockpit sert : il ne se retire pas d’ici.';
+      remove.title = 'C’est le projet ouvert ici : il ne se retire pas de la liste.';
     } else {
       remove.addEventListener('click', async () => {
         if (!restorableEntry(project)) { view.removing = project.slug; reload(); return; }
@@ -350,7 +349,7 @@ export async function mount(root, ctx) {
       data = await ctx.api.projects();
     } catch (error) {
       if (ctx.signal.aborted) return;
-      root.replaceChildren(ctx.empty('Registre injoignable', `L'API locale n'a pas répondu : ${error.message}`, 'grimoire cockpit list'));
+      root.replaceChildren(ctx.empty('Tes projets n’ont pas pu être lus.', failureText(error), 'grimoire cockpit list'));
       return;
     }
     if (ctx.signal.aborted) return;
@@ -358,13 +357,13 @@ export async function mount(root, ctx) {
     const dead = data.projects.filter((p) => !p.exists).length;
     const wrap = el('div', 'rg-wrap');
     const sub = data.projects.length
-      ? `${plural(data.projects.length, 'projet suivi', 'projets suivis')} par ce cockpit · ${dead ? plural(dead, 'entrée morte', 'entrées mortes') : 'aucune entrée morte'}`
-      : 'Le registre est vide.';
+      ? `${plural(data.projects.length, 'projet', 'projets')}.${dead ? ` ${plural(dead, 'introuvable', 'introuvables')}.` : ''}`
+      : 'Aucun projet pour l’instant.';
     wrap.append(spaceHead('Projets', sub, formula('grimoire cockpit list')));
     const bar = el('div', 'rg-bar');
-    const scan = button('Scanner un dossier…', { iconName: 'search', role: 'registry-open-scan' });
-    const add = button('Ajouter un projet existant…', { iconName: 'plus', role: 'registry-open-add' });
-    const prune = button('Purger les entrées mortes…', { iconName: 'trash', role: 'registry-open-prune' });
+    const scan = button('Chercher dans un dossier…', { iconName: 'search', role: 'registry-open-scan' });
+    const add = button('Ajouter un dossier…', { iconName: 'plus', role: 'registry-open-add' });
+    const prune = button('Retirer les projets introuvables…', { iconName: 'trash', role: 'registry-open-prune' });
     for (const [node, id] of [[scan, 'scan'], [add, 'add'], [prune, 'prune']]) {
       node.setAttribute('aria-expanded', String(view.panel === id));
       node.addEventListener('click', () => { view.panel = view.panel === id ? '' : id; view.notice = null; draw(); });
@@ -382,7 +381,7 @@ export async function mount(root, ctx) {
       wrap.append(existing || panels[view.panel](ctx, draw));
     }
     if (data.projects.length) wrap.append(projectsTable(ctx, data, home, draw));
-    else wrap.append(ctx.empty('Aucun projet suivi', 'Ajoute un projet existant ou scanne un dossier pour peupler le registre.', 'grimoire cockpit add <chemin>'));
+    else wrap.append(ctx.empty('Aucun projet pour l’instant.', 'Ajoute un dossier que tu as déjà, ou cherche dans un dossier.', 'grimoire cockpit add <chemin>'));
     root.replaceChildren(wrap);
     ctx.dock.echo('grimoire cockpit list');
   };

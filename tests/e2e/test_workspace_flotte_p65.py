@@ -1,22 +1,22 @@
 # ruff: noqa: F811
-"""La Flotte conforme à la maquette Douce (P65), dans un vrai navigateur.
+"""La page Projets en vue « Tous les projets », dans un vrai navigateur.
 
 Le cockpit est ouvert sur « Atelier Nord » (voir ``test_workspace_a_traiter_p32``) ;
 le registre porte trois autres projets : « Studio Pixel » (une tâche bloquée),
-« Calme » (rien n'y attend) et « Banc d'essai » (dossier disparu : illisible).
+« Calme » (rien n'y attend) et « Banc d'essai » (dossier disparu).
 Le retard de kit de « Studio Pixel » est posé en interceptant ``/api/fleet`` —
 aucun projet frais n'est en retard, et c'est la forme de la réponse qu'on
 éprouve ici, pas le calcul du retard (``test_project_health``).
 
 Ce que chaque test prouve :
 
-- l'en-tête : titre de 32 px, sous-ligne de comptes réels, formule
-  ``grimoire cockpit list`` ;
-- la table : projet + chemin, badges d'attention lus sur l'API d'attention, kit
-  et écart, sessions, dernier signe, ouverture de la fiche ;
-- les segments Tous / Demandent une action / Kit en retard et le filtre texte ;
-- aucune sélection multiple ni action groupée : elles n'existent pas encore ;
-- le tableau reste lisible à 390 px sans défilement horizontal.
+- par défaut, l'essentiel en mots simples : qui attend quelque chose de toi, où
+  en est Grimoire, et rien d'autre ;
+- un dossier disparu se dit comme tel, ne s'ouvre pas et se retire ;
+- avec les détails techniques : chemin, version et écart, sessions, dernier
+  signe, commande, segments et recherche ;
+- un filtre en service reste visible, même sans les détails techniques ;
+- la page reste lisible à 390 px sans défilement horizontal.
 
 Avec ``GRIMOIRE_E2E_CAPTURES=<dossier>``, le dernier test écrit les captures
 (clair, 1440x900 en portée « Tous les projets », et 390 px) ; sans la variable
@@ -32,8 +32,9 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Browser, Page
+from playwright.sync_api import Browser, Locator, Page, expect
 
+from .details_techniques import avec_details_techniques
 from .test_workspace_a_traiter_p32 import (  # noqa: F401  (fixture de session partagée)
     CALM,
     HOME_NAME,
@@ -58,7 +59,9 @@ def _late_kit(route) -> None:  # type: ignore[no-untyped-def]
     route.fulfill(response=response, body=json.dumps(payload))
 
 
-def _open(page: Page, served: dict[str, str]) -> None:
+def _open(page: Page, served: dict[str, str], *, technique: bool = False) -> None:
+    if technique:
+        avec_details_techniques(page)
     page.route("**/api/fleet*", _late_kit)
     page.goto(f"{served['url']}/workspace/index.html?scope=all#flotte", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
@@ -74,6 +77,10 @@ def page(browser: Browser) -> Iterator[Page]:
         yield shot
     finally:
         context.close()
+
+
+def _row(page: Page, name: str) -> Locator:
+    return page.locator(".pl-fleet .tbl tbody tr", has=page.locator(".pl-name", has_text=name))
 
 
 def _names(page: Page) -> list[str]:
@@ -98,61 +105,83 @@ def _settled_names(page: Page, expected: list[str]) -> list[str]:
     return _names(page)
 
 
-def test_en_tete_titre_comptes_reels_et_formule(page: Page, served_inbox: dict[str, str]) -> None:
+def test_l_essentiel_en_mots_simples(page: Page, served_inbox: dict[str, str]) -> None:
     _open(page, served_inbox)
     title = page.locator(".pl-fleet .space-title")
     assert title.inner_text() == "Projets"
     assert title.evaluate("e => getComputedStyle(e).fontSize") == "32px"
-    sub = page.locator(".pl-fleet .space-sub").inner_text()
-    # Quatre projets au registre ; trois demandent une action (Atelier Nord, Studio Pixel, Banc d'essai).
-    assert sub.startswith("4 projets suivis")
-    assert "3 demandent une action" in sub
-    assert page.locator(".pl-fleet .pl-formula").inner_text().replace("\n", "").strip() == "›grimoire cockpit list"
-    # Les gestes existants restent là.
-    assert page.get_by_role("button", name="Nouveau projet").is_visible()
-    assert page.get_by_role("button", name="Rafraîchir les projets").is_visible()
+    # Atelier Nord, Studio Pixel et le dossier disparu.
+    expect(page.locator(".pl-fleet .space-sub")).to_have_text("4 projets. 3 attendent quelque chose de toi.", use_inner_text=True)
+    expect(page.get_by_role("button", name="Nouveau projet")).to_be_visible()
 
-
-def test_la_table_porte_projet_chemin_attention_kit_sessions_dernier_signe(page: Page, served_inbox: dict[str, str]) -> None:
-    _open(page, served_inbox)
-    heads = page.locator(".pl-fleet .tbl thead th").all_inner_texts()
-    assert [h.strip() for h in heads[:5]] == ["Projet", "Attention", "Kit", "Sessions", "Dernier signe"]
+    heads = [head for head in page.locator(".pl-fleet .tbl thead th").all() if head.is_visible()]
+    assert [head.inner_text().strip() for head in heads] == ["Projet", "À faire de ton côté", "Grimoire", ""]
     assert sorted(_names(page)) == sorted([HOME_NAME, STUDIO, CALM, MISSING])
+    for technique in (".pl-refresh", ".pl-formula", ".pl-viewseg", ".pl-filterbar"):
+        expect(page.locator(f".pl-fleet {technique}")).to_be_hidden()
 
-    home = page.locator(".pl-fleet .tbl tbody tr", has=page.locator(".pl-name", has_text=HOME_NAME))
-    assert home.locator(".pl-path").inner_text().endswith(HOME_NAME)
+    home = _row(page, HOME_NAME)
+    expect(home.locator(".pl-path")).to_be_hidden()
     badges = home.locator("td").nth(1).locator(".badge").all_inner_texts()
     assert any("tâche bloquée" in b for b in badges)
     assert any("proposition" in b for b in badges)
     assert any("question" in b for b in badges)
-    # Aucun emoji : les ouvertures sont des symboles du sprite.
-    assert home.locator(".pl-open use").get_attribute("href").startswith("icons.svg#")
+    assert home.locator(".pl-open use").get_attribute("href").startswith("icons.svg#"), "aucun emoji : un symbole du sprite"
+    home.hover()
+    home.locator("[data-role='row-more']").click()
+    expect(home.locator(".more-item", has_text=f"Voir le Travail de {HOME_NAME}")).to_be_visible()
+    page.keyboard.press("Escape")
+    assert _row(page, STUDIO).locator("td").nth(2).inner_text().strip() == "mise à jour disponible"
+    assert _row(page, CALM).locator("td").nth(1).inner_text().strip() == "rien"
+    assert _row(page, CALM).locator("td").nth(2).inner_text().strip() == "à jour"
 
-    studio = page.locator(".pl-fleet .tbl tbody tr", has=page.locator(".pl-name", has_text=STUDIO))
-    kit = studio.locator("td").nth(2).inner_text()
-    assert "3.62.0" in kit and f"{BEHIND} fichiers d’écart" in kit
 
-    calm = page.locator(".pl-fleet .tbl tbody tr", has=page.locator(".pl-name", has_text=CALM))
-    assert "—" in calm.locator("td").nth(1).inner_text()
-
-
-def test_les_segments_et_le_filtre_texte_reduisent_la_table(page: Page, served_inbox: dict[str, str]) -> None:
+def test_un_dossier_disparu_ne_s_ouvre_pas_et_se_retire(page: Page, served_inbox: dict[str, str]) -> None:
     _open(page, served_inbox)
+    missing = _row(page, MISSING)
+    expect(missing).to_contain_text("dossier introuvable")
+    expect(missing.locator(".pl-path")).to_be_visible()  # où il était : le seul moyen de le retrouver
+    expect(missing.locator(".pl-open")).to_have_count(0)
+    missing.locator(".pl-name").click()
+    assert "scope=all" in page.url, "rien à ouvrir"
+    # Le retrait ne s'annule pas (le dossier n'est plus là) : il mène à la confirmation, qu'on n'accepte pas ici.
+    missing.get_by_role("button", name="Retirer de la liste").click()
+    expect(page.locator("[data-role='registry-remove-confirm']")).to_contain_text(MISSING)
+
+
+def test_les_details_techniques_ajoutent_chemin_version_sessions_et_dernier_signe(page: Page, served_inbox: dict[str, str]) -> None:
+    _open(page, served_inbox, technique=True)
+    heads = page.locator(".pl-fleet .tbl thead th").all_inner_texts()
+    assert [h.strip() for h in heads[:5]] == ["Projet", "À faire de ton côté", "Grimoire", "Sessions", "Dernier signe"]
+    assert _row(page, HOME_NAME).locator(".pl-path").inner_text().endswith(HOME_NAME)
+    kit = _row(page, STUDIO).locator("td").nth(2).inner_text()
+    assert "3.62.0" in kit and f"{BEHIND} fichiers d’écart" in kit
+    assert page.locator(".pl-fleet .pl-formula").inner_text().replace("\n", "").strip() == "›grimoire cockpit list"
+    expect(page.get_by_role("button", name="Rafraîchir les projets")).to_be_visible()
+
+
+def test_les_segments_et_la_recherche_reduisent_la_table(page: Page, served_inbox: dict[str, str]) -> None:
+    _open(page, served_inbox, technique=True)
     seg = page.locator(".pl-fleet .pl-filterbar .seg")
     assert [b.get_attribute("aria-pressed") for b in seg.locator("button").all()] == ["true", "false", "false"]
 
-    seg.get_by_role("button", name="Kit en retard").click()
+    seg.get_by_role("button", name="Mise à jour disponible").click()
     assert _settled_names(page, [STUDIO]) == [STUDIO]
-    seg.get_by_role("button", name="Demandent une action").click()
+    seg.get_by_role("button", name="À faire de ton côté").click()
     assert sorted(_settled_names(page, [HOME_NAME, STUDIO, MISSING])) == sorted([HOME_NAME, STUDIO, MISSING])
     seg.get_by_role("button", name="Tous").click()
     assert len(_settled_names(page, [HOME_NAME, STUDIO, CALM, MISSING])) == 4
 
-    page.get_by_label("Filtrer les projets").fill("calme")
+    page.get_by_label("Chercher un projet").fill("calme")
     assert _settled_names(page, [CALM]) == [CALM]
-    page.get_by_label("Filtrer les projets").fill("zzz-introuvable")
+    # Sans les détails techniques, la recherche en cours reste là : une liste raccourcie doit pouvoir s'expliquer.
+    page.evaluate("() => { document.documentElement.dataset.technical = 'off'; }")
+    expect(page.locator(".pl-fleet .pl-filterbar")).to_be_visible()
+    page.get_by_label("Chercher un projet").fill("zzz-introuvable")
     page.wait_for_selector(".pl-none", state="visible", timeout=30_000)
     page.wait_for_selector(".pl-fleet .tbl-wrap", state="hidden", timeout=30_000)
+    page.get_by_label("Chercher un projet").fill("")
+    expect(page.locator(".pl-fleet .pl-filterbar")).to_be_hidden()
 
 
 def test_ouvrir_une_ligne_change_la_portee_vers_le_projet(page: Page, served_inbox: dict[str, str]) -> None:
@@ -174,6 +203,28 @@ def test_pas_de_selection_multiple_ni_d_action_groupee(page: Page, served_inbox:
     assert "Aperçu groupé" not in text
 
 
+@pytest.mark.parametrize("technique", [False, True], ids=["simple", "technique"])
+@pytest.mark.parametrize("doigt", [False, True], ids=["souris", "doigt"])
+def test_les_boutons_de_la_ligne_ne_sont_pas_coupes_par_le_bord(
+    browser: Browser, served_inbox: dict[str, str], doigt: bool, technique: bool
+) -> None:
+    context = browser.new_context(viewport={"width": 1280, "height": 800}, reduced_motion="reduce", has_touch=doigt, is_mobile=doigt)
+    page = context.new_page()
+    try:
+        _open(page, served_inbox, technique=technique)
+        bord = page.locator(".pl-fleet .tbl-wrap").bounding_box()
+        boutons = [b for b in page.locator(".pl-fleet .pl-open-cell button").all() if b.is_visible()]
+        assert bord and len(boutons) > 4
+        directs = page.locator(".pl-fleet .pl-open-cell .row-act").first
+        assert directs.is_visible() is (technique and not doigt), "sinon, le menu « … » nomme seul les actions"
+        assert page.locator(".pl-fleet .tbl thead th").first.bounding_box()["width"] >= 150, "le nom du projet garde sa place"
+        for bouton in boutons:
+            box = bouton.bounding_box()
+            assert box and box["x"] + box["width"] <= bord["x"] + bord["width"] - 8, bouton.get_attribute("aria-label")
+    finally:
+        context.close()
+
+
 def test_a_390_px_la_flotte_tient_sans_defilement_horizontal(browser: Browser, served_inbox: dict[str, str]) -> None:
     context = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
     mobile = context.new_page()
@@ -184,6 +235,24 @@ def test_a_390_px_la_flotte_tient_sans_defilement_horizontal(browser: Browser, s
         mobile.wait_for_selector(".pl-fleet .pl-card", timeout=30_000)
         assert mobile.locator(".pl-fleet .pl-card").count() == 4
         assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        # Les actions, cachées tant qu'on ne survole pas, sont à côté du nom : aucun vide en bas de la carte.
+        card = mobile.locator(".pl-fleet .pl-card", has=mobile.locator(".pl-name", has_text=HOME_NAME))
+        name, actions = card.locator(".pl-name").bounding_box(), card.locator(".row-actions").bounding_box()
+        assert name and actions and abs((name["y"] + name["height"] / 2) - (actions["y"] + actions["height"] / 2)) < 8
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("page_", ["modeles", "blueprints"])
+def test_a_390_px_la_question_du_projet_ne_colle_pas_au_bord(browser: Browser, served_inbox: dict[str, str], page_: str) -> None:
+    context = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    mobile = context.new_page()
+    try:
+        mobile.goto(f"{served_inbox['url']}/workspace/index.html?scope=all#{page_}", wait_until="domcontentloaded")
+        question = mobile.locator("[data-role='project-question']")
+        question.wait_for(timeout=30_000)
+        box = question.bounding_box()
+        assert box and box["x"] >= 12 and box["x"] + box["width"] <= 390 - 12
     finally:
         context.close()
 

@@ -35,6 +35,15 @@ test('une mise à jour arrêtée, une session perdue, un projet en retard se com
   assert.equal(reasonWords({ kind: 'kit_behind', ref: { behind: 12 } }), '12 fichiers à mettre à jour');
 });
 
+test('un projet disparu ne se dit pas comme un projet illisible', () => {
+  const gone = { kind: 'unreadable', title: 'projet illisible', reason: 'dossier introuvable : /x', ref: { missing: true } };
+  assert.equal(titleWords(gone), 'Ce projet est introuvable');
+  assert.equal(reasonWords(gone), 'Son dossier a été déplacé ou supprimé.');
+  const mute = { ...gone, ref: { missing: false } };
+  assert.equal(titleWords(mute), 'Les tâches de ce projet n’ont pas pu être lues');
+  assert.equal(reasonWords(mute), 'Grimoire n’arrive pas à lire sa liste.');
+});
+
 test('le sous-titre compte ce qui attend la personne, sans classer', () => {
   const sections = (counts) => Object.entries(counts).map(([id, count]) => ({ id, count }));
   assert.equal(summaryWords(sections({ decide: 2, review: 1, unblock: 1, repair: 1, maintain: 3 })), '5 choses t’attendent · 3 sans urgence');

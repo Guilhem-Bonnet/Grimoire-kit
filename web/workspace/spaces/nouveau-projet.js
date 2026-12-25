@@ -208,11 +208,17 @@ function projectForm(ctx, { onCreated, onCancel }) {
   const status = actionStatus();
   const submit = el('button', { type: 'submit', class: 'btn pri', text: 'Créer le projet' });
 
-  let usual = '';
+  const home = el('span', { hidden: true, text: ' « ~ » est ton dossier personnel.' });
+
+  let usual = usualFolder([]);
   let chosen = false; // la personne a écrit son dossier : le nom ne le change plus
-  const proposeFolder = () => { if (!chosen && usual) folder.value = folderName(name.value) && usual + folderName(name.value); };
+  const explainHome = () => { home.hidden = !folder.value.startsWith('~'); };
+  const proposeFolder = () => {
+    if (!chosen) folder.value = folderName(name.value) && usual + folderName(name.value);
+    explainHome();
+  };
   name.addEventListener('input', proposeFolder);
-  folder.addEventListener('input', () => { chosen = folder.value !== ''; });
+  folder.addEventListener('input', () => { chosen = folder.value !== ''; explainHome(); });
   ctx.api.projects().then(({ projects = [] }) => { usual = usualFolder(openable(projects)); proposeFolder(); }, () => { /* elle l'écrit */ });
   const details = setupFields(ctx, choices, { prefill: false, askName: false });
 
@@ -238,7 +244,7 @@ function projectForm(ctx, { onCreated, onCancel }) {
   return el('form', { class: 'pl-new', novalidate: true, 'aria-label': 'Nouveau projet', on: { submit: create } },
     fieldRow('Comment s’appelle ton projet ?', name),
     fieldRow('Où le ranger sur cet ordinateur ?', folder),
-    el('p', { class: 'lbl', text: 'Le dossier est créé s’il n’existe pas. S’il existe déjà, rien n’y est supprimé.' }),
+    el('p', { class: 'lbl' }, 'Le dossier est créé s’il n’existe pas. S’il existe déjà, rien n’y est supprimé.', home),
     choices,
     el('div', { class: 'pl-new-actions' }, submit, el('button', { type: 'button', class: 'btn', text: 'Annuler', on: { click: onCancel } })),
     status);

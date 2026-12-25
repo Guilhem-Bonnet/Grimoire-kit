@@ -46,15 +46,14 @@ def test_piloter_atelier_rend_ci_status_inconnue_en_gris(workspace: Page) -> Non
 
 
 def test_piloter_cockpit_flotte_montre_un_tableau_de_projets(cockpit_workspace: Page) -> None:
-    """Portée « Tous les projets » : la table de la maquette Flotte (P65), sans
-    colonne CI (rien ne la mesure : elle ne disait qu'« inconnue ») ni valeur inventée."""
+    """Portée « Tous les projets » : un projet par ligne, sans valeur inventée."""
     workspace = cockpit_workspace
     open_scope_all(workspace)
     _goto(workspace, "piloter")
 
     workspace.locator(".tbl-wrap, .pl-cards").first.wait_for()
     body_text = workspace.locator("#canvas").inner_text().lower()
-    assert "demandent une action" in body_text
+    assert "à faire de ton côté" in body_text
     assert "undefined" not in body_text and "nan" not in body_text.split()
 
 

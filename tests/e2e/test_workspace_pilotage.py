@@ -256,7 +256,7 @@ def test_la_vue_globale_pause_un_projet_puis_la_machine_et_reprend(page_alpha: P
     assert not project_pause_path(clean["alpha"]).exists()
     beta.locator("button[data-gesture='resume']").click()
     _confirm(page, _key())
-    expect(beta.locator(".pi-row-state")).to_contain_text("Actif")
+    expect(beta.locator(".pi-row-state")).to_have_text("Rien ne s’y lance tout seul.")
 
     page.locator(f"{FLEET} .pi-machine button").click()
     dialog = page.locator("dialog.pi-dialog")

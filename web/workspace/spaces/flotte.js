@@ -51,7 +51,7 @@ export function fleetPage(ctx, rows, { viewSwitch, create, onSelect, onRefresh, 
 
   let waiting = null; // nul tant que la lecture n'a pas répondu
   let failed = false;
-  const itemsOf = ({ entry }) => (entry.exists && waiting?.get(entry.slug)) || [];
+  const itemsOf = ({ entry }) => waiting?.get(entry.slug) || [];
 
   const refresh = el('button', { type: 'button', class: 'btn pl-refresh tech-only', on: { click: () => { refresh.disabled = true; onRefresh(); } } },
     icon('refresh'), 'Rafraîchir les projets');
@@ -93,11 +93,14 @@ export function fleetPage(ctx, rows, { viewSwitch, create, onSelect, onRefresh, 
   const moreActions = (row) => {
     const { slug, path } = row.entry;
     const name = nameOf(row.entry);
-    return rowActions([
+    const actions = rowActions([
       { id: 'copy-path', label: `Copier le chemin de ${name}`, icon: 'copy', run: (button) => copyText(path, button) },
       { id: 'open-work', label: `Voir le Travail de ${name}`, icon: 'board', run: () => ctx.scope.set(slug, '#travail') },
       onRemove && slug !== home && { id: 'remove', label: `Retirer ${name} de la liste`, icon: 'cross', run: (button) => onRemove(row, button) },
     ].filter(Boolean), { label: `Plus d’actions pour ${name}` });
+    // Le menu « … » nomme les mêmes actions en toutes lettres : les raccourcis en icône vont avec les détails techniques.
+    for (const button of actions.querySelectorAll('.row-act')) button.classList.add('tech-only');
+    return actions;
   };
   // La ligne entière ouvre le projet, au clic comme à Entrée (`listNav`) ; un dossier disparu n'a rien à ouvrir.
   const opens = ({ entry }) => (entry.exists ? { tabindex: '0', 'data-project': entry.slug, on: { click: () => onSelect(entry.slug) } } : {});
@@ -130,11 +133,11 @@ export function fleetPage(ctx, rows, { viewSwitch, create, onSelect, onRefresh, 
   function card(row) {
     const { main, detail } = grimoireWords(row);
     return el('div', { class: 'pl-card', ...opens(row) },
-      ...nameCell(row),
+      el('div', { class: 'pl-card-row' }, el('div', {}, ...nameCell(row)), row.entry.exists && moreActions(row)),
       waitingCell(row),
       row.entry.exists && el('div', { class: 'lbl' }, `Grimoire : ${main}`,
         el('span', { class: 'tech-only', text: [detail && ` · ${detail}`, ` · ${relativeAge(row.health?.activity?.ageMinutes)}`].filter(Boolean).join('') })),
-      row.entry.exists ? moreActions(row) : onRemove && removal(row));
+      !row.entry.exists && onRemove && removal(row));
   }
 
   function paint() {
