@@ -7,6 +7,30 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [3.139.0] - 2026-12-25
+
+- fix(cockpit): le cockpit s'ouvre tout de suite. Il ne recalcule plus les données des anciennes pages au démarrage : `grimoire cockpit refresh` le fait quand tu le demandes. (#1533)
+- fix(cockpit): `grimoire start` annonce qu'il démarre le cockpit, et `cockpit list` signale les projets dont le dossier a disparu. (#1533)
+- feat(cockpit): une page « Dépenses » (dans Configuration) dit en clair combien de jetons ont été consommés aujourd'hui, par qui, et à combien cela reviendrait au tarif public (#1530)
+- feat(cockpit): depuis cette page, on fixe une limite par jour pour les agents lancés par Grimoire et on arrête tous les lancements automatiques d'un bouton ; la carte des budgets quitte « Fournisseurs » (#1530)
+- fix(hosts): un agent peut lire les gabarits d’environnement (suffixes `example`, `sample`, `template`, `dist`, `default`, `defaults`, `schema`) : ce sont des fichiers versionnés, sans secret. Les vrais fichiers et leurs variantes `.local` restent refusés, et `grimoire up` retire l’ancienne règle qui bloquait tout des réglages de Claude Code (#1512)
+- fix(tests): les tests qui installent un vrai projet choisissent leur mémoire ; ils ne démarrent plus Weaviate, Neo4j et Redis dans Docker et n'écrivent plus dans le Weaviate de la machine qui les lance (#1537)
+- perf(cockpit): le journal des traces est lu et gardé une seule fois, au lieu de deux. Mesuré sur un journal de 116 Mo (117 000 traces) : la mémoire gardée passe d'environ 485 Mo à 103 Mo, et le pic de 724 Mo à 121 Mo. Une ligne aux octets invalides est maintenant sautée au lieu de faire échouer la lecture. (#1534)
+- feat(cli): `grimoire update` met à jour l'outil, puis le projet du dossier où tu es, en quelques lignes en français (#1529)
+- feat(cli): `grimoire update --undo` revient à l'état d'avant, sans toucher à ta mémoire ni aux fichiers que tu as modifiés depuis (#1529)
+- feat(cli): la sauvegarde faite avant une mise à jour couvre aussi les réglages de tous tes assistants (Cursor, Codex, VS Code…) et ton `.gitignore` (#1529)
+- perf(memory): lire, compter ou afficher la mémoire ne charge plus le modèle de recherche : `memory list` prend 0,8 s et 100 Mo au lieu de 1,3 s et 265 Mo. Il se charge à la première recherche ou au premier souvenir écrit. (#1539)
+- fix(memory): un modèle de recherche qui ne se charge pas n'empêche plus de relire ses souvenirs ; la recherche, l'écriture et `grimoire memory status` en disent la raison. (#1539)
+- chore: un projet neuf ne reçoit plus onze protocoles de référence (`agent-base.md` n'y renvoie plus) ni les fichiers de mémoire que rien n'y chargeait ; `grimoire migrate` dit maintenant quand il retire un fichier au lieu de le régénérer (#1527)
+- chore: `grimoire debugger` (alias `dbg`) est retiré : ses verdicts décrivaient l'atelier du kit, pas ton projet (#1527)
+- chore: l'aide de `grimoire` ne montre plus `gates` ni `ceremony budget`, réservées au développement du kit, ni le groupe `plugins`, qui marche toujours (#1527)
+- feat(cockpit): on peut appeler l'assistant comme au téléphone : « Parler » t'écoute, écrit ce qu'il a compris, l'envoie après trois secondes et te répond à voix haute ; « Attends » garde le texte pour le corriger, « Raccrocher » revient à l'écrit, et un accord se donne toujours d'un clic, jamais à la voix (#1536)
+- feat(cockpit): il n'y a plus qu'un endroit pour parler à l'assistant, la page « Assistant » : l'ancien chat du panneau du bas est retiré, tout y mène, et elle dit quel document de l'Atelier accompagne ton message (#1536)
+- fix(init): sous Windows, `grimoire init` garde les fins de ligne de ton `.gitignore`, et `grimoire uninstall` le rend tel qu'il était (#1535)
+- fix(orchestrateur): un worker Gemini CLI très bref n'est plus abandonné quand sa session finit au moment où Grimoire la lit (#1535)
+- fix(atelier): sous Windows, le délai d'un moteur `https` compte aussi le chargement des certificats du système (#1535)
+- fix(hosts): sous Windows, la capture d'une sonde d'hôte masque aussi ton dossier personnel écrit avec des « / » (#1535)
+
 ## [3.138.0] - 2026-12-25
 
 - feat(cockpit): le cockpit s'ouvre sur « Assistant », une conversation de face avec une mascotte qui montre ce que fait l'assistant ; une réponse courte s'affiche en grand, une longue se lit en colonne, et rien ne démarre tant que tu n'as rien écrit (#1518)
