@@ -12,7 +12,7 @@ import { elsewhere, sessionOf, watchSessions } from '../assistant/session.js';
 import { createStage } from '../assistant/stage.js';
 import { lastExchange, limitsOf, passages, waitedFor } from '../assistant/thread.js';
 import { createWho } from '../assistant/who.js';
-import { projectButtons } from '../project_choice.js';
+import { openable, projectButtons } from '../project_choice.js';
 import { phraseTaches, tasksOf } from './apercu-logic.js';
 
 /** Des débuts de phrase : ils remplissent le champ, la personne complète et envoie. */
@@ -30,7 +30,7 @@ const nameOf = (slug) => names.get(slug) || slug;
 
 export async function mount(canvas, ctx) {
   if (!ctx.scope.all) { converse(canvas, ctx, ctx.host.project); return; }
-  const { projects = [] } = await ctx.api.projects();
+  const projects = openable((await ctx.api.projects()).projects || []);
   if (ctx.signal.aborted) return;
   for (const { slug, name } of projects) names.set(slug, name || slug);
   if (projects.length === 1) chosen = projects[0].slug;

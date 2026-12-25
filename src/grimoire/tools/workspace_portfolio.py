@@ -370,6 +370,7 @@ def _project_row(entry: dict[str, str]) -> dict[str, Any]:
         "name": str(entry.get("name", "")) or slug,
         "path": str(entry.get("path", "")),
         "state": "unreadable",
+        "missing": False,
         "reason": None,
         "count": 0,
     }
@@ -595,6 +596,7 @@ def _project_cards(
         return []
     project_root = Path(raw)
     if not project_root.is_dir():
+        row["missing"] = True
         row["reason"] = f"dossier introuvable : {raw}"
         return []
     try:

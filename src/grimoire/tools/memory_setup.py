@@ -28,6 +28,7 @@ import subprocess
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from importlib.util import find_spec
 from pathlib import Path
@@ -199,18 +200,18 @@ def _module_installed(names: tuple[str, ...]) -> bool:
     return False
 
 
-_docker_allowed = True
+#: Propre à l'appelant : le cockpit sert d'autres requêtes pendant qu'il crée un projet.
+_docker_allowed: ContextVar[bool] = ContextVar("docker_allowed", default=True)
 
 
 @contextlib.contextmanager
 def without_docker() -> Iterator[None]:
-    """Fait comme si Docker était absent : aucun appel au binaire, aucun service démarré."""
-    global _docker_allowed
-    previous, _docker_allowed = _docker_allowed, False
+    """Fait comme si Docker était absent : aucun service démarré."""
+    before = _docker_allowed.set(False)
     try:
         yield
     finally:
-        _docker_allowed = previous
+        _docker_allowed.reset(before)
 
 
 def docker_daemon_reachable(*, timeout: float = 2.0) -> bool:
@@ -224,7 +225,7 @@ def docker_daemon_reachable(*, timeout: float = 2.0) -> bool:
     daemon; a machine without Docker at all must never pay its process-spawn
     cost, hence the early return.
     """
-    if not _docker_allowed or shutil.which("docker") is None:
+    if not _docker_allowed.get() or shutil.which("docker") is None:
         return False
     try:
         result = subprocess.run(

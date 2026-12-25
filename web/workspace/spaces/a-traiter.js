@@ -24,7 +24,7 @@
 // module `revue.js`), la PR déjà sélectionnée. Aucune fusion ici : l'écran
 // de revue renvoie sur GitHub.
 
-import { FALLBACK, HYGIENE, KINDS, SAID_BY_SECTION, reasonWords, summaryWords, titleWords } from './a-traiter-logic.js';
+import { ALREADY_SAID, FALLBACK, HYGIENE, KINDS, reasonWords, summaryWords, titleWords } from './a-traiter-logic.js';
 import { moaGuide, MOA_KINDS } from './a-traiter-moa.js';
 import { copyText, glyph, kpiRow, listNav, rowActions, spaceHead } from '../shell.js';
 import { agoText } from '../live.js';
@@ -131,7 +131,7 @@ function destination(ctx, item) {
       slug: ctx.scope.all ? null : slug,
     };
   }
-  if (item.kind === 'unreadable' && ctx.scope.all) return { target: 'flotte', params: {}, slug: null };
+  if (item.kind === 'unreadable') return { target: 'flotte', params: {}, slug: null }; // sa fiche n'a rien à montrer
   if (HYGIENE.has(item.kind)) return { target: 'sante', params: { item: item.id }, slug };
   const source = String(item.id || '').split(':').pop();
   const focus = item.kind === 'probe_failed' ? PROBE_FOCUS[source] : FOCUS[item.kind];
@@ -198,7 +198,11 @@ function rowActionsOf(ctx, item) {
 
 function sinceNode(item) {
   const at = Date.parse(item.since || '');
-  if (!Number.isFinite(at)) return node('span', 'at-since', 'date inconnue');
+  if (!Number.isFinite(at)) {
+    const cell = node('span', 'at-since');
+    cell.append(node('span', 'tech-only', 'date inconnue'));
+    return cell;
+  }
   const time = node('time', 'at-since', agoText(Date.now() - at));
   time.dateTime = item.since;
   time.dataset.since = item.since;
@@ -339,7 +343,7 @@ function partialError(unreadable, retry) {
   box.setAttribute('role', 'status');
   const lead = node('strong', null, count > 1 ? `${count} projets n'ont pas répondu` : `${count} projet n'a pas répondu`);
   const names = unreadable.map((p) => p.name || p.slug).join(', ');
-  const tail = node('span', null, ` : ${names}. Ce qu'ils attendent n'est pas compté ici.`);
+  const tail = node('span', null, ` : ${names}. Ce qu${count > 1 ? "'ils attendent" : "'il attend"} n'est pas compté ici.`);
   const button = node('button', 'btn', 'Réessayer');
   button.type = 'button';
   button.dataset.action = 'retry';
@@ -472,7 +476,8 @@ export async function mount(root, ctx) {
     wrap.replaceChildren(head, since);
     rows = [];
 
-    const unreadable = (data.projects || []).filter((p) => p.state === 'unreadable');
+    // Un dossier disparu a sa ligne plus bas : réessayer n'y changerait rien.
+    const unreadable = (data.projects || []).filter((p) => p.state === 'unreadable' && !p.missing);
     if (unreadable.length) wrap.append(partialError(unreadable, () => refresh(true)));
 
     const items = (data.sections || []).reduce((n, s) => n + (s.count || 0), 0);
@@ -544,7 +549,7 @@ export async function mount(root, ctx) {
         title.title = titleWords(item);
         const chips = node('span', 'at-chips');
         for (const word of new Set(group.items.map((i) => kindOf(i).word))) {
-          chips.append(node('span', SAID_BY_SECTION.includes(word) ? 'at-chip tech-only' : 'at-chip', word));
+          chips.append(node('span', ALREADY_SAID.includes(word) ? 'at-chip tech-only' : 'at-chip', word));
         }
         const head = node('span', 'at-head');
         head.append(title, chips);

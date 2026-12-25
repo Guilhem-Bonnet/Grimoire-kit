@@ -33,6 +33,7 @@
 // et Nœud fonctionnent identiquement sur l'atelier et sur le cockpit.
 
 import { actionStatus, failureText } from '../shell.js';
+import { projectQuestion } from '../project_choice.js';
 
 // Le grain de la toile des blueprints. Plus de niveau Flotte ni Projet ici
 // (P31) : la portée de la coque les remplace. En portée « Tous les projets »,
@@ -403,39 +404,8 @@ export async function mount(root, ctx) {
   async function renderFlotte() {
     ctx.docbar.setViews([], null);
     ctx.docbar.setValidation('');
-    let projects = [];
-    try {
-      const payload = await ctx.api.projects();
-      projects = payload.projects || [];
-    } catch { /* état vide ci-dessous */ }
-    if (aborted()) return;
-    root.replaceChildren();
-    if (!projects.length) {
-      root.append(ctx.empty(
-        'Parcours — tous les projets',
-        "Aucun projet enregistré auprès du cockpit. Un projet s'enregistre au premier `grimoire init`.",
-        'grimoire init',
-        undefined,
-        { art: 'i-empty-fleet' },
-      ));
-      return;
-    }
-    const cards = el('div', { class: 'cv-cards' });
-    for (const project of projects) {
-      const card = el(
-        'button', { type: 'button', class: 'cv-card' },
-        el('h3', { text: project.name || project.slug }),
-        el('span', { class: 'lbl mono' }, project.slug),
-      );
-      // Choisir un projet change la portée de la coque, et rouvre cette rubrique.
-      card.addEventListener('click', () => ctx.scope.set(project.slug, '#configuration/blueprints'));
-      cards.append(card);
-    }
-    root.append(el('div', { class: 'cv-projet' },
-      el('p', { class: 'cv-msg' }, 'Sélectionnez un projet pour voir ses parcours : avec « Tous les projets » affiché, ', term('cockpit', 'le cockpit'), " n'en édite aucun."),
-      cards,
-    ));
-    ctx.inspector.replaceChildren(el('p', { class: 'cv-msg' }, 'Sélectionnez un projet pour voir ses blueprints.'));
+    const question = await projectQuestion(ctx, 'Les parcours se dessinent projet par projet.');
+    if (!aborted()) root.replaceChildren(question);
   }
 
   // ── Niveau Projet ────────────────────────────────────────────────────────

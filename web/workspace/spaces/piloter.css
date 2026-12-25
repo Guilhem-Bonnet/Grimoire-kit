@@ -14,13 +14,13 @@
 .pl-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-min); }
 .pl-badges { display: flex; flex-wrap: wrap; gap: 6px; }
 .pl-fleet .tbl { table-layout: fixed; }
-.pl-fleet .tbl th:nth-child(2) { width: 30%; }
-.pl-fleet .tbl th:nth-child(3) { width: 170px; }
-.pl-fleet .tbl th:nth-child(4) { width: 100px; }
-.pl-fleet .tbl th:nth-child(5) { width: 120px; }
+.pl-c-waiting { width: 34%; }
+.pl-c-grimoire { width: 190px; }
+.pl-c-sessions { width: 100px; }
+.pl-c-sign { width: 120px; }
 /* Actions de ligne (P56) puis ouverture : trois boutons de 28 px, 36 px au doigt. */
-.pl-fleet .tbl th:nth-child(6) { width: 136px; }
-@media (hover: none), (pointer: coarse) { .pl-fleet .tbl th:nth-child(6) { width: 168px; } }
+.pl-c-open { width: 160px; }
+@media (hover: none), (pointer: coarse) { .pl-c-open { width: 168px; } }
 .pl-none { margin: 0; }
 @container canvas (max-width: 720px) {
   .pl-sheet, .pl-wrap, .pl-fleet { padding: var(--sp-3); }
@@ -57,6 +57,9 @@
 .pl-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: var(--sp-2); }
 .pl-field label { font-size: var(--t-min); color: var(--ink3); }
 .pl-field textarea, .pl-field input[type="text"] { font: inherit; font-size: var(--t-s); padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--e1); color: var(--ink); resize: vertical; }
+.pl-new { display: flex; flex-direction: column; gap: var(--sp-2); max-width: 640px; padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--card); box-shadow: var(--shadow); }
+.pl-new .lbl { margin: 0; }
+.pl-new-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
 .pl-tool-opts { display: flex; flex-wrap: wrap; gap: var(--sp-2); font-size: var(--t-s); }
 .pl-tool-opts label { display: flex; align-items: center; gap: 4px; }
 /* Propositions : une carte, une ligne par proposition (artboards Douce,

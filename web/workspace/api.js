@@ -688,8 +688,10 @@ export const api = {
       { empreinte, ...(project ? { project } : {}) }),
   // « Nouvelle tâche » (P35) : `TaskService.add` du projet servi, comme
   // `grimoire task add`. `post`, pas `postOpen` : aucune dérogation à P02.
-  taskAdd: ({ title, acceptance, description }) =>
-    post(WS + 'tasks/add', { title, acceptance, description }),
+  // `project` : celui choisi dans le formulaire en vue globale (URL et corps, comme `taskLaunch`).
+  taskAdd: ({ title, acceptance, description, project }) =>
+    post(WS + 'tasks/add' + (project ? '?project=' + encodeURIComponent(project) : ''),
+      { title, acceptance, description, ...(project ? { project } : {}) }),
   // « Demander une correction » (P42) : ouvre la tâche et son critère généré ;
   // la mémoire n'est touchée qu'à l'acceptation de la proposition de l'agent.
   memoryCorrect: ({ entryId, outcome, description }) =>

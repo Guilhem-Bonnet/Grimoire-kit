@@ -815,7 +815,8 @@ def _fleet_entry(entry: dict[str, str]) -> dict[str, Any]:
         "managed": managed,
     }
     root = Path(raw_path) if raw_path else None
-    if root is None or not root.is_dir():
+    result["exists"] = root is not None and root.is_dir()
+    if root is None or not result["exists"]:
         error = {"error": "projet introuvable"}
         result["health"] = error
         result["memory"] = error

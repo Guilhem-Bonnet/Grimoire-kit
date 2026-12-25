@@ -509,36 +509,19 @@ function nextMovesText(task, none) {
 let focusBlockReason = false;
 
 // Priorité effective (lot B la calcule côté serveur : `effective_priority`) — barres + mot.
-const PORTFOLIO_PRIORITY_LABEL = { low: 'priorité basse', medium: 'priorité moyenne', high: 'priorité haute', critical: 'priorité critique' };
 
-// La ligne « portefeuille » d'une carte : projet (monogramme + nom), session
-// (glyphe de vivacité + mot), priorité (barres + mot), messages en attente
-// (bulle + compteur) — une forme par sens, jamais la couleur seule (P30).
-// P74 : une tâche close n'affiche plus de vivacité ici non plus.
+// La ligne « portefeuille » d'une carte : son projet et, avec les détails techniques, la session (glyphe de
+// vivacité + mot, P30 ; P74 : jamais sur une tâche close). Priorité et message en attente : `taskCard`.
 function portfolioRow(task) {
   const line = document.createElement('div');
   line.className = 'ex-card-project';
-  const project = document.createElement('span');
-  project.className = 'chip';
-  const projectName = task.project?.name || task.project?.slug || 'projet';
-  project.append(monogram(projectName), text('span', null, projectName));
-  line.append(project);
-  if (!isClosed(task)) {
-    const session = task.session;
-    if (session && session.id) {
-      line.append(row(sessionGlyph(session), text('span', null, `session ${livenessLabel(session)}`)));
-    } else {
-      line.append(text('span', 'lbl', 'aucune session'));
-    }
-  }
-  if (task.priority) {
-    line.append(row(priorityBars(task.priority) || '', text('span', null, PORTFOLIO_PRIORITY_LABEL[task.priority] || `priorité ${task.priority}`)));
-  }
-  if (task.unread_directives) {
-    const pending = row(glyph('chat', 'messages'), text('span', null, `${task.unread_directives} message(s) en attente de la session`));
-    pending.title = 'Consigne inscrite au journal, pas encore accusée par la session qui tient la tâche.';
-    line.append(pending);
-  }
+  line.append(text('span', 'chip', task.project?.name || task.project?.slug || 'projet'));
+  if (isClosed(task)) return line;
+  const session = task.session && task.session.id
+    ? row(sessionGlyph(task.session), text('span', null, `session ${livenessLabel(task.session)}`))
+    : text('span', 'lbl', 'aucune session');
+  session.classList.add('tech-only');
+  line.append(session);
   return line;
 }
 
@@ -3392,6 +3375,7 @@ function scopeToolbar(ctx, portfolio, onChange) {
   const bar = document.createElement('div');
   bar.className = 'ex-toolbar';
   const stateLabel = document.createElement('label');
+  stateLabel.className = 'tech-only';
   stateLabel.append(text('span', null, 'État'));
   const stateSelect = document.createElement('select');
   stateSelect.className = 'input';
@@ -3471,15 +3455,22 @@ function appendIf(host, child) {
   if (child) host.append(child);
 }
 
-// Les projets du registre que le portefeuille n'a pas pu lire — nommés avec
-// leur raison, jamais tus (leçon #264, même règle que l'aperçu mémoire).
+// Les projets du registre que le portefeuille n'a pas pu lire — nommés, jamais tus (leçon #264, même règle que
+// l'aperçu mémoire). Un projet sans tâche n'est pas une panne : il ne se dit qu'avec les détails techniques.
 function unreadableNotice(portfolio) {
   const failed = (portfolio.projects || []).filter((p) => p.state !== 'ok');
   if (!failed.length) return null;
   const notice = document.createElement('div');
-  notice.className = 'ex-notice';
+  notice.className = failed.every((p) => p.state === 'no_ledger') ? 'ex-notice tech-only' : 'ex-notice';
   for (const p of failed) {
-    notice.append(row(dot(p.state === 'no_ledger' ? 'warn' : 'bad'), text('span', null, `${p.name || p.slug} (${p.slug}) — ${p.reason || p.state}`)));
+    const name = p.name || p.slug;
+    const empty = p.state === 'no_ledger';
+    let said = `Les tâches de « ${name} » n’ont pas pu être lues.`;
+    if (p.missing) said = `Le dossier de « ${name} » est introuvable : ses tâches ne sont pas montrées.`;
+    if (empty) said = `« ${name} » n’a pas encore de tâche.`;
+    const line = row(dot(empty ? 'warn' : 'bad'), text('span', null, said), text('span', 'lbl tech-only', p.reason || p.state));
+    line.classList.toggle('tech-only', empty);
+    notice.append(line);
   }
   return notice;
 }
@@ -3615,19 +3606,19 @@ export async function mount(root, ctx) {
     const formula = document.createElement('span');
     formula.className = 'ex-formula';
     formula.append(text('b', null, '›'), 'grimoire task list');
-    // « Nouvelle tâche » (P35) : désactivé, raison écrite, hors du projet servi.
-    head.append(ask, row(formula, ...ideaButton(ctx, { portfolio: scope.mode === 'portfolio', onToggle: () => draw() }), ...newTaskButton(ctx, { portfolio: scope.mode === 'portfolio', onToggle: () => draw() })));
+    head.append(ask, row(formula, ...ideaButton(ctx, { portfolio: scope.mode === 'portfolio', onToggle: () => draw() }), ...newTaskButton(ctx, { onToggle: () => draw() })));
     head.lastElementChild.classList.add('ex-head-end');
     return head;
   }
 
   const setView = (id) => { view = id; draw(); };
   const redraw = () => { selected = null; draw(); };
-  // Confirmation et formulaire « Nouvelle tâche », redessinés depuis leur état à chaque dessin.
-  const newTask = (portfolio) => newTaskBlock(ctx, {
-    portfolio,
-    onCreated: (task) => { selected = { id: task.id, project: '' }; draw(); },
-    onOpen: (id) => { selected = { id, project: '' }; if (view === 'sessions' || view === 'decisions') view = 'board4'; draw(); },
+  // Confirmation et formulaire « Nouvelle tâche », redessinés depuis leur état à chaque dessin. `projects` : ceux où
+  // elle peut s'ajouter, en vue « Tous les projets ».
+  const newTask = (projects = null) => newTaskBlock(ctx, {
+    projects,
+    onCreated: (task, project) => { selected = { id: task.id, project }; draw(); },
+    onOpen: (id, project) => { selected = { id, project }; if (view === 'sessions' || view === 'decisions') view = 'board4'; draw(); },
     onChange: () => draw(),
     columnLabel: (b) => stateWords(b)[0],
   });
@@ -3650,14 +3641,14 @@ export async function mount(root, ctx) {
       () => {},
     );
     appendIf(wrap, scopeToolbar(ctx, null, redraw));
-    wrap.append(row(...ideaButton(ctx, { portfolio: false, onToggle: () => draw() }), ...newTaskButton(ctx, { portfolio: false, onToggle: () => draw() })));
+    wrap.append(row(...ideaButton(ctx, { portfolio: false, onToggle: () => draw() }), ...newTaskButton(ctx, { onToggle: () => draw() })));
     appendIf(wrap, ideaBlock(ctx, {
       portfolio: false,
       onCreated: () => draw(),
       onOpen: (id) => { selected = { id, project: '' }; draw(); },
       onChange: () => draw(),
     }));
-    appendIf(wrap, newTask(false));
+    appendIf(wrap, newTask());
     wrap.append(noTaskYet(ctx, 'grimoire task add "<titre>" --acceptance "<critère>"'));
     // ADR-007 (issue #559) : un board du standard scaffoldé avant le lot 4.1,
     // ou jamais migré, n'a pas encore de Mission Ledger — mais SES tâches
@@ -3726,6 +3717,8 @@ export async function mount(root, ctx) {
     let tasks = [];
     let portfolio = null;
     if (portfolioMode) {
+      // Un filtre dont le contrôle n'est plus à l'écran ne doit rien cacher.
+      if (document.documentElement.dataset.technical === 'off') Object.assign(scope, { state: '', live: false });
       const params = {};
       if (scope.state) params.state = scope.state;
       if (scope.slug) params.slug = scope.slug;
@@ -3771,7 +3764,7 @@ export async function mount(root, ctx) {
       onOpen: (id) => { selected = { id, project: '' }; if (view === 'sessions' || view === 'decisions') view = 'board4'; draw(); },
       onChange: () => draw(),
     }));
-    appendIf(wrap, newTask(portfolioMode));
+    appendIf(wrap, newTask(portfolio && portfolio.projects.filter((p) => !scope.slug || p.slug === scope.slug)));
     if (portfolio) {
       const notice = unreadableNotice(portfolio);
       if (notice) wrap.append(notice);

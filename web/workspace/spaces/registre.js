@@ -224,6 +224,9 @@ export function restorableEntry(project) {
   return Boolean(project.exists && project.path && (project.name || '') === folderName(project.path));
 }
 
+/** La page s'ouvrira sur la confirmation du retrait de ce projet. */
+export const askRemoval = (slug) => { view.removing = slug; };
+
 /** Retire l'entrée et offre « Annuler » : `registryAdd(path)` la rend au registre. */
 export async function removeWithUndo(ctx, project, { onChange, onError } = {}) {
   const name = project.name || project.slug;

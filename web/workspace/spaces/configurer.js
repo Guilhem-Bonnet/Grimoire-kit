@@ -11,6 +11,7 @@
 // propre à cet espace tient en quelques lignes `cf-`, en tokens uniquement.
 
 import { badge, keyHelp, spaceHead, toType } from '../shell.js';
+import { projectQuestion } from '../project_choice.js';
 
 
 
@@ -156,10 +157,8 @@ function providerGovernanceCard(ctx, onChanged) {
   card.setAttribute('aria-label', 'Gouvernance des fournisseurs');
   card.append(el('h3', null, 'Activer, désactiver, poser une clé'));
   if (ctx.scope.all) {
-    // Le registre visé est celui d'UN projet : écrire depuis « Tous les projets »
-    // reviendrait à deviner la cible. Le corps d'écriture ne porte aucun slug
-    // dans cette portée, l'hôte refuserait (400).
-    card.append(el('p', 'cf-note', 'Choisissez un projet (en haut) : les fournisseurs sont propres à un projet.'));
+    // Le registre visé est celui d'UN projet : on le demande, on n'en devine pas.
+    projectQuestion(ctx, 'Les fournisseurs se règlent projet par projet.').then((question) => card.append(question));
     return card;
   }
   // Lot 3 : la cible est nommée AVANT la saisie de la clé, et le corps des
@@ -458,11 +457,8 @@ function autonomyCard(ctx, data, pilot, onChanged) {
 async function mountMandate(root, ctx) {
   // « Tous les projets » n'a pas de mandat ni de registre : on ne devine pas.
   if (ctx.scope.all) {
-    root.replaceChildren(ctx.empty(
-      'Choisissez un projet',
-      'Le mandat et le pilote sont propres à un projet : sélectionnez-en un en haut.',
-      'grimoire autonomy mandate status',
-    ));
+    const question = await projectQuestion(ctx, 'Le mandat et le pilote se règlent projet par projet.');
+    if (!ctx.signal.aborted) root.replaceChildren(question);
     return;
   }
   let data;

@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
@@ -23,6 +24,7 @@ from ruamel.yaml import YAML
 
 from grimoire.cli.cmd_init import KNOWN_BACKENDS
 from grimoire.tools.ext_manager import ExtensionError, InstallResult
+from grimoire.tools.memory_setup import without_docker
 
 #: Emplacement du journal d'exécution du wizard (issue #171) — un seul
 #: dernier run, lu par polling depuis l'UI (``GET /api/setup/run``).
@@ -261,13 +263,15 @@ def execute_setup_plan(
     # `run_up_pipeline` ne lit que `ctx.obj` (voir sa docstring) : un
     # `SimpleNamespace` fait l'affaire sans dépendre de typer au runtime.
     fake_ctx = cast("typer.Context", SimpleNamespace(obj={"yes": True, "output": "json"}))
-    state, checks, project_name = run_up_pipeline(
-        fake_ctx, project_root,
-        name=name, user=user,
-        archetypes=[archetype] if archetype else [],
-        backend=backend, no_standard=False, needs=needs,
-        dry_run=False, no_cockpit=False, quiet=True,
-    )
+    # « auto » n'est le choix de personne : télécharger et démarrer des services Docker se demande.
+    with without_docker() if backend == "auto" else nullcontext():
+        state, checks, project_name = run_up_pipeline(
+            fake_ctx, project_root,
+            name=name, user=user,
+            archetypes=[archetype] if archetype else [],
+            backend=backend, no_standard=False, needs=needs,
+            dry_run=False, no_cockpit=False, quiet=True,
+        )
 
     installed: list[str] = []
     errors: list[str] = []

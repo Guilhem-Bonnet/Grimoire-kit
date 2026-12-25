@@ -912,6 +912,9 @@ body[data-active-space="source"] {
 }
 
 .empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
   margin-top: var(--sp-3);
 }
 

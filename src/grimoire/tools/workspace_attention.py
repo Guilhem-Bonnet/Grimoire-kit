@@ -781,14 +781,16 @@ def _read_project(
     slug = str(entry.get("slug", ""))
     raw = str(entry.get("path", "") or "")
     read = _ProjectRead(row={
-        "slug": slug, "name": str(entry.get("name", "")) or slug, "path": raw, "state": "unreadable", "reason": None,
+        "slug": slug, "name": str(entry.get("name", "")) or slug, "path": raw, "state": "unreadable", "missing": False,
+        "reason": None,
     })
     if not raw:
         read.row["reason"] = "chemin absent du registre"
     elif not Path(raw).is_dir():
+        read.row["missing"] = True  # relire n'y changera rien : l'écran propose de le retirer, pas de réessayer
         read.row["reason"] = f"dossier introuvable : {raw}"
     if read.row["reason"]:
-        _item(read, UNREADABLE, "project", "projet illisible", read.row["reason"])
+        _item(read, UNREADABLE, "project", "projet illisible", read.row["reason"], missing=read.row["missing"])
         return read
     read.root = Path(raw)
     read.row["state"] = "ok"

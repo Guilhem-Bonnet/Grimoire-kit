@@ -14,6 +14,7 @@
 // sur un brouillon par usage. Aucun `innerHTML` : tout le texte passe par `textContent`.
 
 import { badge, spaceHead, toType } from '../shell.js';
+import { projectQuestion } from '../project_choice.js';
 import { assistantCard, localSection } from './modeles-simple.js';
 import { runGesture } from './pilotage.js';
 
@@ -286,11 +287,8 @@ function outgoingLine(models, keys) {
 
 export async function mount(root, ctx) {
   if (ctx.scope.all) {
-    root.replaceChildren(ctx.empty(
-      'Choisissez un projet',
-      'Les modèles autorisés sont propres à un projet : sélectionnez-en un en haut.',
-      'grimoire providers direct',
-    ));
+    const question = await projectQuestion(ctx, 'Les modèles autorisés se choisissent projet par projet.');
+    if (!ctx.signal.aborted) root.replaceChildren(question);
     return;
   }
   let view;
