@@ -34,6 +34,7 @@ def _no(code: int, error: str) -> tuple[int, dict[str, Any]]:
 
 
 BAD_JSON = _no(400, "bad json")
+TOO_BIG = _no(413, "trop volumineux : 0 Mio au plus")
 READ_ONLY = _no(403, "hôte en lecture seule")
 NOT_ENROLLED = _no(404, "projet inconnu ou non enrôlé")
 UNKNOWN_PROJECT = _no(404, "projet inconnu")
@@ -147,11 +148,11 @@ case("vue-sans-projet", "/api/workspace/command", b"{", READ_ONLY)
 case("vue-hors-registre", "/api/workspace/command?project=ghost", b"{", NOT_ENROLLED)
 case("vue-dossier-disparu", "/api/workspace/command?project=gone", b"{", NOT_ENROLLED)
 case("audio-trop-gros", "/api/workspace/voice/transcribe?project=home", b"{" * 20,
-     _no(413, "audio trop volumineux"), patch=_tiny_limit)
+     TOO_BIG, patch=_tiny_limit)
 case("audio-cible-avant-taille", "/api/workspace/voice/transcribe?project=ghost", b"{" * 20, NOT_ENROLLED,
      patch=_tiny_limit)
 case("audio-taille-avant-contradiction", "/api/workspace/voice/transcribe?project=home", {"project": "foreign"},
-     _no(413, "audio trop volumineux"), patch=_tiny_limit)
+     TOO_BIG, patch=_tiny_limit)
 case("vue-autre-projet", "/api/workspace/nulle-part?project=home", {"project": "foreign"}, _no(400, MISMATCH))
 case("vue-route-inconnue", "/api/workspace/nulle-part?project=home", {}, _no(404, "route inconnue"))
 case("vue-introuvable", "/api/workspace/command?project=home", {}, _no(404, "introuvable : x"),
@@ -189,7 +190,7 @@ case("route-inconnue", "/api/nulle-part", b"{", NOT_FOUND)
 case("route-inconnue-blueprint", "/api/blueprints/demo/autre", b"{", NOT_FOUND)
 
 # ── Ajouté avec le lecteur de corps unique (les cas ci-dessus précèdent le découpage) ──
-case("taille-bornee", "/api/memory", b"{" * 20, BAD_JSON, patch=_tiny_limit)
+case("taille-bornee", "/api/memory", b'{"action":"rm"}', TOO_BIG, patch=_tiny_limit)
 case("taille-negative", "/api/memory", b"{}", BAD_JSON, {"Content-Length": "-1"})
 
 

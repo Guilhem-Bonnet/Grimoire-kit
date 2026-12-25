@@ -85,14 +85,13 @@ from grimoire.tools.project_registry import (
 from grimoire.tools.project_update import update_project
 from grimoire.tools.request_guard import (
     check_host,
-    drain_body,
     has_body,
     new_session_token,
 )
 from grimoire.tools.workspace_legacy import legacy_redirect_target
 from grimoire.tools.workspace_read_cache import cacheable_read
 from grimoire.tools.workspace_write_guard import cockpit_journal_path, declares_global_scope, guard_write
-from grimoire.voice.stt_service import MAX_BODY_BYTES, declared_length, discard_body
+from grimoire.voice.stt_service import MAX_BODY_BYTES, discard_body
 
 cockpit_app = typer.Typer(
     help="Local multi-project governance cockpit (serves the bundled site).",
@@ -259,7 +258,7 @@ def _run_memory_in_process(proot: Path, argv: list[str]) -> _CliResult:
         pool.shutdown(wait=False)
 
 
-#: Rendu par ``_read_json`` quand le corps est refusé (le 400 est déjà parti).
+#: Rendu par ``_read_json`` quand le corps est refusé (la réponse est déjà partie).
 _BAD_BODY = object()
 
 #: ``POST`` : chemin exact → méthode du handler. Les préfixes sont dans :func:`_prefix_post_route`.
@@ -330,11 +329,13 @@ class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
         try:
             declared = int(self.headers.get("Content-Length") or 0)
         except (ValueError, TypeError):
-            return
+            declared = -1
         remaining = min(declared - rfile.consumed, DRAIN_LIMIT)
         if remaining > 0:
             with contextlib.suppress(OSError, ValueError):
                 rfile.read(remaining)
+        if declared < 0 or declared > rfile.consumed or self.headers.get("Transfer-Encoding"):
+            self.close_connection = True  # un corps pas lu en entier ne doit pas passer pour la requête suivante
 
     def _local_only(self) -> bool:
         """Le cockpit ne répond qu'à sa propre UI, sur la loopback.
@@ -376,8 +377,7 @@ class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
             project=self._explicit_query_slug() or None,
         )
         if refused:
-            self._send_json(refused[0], {"ok": False, "error": refused[1]})
-            drain_body(self.headers, self.rfile)
+            self._send_json(refused[0], {"ok": False, "error": refused[1]})  # vide déjà le corps : pas deux fois
             return False
         return True
 
@@ -596,18 +596,29 @@ class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
             self._mutating = False
             _forget_live_reads()
 
-    def _read_json(self) -> Any:
-        """Le corps JSON (``{}`` sans corps), ou ``_BAD_BODY`` une fois le 400 « bad json » parti.
-
-        La taille est bornée : au-delà de ``MAX_BODY_BYTES`` le corps est jeté sans être gardé ni décodé.
-        """
+    def _read_body(self) -> bytes | None:
+        """Le corps, ou ``None`` une fois le refus parti. Au-delà de ``MAX_BODY_BYTES`` il est jeté sans être gardé."""
         try:
-            length = int(self.headers.get("Content-Length", 0))
-            if not 0 <= length <= MAX_BODY_BYTES:
-                discard_body(self.rfile, length)
-                raise ValueError("taille de corps refusée")
-            return json.loads(self.rfile.read(length) or b"{}") if length else {}
-        except (ValueError, json.JSONDecodeError):
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if length > MAX_BODY_BYTES:
+            discard_body(self.rfile, length)
+            self._send_json(413, {"ok": False, "error": f"trop volumineux : {MAX_BODY_BYTES >> 20} Mio au plus"})
+        elif length < 0:
+            self._send_json(400, {"ok": False, "error": "bad json"})
+        else:
+            return self.rfile.read(length)
+        return None
+
+    def _read_json(self) -> Any:
+        """Le corps JSON (``{}`` sans corps), ou ``_BAD_BODY`` une fois le refus parti."""
+        raw = self._read_body()
+        if raw is None:
+            return _BAD_BODY
+        try:
+            return json.loads(raw or b"{}")
+        except ValueError:
             self._send_json(400, {"ok": False, "error": "bad json"})
             return _BAD_BODY
 
@@ -716,11 +727,6 @@ class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
         if proot is None:
             code, error = write_refusal_status(self.path)
             self._send_json(code, {"ok": False, "error": error})
-            return
-        declared = declared_length(self.headers)
-        if declared > MAX_BODY_BYTES and path.endswith("/voice/transcribe"):
-            discard_body(self.rfile, declared)
-            self._send_json(413, {"ok": False, "error": "audio trop volumineux"})
             return
         body = self._read_json()
         if body is _BAD_BODY:
@@ -905,8 +911,9 @@ class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
             self._send_json(403, {"ok": False, "error": "hôte en lecture seule"})
             return
         if atelier:  # Atelier en test : écriture d'un bloc, 409 si le fichier a changé depuis la lecture
-            raw = self.rfile.read(int(self.headers.get("Content-Length", 0) or 0))
-            self._send_json(*workspace_atelier.put_http(proot, path, raw, self._body_confirms_slug))
+            raw = self._read_body()
+            if raw is not None:
+                self._send_json(*workspace_atelier.put_http(proot, path, raw, self._body_confirms_slug))
             return
         body = self._read_json()
         if body is _BAD_BODY:
