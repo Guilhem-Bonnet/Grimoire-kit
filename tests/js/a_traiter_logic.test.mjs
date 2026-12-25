@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { FALLBACK, KINDS, reasonWords, titleWords } from '../../web/workspace/spaces/a-traiter-logic.js';
+import { FALLBACK, KINDS, reasonWords, summaryWords, titleWords } from '../../web/workspace/spaces/a-traiter-logic.js';
 
 test('ce qui manque avant de clore se dit comme sur la page Travail, sans code ni commande', () => {
   const item = {
@@ -13,6 +13,8 @@ test('ce qui manque avant de clore se dit comme sur la page Travail, sans code n
     ] },
   };
   assert.equal(reasonWords(item), 'Il manque une relecture. La liste est vide');
+  item.ref.refusals.pop();
+  assert.equal(reasonWords(item), 'Le travail est fini, il reste à vérifier.');
   assert.equal(titleWords(item), 'Relire le menu');
 });
 
@@ -31,6 +33,14 @@ test('une mise à jour arrêtée, une session perdue, un projet en retard se com
   assert.equal(titleWords({ kind: 'kit_behind', title: 'kit en retard' }), 'Grimoire n’est pas à jour dans ce projet');
   assert.equal(reasonWords({ kind: 'kit_behind', ref: { behind: 1 } }), '1 fichier à mettre à jour');
   assert.equal(reasonWords({ kind: 'kit_behind', ref: { behind: 12 } }), '12 fichiers à mettre à jour');
+});
+
+test('le sous-titre compte ce qui attend la personne, sans classer', () => {
+  const sections = (counts) => Object.entries(counts).map(([id, count]) => ({ id, count }));
+  assert.equal(summaryWords(sections({ decide: 2, review: 1, unblock: 1, repair: 1, maintain: 3 })), '5 choses t’attendent · 3 sans urgence');
+  assert.equal(summaryWords(sections({ unblock: 1 })), 'Une chose t’attend');
+  assert.equal(summaryWords(sections({ maintain: 2, resolved: 4 })), '2 sans urgence');
+  assert.equal(summaryWords([]), '');
 });
 
 test('aucun mot de mécanique dans les libellés', () => {

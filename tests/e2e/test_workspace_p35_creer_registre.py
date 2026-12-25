@@ -228,7 +228,7 @@ def test_nouvelle_tache_appelle_task_service_et_confirme_sur_place(page_p35: tup
     form.locator("[data-role='new-task-title']").fill("Ouvrir une tâche depuis le cockpit")
     form.locator("[data-role='new-task-submit']").click()
     page.wait_for_function(
-        "() => (document.querySelector(\"[data-role='new-task-form'] .action-status\")?.textContent || '').includes('critère')"
+        "() => (document.querySelector(\"[data-role='new-task-form'] .action-status\")?.textContent || '').includes('au moins une chose')"
     )
     assert {t["id"] for t in _tasks(srv)} == before
 
@@ -255,7 +255,7 @@ def test_nouvelle_tache_appelle_task_service_et_confirme_sur_place(page_p35: tup
     assert task["title"] == "Ouvrir une tâche depuis le cockpit"
     assert task["acceptance"] == ["la tâche existe dans le ledger", "elle porte sa description"]
     assert task["description"] == "Créée par le test e2e de P35."
-    assert task["id"] in done.inner_text()
+    assert task["title"] in done.inner_text() and task["id"] in (done.text_content() or "")
     assert page.locator("[data-role='new-task-form']").count() == 0
     # La carte est sur le tableau.
     page.locator(f".ex-card[data-task='{task['id']}']").wait_for(timeout=APPEAR_MS)

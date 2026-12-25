@@ -3589,8 +3589,18 @@ dialog.kn-confirm-project {
   margin-left: auto;
 }
 
-/* Au téléphone, la barre du bas ne propose que ce qui a quelque chose à montrer. */
+/* Sans mandat, l'interrupteur du pilote ne peut rien faire ; tant que la page se relit, son pouls n'apprend rien. */
+:root[data-technical="off"] :is(#autopilot-switch:not([data-mandate="yes"]),
+  #autopilot-switch:not([data-mandate="yes"]) + #autopilot-why, #top-live[data-state="ok"]) {
+  display: none;
+}
+
+/* Au téléphone, la barre du bas ne propose que ce qui a quelque chose à montrer, et la page se nomme une fois. */
 @media (max-width: 900px) {
+  html[data-technical="off"][data-atelier="off"] #breadcrumb,
+  html[data-technical="off"][data-atelier="off"] #docbar:not(:has(.seg:not([hidden]), #doc-validation:not([hidden]))) {
+    display: none;
+  }
   :root[data-technical="off"] #rail .rail-btn:is([data-panel="evidence"], [data-panel="dock"]),
   html[data-technical="off"]:has(#panel-inspector[data-detail="off"]) #rail .rail-btn[data-panel="inspector"],
   html[data-technical="off"]:has(#panel-inspector[data-detail="off"]):has(#panel-explorer[data-detail="off"])

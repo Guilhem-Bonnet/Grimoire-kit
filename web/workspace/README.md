@@ -13,7 +13,7 @@ plusieurs **rubriques**, et chaque rubrique monte un module de `spaces/` :
 | Assistant (⌘1, accueil) | Assistant → `assistant.js` (voir « L'assistant » plus bas) |
 | À traiter (⌘2) | À traiter → `a-traiter.js` |
 | Travail (⌘3) | Tâches → `executer.js` |
-| Projets (⌘4) | Vue d'ensemble → `piloter.js` (table avec « Tous les projets », fiche sur un projet), En direct → `fils.js`, Ajouter ou retirer → `registre.js` |
+| Projets (⌘4) | Vue d'ensemble → `piloter.js` (table avec « Tous les projets », fiche sur un projet), En direct → `fils.js`, Gérer les projets → `registre.js` |
 | Mémoire (⌘5) | Recherche → `memoire.js`, Santé → `sante.js`, Rappel, Carte 3D, Journal → `observer.js` |
 | Réglages (⌘6) | Modèles (rubrique d'arrivée), Dépenses, Apparence (rendue par la coque) ; puis le groupe « Avancé » : Agents, Fichiers, Parcours, Outils reliés, Fournisseurs, Autonomie, En test |
 
@@ -88,6 +88,7 @@ démonstration dans cette suite, et il ne doit jamais y en avoir.
 | `tokens.css` | **La seule source de couleur.** Sombre et clair, densités, géométrie | lot 1 |
 | `shell.css` | Grille de la coque, trois états de panneau, primitives (`.btn`, `.chip`, `.seg`, `.kbd`, `.tab`, `.dot`, `.tree`, `.empty`) | lot 1 |
 | `shell.js` | Cinq espaces et leurs rubriques, portée, liens profonds, bandeau de lecture seule, panneaux, dock, palette, raccourcis, thème, densité, plein écran | lot 1, P31 |
+| `keys.js` | Les raccourcis dits avec les touches du clavier : « ⌘K » sur un Mac, « Ctrl K » ailleurs | — |
 | `live.js` | Le pouls : une boucle de sondage pour toute la coque, suspendue onglet masqué ; les mots du temps relatif, de la durée et du coût (trois états) | UI-3 |
 | `fonts/` | Instrument Sans (variable) et Geist Mono en woff2, licences OFL | lot 1, P62 |
 | `glossary.js` | Chargement du glossaire et pile d'infobulles épinglables ; nom du 4e espace (`FOURTH_SPACE`) | lot 2, P31 |
@@ -101,7 +102,7 @@ démonstration dans cette suite, et il ne doit jamais y en avoir.
 | `spaces/executer.js` | Board gouverné, portes, carte de tâche, timeline | lot 4 |
 | `spaces/task-create.js` | Travail › « Nouvelle tâche » : titre, critères d'acceptation, description, envoyés à `TaskService.add` (`POST /api/workspace/tasks/add`) ; désactivé avec sa raison hors du projet servi | P35 |
 | `spaces/depenses.js` | Réglages › Dépenses : jetons du jour (jour UTC), qui consomme, limite par jour, arrêt des lancements ; logique pure dans `depenses_logic.js` | — |
-| `spaces/registre.js` | Projets › Ajouter ou retirer : entretien du registre du cockpit (ajouter, scanner un dossier, retirer, purger les entrées mortes), chaque retrait par un aperçu puis une confirmation dans la page ; le dossier d'un projet n'est jamais touché | P35 |
+| `spaces/registre.js` | Projets › Gérer les projets : entretien du registre du cockpit (ajouter, scanner un dossier, retirer, purger les entrées mortes), chaque retrait par un aperçu puis une confirmation dans la page ; le dossier d'un projet n'est jamais touché | P35 |
 | `spaces/observer.js` | Runtime : KPI, coût, latence, spans, traces | lot 4 |
 | `spaces/memoire.js` | La recherche d'abord : filtres type, source, projet, date ; détail de l'entrée à droite | P24 |
 | `spaces/memoire-gestes.js` | Correction directe d'une entrée dans son panneau de détail : Corriger (étiquettes, source, fusion, retrait), Marquer remplacée…, historique avec Annuler… ; chaque geste par un aperçu avant/après puis son application (`POST /api/memory`, `action: gesture`) | P34 |

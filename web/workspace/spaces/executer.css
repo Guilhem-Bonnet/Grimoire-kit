@@ -13,6 +13,11 @@
   .ex-tabs { display: flex; }
   .ex-board { scroll-snap-type: x mandatory; overscroll-behavior-x: contain; gap: var(--sp-3); }
   .ex-board .ex-col { flex: 0 0 100%; max-width: 100%; scroll-snap-align: start; scroll-snap-stop: always; }
+  /* Les quatre onglets tiennent sur un téléphone ; l'onglet choisi nomme déjà la colonne. */
+  .ex-tabs { gap: 6px; }
+  .ex-tab { padding: 0 10px; }
+  .ex-tab .ico { display: none; }
+  .ex-col:not(.ex-col-folded) > .ex-col-head { display: none; }
 }
 .ex-col { flex: 1 0 240px; max-width: 340px; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .ex-col-head { padding: 6px 2px; position: sticky; top: 0; z-index: 2; background: var(--e2); }
@@ -37,6 +42,9 @@ button.ex-more:hover { background: var(--hover); }
 /* P72v2 : bloquées du board compact — compteur discret de ton warn (jamais une alarme), section repliée par défaut. */
 .ex-blocked-toggle { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 2px 8px; font-size: var(--t-min); border: 1px solid var(--warn); border-radius: var(--r); background: var(--warn-soft); color: var(--warn); cursor: pointer; }
 .ex-blocked-toggle:hover { background: var(--hover); }
+.ex-blocked-toggle { max-width: 100%; }
+.ex-blocked-names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-accept-say { margin: 0 0 var(--sp-2); font-size: var(--t-s); color: var(--ink2); }
 .ex-blocked-body { display: flex; flex-direction: column; gap: 6px; }
 .ex-blocked-body[hidden] { display: none; }
 .ex-blocked-title { font-size: var(--t-min); font-weight: 600; color: var(--ink2); }
@@ -79,6 +87,7 @@ button.ex-more:hover { background: var(--hover); }
 /* P68 : une carte d'une seule ligne n'empile plus les marges de blocs vides. */
 .ex-gate-card > :empty { display: none; }
 .ex-gate-card p { margin: 0; }
+.ex-gate-card h4 { margin: 0; font-size: var(--t-min); font-weight: 500; color: var(--ink3); }
 .ex-prio-row > select { flex: 1 1 auto; width: auto; min-width: 0; }
 .ex-prio-row > .lbl { flex: none; white-space: nowrap; }
 .ex-gate-card .micro strong { color: var(--ink); }

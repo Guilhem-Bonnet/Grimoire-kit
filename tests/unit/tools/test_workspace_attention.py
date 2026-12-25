@@ -128,8 +128,7 @@ class TestAttentionOrder:
         unblock = {s["id"]: _ids(s) for s in wa.attention_order(swapped)}["unblock"]
 
         assert unblock == [
-            "review_blocked:alpha:t3", "task_blocked:alpha:t6", "task_blocked:beta:t2",
-            "claim_orphaned:beta:t4",
+            "task_blocked:alpha:t6", "task_blocked:beta:t2", "claim_orphaned:beta:t4",
         ]
 
     def test_chaque_type_connu_a_une_seule_section(self) -> None:

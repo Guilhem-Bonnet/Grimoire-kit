@@ -50,7 +50,7 @@ def cockpit(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
 def cockpit_taches(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     """Un projet avec une tâche à faire et une en cours."""
     for url in _serve(tmp_path_factory, "pages-b-taches", atelier=False):
-        root = next(tmp_path_factory.getbasetemp().glob("pages-b-taches[0-9]*/Cuisine du soir"))
+        root = _served_root(tmp_path_factory, "pages-b-taches")
         for title in ("Ajouter une recette de soupe", "Corriger la liste de courses"):
             _cli(root, "task", "add", title, "--acceptance", "La liste est relue")
         yield url
@@ -60,10 +60,11 @@ def cockpit_taches(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
 def cockpit_captures(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     """Pour les captures : des tâches à faire, en cours, à vérifier et bloquée, et un souvenir."""
     for url in _serve(tmp_path_factory, "pages-b-captures", atelier=False):
-        root = next(tmp_path_factory.getbasetemp().glob("pages-b-captures[0-9]*/Cuisine du soir"))
+        root = _served_root(tmp_path_factory, "pages-b-captures")
         titles = ("Ajouter une soupe", "Corriger les courses", "Trier les desserts", "Relire le menu", "Photo du pain")
-        for title in titles:
-            _cli(root, "task", "add", title, "--acceptance", "La liste est relue")
+        attendus = ("Une recette pour quatre", "La liste est juste", "Les desserts sont par saison", "Chaque plat a son prix", "La photo est en ligne")
+        for title, attendu in zip(titles, attendus, strict=True):
+            _cli(root, "task", "add", title, "--acceptance", attendu)
         ids = {task.title: task.id for task in TaskService(root).list_tasks()}
         for title in titles[2:4]:
             _cli(root, "task", "move", ids[title], "--to", "ready")
@@ -74,6 +75,11 @@ def cockpit_captures(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
         _cli(root, "task", "block", ids[titles[4]], "--reason", "Il manque la photo")
         _cli(root, "memory", "remember", "On sale la soupe à la fin.", "--type", "decisions", "--agent", "assistant")
         yield url
+
+
+def _served_root(tmp_path_factory: pytest.TempPathFactory, name: str) -> Path:
+    """Le projet que `_serve` vient de créer : un autre fichier de tests peut en avoir fait un du même nom avant."""
+    return max(tmp_path_factory.getbasetemp().glob(f"{name}[0-9]*/Cuisine du soir"), key=lambda found: found.stat().st_mtime_ns)
 
 
 def _cli(root: Path, *args: str) -> None:
@@ -120,8 +126,7 @@ def test_projets_dit_en_une_phrase_si_tout_va_bien(page: Page, cockpit: str) -> 
     expect(page.locator(".pl-etat")).to_have_text("Tout va bien. Rien ne se lance tout seul : Grimoire attend tes demandes.")
     expect(page.locator(".pl-apercu")).to_contain_text("Aucune tâche pour l’instant.")
     expect(page.locator(".pl-apercu")).to_contain_text("Grimoire est à jour.")
-    expect(page.get_by_role("button", name="Mettre en pause")).to_be_visible()
-    for hidden in (".kpi", ".cp-panel", "#canvas [data-gesture='hold']", "#canvas [data-gesture='trip']", "#panel-inspector"):
+    for hidden in (".kpi", ".cp-panel", "#canvas [data-gesture='drain']", "#canvas [data-gesture='hold']", "#canvas [data-gesture='trip']", "#panel-inspector"):
         expect(page.locator(hidden)).to_be_hidden()
     expect(page.get_by_role("heading", name="Agents")).to_be_hidden()
     expect(page.get_by_role("heading", name="Propositions")).to_have_count(0)
@@ -173,15 +178,14 @@ def test_memoire_vide_dit_quoi_faire_et_range_le_reste(page: Page, cockpit: str)
 
 
 def test_memoire_compte_des_souvenirs(page: Page, cockpit_taches: str, tmp_path_factory: pytest.TempPathFactory) -> None:
-    root = next(tmp_path_factory.getbasetemp().glob("pages-b-taches[0-9]*/Cuisine du soir"))
+    root = _served_root(tmp_path_factory, "pages-b-taches")
     _cli(root, "memory", "remember", "On sale la soupe à la fin, jamais au début.", "--type", "decisions", "--agent", "assistant")
     _open(page, cockpit_taches, "#savoir")
     expect(page.locator(".kn-summary")).to_contain_text("1 souvenir")
     expect(page.locator(".kn-summary .tech-only")).to_be_hidden()
     expect(page.locator(".kn-path").first).to_be_hidden()
     page.locator(".kn-res").first.click()
-    expect(page.locator("#inspector-body")).to_contain_text("Source")
-    for label in ("Fraîcheur", "Nature"):
+    for label in ("Fraîcheur", "Nature", "Par", "Source", "Projet"):
         expect(page.locator("#inspector-body dt", has_text=label)).to_be_hidden()
 
 
@@ -194,7 +198,7 @@ def test_modeles_simples_autoriser_autorise_vraiment(page: Page, served_models: 
     _open(page, url, "#configuration")
     expect(page.locator("[data-role='assistant']")).to_contain_text("assistant")
     local = page.locator("[data-role='locals']")
-    expect(local).to_contain_text("Déjà sur ton ordinateur, gratuits. Rien ne sort de ta machine.")
+    expect(local).to_contain_text("Rien à payer, et rien ne sort de ta machine.")
     expect(local).not_to_contain_text("fake-strong")
     for hidden in ("[data-role='detected']", "[data-role='usages']", "[data-role='verify-remote']"):
         expect(page.locator(hidden)).to_be_hidden()
@@ -212,7 +216,7 @@ def test_modeles_simples_autoriser_autorise_vraiment(page: Page, served_models: 
 
 def test_modeles_changer_ouvre_le_choix_de_l_assistant(page: Page, served_models: tuple[str, Path]) -> None:  # noqa: F811
     _open(page, served_models[0], "#configuration")
-    page.locator("[data-role='assistant']").get_by_role("button", name="Changer").click()
+    page.locator("[data-role='assistant']").get_by_role("button", name="Changer d’assistant ou de modèle").click()
     expect(page.get_by_role("dialog", name="Qui répond ?")).to_be_visible()
 
 

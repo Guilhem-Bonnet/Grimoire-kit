@@ -235,6 +235,21 @@ test('répondre avec ses mots met de côté le message commencé, et ne vise que
   assert.deepEqual([session.state.reply, field()], [null, ['supprime les vieux brouillons', '']]);
 });
 
+test('un message préparé sur une fiche se pose devant le brouillon, une seule fois, et rien ne part', () => {
+  session.write('et la soupe ?');
+  session.prepare('Fais la tâche.');
+  session.prepare('Fais la tâche.');
+  assert.deepEqual([field(), sent, session.state.prepared], [['Fais la tâche.\net la soupe ?', ''], [], true]);
+  session.told();
+  assert.equal(session.state.prepared, false);
+  // Une réponse commencée à une question n'est pas confondue avec lui : son texte reste, sans la question.
+  session.replyTo(QUESTION);
+  session.write('oui');
+  session.prepare('Vérifie.');
+  assert.equal(session.state.reply, null);
+  assert.deepEqual(field(), ['Vérifie.\noui\nFais la tâche.\net la soupe ?', '']);
+});
+
 test('une réponse commencée garde sa question d’une page à l’autre et au rechargement', () => {
   session.replyTo(QUESTION);
   session.write('oui, publie');

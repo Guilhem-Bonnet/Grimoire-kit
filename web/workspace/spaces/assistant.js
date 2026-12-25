@@ -13,6 +13,7 @@ import { createStage } from '../assistant/stage.js';
 import { lastExchange, limitsOf, passages, waitedFor } from '../assistant/thread.js';
 import { createWho } from '../assistant/who.js';
 import { projectButtons } from '../project_choice.js';
+import { phraseTaches, tasksOf } from './apercu-logic.js';
 
 /** Des débuts de phrase : ils remplissent le champ, la personne complète et envoie. */
 const STARTERS = [
@@ -61,6 +62,13 @@ async function sayIfNotInstalled(line, ctx, project) {
   line.hidden = health?.kit?.scaffolded !== false;
 }
 
+/** « Où en est Cuisine du soir : 2 à faire, 1 bloquée », lu à l'arrivée. Sans tâche, ou sans réponse : pas de ligne. */
+async function sayWhereItStands(line, ctx, project) {
+  const sheet = await ctx.api.sheet(project || undefined, ['name', 'taskCounts']).catch(() => null);
+  const tasks = phraseTaches(tasksOf(sheet?.taskCounts));
+  line.textContent = tasks && `Où en est ${sheet.name || nameOf(project)} : ${tasks}`;
+}
+
 /** Les jetons du jour, lus à l'arrivée et à la fin d'une réponse, jamais en boucle ; illisibles : pas de chiffre. */
 function dayCost(ctx, onRead) {
   let tokens = 0;
@@ -100,6 +108,11 @@ function converse(canvas, ctx, project) {
   const starters = el('div', { class: 'as-starters' }, ...STARTERS.map(([name, text]) => el('button', {
     type: 'button', class: 'btn', text: name, on: { click: () => composer.suggest(text) },
   })));
+  const standing = el('button', {
+    type: 'button', class: 'as-link', 'data-role': 'standing',
+    on: { click: () => (ctx.scope.all ? ctx.scope.set(project, '#travail') : ctx.goto('travail')) },
+  });
+  const where = el('p', { class: 'as-where' }, standing);
   const remedies = el('div', { class: 'as-starters' });
   const nobody = el('div', { class: 'as-hello' }, el('h2', { text: NOBODY.title }), el('p', { text: NOBODY.remedy }), remedies);
   const news = el('div', { class: 'as-news' });
@@ -114,7 +127,7 @@ function converse(canvas, ctx, project) {
   // `aria-live` : la zone de travail du cockpit relirait toute la page à chaque mot ; ici, seul ce qui compte s'annonce.
   const root = el('section', { class: 'as', 'aria-label': 'Assistant', 'aria-live': 'off' },
     el('header', { class: 'as-top' }, who.pill, el('div', { class: 'as-top-more' }, subject || null, review, restart), guide, news),
-    stage.face, hello, nobody, stage.text, asks.element, asks.said, composer.element, starters, foot, stage.spoken,
+    stage.face, hello, nobody, stage.text, asks.element, asks.said, composer.element, starters, where, foot, stage.spoken,
     who.element, history.element, again.element);
 
   let wasAnswering = false;
@@ -184,6 +197,7 @@ function converse(canvas, ctx, project) {
     root.dataset.call = call.line().mode;
     hello.hidden = Boolean(exchange) || missing;
     starters.hidden = hello.hidden || ctx.host.readOnly || call.line().mode !== 'off';
+    where.hidden = hello.hidden || call.line().mode !== 'off';
     nobody.hidden = !missing;
     if (missing) fillWhenNew(remedies, who.absence(), who.absent);
     composer.element.hidden = missing || ctx.host.readOnly;
@@ -246,5 +260,6 @@ function converse(canvas, ctx, project) {
   cost.read();
   if (ctx.params?.choix) who.pill.click(); // venu de Réglages › Modèles pour changer
   sayIfNotInstalled(guide, ctx, project);
+  sayWhereItStands(standing, ctx, project);
   takeFocus();
 }

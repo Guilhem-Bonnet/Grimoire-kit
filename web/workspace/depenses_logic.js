@@ -20,6 +20,18 @@ export function headline(total, incomplete) {
   return incomplete ? 'Rien trouvé pour aujourd’hui.' : 'Rien consommé aujourd’hui.';
 }
 
+/** Ce que la personne paie, et à qui : la page ne montre que des jetons. */
+export const WHO_PAYS = 'Grimoire est gratuit. Tu paies seulement ton assistant, chez son éditeur : c’est compris dans ton '
+  + 'abonnement, ou facturé à l’usage si tu utilises une clé.';
+
+/** Ordre de grandeur (journaux de Claude Code, tarif public de décembre 2026) : 1 million de jetons par heure, 0,4 à 1 $ le million. */
+export const SCALE = 'Repère : une heure de travail avec un assistant compte souvent autour d’un million de jetons, '
+  + 'soit environ 1 $ au tarif public. Une grosse heure peut compter dix fois plus.';
+
+/** L'unité et ce qu'elle couvre, pour qui n'a jamais entendu parler de jetons. */
+export const UNIT = 'Un jeton est un morceau de mot, lu ou écrit par un assistant. Sont comptés : tes conversations avec '
+  + 'Claude Code, l’assistant du cockpit et les agents lancés par Grimoire.';
+
 export function cacheLine(cacheRead) {
   return cacheRead > 0 ? `dont ${tokensText(cacheRead).replace(/ de jetons$| jetons?$/, '')} relus en cache, bien moins chers` : '';
 }

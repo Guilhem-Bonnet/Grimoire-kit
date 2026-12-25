@@ -27,6 +27,8 @@ pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais
 
 from playwright.sync_api import Browser, Page
 
+from .details_techniques import avec_details_techniques
+
 APPEAR_MS = 30_000
 IDEE = "Ajouter une page d'export CSV"
 
@@ -126,6 +128,7 @@ def test_une_idee_devient_exactement_les_taches_cochees(page_idea: tuple[Page, d
     page.wait_for_selector("body[data-ready='1']", timeout=APPEAR_MS)
     page.wait_for_selector("#canvas[aria-busy='false']", timeout=APPEAR_MS)
 
+    avec_details_techniques(page)  # « Une idée ? » : sans eux, une idée se dit à l'assistant
     page.locator("[data-role='idea-open']").click()
     idea = page.locator("[data-role='idea-text']")
     idea.wait_for(timeout=APPEAR_MS)

@@ -6,7 +6,7 @@
   flex-direction: column; gap: 6px; color: var(--ink);
 }
 .cv-card:hover { background: var(--e2); }
-.cv-card[aria-selected="true"] { outline: 2px solid var(--acc); outline-offset: -2px; }
+.cv-card[aria-pressed="true"] { outline: 2px solid var(--acc); outline-offset: -2px; }
 .cv-card h3 { margin: 0; font-size: var(--t-s); font-weight: 500; }
 .cv-board { display: flex; gap: var(--sp-4); align-items: flex-start; }
 .cv-board-col { flex: 1; min-width: 220px; }

@@ -188,7 +188,7 @@ déjà résident (issue #450).
 Dans la vue de travail, le bouton de projet, en haut de l'écran, choisit le
 projet affiché : un seul, ou « Tous les projets ». La liste vient du registre
 partagé avec `grimoire cockpit`. Elle se modifie dans **Projets**, puis
-« Ajouter ou retirer » :
+« Gérer les projets » :
 
 | Bouton | Ce qu'il fait |
 | --- | --- |

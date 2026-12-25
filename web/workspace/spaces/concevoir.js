@@ -510,13 +510,14 @@ export async function mount(root, ctx) {
     // Redessine la sélection sans tout reconstruire (évite de perdre le focus
     // clavier ou le défilement quand on ne fait que sélectionner).
     for (const node of root.querySelectorAll('[data-container-id]')) {
-      node.setAttribute('aria-selected', String(node.dataset.containerId === state.selectedId));
+      // Une carte est un bouton : il s'enfonce, il ne se sélectionne pas.
+      node.setAttribute(node.tagName === 'BUTTON' ? 'aria-pressed' : 'aria-selected', String(node.dataset.containerId === state.selectedId));
     }
   }
 
   function makeCard(container) {
     const card = el(
-      'button', { type: 'button', class: 'cv-card', 'data-container-id': container.id, 'aria-selected': String(container.id === state.selectedId) },
+      'button', { type: 'button', class: 'cv-card', 'data-container-id': container.id, 'aria-pressed': String(container.id === state.selectedId) },
       el('h3', { text: container.name }),
       el('div', { class: 'row' }, dotWord(container.validated ? 'ok' : 'warn', container.validated ? 'validé' : 'à valider')),
       el('div', { class: 'row' }, genreBadge(container.genre), el('span', { class: 'lbl' }, `${container.nodes} nœud(s)`)),

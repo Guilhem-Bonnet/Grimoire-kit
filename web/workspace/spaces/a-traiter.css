@@ -13,6 +13,7 @@
 .at-section-head h3 { margin: 0; font-size: var(--t-s); font-weight: 600; }
 .at-n { color: var(--rub); font-weight: 600; }
 .at-section-head .at-hint { margin-left: auto; color: var(--ink3); }
+@container canvas (max-width: 720px) { .at-section-head .at-hint { display: none; } }
 .at-list { list-style: none; margin: 0; padding: 0; }
 :where(.at-wrap) .at-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) minmax(64px, auto) auto auto;
   align-items: center; gap: 14px; padding: var(--sp-3) var(--sp-4); margin: 2px var(--sp-2);

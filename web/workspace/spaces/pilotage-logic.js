@@ -26,7 +26,8 @@ export function pauseMeta(flag) {
 /**
  * Les gestes proposés pour un état, dans l'ordre d'affichage. `scope` : 'project' (fiche) ou 'row' (Flotte).
  * Une pause de la machine ne se lève que depuis « Tous les projets » : la fiche le dit au lieu de proposer un geste
- * qui toucherait tous les projets. `tech` : le geste ne se voit qu'avec les détails techniques.
+ * qui toucherait tous les projets. `tech` : le geste ne se voit qu'avec les détails techniques, comme la pause d'un
+ * projet où rien ne tourne et où rien ne part tout seul.
  */
 export function availableGestures(state, scope = 'project', { running = false } = {}) {
   if (!state) return [];
@@ -37,7 +38,8 @@ export function availableGestures(state, scope = 'project', { running = false } 
     out.push({ id: 'resume', label: 'Reprendre', icon: 'play' });
     if (mine.mode !== 'hold' && scope === 'project') out.push(stop);
   } else if (!(state.pause && state.pause.machine)) {
-    out.push({ id: 'drain', label: 'Mettre en pause', icon: 'hourglass' });
+    const asleep = scope === 'project' && !running && !(state.timer && state.timer.installed);
+    out.push({ id: 'drain', label: 'Mettre en pause', icon: 'hourglass', ...(asleep && { tech: true }) });
     if (scope === 'project') out.push(stop);
   }
   if (scope === 'project' && state.breaker) {

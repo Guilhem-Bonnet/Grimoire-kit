@@ -2,7 +2,7 @@
 // Le détail (registre, niveaux, ordre, plafonds) reste dans `modeles-autorises.js`, avec les détails techniques.
 
 import { NOBODY, modelName } from '../assistant/phrases.js';
-import { autorisations, isAuthorized, localModels, searchOnly } from './modeles-logic.js';
+import { FEW, autorisations, isAuthorized, localModels, searchOnly, splitLocals } from './modeles-logic.js';
 import { runGesture } from './pilotage.js';
 
 /** L'alias d'une consigne laissée aux agents : ce n'est pas un assistant. */
@@ -37,7 +37,9 @@ export function assistantCard(ctx) {
     if (ctx.signal.aborted) return;
     const line = say(state);
     card.replaceChildren(...(line
-      ? [el('p', 'ma-who', line), button('Changer', () => ctx.goto('assistant', { choix: 1 }))]
+      ? [el('p', 'ma-who', line), button('Changer d’assistant ou de modèle', () => ctx.goto('assistant', { choix: 1 })),
+        el('p', 'ma-note', 'Un modèle est le cerveau de l’assistant : plus il est puissant, plus il consomme. '
+          + 'Ton assistant répond avec ton propre compte, Grimoire est gratuit.')]
       : [el('div', 'ma-who', NOBODY.title), el('p', 'ma-note', NOBODY.remedy),
         button('Voir avec l’assistant', () => ctx.goto('assistant'), {}, 'btn pri')]));
   }).catch(() => card.replaceChildren(el('p', 'ma-note', 'Impossible de savoir quel assistant répond ici.')));
@@ -48,8 +50,10 @@ export function assistantCard(ctx) {
 function row(model, usages, act, badge) {
   const item = el('li', 'ma-row', null, { 'data-role': 'local', 'data-key': model.key });
   item.append(el('span', 'ma-row-name', model.label));
-  if (searchOnly(model.label)) item.append(el('span', 'ma-sub', 'Sert à chercher dans la mémoire, pas à discuter.'));
-  else if (isAuthorized(usages, model.key)) {
+  if (searchOnly(model.label)) {
+    item.classList.add('tech-only'); // aucun choix à faire
+    item.append(el('span', 'ma-sub', 'Sert à chercher dans la mémoire, pas à discuter.'));
+  } else if (isAuthorized(usages, model.key)) {
     item.append(el('span', 'ma-sub', 'Autorisé'), button('Retirer', () => act(model, false), { 'aria-label': `Retirer ${model.label}` }, 'btn ghost'));
   } else if (model.state !== 'disponible') item.append(badge(model));
   else item.append(button('Autoriser', () => act(model, true), { 'aria-label': `Autoriser ${model.label}` }));
@@ -57,13 +61,13 @@ function row(model, usages, act, badge) {
 }
 
 /**
- * « D'autres modèles, si tu veux » : `null` quand l'ordinateur n'en a aucun. Autoriser écrit la même route, avec la
- * même clé de contrôle, une fois par usage.
+ * « Modèles gratuits sur ton ordinateur » : `null` quand il n'en a aucun. Ceux qui servent d'abord ; les autres se
+ * déplient dès qu'ils sont nombreux. Autoriser écrit la même route, avec la même clé de contrôle, une fois par usage.
  */
 export function localSection(ctx, view, { draw, target, badge }) {
   const models = localModels(view.inventory.models);
   if (!models.length) return null;
-  const section = el('section', 'ma-card', null, { 'data-role': 'locals', 'aria-label': 'D’autres modèles' });
+  const section = el('section', 'ma-card', null, { 'data-role': 'locals', 'aria-label': 'Modèles gratuits sur ton ordinateur' });
   const status = el('p', 'ma-note', '', { role: 'status', 'aria-live': 'polite', 'data-role': 'local-status' });
   const act = async (model, on) => {
     const writes = autorisations(view.usages, model.key, on);
@@ -85,12 +89,19 @@ export function localSection(ctx, view, { draw, target, badge }) {
       status.textContent = `Refusé : ${error.message}`;
     }
   };
-  const list = el('ul', 'ma-rows');
-  list.append(...models.map((model) => row(model, view.usages, act, badge)));
+  const list = (some) => {
+    const node = el('ul', 'ma-rows');
+    node.append(...some.map((model) => row(model, view.usages, act, badge)));
+    return node;
+  };
+  const { allowed, others, count } = splitLocals(models, view.usages);
+  const fold = el('details', 'ma-others', null, { 'data-role': 'local-others' });
+  fold.open = count <= FEW;
+  fold.append(el('summary', '', count > 1 ? `Voir les ${count} modèles` : 'Voir le modèle'), list(others));
   section.append(
-    el('h3', '', 'D’autres modèles, si tu veux'),
-    el('p', 'ma-note', 'Déjà sur ton ordinateur, gratuits. Rien ne sort de ta machine. Grimoire ne s’en sert que si tu les autorises.'),
-    list, status,
+    el('h3', '', 'Modèles gratuits sur ton ordinateur'),
+    el('p', 'ma-note', 'Rien à payer, et rien ne sort de ta machine. Tu peux t’en passer : Grimoire ne s’en sert que si tu les autorises.'),
+    ...(allowed.length ? [list(allowed)] : []), ...(others.length ? [fold] : []), status,
   );
   return section;
 }

@@ -72,6 +72,7 @@ export function createSession({
     reply: readReply(), // sa réponse à une question, avec ses mots : { question, text } ; le message, lui, attend à côté
     queued: null, // le message écrit pendant une réponse : il part quand elle est finie
     unsent: notes.read('unsent'), // pourquoi son dernier message lui est revenu, tant que la page ne l'a pas dit
+    prepared: false, // un message préparé l'attend, tant que la page ne l'a pas dit
     lost: false, // le cockpit ne répond plus
     unseen: '', // comment s'est finie une réponse que la personne n'a pas vue : `done`, `stopped`, ou vide
     noAgent: false, // personne pour répondre ici : la page le dit à la mascotte permanente
@@ -282,7 +283,7 @@ export function createSession({
       if (next) giveBack(next.text);
     },
     /** La page l'a dit : pourquoi le dernier message est revenu. */
-    told: () => setUnsent(''),
+    told: () => { state.prepared = false; setUnsent(''); },
     /** La page de cette conversation s'affiche. Le flux qu'une demande gardait, ici ou dans une autre, se ferme d'abord. */
     enter() {
       const before = left;
@@ -300,6 +301,12 @@ export function createSession({
       follow();
     },
     follow,
+    /** Un message préparé ailleurs, sur la fiche d'une tâche : devant ce qu'elle a déjà écrit, et une seule fois. */
+    prepare(text) {
+      leaveReply();
+      state.prepared = true;
+      if (!state.draft.startsWith(text)) giveBack(text);
+    },
     setNoAgent(value) {
       if (state.noAgent === value) return;
       state.noAgent = value;

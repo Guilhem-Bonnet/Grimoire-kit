@@ -211,7 +211,7 @@ def test_la_page_dit_le_total_qui_consomme_et_la_remise_a_zero(alpha: Page) -> N
     expect(meter).to_have_attribute("aria-valuetext", "2,7 millions de jetons")
     expect(page.locator(f"{PAGE} [data-role='limit']")).to_have_text("Limite pour les agents lancés par Grimoire : aucune")
     expect(page.locator(f"{PAGE} [data-role='effect']")).to_contain_text("Tes conversations continuent.")
-    expect(page.locator(f"{PAGE} .space-sub")).to_have_text("Remis à zéro à 19 h 00")
+    expect(page.locator(f"{PAGE} .space-sub")).to_have_text("Le compteur repart de zéro à 19 h 00")
     expect(page.get_by_role("switch", name="Lancements automatiques")).to_have_attribute("aria-checked", "true")
     text = page.locator(PAGE).inner_text().lower()
     for word in ("quota", "admission", "disjoncteur", "réservoir", "tick", "ledger", "wip", "provider"):
