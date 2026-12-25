@@ -293,8 +293,11 @@ def test_below_900px_the_document_comes_first_and_the_assistant_waits_behind_its
         expect(page.locator("[data-role='assistant']")).to_be_hidden()
         pill = page.locator("[data-role='assistant-pill']")
         expect(pill).to_be_visible()
+        # La barre des exigences prend sa ligne une fois leur état lu : la mesure attend la mise en page finale.
+        expect(page.locator("[data-role='live-summary']")).not_to_be_empty()
         top = _box(page, ".at-sheet")["y"]
         assert top < 760, top
+        expect(page.locator("[data-role='atelier-largeur']")).to_be_hidden()
         pill.click()
         expect(page.locator("[data-role='assistant']")).to_be_visible()
 
