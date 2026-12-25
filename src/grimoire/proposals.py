@@ -1234,7 +1234,9 @@ def _accept_repair(project_root: Path, proposal: Proposal) -> dict[str, Any]:
         raise RuntimeError(f"numéro de ligne illisible : {line_str!r}") from exc
 
     root = project_root.resolve()
-    path = root / source
+    path = (root / source).resolve()
+    if not path.is_relative_to(root):  # chemin absolu, ``..`` ou lien : la correction n'écrit que dans le projet
+        raise RuntimeError(f"fichier citant hors du projet : {source} — rien n'est écrit")
     if not path.is_file():
         raise RuntimeError(f"fichier citant introuvable : {source}")
 
