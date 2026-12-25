@@ -94,12 +94,12 @@ def _suggest_command() -> None:
 app = typer.Typer(
     name="grimoire",
     cls=_RootHelpGroup,
-    help="Grimoire Kit — Composable AI agent platform.",
+    help="Grimoire : un assistant, des tâches et la mémoire de ton projet, dans un tableau de bord sur ta machine.",
     no_args_is_help=True,
     rich_markup_mode="rich",
     epilog=(
         "[dim]Examples:[/dim]\n"
-        "  [cyan]grimoire init myproject[/cyan]    Initialize a new project\n"
+        "  [cyan]grimoire start[/cyan]             Set up this folder and open the dashboard\n"
         "  [cyan]grimoire doctor .[/cyan]          Run health checks\n"
         "  [cyan]grimoire workflows list[/cyan]    List available Copilot workflows\n"
         "  [cyan]grimoire config show[/cyan]       Display current config\n"

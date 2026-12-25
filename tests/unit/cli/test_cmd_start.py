@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +24,8 @@ class Machine:
     """Le cockpit en arrière-plan et le navigateur, simulés."""
 
     def __init__(self) -> None:
-        self.running: set[int] = set()
+        self.running: set[int] = set()  # les ports où un cockpit répond
+        self.others: set[int] = set()  # ceux qu'un autre programme occupe
         self.spawned: list[tuple[int, Path]] = []
         self.opened: list[str] = []
         self.refreshed = 0
@@ -45,7 +48,9 @@ def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Machine:
     monkeypatch.delenv("GRIMOIRE_NO_COCKPIT", raising=False)
     monkeypatch.setenv("GRIMOIRE_COCKPIT_HOME", str(tmp_path / "cockpit"))
     monkeypatch.setattr(cmd_cockpit, "_spawn_detached", fake.spawn)
-    monkeypatch.setattr(cmd_cockpit, "_port_alive", lambda port: port in fake.running)
+    monkeypatch.setattr(cmd_cockpit, "_port_alive", lambda port: port in fake.running | fake.others)
+    monkeypatch.setattr(cmd_cockpit, "_suggest_free_port", lambda port: port + 1)
+    monkeypatch.setattr(cmd_start, "_cockpit_answers", lambda port: port in fake.running)
     monkeypatch.setattr(cmd_cockpit, "_sync_site", lambda serve_dir: None)
     monkeypatch.setattr(cmd_cockpit, "_generate_data", _generate)
     monkeypatch.setattr(cmd_start.webbrowser, "open", fake.opened.append)
@@ -192,6 +197,18 @@ def test_new_project_installs_at_the_git_root(machine: Machine, project: Path) -
     assert not (sub / "project-context.yaml").exists()
 
 
+def test_a_versioned_home_does_not_swallow_its_projects(
+    machine: Machine, project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    (tmp_path / ".git").mkdir()
+
+    result = _start(str(project), "-y")
+
+    assert result.exit_code == 0, result.output
+    assert (project / "project-context.yaml").is_file()
+
+
 @pytest.mark.parametrize("which", ["home", "parent", "disk"])
 def test_refuses_home_and_above(machine: Machine, which: str) -> None:
     home = Path.home()
@@ -216,6 +233,83 @@ def test_running_cockpit_gets_the_project_and_keeps_its_port(machine: Machine, p
     assert machine.refreshed == 1
     assert [p["path"] for p in project_registry.load_registry()] == [str(project)]
     assert machine.opened == [_url(port=9001)]
+
+    assert _start(str(project)).exit_code == 0
+    assert machine.refreshed == 1, "un projet déjà connu ne fait pas tout recalculer"
+
+
+def test_cockpit_started_by_hand_is_reused(machine: Machine, project: Path) -> None:
+    machine.running.add(8420)
+
+    result = _start(str(project), "-y")
+
+    assert result.exit_code == 0, result.output
+    assert machine.spawned == []
+    assert machine.opened == [_url()]
+    assert "cockpit stop" not in result.output
+
+
+def test_port_taken_by_another_program(machine: Machine, project: Path) -> None:
+    machine.others.add(8420)
+
+    result = _start(str(project), "-y")
+
+    assert result.exit_code == 0, result.output
+    assert "Le port 8420 est pris par un autre programme : le cockpit utilise le 8421." in result.output
+    assert machine.opened == [_url(port=8421)]
+
+
+def test_no_free_port_gives_the_command(machine: Machine, project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    machine.others.add(8420)
+    monkeypatch.setattr(cmd_cockpit, "_suggest_free_port", lambda port: None)
+
+    result = _start(str(project), "-y")
+
+    assert result.exit_code == 1
+    assert "grimoire start --port 9000" in result.output
+    assert machine.spawned == [] and machine.opened == []
+
+
+def test_a_dead_cockpit_state_is_replaced(machine: Machine, project: Path) -> None:
+    """Le port du cockpit mort est maintenant à un autre programme : on n'ouvre pas celui-ci."""
+    project_registry.write_state({"pid": 1, "port": 9001, "url": "http://127.0.0.1:9001/workspace/index.html"})
+    machine.others.add(9001)
+
+    result = _start(str(project), "-y")
+
+    assert result.exit_code == 0, result.output
+    assert machine.opened == [_url()]
+    assert project_registry.read_state()["port"] == 8420
+
+
+@pytest.mark.parametrize(
+    ("said", "expected"),
+    [(b'{"host": "cockpit"}', True), (b'{"host": "forge"}', False), (b"[]", False), (b"<html>", False), (None, False)],
+    ids=["cockpit", "atelier", "liste", "page", "fermé"],
+)
+def test_only_a_cockpit_is_taken_for_one(said: bytes | None, expected: bool) -> None:
+    class Reply(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(said or b"")
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Reply)
+    port = server.server_port
+    thread = threading.Thread(target=server.handle_request)
+    if said is None:
+        server.server_close()
+    else:
+        thread.start()
+
+    assert cmd_start._cockpit_answers(port) is expected
+
+    if said is not None:
+        thread.join(5)
+        server.server_close()
 
 
 def test_port_option(machine: Machine, project: Path) -> None:

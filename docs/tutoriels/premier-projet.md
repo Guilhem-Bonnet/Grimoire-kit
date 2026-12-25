@@ -15,16 +15,15 @@ mais la première heure n'en demande que cinq :
 
 | Commande | À quoi elle sert |
 |----------|------------------|
-| `grimoire init` | Créer ou enrôler un projet — détection de stack, agents déployés |
-| `grimoire up` | Tout enchaîner en une commande — init, identité, standard, doctor |
-| `grimoire doctor` | Diagnostiquer la santé du projet — config, structure, agents |
-| `grimoire flow run` | Lancer et suivre un flow gouverné — le reçu de preuve d'une tâche |
-| `grimoire cockpit` | Ouvrir le tableau de bord — projets, activité, mises à jour |
+| `grimoire start` | Installer Grimoire dans le dossier s'il n'y est pas, et l'ouvrir |
+| `grimoire task` | Ajouter une tâche, la suivre, la terminer |
+| `grimoire doctor` | Vérifier que tout marche, et dire quoi réparer |
+| `grimoire update` | Mettre à jour Grimoire |
+| `grimoire cockpit` | Ouvrir ou arrêter le tableau de bord |
 
 `grimoire --help` les affiche par défaut ; `grimoire --help --all` (ou
-`grimoire COMMAND --help`) donne accès à tout le reste — mémoire, standard,
-dispatch, hôtes, propositions, blueprints, tâches, outils… — sans qu'aucune
-commande ne soit renommée ni retirée. Référence complète :
+`grimoire COMMAND --help`) donne accès à tout le reste : mémoire, contrôle des
+preuves, assistants, outils… Référence complète :
 [`docs/reference/cli/`](../reference/cli/index.md).
 
 ## Prérequis

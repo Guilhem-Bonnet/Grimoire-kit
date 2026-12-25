@@ -7,7 +7,9 @@ le cockpit est celui de ``cockpit start``. Ce module ne fait que les enchaîner.
 from __future__ import annotations
 
 import contextlib
+import http.client
 import io
+import json
 import shlex
 import sys
 import webbrowser
@@ -39,6 +41,12 @@ def _quiet() -> Iterator[None]:
         raise
 
 
+def _too_wide(folder: Path) -> bool:
+    """Le dossier personnel, un de ses parents ou la racine du disque : jamais un projet."""
+    home = Path.home().resolve()
+    return folder == home or folder in home.parents or folder.parent == folder
+
+
 def _project_root(folder: Path) -> tuple[Path, bool]:
     """La racine du projet, et s'il est déjà installé."""
     from grimoire.cli.app import _find_config_quiet
@@ -46,12 +54,13 @@ def _project_root(folder: Path) -> tuple[Path, bool]:
     config = _find_config_quiet(folder)
     if config is not None:
         return config.parent, True
-    return next((p for p in (folder, *folder.parents) if (p / ".git").exists()), folder), False
+    # Un dossier personnel suivi par git n'est pas la racine des projets qu'il contient.
+    inside = (p for p in (folder, *folder.parents) if not _too_wide(p))
+    return next((p for p in inside if (p / ".git").exists()), folder), False
 
 
 def _agreed(root: Path, folder: Path, yes: bool) -> bool:
-    home = Path.home().resolve()
-    if root == home or root in home.parents or root.parent == root:
+    if _too_wide(root):
         typer.echo("Place-toi dans le dossier de ton projet, puis relance.")
         raise typer.Exit(1)
     typer.echo(f"Grimoire va s'installer dans {root}.")
@@ -66,21 +75,48 @@ def _agreed(root: Path, folder: Path, yes: bool) -> bool:
     return answer.strip().lower() in {"", "o", "oui", "y", "yes"}
 
 
-def _open_cockpit(root: Path, port: int) -> str:
-    """Démarre le cockpit s'il ne tourne pas, y ajoute le projet, rend l'adresse de sa page."""
+def _cockpit_answers(port: int) -> bool:
+    """Un cockpit répond sur *port* : un autre programme peut occuper le même."""
+    link = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    try:
+        link.request("GET", "/api/status")
+        said = json.load(link.getresponse())
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+    finally:
+        link.close()
+    return isinstance(said, dict) and said.get("host") == "cockpit"
+
+
+def _free_port(port: int) -> int:
+    if not cmd_cockpit._port_alive(port):
+        return port
+    free = cmd_cockpit._suggest_free_port(port)
+    if free is None:
+        typer.echo(f"Le port {port} et les dix suivants sont pris. Choisis-en un autre, par exemple : grimoire start --port 9000")
+        raise typer.Exit(1)
+    typer.echo(f"Le port {port} est pris par un autre programme : le cockpit utilise le {free}.")
+    return free
+
+
+def _open_cockpit(root: Path, port: int, *, listed: bool) -> tuple[str, bool]:
+    """Démarre le cockpit s'il ne tourne pas et y ajoute le projet : l'adresse de sa page, et si ``cockpit stop`` l'arrête."""
+    known = int((cmd_cockpit._read_state() or {}).get("port", 0))
+    running = next((p for p in (known, port) if p and _cockpit_answers(p)), None)
+    if running is None:
+        port = _free_port(port)
     with _quiet(), contextlib.chdir(root):
-        state = cmd_cockpit._read_state()
-        running = bool(state) and cmd_cockpit._port_alive(int((state or {}).get("port", 0)))
-        if not running:
+        if running is None:
+            cmd_cockpit._clear_state()  # laissé par un cockpit mort, il ferait croire que celui-ci tourne
             cmd_cockpit.start(port=port, open_browser=False, with_tests=False)
         cmd_cockpit._select_cwd_project(root)
-        if running:
+        if running and not listed:
             cmd_cockpit.refresh(with_tests=False)
     slug = slug_for_path(root)
     if slug is None:
         typer.echo("Ce dossier n'a pas été ajouté au cockpit (dossier temporaire ou GRIMOIRE_NO_COCKPIT).")
     query = f"?project={slug}" if slug else ""
-    return f"{(cmd_cockpit._read_state() or {})['url']}{query}#assistant"
+    return f"http://127.0.0.1:{running or port}/workspace/index.html{query}#assistant", running in (None, known)
 
 
 def start(
@@ -100,6 +136,7 @@ def start(
     """
     folder = folder.resolve()
     root, installed = _project_root(folder)
+    listed = slug_for_path(root) is not None  # avant l'installation, qui l'inscrit
     if not installed:
         if not _agreed(root, folder, yes or bool((ctx.obj or {}).get("yes"))):
             typer.echo("Rien n'a été installé.")
@@ -108,8 +145,8 @@ def start(
         with _quiet(), memory_setup.without_docker():
             run_init(ctx, root)
         typer.echo(f"Grimoire est installé dans {root}.")
-    url = _open_cockpit(root, port)
+    url, stoppable = _open_cockpit(root, port, listed=listed)
     if not no_open:
         webbrowser.open(url)
     typer.echo(f"Cockpit : {url}")
-    typer.echo("Pour l'arrêter : grimoire cockpit stop")
+    typer.echo("Pour l'arrêter : grimoire cockpit stop" if stoppable else "Il tournait déjà : arrête-le là où tu l'as lancé.")
