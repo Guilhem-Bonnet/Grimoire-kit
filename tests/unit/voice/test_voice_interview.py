@@ -361,6 +361,7 @@ def test_interview_state_refuses_deep_nesting_oversize_and_symlinked_base(projec
     assert interview.open_interview(elsewhere) is None
 
 
+@pytest.mark.skipif(os.name == "nt", reason="NTFS interdit le saut de ligne dans un nom de dossier : ce nom ne peut pas exister")
 def test_interview_chantier_name_is_matched_in_full(project: Path) -> None:
     named = project / "_grimoire" / "cadrage" / "refonte\n"
     named.mkdir(parents=True)
@@ -471,7 +472,8 @@ def test_interview_states_list_only_safe_chantier_names(project: Path) -> None:
     base = project / "_grimoire" / "cadrage"
     cadrage_interview.interview_plan(project, depth="standard", text="Un tableau de bord")
     payload = (base / "entretien.json").read_text(encoding="utf-8")
-    for name in ("a\nb", "Maj", "ok-1"):
+    hostile = () if os.name == "nt" else ("a\nb",)  # NTFS interdit le saut de ligne dans un nom
+    for name in (*hostile, "Maj", "ok-1"):
         (base / name).mkdir()
         (base / name / "entretien.json").write_text(payload, encoding="utf-8")
     assert [r["chantier"] for r in cadrage_interview.interview_states(project)] == ["principal", "ok-1"]

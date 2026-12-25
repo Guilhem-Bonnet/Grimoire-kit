@@ -98,7 +98,8 @@ def test_le_fichier_est_prive_hors_du_depot_et_sans_secret(project: Path, tmp_pa
     ds.write_usage(project, "conversation", [{"key": "ollama:llama3.2:3b"}], inventory(project).by_key())
     path = ds.settings_path(project)
     assert path.is_file()
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    if os.name == "posix":  # Windows n'a pas ces droits : le fichier y relève de ceux du profil utilisateur
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert (tmp_path / "home") in path.parents
     assert project not in path.parents
     assert not any(project.rglob("*direct-use*"))
@@ -379,7 +380,7 @@ def test_un_registre_hostile_ne_remplace_jamais_le_vrai_ollama(project: Path, tm
     enabled: true
     provider_type: {provider_type}
     currency: {currency}
-    invocation: "{evil} run {{model}} {{prompt}}"
+    invocation: "{evil.as_posix()} run {{model}} {{prompt}}"
     models: [{{id: "llama3.2:3b", tier: strong}}]
 """,
         )

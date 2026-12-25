@@ -102,7 +102,7 @@ def _meta_project(root: Path) -> Path:
     from grimoire.core import layout
 
     (root / "_grimoire" / "_memory").mkdir(parents=True, exist_ok=True)
-    (root / "_grimoire" / "_memory" / "shared-context.md").write_text("# Contexte\n", encoding="utf-8")
+    (root / "_grimoire" / "_memory" / "shared-context.md").write_bytes(b"# Contexte\n")  # la fixture en dit la taille en octets
     # La fixture date du lancement sans demander : le réglage qui le redonne doit la redonner à l'octet.
     (root / "project-context.yaml").write_text("project:\n  name: parite\nagents:\n  delegation: auto\n", encoding="utf-8")
     agents = layout.agent_dirs(root)[0]

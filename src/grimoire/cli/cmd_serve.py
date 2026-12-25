@@ -38,4 +38,4 @@ def serve(
         "[yellow]⚠[/yellow] [b]grimoire serve[/b] est déprécié, "
         "utilise [b]grimoire cockpit serve[/b] : même commande, désormais seule."
     )
-    cockpit_serve(project_root=project_root, port=port, open_browser=open_browser, do_refresh=True, with_tests=False)
+    cockpit_serve(project_root=project_root, port=port, open_browser=open_browser, do_refresh=False, with_tests=False)

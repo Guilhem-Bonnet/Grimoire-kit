@@ -80,11 +80,10 @@ def test_real_lock_files_written_by_the_kit_are_ignored(repo: Path) -> None:
     target = repo / "_grimoire/cadrage/export/01-brief.md"
     target.parent.mkdir(parents=True)
     target.write_text("brief\n", encoding="utf-8")
-    with locked(target):
-        pass
-    found = [p.relative_to(repo).as_posix() for p in target.parent.iterdir() if p.name.endswith((".lock", ".xlock"))]
-    assert found  # le verrou existe bel et bien
-    assert all(_ignored(repo, name) for name in found)
+    with locked(target):  # sous Windows le fichier de verrou disparaît au relâchement : on le cherche tant qu'il est tenu
+        found = [p.relative_to(repo).as_posix() for p in target.parent.iterdir() if p.name.endswith((".lock", ".xlock"))]
+        assert found  # le verrou existe bel et bien
+        assert all(_ignored(repo, name) for name in found)
 
 
 def test_the_update_adds_the_locks_once_to_a_section_installed_before(repo: Path) -> None:

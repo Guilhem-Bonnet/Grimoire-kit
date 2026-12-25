@@ -71,8 +71,8 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Idem pour la commande `claude` du fournisseur « anthropic » du registre d'essai : sans elle la ligne serait
     # « non-installé » au lieu de « clé-absente » (c'est le cas en CI, pas sur une machine qui a le CLI).
     for name in ("ollama", "claude"):
-        fake = fakebin / name
-        fake.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        fake = fakebin / (f"{name}.cmd" if os.name == "nt" else name)  # Windows ne résout qu'un nom à extension
+        fake.write_text("@exit /b 0\n" if os.name == "nt" else "#!/bin/sh\nexit 0\n", encoding="utf-8")
         fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{fakebin}{os.pathsep}{os.environ.get('PATH', '')}")
     monkeypatch.setattr(av, "_fetch", lambda _u, _t, _l: TAGS)

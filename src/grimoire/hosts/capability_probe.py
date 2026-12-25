@@ -573,13 +573,15 @@ def redact(text: str) -> str:
 
 
 def _mask(text: str, tmp: Path) -> str:
-    home = str(Path.home())
+    home = Path.home()
     paths = [(str(tmp / "project"), "<PROJECT>"), (str(tmp), "<PROBE>")]
-    if home not in ("", "/"):
-        paths.append((home, "~"))
-    for path, label in paths:
-        # La forme JSON d'abord : un chemin Windows y double ses « \ » et passerait au travers.
-        text = text.replace(json.dumps(path)[1:-1], label).replace(path, label)
+    if home != Path(home.anchor):  # un HOME à la racine (« / », « C:\\ ») : le masquer détruirait tous les chemins
+        paths.append((str(home), "~"))
+    for native, label in paths:
+        # Sous Windows un outil écrit aussi le même chemin avec des « / » : les deux formes sont masquées.
+        for path in dict.fromkeys((native, native.replace(os.sep, "/"))):
+            # La forme JSON d'abord : un chemin Windows y double ses « \ » et passerait au travers.
+            text = text.replace(json.dumps(path)[1:-1], label).replace(path, label)
     return redact(text)
 
 

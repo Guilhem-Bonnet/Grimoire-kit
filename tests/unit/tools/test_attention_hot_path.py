@@ -7,6 +7,7 @@ du préfixe couvert du ledger et les parsings, et on prouve qu'une écriture inv
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -243,6 +244,18 @@ class TestToolVersionMemo:
         for path in (binary, root / ".venv" / "lib" / "python3.12" / "site-packages"):
             os.utime(path, (old, old))
         return binary
+
+    @pytest.fixture(autouse=True)
+    def _sh_partout(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Windows ne lance pas un script sh : sa sortie et son code y sont lus dans le fichier ; le mémo reste le vrai."""
+        if os.name == "posix":
+            return
+
+        def read(binary: Path) -> dict[str, object]:
+            found = re.search(r"grimoire-kit ([0-9.]+)", binary.read_text(encoding="utf-8"))
+            return {"version": found.group(1) if found else None, "source": str(binary)}
+
+        monkeypatch.setattr(project_health, "_run_tool_version", read)
 
     @pytest.mark.skipif(os.name != "posix", reason="le faux binaire est un script sh")
     def test_un_seul_lancement_tant_que_rien_ne_bouge(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

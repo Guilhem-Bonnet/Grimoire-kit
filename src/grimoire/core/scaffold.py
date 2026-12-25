@@ -92,7 +92,7 @@ def _strip_tpl_suffix(name: str) -> str:
     return name
 
 
-def write_text_if_changed(dst: Path, content: str) -> bool:
+def write_text_if_changed(dst: Path, content: str, *, newline: str | None = None) -> bool:
     """Write *content* to *dst* only when it differs. True when written.
 
     Regenerating the kit tier on every update is only tolerable if it is a
@@ -106,7 +106,7 @@ def write_text_if_changed(dst: Path, content: str) -> bool:
         # Absent ou illisible : il n'y a rien à comparer, on écrit.
         pass
     dst.parent.mkdir(parents=True, exist_ok=True)
-    dst.write_text(content, encoding="utf-8")
+    dst.write_text(content, encoding="utf-8", newline=newline)
     return True
 
 
@@ -197,6 +197,8 @@ class TemplateRender:
     content: str
     label: str = ""
     tier: str = TIER_KIT
+    #: Fin de ligne écrite ; ``None`` : celle du système. Pour un fichier que la personne avait déjà, la sienne.
+    newline: str | None = None
 
 
 @dataclass
@@ -523,7 +525,7 @@ class ProjectScaffolder:
                 result.preserved_files.append(label)
                 continue
             tr.dst.parent.mkdir(parents=True, exist_ok=True)
-            if not write_text_if_changed(tr.dst, tr.content):
+            if not write_text_if_changed(tr.dst, tr.content, newline=tr.newline):
                 result.unchanged_files.append(label)
                 continue
             result.rendered_files.append(label)
@@ -1441,6 +1443,7 @@ class ProjectScaffolder:
 
         if gitignore.is_symlink():
             return  # never write through a link: we cannot know what it targets
+        newline = None
         if gitignore.is_file():
             try:
                 existing = gitignore.read_text(encoding="utf-8")
@@ -1448,6 +1451,8 @@ class ProjectScaffolder:
                 return  # not UTF-8: left untouched (ensure_grimoire_gitignore warns about it)
             if GITIGNORE_MARKER in existing:
                 return  # Already has grimoire section
+            # Ses fins de ligne sont gardées : sous Windows, le mode texte réécrivait tout le fichier en CRLF.
+            newline = "\r\n" if b"\r\n" in gitignore.read_bytes() else "\n"
             content = existing.rstrip() + "\n\n" + GITIGNORE_SECTION
         else:
             content = GITIGNORE_SECTION
@@ -1456,6 +1461,7 @@ class ProjectScaffolder:
             dst=gitignore,
             content=content,
             label=".gitignore (grimoire patterns)",
+            newline=newline,
         ))
 
     @staticmethod

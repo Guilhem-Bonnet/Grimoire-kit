@@ -53,7 +53,7 @@ lancement hors de tout projet Grimoire, nomme `grimoire cockpit scan <racine>`.
 | `grimoire cockpit remove <slug>` | Retirer un projet du registre |
 | `grimoire cockpit prune` | Retirer les projets dont le chemin a disparu |
 | `grimoire cockpit scan <racine>` | Découvrir les projets sous une racine et les enrôler |
-| `grimoire cockpit refresh` | Régénérer la couche de données sans servir |
+| `grimoire cockpit refresh` | Régénérer la couche de données des anciennes pages (`?legacy=1`) |
 | `grimoire cockpit serve` | Servir le cockpit (bloquant) |
 | `grimoire cockpit start` / `stop` / `status` | Lancer en arrière-plan, arrêter, interroger |
 | `grimoire cockpit open` | Ouvrir le cockpit en cours d'exécution dans le navigateur |
@@ -64,6 +64,13 @@ lancement hors de tout projet Grimoire, nomme `grimoire cockpit scan <racine>`.
 partagées avec l'atelier) reste servie mais redirige vers l'espace
 correspondant ; `?legacy=1` sur l'ancienne URL l'ouvre sans redirection. Voir
 [l'ADR de la vue de travail](../../explications/decisions/adr-006-vue-de-travail.md).
+
+`serve` et `start` ne calculent aucune donnée avant d'ouvrir : la vue de travail
+lit le registre et les projets en direct, et un projet ajouté pendant que le
+cockpit tourne apparaît sans rien relancer. Seules les anciennes pages lisent la
+couche de données, produite à la demande par `grimoire cockpit refresh` (ou
+`serve --refresh`). Sans elle, ou tant qu'elle n'a pas été régénérée, elles sont
+vides ou montrent la dernière mesure.
 
 ## Serveur MCP partagé
 
@@ -193,10 +200,12 @@ dans son arbre : registre et couche de données vivent sous
 
 ### Données affichées : celles du projet, ou rien
 
-Observatoire, Mémoire et Kanban lisent une couche générée sur **le projet
-servi** (`gen-site-data.py`, régénérée en arrière-plan au démarrage et à chaque
-changement de projet). Tant qu'elle n'existe pas, ces pages sont vides et le
-disent.
+Les anciennes pages Observatoire, Mémoire et Kanban (`?legacy=1`) lisent une
+couche produite par `gen-site-data.py`. Sous `cockpit serve`, c'est
+`grimoire cockpit refresh` qui la produit. Sous la forme longue
+(`python -m grimoire.tools.forge_server`), elle l'est pour **le projet servi**,
+en arrière-plan au démarrage et à chaque changement de projet. Tant qu'elle
+n'existe pas, ces pages sont vides et le disent.
 
 Le site embarqué dans la wheel contient aussi l'instantané de la vitrine
 publique — des projets de démonstration et les chiffres du dépôt du kit. Il
@@ -205,5 +214,5 @@ d'agents vieilles de deux minutes pour un projet qui n'a rien lancé est pire
 qu'une page vide. Seules les références du kit (catalogue de patterns,
 marketplace, anatomie) restent servies telles quelles.
 
-L'état de la couche est visible sur le tableau de bord, chip **données** ; un
-clic la régénère (`POST /api/data/refresh`).
+Sous la forme longue, l'état de la couche est visible sur le tableau de bord,
+chip **données** ; un clic la régénère (`POST /api/data/refresh`).
