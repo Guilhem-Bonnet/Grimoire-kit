@@ -20,11 +20,13 @@ mise en forme du fichier existant.
 
 from __future__ import annotations
 
+import contextlib
 import re
 import shutil
 import socket
 import subprocess
 import time
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from importlib.util import find_spec
@@ -197,6 +199,20 @@ def _module_installed(names: tuple[str, ...]) -> bool:
     return False
 
 
+_docker_allowed = True
+
+
+@contextlib.contextmanager
+def without_docker() -> Iterator[None]:
+    """Fait comme si Docker était absent : aucun appel au binaire, aucun service démarré."""
+    global _docker_allowed
+    previous, _docker_allowed = _docker_allowed, False
+    try:
+        yield
+    finally:
+        _docker_allowed = previous
+
+
 def docker_daemon_reachable(*, timeout: float = 2.0) -> bool:
     """Whether a Docker CLI exists *and* its daemon actually answers.
 
@@ -208,7 +224,7 @@ def docker_daemon_reachable(*, timeout: float = 2.0) -> bool:
     daemon; a machine without Docker at all must never pay its process-spawn
     cost, hence the early return.
     """
-    if shutil.which("docker") is None:
+    if not _docker_allowed or shutil.which("docker") is None:
         return False
     try:
         result = subprocess.run(

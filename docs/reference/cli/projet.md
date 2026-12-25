@@ -6,6 +6,31 @@ audience: référence
 
 ## Commandes principales
 
+### `grimoire start`
+
+La première commande à taper, dans le dossier du projet : elle installe Grimoire
+s'il n'y est pas, démarre le tableau de bord en arrière-plan et ouvre le
+navigateur sur ce projet.
+
+```bash
+grimoire start [DOSSIER] [OPTIONS]
+```
+
+| Option | Description | Défaut |
+|--------|-------------|--------|
+| `--yes, -y` | Installer sans demander | `false` |
+| `--no-open` | Ne pas ouvrir le navigateur | `false` |
+| `--port, -p` | Port local du tableau de bord | `8420` |
+
+Le projet est celui dont la configuration est trouvée en remontant depuis
+`DOSSIER`, sinon la racine git, sinon `DOSSIER`. Un projet déjà installé n'est
+pas réécrit. L'installation est celle d'`init` en mode express, à une différence
+près : elle ne démarre ni Docker ni aucun service. Sans terminal interactif et
+sans `-y`, rien n'est écrit et la commande sort en erreur ; le dossier
+personnel, ses parents et la racine du disque sont refusés. Si le tableau de
+bord tourne déjà, le projet y est ajouté et son port est conservé. Arrêt :
+`grimoire cockpit stop`.
+
 ### `grimoire init`
 
 Initialise un nouveau projet Grimoire.

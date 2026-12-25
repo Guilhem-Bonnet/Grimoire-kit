@@ -1,0 +1,1 @@
+- feat(cli): `grimoire start` installe Grimoire dans le projet s'il n'y est pas (sans démarrer de service), démarre le cockpit en arrière-plan et l'ouvre sur ce projet

@@ -61,7 +61,19 @@ grimoire --version
 
 ## Créer un projet
 
-### En une commande (recommandé)
+### Le plus simple
+
+Dans le dossier de votre projet :
+
+```bash
+grimoire start
+```
+
+La commande installe Grimoire s'il n'y est pas (après une question) et ouvre le
+tableau de bord sur le projet. Les sections suivantes servent à régler
+l'installation.
+
+### Avec ses réglages
 
 `grimoire up` enchaîne tout le parcours : init (mode express), propagation de
 l'identité, standard agentique gouverné, puis diagnostic de santé. La commande

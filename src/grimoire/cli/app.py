@@ -1313,6 +1313,7 @@ LazyTyperGroup.configure(
         "team": LazyGroupSpec("grimoire.cli.cmd_team", "team_app", rich_help_panel="Project"),
     },
     commands={
+        "start": LazyCommandSpec("grimoire.cli.cmd_start", "start", rich_help_panel="Project"),
         "up": LazyCommandSpec("grimoire.cli.cmd_up", "up", rich_help_panel="Project"),
         "chat": LazyCommandSpec("grimoire.cli.cmd_chat", "chat_command", rich_help_panel="Project"),
         "context-pack": LazyCommandSpec("grimoire.cli.cmd_context_pack", "context_pack_command", rich_help_panel="Data"),
@@ -1327,7 +1328,7 @@ LazyTyperGroup.configure(
     # keeps `grimoire --help`'s panel/row order byte-identical. See
     # `LazyTyperGroup.configure`'s docstring for why this is needed.
     order=[
-        "version", "init", "doctor", "status", "add", "remove", "agent-miss",
+        "version", "start", "init", "doctor", "status", "add", "remove", "agent-miss",
         "validate", "lint", "update", "up", "context-pack", "digest", "migrate", "upgrade", "verify-install",
         "serve", "diff", "schema", "check", "merge", "setup", "env", "history",
         "repair",
