@@ -211,3 +211,17 @@ def test_the_plan_says_a_retired_file_is_removed_not_regenerated(project: Path, 
     assert result.exit_code == 0, result.output
     assert "removed: the kit no longer writes it" in text
     assert "0 kit file(s) will be regenerated, 1 no longer written by the kit will be removed" in text
+
+
+def test_applying_removes_a_retired_file_and_keeps_a_copy(project: Path, monkeypatch) -> None:
+    retired = project / "_grimoire" / "_memory" / "session-save.py"
+    retired.parent.mkdir(parents=True, exist_ok=True)
+    retired.write_text("session save", encoding="utf-8")
+    _as_kit_content(monkeypatch, retired)
+    monkeypatch.setenv("COLUMNS", "200")
+    result = CliRunner().invoke(app, ["migrate", str(project), "--apply"])
+    text = " ".join(result.output.split())
+    assert result.exit_code == 0, result.output
+    assert "1 file(s) the kit no longer writes were removed (copy in the snapshot)." in text
+    assert not retired.exists()
+    assert [path.read_text(encoding="utf-8") for path in project.rglob("session-save.py")] == ["session save"]
