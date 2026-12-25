@@ -44,6 +44,7 @@ def _own_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))  # Path.home() sous Windows
 
 
 @pytest.fixture
@@ -70,16 +71,16 @@ def repo(project: Path) -> tuple[Path, str, list[str]]:
     git(project, "init", "-q", "-b", "main")
     shutil.rmtree(project / ".git" / "hooks", ignore_errors=True)
     shas: list[str] = []
-    brief.write_text("# Brief\n\nUne ligne.\nDeux lignes.\n", encoding="utf-8")
-    exig.write_text("# Exigences\n\n- REQ-001 [Must] : dicter\n", encoding="utf-8")
+    brief.write_text("# Brief\n\nUne ligne.\nDeux lignes.\n", encoding="utf-8", newline="\n")
+    exig.write_text("# Exigences\n\n- REQ-001 [Must] : dicter\n", encoding="utf-8", newline="\n")
     git(project, "add", "--", str(brief.relative_to(project)), str(exig.relative_to(project)))
     git(project, "commit", "-q", "-m", "feat: premier jet")
     shas.append(git(project, "rev-parse", "HEAD"))
-    exig.write_text("# Exigences\n\n- REQ-001 [Must] : dicter\n- REQ-002 [Should] : repli\n", encoding="utf-8")
+    exig.write_text("# Exigences\n\n- REQ-001 [Must] : dicter\n- REQ-002 [Should] : repli\n", encoding="utf-8", newline="\n")
     git(project, "add", "--", str(exig.relative_to(project)))
     git(project, "commit", "-q", "-m", "feat: exigences")
     shas.append(git(project, "rev-parse", "HEAD"))
-    brief.write_text("# Brief\n\nUne ligne.\nTrois lignes.\nQuatre.\n", encoding="utf-8")
+    brief.write_text("# Brief\n\nUne ligne.\nTrois lignes.\nQuatre.\n", encoding="utf-8", newline="\n")
     git(project, "add", "--", str(brief.relative_to(project)))
     git(project, "commit", "-q", "-m", "fix: brief")
     shas.append(git(project, "rev-parse", "HEAD"))
@@ -111,7 +112,7 @@ def test_listing_ignores_other_files_and_other_chantiers(repo: tuple[Path, str, 
     (root / "autre.txt").write_text("x\n", encoding="utf-8")
     other = new_chantier(root, "Autre chantier")
     note = _files(root, other.slug)["01-brief.md"]
-    note.write_text("# Brief\n\nautre\n", encoding="utf-8")
+    note.write_text("# Brief\n\nautre\n", encoding="utf-8", newline="\n")
     git(root, "add", "--", "autre.txt", str(note.relative_to(root)))
     git(root, "commit", "-q", "-m", "chore: autre")
     assert len(h.listing(root, slug)["versions"]) == 3
@@ -122,7 +123,7 @@ def test_listing_ignores_other_files_and_other_chantiers(repo: tuple[Path, str, 
 def test_listing_working_entry(repo: tuple[Path, str, list[str]]) -> None:
     root, slug, _shas = repo
     exig = _files(root, slug)["04-exigences.md"]
-    exig.write_text(exig.read_text(encoding="utf-8") + "- REQ-003 [Could] : x\n", encoding="utf-8")
+    exig.write_text(exig.read_text(encoding="utf-8") + "- REQ-003 [Could] : x\n", encoding="utf-8", newline="\n")
     out = h.listing(root, slug)
     first = out["versions"][0]
     assert first["id"] == "working" and first["kind"] == "working" and first["date"] is None
@@ -295,7 +296,7 @@ def test_detail_by_short_id_and_first_commit_is_all_additions(repo: tuple[Path, 
 def test_detail_working_tree(repo: tuple[Path, str, list[str]]) -> None:
     root, slug, _ = repo
     brief = _files(root, slug)["01-brief.md"]
-    brief.write_text("# Brief\n\nUne ligne.\nTrois lignes.\nCinq.\n", encoding="utf-8")
+    brief.write_text("# Brief\n\nUne ligne.\nTrois lignes.\nCinq.\n", encoding="utf-8", newline="\n")
     out = h.detail(root, slug, "working")
     assert out["kind"] == "working" and out["id"] == "working" and out["subject"] == "Modifications non commitées"
     assert (out["added"], out["removed"]) == (1, 1)
@@ -306,7 +307,7 @@ def test_detail_working_tree(repo: tuple[Path, str, list[str]]) -> None:
 def test_detail_working_tree_ignores_untracked_phase(repo: tuple[Path, str, list[str]]) -> None:
     root, slug, _ = repo
     files = _files(root, slug)
-    files["02-brainstorm.md"].write_text("# Brainstorm\n\nnouveau\n", encoding="utf-8")
+    files["02-brainstorm.md"].write_text("# Brainstorm\n\nnouveau\n", encoding="utf-8", newline="\n")
     assert "working" not in [v["id"] for v in h.listing(root, slug)["versions"]]
     assert "brainstorm" in h.listing(root, slug)["untracked"]
     out = h.detail(root, slug, "working")
@@ -357,7 +358,7 @@ def test_foreign_commit_is_refused(repo: tuple[Path, str, list[str]]) -> None:
     # même un commit d'un AUTRE chantier est étranger à celui-ci
     other = new_chantier(root, "Autre")
     note = _files(root, other.slug)["01-brief.md"]
-    note.write_text("# Brief\n\nautre\n", encoding="utf-8")
+    note.write_text("# Brief\n\nautre\n", encoding="utf-8", newline="\n")
     git(root, "add", "--", str(note.relative_to(root)))
     git(root, "commit", "-q", "-m", "chore: autre chantier")
     with pytest.raises(FileNotFoundError):
@@ -398,13 +399,13 @@ def test_huge_file_is_bounded(repo: tuple[Path, str, list[str]], monkeypatch: py
     root, slug, _ = repo
     monkeypatch.setattr(h, "MAX_BLOB", 2000)
     brief = _files(root, slug)["01-brief.md"]
-    brief.write_text("ligne très longue " * 5 + "\n" + "\n".join(f"l{i}" for i in range(2000)) + "\n", encoding="utf-8")
+    brief.write_text("ligne très longue " * 5 + "\n" + "\n".join(f"l{i}" for i in range(2000)) + "\n", encoding="utf-8", newline="\n")
     git(root, "add", "--", str(brief.relative_to(root)))
     git(root, "commit", "-q", "-m", "chore: énorme")
     out = h.detail(root, slug, git(root, "rev-parse", "HEAD"))
     (phase,) = out["phases"]
     assert phase["truncated"] is True and phase["rows"] == [] and out["truncated"] is True
-    brief.write_text(brief.read_text(encoding="utf-8") + "fin\n", encoding="utf-8")
+    brief.write_text(brief.read_text(encoding="utf-8") + "fin\n", encoding="utf-8", newline="\n")
     work = h.detail(root, slug, "working")  # trop gros côté disque et côté HEAD : rien d'inventé
     assert work["phases"][0]["rows"] == [] and work["phases"][0]["truncated"] is True
     assert h.listing(root, slug)["versions"][0]["id"] != "working"
@@ -414,7 +415,7 @@ def test_huge_file_is_bounded(repo: tuple[Path, str, list[str]], monkeypatch: py
 def test_row_budget_is_bounded(repo: tuple[Path, str, list[str]], monkeypatch: pytest.MonkeyPatch) -> None:
     root, slug, _ = repo
     brief = _files(root, slug)["01-brief.md"]
-    brief.write_text("\n".join(f"ligne {i}" for i in range(300)) + "\n", encoding="utf-8")
+    brief.write_text("\n".join(f"ligne {i}" for i in range(300)) + "\n", encoding="utf-8", newline="\n")
     git(root, "add", "--", str(brief.relative_to(root)))
     git(root, "commit", "-q", "-m", "chore: gros")
     monkeypatch.setattr(h, "MAX_ROWS", 50)
@@ -460,7 +461,7 @@ def test_git_runner_flags_and_no_shell(project: Path, monkeypatch: pytest.Monkey
     assert pairs == list(h._SAFE_CONFIG) and "log.showSignature=false" in pairs and "core.hooksPath=/dev/null" in pairs
     assert "GIT_DIR" not in kw["env"] and kw["env"]["GIT_OPTIONAL_LOCKS"] == "0"
     assert kw["env"]["GIT_NO_LAZY_FETCH"] == "1" and kw["env"]["GIT_TERMINAL_PROMPT"] == "0"
-    assert kw["start_new_session"] is True
+    assert kw["start_new_session"] is (os.name == "posix")
     assert kw["stdin"] == subprocess.DEVNULL
 
 
@@ -477,6 +478,7 @@ def test_git_runner_cuts_huge_output(project: Path) -> None:
 
 
 @needs_git
+@pytest.mark.skipif(os.name != "posix", reason="faux git en script sh, et pas de groupe de processus hors POSIX")
 def test_git_runner_times_out(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Un faux git dont un descendant garde stdout ouvert : le retour reste borné et le descendant est tué."""
     import time

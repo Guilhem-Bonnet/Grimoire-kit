@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
 from grimoire.cli.cmd_up import _step_host_sync, _UpState
+from grimoire.core import regular_file
 from grimoire.hosts.sync import sync_host_surfaces
 from grimoire.tools import project_upgrade
 
@@ -27,6 +31,23 @@ def _hand_edit(project: Path) -> None:
 
 
 class TestHostSyncOk:
+    def test_des_sources_en_crlf_ne_passent_pas_pour_modifiees(
+        self, project: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Sous Windows, un checkout git met les sources en CRLF : la seconde synchronisation doit rester propre."""
+        real = regular_file.open_regular
+
+        @contextlib.contextmanager
+        def crlf(path: Path) -> Iterator[io.BytesIO]:
+            with real(path) as handle:
+                yield io.BytesIO(handle.read().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+
+        monkeypatch.setattr(regular_file, "open_regular", crlf)
+        assert sync_host_surfaces(project).ok
+        outcome = sync_host_surfaces(project)
+        assert outcome.conflicts == ()
+        assert outcome.written == ()
+
     def test_un_fichier_preserve_n_est_pas_une_synchronisation_reussie(self, project: Path) -> None:
         assert sync_host_surfaces(project).ok
         _hand_edit(project)

@@ -120,7 +120,7 @@ class FakeHost:
                 handle.write(json.dumps(entry) + "\n")
             return
         argv = shlex.split(_hook_command(self.target, project))
-        done = subprocess.run(argv, input=json.dumps(payload), capture_output=True, text=True, check=False)
+        done = subprocess.run(argv, input=json.dumps(payload), capture_output=True, text=True, encoding="utf-8", check=False)
         assert done.returncode == self.target.deny_exit
         assert cp.DENY_REASON in done.stderr
 
@@ -409,6 +409,7 @@ def test_the_session_runner_returns_the_output(tmp_path: Path) -> None:
     assert done.returncode == 0 and done.stdout.strip() == "ok"
 
 
+@pytest.mark.skipif(os.name != "posix", reason="pas de groupe de processus hors POSIX : seul le processus lancé est tué")
 def test_a_timeout_kills_the_whole_process_group(tmp_path: Path) -> None:
     """C3 : un petit-enfant lancé par la session ne survit pas au délai."""
     pid_file = tmp_path / "child.pid"

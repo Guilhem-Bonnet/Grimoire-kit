@@ -87,6 +87,7 @@ def _count_parses(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     return parses
 
 
+@pytest.mark.skipif(os.name != "posix", reason="cache du registre désactivé sous Windows (st_ctime n'y dit pas un changement)")
 def test_le_registre_n_est_analyse_qu_une_fois_par_changement_dans_une_lecture_d_affichage(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -123,6 +124,7 @@ def test_hors_lecture_d_affichage_le_registre_est_relu_a_chaque_appel(
     assert len(parses) == 3
 
 
+@pytest.mark.skipif(os.name != "posix", reason="cache du registre désactivé sous Windows (st_ctime n'y dit pas un changement)")
 def test_la_capacite_n_analyse_le_registre_qu_une_fois(
     project_with_task: tuple[Path, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

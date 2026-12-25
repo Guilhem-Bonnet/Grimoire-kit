@@ -1,0 +1,3 @@
+- fix(hosts): sous Windows, `grimoire up` et `grimoire doctor` ne disent plus « modifiés à la main » les fichiers que le kit vient d'écrire (sources en fins de ligne CRLF).
+- fix(windows): tu peux autoriser un modèle en direct ; le worker opencode et la sonde des hôtes lisent les adresses `file:///C:/…` et l'UTF-8, sans dévoiler ton dossier personnel.
+- fix(skills): un lien vers `C:\…` est signalé comme chemin absolu au lieu d'être pris pour une adresse web.

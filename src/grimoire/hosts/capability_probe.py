@@ -428,6 +428,7 @@ def _witness_script(target: HeadlessHost) -> str:
     stdout = json.dumps(target.deny_stdout) if target.deny_stdout is not None else ""
     return (
         "import json, sys\n"
+        "sys.stderr.reconfigure(encoding='utf-8')\n"  # sinon cp1252 sous Windows
         "raw = sys.stdin.read()\n"
         "try:\n    payload = json.loads(raw)\nexcept ValueError:\n    payload = {'raw': raw[:4000]}\n"
         f"out = {stdout!r}\n"
@@ -537,13 +538,16 @@ def _run_session(argv: list[str], *, cwd: Path, env: Mapping[str, str], timeout:
     """Lance la session dans son propre groupe de processus ; au délai dépassé, tout le groupe est tué."""
     with subprocess.Popen(
         argv, cwd=cwd, env=dict(env), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE, text=True, start_new_session=True,
+        stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", start_new_session=True,
     ) as proc:  # fmt: skip
         try:
             stdout, stderr = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
             try:
-                os.killpg(proc.pid, signal.SIGKILL)
+                if os.name == "posix":
+                    os.killpg(proc.pid, signal.SIGKILL)
+                else:  # pas de groupe de processus sous Windows
+                    proc.kill()
             except (ProcessLookupError, PermissionError):  # pragma: no cover - groupe déjà parti
                 proc.kill()
             proc.communicate()
@@ -569,10 +573,14 @@ def redact(text: str) -> str:
 
 
 def _mask(text: str, tmp: Path) -> str:
-    masked = text.replace(str(tmp / "project"), "<PROJECT>").replace(str(tmp), "<PROBE>")
     home = str(Path.home())
-    masked = masked.replace(home, "~") if home not in ("", "/") else masked
-    return redact(masked)
+    paths = [(str(tmp / "project"), "<PROJECT>"), (str(tmp), "<PROBE>")]
+    if home not in ("", "/"):
+        paths.append((home, "~"))
+    for path, label in paths:
+        # La forme JSON d'abord : un chemin Windows y double ses « \ » et passerait au travers.
+        text = text.replace(json.dumps(path)[1:-1], label).replace(path, label)
+    return redact(text)
 
 
 def _masked(value: Any, tmp: Path) -> Any:

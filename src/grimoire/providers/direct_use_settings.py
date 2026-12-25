@@ -99,7 +99,8 @@ def _unsafe_location(path: Path) -> str:
     try:
         if any(p.is_symlink() for p in (control_dir(), path.parent, path)):
             return "lien symbolique sur le chemin des réglages"
-        if path.parent.is_dir():
+        # Windows n'a pas de droits POSIX (un dossier y vaut toujours 0777) : le profil utilisateur le protège.
+        if os.name == "posix" and path.parent.is_dir():
             mode = stat.S_IMODE(path.parent.stat().st_mode)
             if mode & 0o077:
                 return f"le dossier des réglages est trop ouvert (droits {mode:04o}, 0700 attendu) : corrige-le (chmod 700)"

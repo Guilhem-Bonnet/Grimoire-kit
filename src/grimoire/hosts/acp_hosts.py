@@ -170,9 +170,10 @@ def acp_usable(
         return True, ""
     launcher = shutil.which(profile.acp_command[0]) or profile.acp_command[0]
     try:
-        stamp = Path(launcher).stat().st_mtime_ns
+        info = Path(launcher).stat()
+        stamp = (info.st_mtime_ns, info.st_size)  # la date seule est trop grossière sous Windows
     except OSError:
-        stamp = 0
+        stamp = (0, 0)
     key = (profile.acp_command, launcher, stamp)
     now = clock()
     with _PROBES_LOCK:
