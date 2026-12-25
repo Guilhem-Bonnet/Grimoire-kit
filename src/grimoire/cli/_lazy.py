@@ -58,7 +58,7 @@ class LazyCommandSpec:
 
 
 # Two aliases can point at the same backing module with *different* metadata
-# (``debugger``: visible, panel "Data" / ``dbg``: hidden, no panel) — the
+# (``workflows``: visible, panel "Project" / ``wf``: hidden, no panel) — the
 # built Click object carries that metadata, so it must be cached per (name,
 # spec), not per (module, attr). Re-importing the module for the second alias
 # is free anyway (``sys.modules`` already has it); only the Click-object
