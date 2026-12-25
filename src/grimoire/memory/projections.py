@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from grimoire.codegraph.graph import CodeGraph
 from grimoire.codegraph.parser import DEFAULT_EXCLUDE
 from grimoire.codegraph.schemas import CodeEdge, CodeNode, NodeKind
+from grimoire.core.exceptions import GrimoireMemoryError
 from grimoire.evidence.service import EvidenceService
 from grimoire.memory.knowledge import projection_is_current, stamp_projection_entries
 from grimoire.memory.supersession import INCLUDE_ALL
@@ -631,7 +632,12 @@ def build_task_vector_entries(
     *,
     evidence: EvidenceService | None = None,
 ) -> list[dict[str, Any]]:
-    """Build deterministic vector-memory documents for mission/task operations."""
+    """Build deterministic vector-memory documents: missions, tasks and incidents.
+
+    Only what answers a question is indexed. Ledger events, evidence packs and
+    verdicts stay in the graph: in a semantic index they crowd the memories out.
+    ``evidence`` is accepted for the callers and no longer projected.
+    """
     entries: list[dict[str, Any]] = []
     for mission in ledger.list_missions():
         text = "\n".join([
@@ -693,28 +699,6 @@ def build_task_vector_entries(
             },
         ))
 
-    for event in ledger.list_events():
-        text = "\n".join([
-            f"Ledger event {event.id}: {event.event_type}",
-            f"Entity: {event.entity_kind} {event.entity_id}",
-            f"Actor: {event.actor_id}",
-            f"Payload: {_json_compact(event.payload)}",
-        ])
-        entries.append(_projection_entry(
-            f"ledger-event:{event.id}",
-            text,
-            tags=("projection", "task-memory", "ledger-event"),
-            metadata={
-                "memory_type": "ledger_event",
-                "projection_group": "task_memory",
-                "projection_kind": "ledger_event",
-                "projection_source_id": event.id,
-                "entity_id": event.entity_id,
-                "entity_kind": event.entity_kind,
-                "event_type": event.event_type,
-            },
-        ))
-
     for incident in ledger.list_incidents():
         text = "\n".join([
             f"Incident {incident.id}: {incident.summary}",
@@ -744,57 +728,6 @@ def build_task_vector_entries(
             },
         ))
 
-    if evidence is None:
-        return entries
-
-    for pack in evidence.list_packs():
-        item_lines = [f"- {item.kind.value} {item.id}: {item.summary or item.uri}" for item in pack.items]
-        text = "\n".join([
-            f"Evidence pack {pack.id}",
-            f"Task: {pack.task_id}",
-            f"Profile: {pack.profile.value}",
-            "Items:",
-            *item_lines,
-        ])
-        entries.append(_projection_entry(
-            f"evidence-pack:{pack.id}",
-            text,
-            tags=("projection", "task-memory", "evidence"),
-            metadata={
-                "memory_type": "evidence_pack",
-                "projection_group": "task_memory",
-                "projection_kind": "evidence_pack",
-                "projection_source_id": pack.id,
-                "task_id": pack.task_id,
-                "profile": pack.profile.value,
-            },
-        ))
-
-    for verdict in evidence.list_verdicts():
-        check_lines = [f"- {check.id}: {check.result.value} {check.reason}".strip() for check in verdict.checks]
-        text = "\n".join([
-            f"Verification verdict {verdict.id}: {verdict.verdict.value}",
-            f"Task: {verdict.task_id}",
-            f"Evidence pack: {verdict.evidence_pack_id}",
-            f"Profile: {verdict.profile.value}",
-            "Checks:",
-            *check_lines,
-        ])
-        entries.append(_projection_entry(
-            f"verdict:{verdict.id}",
-            text,
-            tags=("projection", "task-memory", "verdict"),
-            metadata={
-                "memory_type": "verdict",
-                "projection_group": "task_memory",
-                "projection_kind": "verdict",
-                "projection_source_id": verdict.id,
-                "task_id": verdict.task_id,
-                "evidence_pack_id": verdict.evidence_pack_id,
-                "verdict": verdict.verdict.value,
-            },
-        ))
-
     return entries
 
 
@@ -804,7 +737,7 @@ def sync_task_vector_projection(
     ledger: MissionLedger,
     evidence: EvidenceService | None = None,
 ) -> dict[str, int]:
-    """Upsert deterministic semantic task-memory documents into the active backend."""
+    """Upsert semantic task-memory documents, and drop the copies no longer expected."""
     entries = build_task_vector_entries(ledger, evidence=evidence)
     actual_by_id = _actual_projection_entries(memory, groups={"task_memory"})
     upserted = 0
@@ -826,7 +759,32 @@ def sync_task_vector_projection(
             content_origin="derived",
         )
         upserted += 1
-    return {"vector_entries": len(entries), "upserted": upserted, "skipped": len(entries) - upserted}
+    expected = {str(entry["id"]) for entry in entries}
+    removed = _remove_task_memory_copies(memory, [e for i, e in actual_by_id.items() if i not in expected])
+    return {
+        "vector_entries": len(entries), "upserted": upserted,
+        "skipped": len(entries) - upserted, "removed": removed,
+    }
+
+
+def _remove_task_memory_copies(memory: MemoryManager, leftovers: list[MemoryEntry]) -> int:
+    """Delete the ``task_memory`` copies this sync wrote earlier; the ledger stays the source.
+
+    Only entries stamped ``source_kind: projection``. ``manager.delete`` also
+    cleans the lexical companion and the graph memory node, never the ledger
+    nodes of the graph.
+    """
+    removed = 0
+    for entry in leftovers:
+        if entry.metadata.get("source_kind") != "projection":
+            continue
+        try:
+            removed += bool(memory.delete(entry.id, reason="task-memory projection no longer expected"))
+        except NotImplementedError:
+            break  # ce backend ne supprime pas : la synchronisation reste faite
+        except GrimoireMemoryError:
+            continue  # copie d'un autre projet dans une collection partagée
+    return removed
 
 
 def _actual_projection_entries(memory: MemoryManager, *, groups: set[str]) -> dict[str, Any]:

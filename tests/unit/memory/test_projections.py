@@ -218,13 +218,10 @@ def test_build_and_sync_task_vector_projection(tmp_path: Path) -> None:
     stats = sync_task_vector_projection(manager, ledger=ledger, evidence=evidence)
     verify = vector_projection_verify(manager, expected, groups={"task_memory"})
 
-    assert stats == {"vector_entries": 6, "upserted": 6, "skipped": 0}
+    assert stats == {"vector_entries": 2, "upserted": 2, "skipped": 0, "removed": 0}
     assert {entry["metadata"]["projection_kind"] for entry in expected} == {
         "mission",
         "task",
-        "ledger_event",
-        "evidence_pack",
-        "verdict",
     }
     assert verify["ok"] is True
 

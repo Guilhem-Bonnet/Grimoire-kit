@@ -1,0 +1,1 @@
+- fix(memory): la recherche en mémoire n'indexe plus le journal des tâches (événements, packs de preuve, verdicts) ; `grimoire memory vector sync-tasks` retire les copies déjà écrites et dit combien

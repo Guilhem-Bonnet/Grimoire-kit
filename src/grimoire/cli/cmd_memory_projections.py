@@ -45,6 +45,8 @@ def _print_vector_stats(stats: dict[str, Any]) -> None:
         console.print(f"  Upserted       : {stats['upserted']}")
     if "skipped" in stats:
         console.print(f"  Skipped        : {stats['skipped']}")
+    if stats.get("removed"):
+        console.print(f"  Removed        : {stats['removed']} (old copies of the task ledger)")
     if "code_files" in stats:
         console.print(f"  Code files     : {stats['code_files']}")
     if "code_symbols" in stats:
