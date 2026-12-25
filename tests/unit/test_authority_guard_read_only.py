@@ -58,7 +58,8 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     yield root
     for thread in threading.enumerate():  # abandonnée par son budget, une analyse finirait dans le HOME du test suivant
         if thread.name == "grimoire-tool-policy":
-            thread.join(30)
+            thread.join(5)
+            assert not thread.is_alive(), "une analyse d'outil ne finit pas"
 
 
 @pytest.fixture
