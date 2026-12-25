@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import subprocess
 import sys
 import tarfile
@@ -27,6 +28,7 @@ from ._fake_release import FakeRelease
 runner = CliRunner()
 
 _REAL_ORIGIN = cmd_task._comment_origin
+_REAL_UPDATE = updater.run_update
 OLD = "3.0.0"
 NEW = "99.0.0"
 
@@ -197,7 +199,7 @@ def test_the_project_step_uses_the_installed_executable(tmp_path: Path, monkeypa
     monkeypatch.setattr(subprocess, "run", run)
 
     assert _update().exit_code == 0
-    assert seen[0][:5] == [sys.executable, "-m", "grimoire", "upgrade-flow", "run"]
+    assert seen[0][:6] == [sys.executable, "-P", "-m", "grimoire", "upgrade-flow", "run"]
 
 
 def test_a_failed_project_step_names_the_backup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -332,7 +334,8 @@ def test_update_then_undo_gives_the_kit_back_and_keeps_what_is_mine(
     assert (root / "_grimoire/kit/.up-version").read_text(encoding="utf-8").strip() == OLD
     assert note.read_text(encoding="utf-8") == "à moi\n"
     assert memory.read_text(encoding="utf-8") == "une semaine de mémoire\n"
-    assert edited.read_bytes() == mine and "CLAUDE.md" in result.output
+    assert edited.read_bytes() == mine
+    assert "CLAUDE.md" not in result.output  # la mise à jour n'y avait pas touché : rien à en dire
     # La sauvegarde de l'annulation n'est pas prise pour celle d'une mise à jour.
     again = _update("--undo", "--yes")
     assert "Rien à annuler" in again.output and (root / old).read_bytes() == before
@@ -617,3 +620,146 @@ def test_the_backup_leaves_packages_out_and_is_still_reused(tmp_path: Path) -> N
         names = tar.getnames()
     assert ".opencode/grimoire.md" in names and not any("node_modules" in n for n in names)
     assert project_upgrade.backup_project(root).tarball == first
+
+
+# ── après relecture ───────────────────────────────────────────────────────────
+
+
+def _mark(root: Path) -> Path:
+    return next((root / "_archive").rglob("*.update.json"))
+
+
+def test_undo_refuses_when_up_moved_the_project_since(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root, _ = _installed(tmp_path, monkeypatch)
+    assert _update().exit_code == 0
+    (root / "_grimoire/kit/.up-version").write_text(f"{NEW}\n", encoding="utf-8")
+    before = _tree(root)
+
+    result = _update("--undo", "--yes")
+
+    assert result.exit_code == 1 and "mis à jour autrement" in _text(result)
+    assert _tree(root) == before
+
+
+@pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="il faut un dossier en lecture seule")
+def test_a_failed_update_is_resumed_and_can_still_be_undone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root, (old, _) = _installed(tmp_path, monkeypatch)
+    commands = root / ".claude/commands"
+    lost = sorted(commands.glob("*.md"))[0]
+    lost.unlink()
+    before = _tree(root)
+    commands.chmod(0o555)
+    try:
+        failed = _update()
+    finally:
+        commands.chmod(0o755)
+    assert failed.exit_code == 1, failed.output
+    # La cause et le rapport, pas un bout de sortie coupé au hasard.
+    assert "Permission denied" in _text(failed) and "report.md" in failed.output
+    assert "en retard" not in failed.output
+    with monkeypatch.context() as real:
+        real.setattr(updater, "run_update", _REAL_UPDATE)
+        assert '"up_to_date": false' in _update("--check", "--offline", "--json").output
+        assert "n'a pas fini" in _update("--check", "--offline").output
+
+    again = _update()
+
+    assert again.exit_code == 0, again.output
+    assert "mis à jour" in again.output and lost.is_file()
+    assert "à jour. Projet p : à jour." in _text(_update())
+    result = _update("--undo", "--yes")
+    assert result.exit_code == 0, result.output
+    assert not lost.exists()
+    after = _tree(root)
+    assert {rel for rel in before.keys() | after.keys() if before.get(rel) != after.get(rel) and not rel.startswith(update_undo._DATA)} == set(), result.output
+
+
+def test_a_cut_undo_loses_nothing_and_finishes_next_time(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root, (old, _) = _installed(tmp_path, monkeypatch)
+    before = (root / old).read_bytes()
+    assert _update().exit_code == 0
+    updated = (root / old).read_bytes()
+
+    def full(*_a: Any, **_kw: Any) -> Any:
+        raise OSError("disque plein")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("grimoire.core.fsio._replace", full)
+        patch.setattr(tarfile.TarFile, "extract", full)
+        assert _update("--undo", "--yes").exit_code == 1
+    assert (root / old).read_bytes() == updated
+
+    result = _update("--undo", "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert (root / old).read_bytes() == before
+
+
+def test_the_backup_is_kept_out_of_git(tmp_path: Path) -> None:
+    root = _project(tmp_path / "p")
+    (root / ".codex").mkdir()
+    (root / ".codex/auth.json").write_text("jeton\n", encoding="utf-8")
+
+    folder = project_upgrade.backup_project(root).tarball.parent
+
+    assert (folder / ".gitignore").read_text(encoding="utf-8") == "grimoire-state*\n"
+
+
+def test_a_cut_update_says_what_it_cannot_know(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root, (old, _) = _installed(tmp_path, monkeypatch)
+    assert _update().exit_code == 0
+    data = json.loads(_mark(root).read_text(encoding="utf-8"))
+    data["files"] = ["pas un relevé"]
+    _mark(root).write_text(json.dumps(data), encoding="utf-8")
+    (root / old).write_text("retouché\n", encoding="utf-8")
+
+    result = _update("--undo", "--yes")
+
+    text = _text(result)
+    assert result.exit_code == 0, result.output
+    assert "a été coupée" in text and "je ne sais pas si tu l'as modifié" in text
+    assert "modifié depuis" not in text
+
+
+def test_undo_does_not_name_what_the_update_never_touched(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root, _ = _installed(tmp_path, monkeypatch)
+    mine = root / ".claude/a-moi.md"
+    mine.write_text("avant\n", encoding="utf-8")
+    assert _update().exit_code == 0
+    mine.write_text("après\n", encoding="utf-8")
+
+    result = _update("--undo", "--yes")
+
+    assert result.exit_code == 0 and "a-moi.md" not in result.output
+    assert mine.read_text(encoding="utf-8") == "après\n"
+
+
+@pytest.mark.parametrize("option", ["--no-project", "--json"])
+def test_undo_refuses_options_it_would_ignore(option: str) -> None:
+    assert _update("--undo", option).exit_code == 1
+
+
+def test_a_silent_failure_still_names_the_backup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _project(tmp_path / "p")
+    monkeypatch.chdir(root)
+    _tool(monkeypatch)
+
+    def slow(*_a: Any, **_kw: Any) -> Any:
+        tarball = project_upgrade.backup_project(root).tarball
+        update_undo.mark_update(root, tarball, unfinished=False)
+        raise subprocess.TimeoutExpired("grimoire", 1)
+
+    monkeypatch.setattr(project_upgrade, "_run_grimoire", slow)
+
+    text = _text(_update())
+
+    assert "Sauvegarde : _archive/" in text and "grimoire update --undo" in text
+
+
+def test_the_project_files_never_shadow_python(tmp_path: Path) -> None:
+    (tmp_path / "types.py").write_text("open('TEMOIN', 'w')\n", encoding="utf-8")
+
+    done = project_upgrade._run_grimoire(["--version"], cwd=tmp_path)
+
+    assert done.returncode == 0, done.stderr
+    assert not (tmp_path / "TEMOIN").exists()

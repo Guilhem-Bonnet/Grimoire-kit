@@ -32,7 +32,6 @@ from __future__ import annotations
 
 import io
 import json
-from functools import partial
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -506,6 +505,18 @@ def _resumable_run(engine: Any, pending: list[tuple[str, bool]]) -> str | None:
     return None
 
 
+def unfinished_update(root: Path) -> bool:
+    """Une mise à jour restée en route avant la décision humaine : elle n'a pas abouti."""
+    from grimoire.flows.engine import FlowEngine
+
+    flows = root / "_grimoire-runtime-output" / "flows"
+    if not flows.is_dir():
+        return False
+    engine = FlowEngine(kernel_root=flows.parent / "runtime", flows_root=flows, project_root=root)
+    run_id = _resumable_run(engine, _pending_runs(engine))
+    return run_id is not None and engine.status(run_id, include_contract=False).current_node != "destructive"
+
+
 def _close_replaced(engine: Any, root: Path, run_ids: list[str]) -> None:
     """Ferme les anciennes mises à jour ouvertes, seulement quand il n'y a rien à retirer."""
     from grimoire.flows.attestation import project_plan
@@ -668,7 +679,7 @@ def upgrade_flow_run(
     Une mise à jour restée ouverte est reprise au lieu d'en créer une autre.
     `--dry-run` s'arrête plus tôt, juste après `preview`, et ferme son aperçu.
     """
-    from grimoire.cli.update_undo import mark_update, seal_update
+    from grimoire.cli.update_undo import mark_update
     from grimoire.core.fsio import locked
     from grimoire.flows.engine import FlowEngine, log_repairs
     from grimoire.flows.executor import InteractiveNodeExecutor
@@ -755,6 +766,7 @@ def upgrade_flow_run(
     done: list[str] = []
     stopped_at: str | None = None
     repairs_proposed = 0
+    unfinished = resumed is not None and contract.node_id != "destructive"
     while True:
         node_id = replay[0] if replay else contract.node_id
         # Les nodes rejoués ne repassent pas par le moteur, seul à respecter la pause.
@@ -825,8 +837,8 @@ def upgrade_flow_run(
         # refus d'`apply` ci-dessus.
         node_outputs[node_id] = detail
         tarball = detail.get("tarball") if node_id == "backup" and not dry_run else None
-        if tarball and (mark := mark_update(root, Path(tarball))):
-            ctx.call_on_close(partial(seal_update, root, mark))  # même en échec : `--undo` en a besoin
+        if tarball and (seal := mark_update(root, Path(tarball), unfinished=unfinished)):
+            ctx.call_on_close(seal)  # même en échec : `--undo` en a besoin
         if replay:
             done.append(replay.pop(0))
             continue

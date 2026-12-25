@@ -81,8 +81,19 @@ def _backup_dir(root: Path, tarball: object) -> str:
     return f"{folder.relative_to(root).as_posix()}/" if folder.is_relative_to(root) else f"{folder}/"
 
 
+def _reason(text: str) -> str:
+    """La cause en une ligne : l'étape en échec de ``up``, sinon la dernière ligne de l'erreur."""
+    text = text.replace("\\n", "\n").strip()
+    if "FAIL " in text:
+        text = text.split("FAIL ", 1)[1].split("Run grimoire doctor")[0]
+    elif text:
+        text = text.splitlines()[-1]
+    return " ".join(text.split())[:300]
+
+
 def _update_project(root: Path, version: str, *, tool_failed: bool) -> bool:
     """Mettre le projet au niveau de l'outil installé, avec le nouvel exécutable. Rend ``False`` si ça échoue."""
+    from grimoire.cli.update_undo import _latest
     from grimoire.tools.project_upgrade import _run_grimoire
 
     report: dict[str, Any] = {}
@@ -92,7 +103,7 @@ def _update_project(root: Path, version: str, *, tool_failed: bool) -> bool:
         done = _run_grimoire(
             ["upgrade-flow", "run", "--project-root", str(root), "--json"], cwd=root, timeout=_PROJECT_TIMEOUT_S
         )
-        code, error = done.returncode, (done.stderr or "").strip()[-200:]
+        code, error = done.returncode, (done.stderr or "").strip()
         parsed = json.loads(done.stdout.strip().splitlines()[-1])
         report = parsed if isinstance(parsed, dict) else {}
     except subprocess.TimeoutExpired:
@@ -103,8 +114,13 @@ def _update_project(root: Path, version: str, *, tool_failed: bool) -> bool:
     backup = _backup_dir(root, report.get("backup_path"))
     where = f" (sauvegarde dans {backup})" if backup else ""
     if code != 0 or not report.get("ok"):
-        reason = " ".join(str(report.get("error") or error or "raison inconnue").split())[:200]
+        reason = _reason(str(report.get("error") or error or "raison inconnue"))
         typer.echo(f"Projet {root.name} : la mise à jour a échoué ({reason}).")
+        if details := report.get("report_path"):
+            typer.echo(f"Détail : {details}")
+        # Sans réponse du flow, la marque dit s'il avait déjà sauvegardé.
+        if not backup and (found := _latest(root)) and found[1].get("to") == version:
+            backup = _backup_dir(root, str(found[0]))
         if backup:
             typer.echo(f"Sauvegarde : {backup}")
             typer.echo("Pour revenir en arrière : grimoire update --undo")
@@ -154,11 +170,12 @@ def update_command(
     # Tout ce qui sert après l'installation est chargé avant : elle remplace les fichiers de l'outil.
     from grimoire.cli import app as cli
     from grimoire.cli import update_undo
+    from grimoire.cli.cmd_upgrade_flow import unfinished_update
     from grimoire.tools import project_registry, project_upgrade, update_channels  # noqa: F401
 
     if undo:
-        if check:
-            typer.echo("--undo et --check ne vont pas ensemble.")
+        if check or no_project or json_output:
+            typer.echo("--undo ne va pas avec --check, --no-project ni --json.")
             raise typer.Exit(1)
         update_undo.undo_update(_current_project(), yes=yes)
         return
@@ -166,14 +183,20 @@ def update_command(
     root = None if no_project else _current_project()
     marker = update_undo.up_version(root) if root is not None else None
     installed = str(cli.__version__)  # type: ignore[attr-defined]
+    # La marque de version est écrite avant la fin : seule une mise à jour allée au bout compte.
+    unfinished = root is not None and unfinished_update(root)
 
     if check:
         info = None
         if root is not None:
-            info = {"path": str(root), "version": marker, "up_to_date": not _behind(marker, installed)}
+            current = not _behind(marker, installed) and not unfinished
+            info = {"path": str(root), "version": marker, "up_to_date": current}
         _tool_step(channel, check, offline, source, json_output, extra={"project": info})
         if info is not None and not json_output and root is not None:
-            state = "à jour" if info["up_to_date"] else f"en retard ({marker or 'version inconnue'}, outil {installed})"
+            late = f"en retard ({marker or 'version inconnue'}, outil {installed})"
+            if unfinished and not _behind(marker, installed):
+                late = "la dernière mise à jour n'a pas fini"
+            state = "à jour" if info["up_to_date"] else late
             typer.echo(f"Projet {root.name} : {state}.")
         return
 
@@ -190,7 +213,7 @@ def update_command(
             typer.echo(line)
         if not no_project and not tool_code and version != installed:
             _late_projects(version)
-    elif marker == version or not _behind(marker, version):
+    elif not _behind(marker, version) and not (unfinished and marker == version):
         if marker == version:
             state = f"Projet {root.name} : à jour{" avec l'outil installé" if tool_code else ''}."
         else:

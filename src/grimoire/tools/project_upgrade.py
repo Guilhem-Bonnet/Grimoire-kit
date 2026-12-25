@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import stat
@@ -309,6 +310,9 @@ def backup_project(target: Path, paths: tuple[str, ...] = BACKUP_PATHS) -> Backu
 
     tarball = root / f"grimoire-state{suffix}.tar.gz"
     manifest = root / f"memory-manifest-sha256{suffix}.txt"
+    # La copie prend aussi ce que le .gitignore du projet écarte (jetons compris) : Git ne doit pas la voir.
+    if not os.path.lexists(root / ".gitignore"):
+        (root / ".gitignore").write_text("grimoire-state*\n", encoding="utf-8")
 
     with tarfile.open(tarball, "w:gz") as tar:
         for rel in paths:
@@ -401,7 +405,8 @@ class PreviewResult:
 
 def _run_grimoire(args: list[str], *, cwd: Path, timeout: float = 180.0) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, "-m", "grimoire", *args],
+        # -P : un `types.py` ou un `grimoire/` du projet ne doit ni masquer Python ni s'exécuter.
+        [sys.executable, "-P", "-m", "grimoire", *args],
         cwd=cwd,
         capture_output=True,
         text=True,

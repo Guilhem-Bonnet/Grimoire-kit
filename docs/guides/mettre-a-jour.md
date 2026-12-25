@@ -21,6 +21,9 @@ grimoire update --undo
 `--undo` montre ce qui revient et ce qui part, puis demande. Ta mémoire, tes preuves, tes personnalisations et ton
 cahier des charges ne bougent pas. Un fichier que tu as modifié depuis la mise à jour reste tel quel et il est nommé.
 
+Si la mise à jour a échoué, corrige ce qu'elle indique et relance `grimoire update` : elle reprend où elle en était.
+Si le projet a été mis à jour autrement depuis (`grimoire up`, par exemple), `--undo` ne touche à rien.
+
 ## Le détail : `grimoire upgrade-flow`
 
 Issue [#490](https://github.com/Guilhem-Bonnet/Grimoire-kit/issues/490). `grimoire up` régénère le tier

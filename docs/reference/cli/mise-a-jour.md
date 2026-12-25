@@ -37,7 +37,8 @@ Sans réseau, le projet est tout de même mis au niveau de l'outil installé ; l
 `--undo` s'appuie sur la sauvegarde de `_archive/` faite par la mise à jour. Il en fait d'abord une nouvelle. Il ne
 touche ni à `_grimoire/_memory/`, `_grimoire/cadrage/`, `_grimoire/overrides/`, `_grimoire/standard/`,
 `_grimoire-output/`, `_grimoire-runtime-output/`, ni à un fichier modifié depuis la mise à jour.
-Une mise à jour faite par une version antérieure à cette commande n'est pas annulable ainsi.
+Une mise à jour faite par une version antérieure à cette commande n'est pas annulable ainsi, ni un projet qu'une
+autre commande a fait changer de version depuis. La sauvegarde n'est pas suivie par Git.
 
 ### Confiance dans l'installation (`trust_level`)
 

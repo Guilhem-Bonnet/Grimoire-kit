@@ -11,10 +11,11 @@ import hashlib
 import json
 import os
 import tarfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -26,7 +27,7 @@ from grimoire.__version__ import __version__
 from grimoire.cli.cmd_migrate import _prune_empty
 from grimoire.cli.cmd_uninstall import _agreed
 from grimoire.cli.uninstall_plan import plan_uninstall
-from grimoire.core.fsio import locked
+from grimoire.core.fsio import atomic_write, locked
 from grimoire.core.layout import KIT_UP_VERSION_MARKER
 from grimoire.tools.project_upgrade import BACKUP_PATHS, archive_root, backup_project
 
@@ -75,23 +76,59 @@ def _files(root: Path) -> Iterator[str]:
                     yield rel
 
 
-def mark_update(root: Path, tarball: Path) -> Path | None:
-    """Noter que *tarball* précède une mise à jour. ``None`` s'il n'y a pas de changement de version."""
+def _snapshot(root: Path) -> dict[str, str]:
+    return {rel: _digest(root / rel) for rel in _files(root)}
+
+
+def _mark_of(tarball: Path) -> Path:
+    return Path(f"{tarball}{_MARK}")
+
+
+def mark_update(root: Path, tarball: Path, *, unfinished: bool) -> Callable[[], None] | None:
+    """Noter que *tarball* précède une mise à jour, et rendre le geste qui refermera la marque.
+
+    *unfinished* : cette exécution reprend une mise à jour restée en route. Elle garde alors le même « avant »
+    et n'ajoute à son relevé que ce qu'elle change elle-même. ``None`` s'il n'y a rien à noter.
+    """
     before = up_version(root)
-    if before == __version__:  # reprise ou relance : cette sauvegarde n'est pas un « avant »
+    if found := _latest(root):
+        old, record = found
+        same = before == __version__ == record.get("to")
+        resumed = unfinished and before in (record.get("from"), record.get("to"))
+        if (same or resumed) and not record.get("undone"):
+            _rewrite(_mark_of(old), to=__version__)
+            return partial(seal_update, root, _mark_of(old), _snapshot(root))
+    if before == __version__:  # relance sans changement de version : cette sauvegarde n'est pas un « avant »
         return None
-    mark = Path(f"{tarball}{_MARK}")
     record = {"at": datetime.now(UTC).isoformat(), "from": before, "to": __version__}
-    mark.write_text(json.dumps(record) + "\n", encoding="utf-8")
-    return mark
+    _mark_of(tarball).write_text(json.dumps(record) + "\n", encoding="utf-8")
+    return partial(seal_update, root, _mark_of(tarball))
 
 
-def seal_update(root: Path, mark: Path) -> None:
-    """Ajouter à la marque ce que la mise à jour a laissé sur le disque."""
-    with suppress(OSError, ValueError):  # sans ce relevé, l'annulation ne croit que les preuves du kit
+def _rewrite(mark: Path, **changes: object) -> None:
+    with suppress(OSError, ValueError, TypeError):
         record = json.loads(mark.read_text(encoding="utf-8"))
-        record["files"] = {rel: _digest(root / rel) for rel in _files(root)}
-        mark.write_text(json.dumps(record) + "\n", encoding="utf-8")
+        atomic_write(mark, json.dumps({**record, **changes}) + "\n")
+
+
+def seal_update(root: Path, mark: Path, start: dict[str, str] | None = None) -> None:
+    """Ajouter à la marque ce que la mise à jour a laissé sur le disque (*start* : le disque avant une reprise)."""
+    with suppress(OSError, ValueError):  # sans ce relevé, l'annulation ne croit que les preuves du kit
+        now = _snapshot(root)
+        if start is None:
+            _rewrite(mark, files=now)
+            return
+        files = json.loads(mark.read_text(encoding="utf-8")).get("files")
+        if not isinstance(files, dict):
+            return
+        for rel in start.keys() | now.keys():
+            # Modifié entre l'échec et la reprise : c'est la personne, on garde l'ancien relevé.
+            if now.get(rel) != start.get(rel) and files.get(rel) == start.get(rel):
+                if rel in now:
+                    files[rel] = now[rel]
+                else:
+                    del files[rel]
+        _rewrite(mark, files=files)
 
 
 def _latest(root: Path) -> tuple[Path, dict[str, Any]] | None:
@@ -135,7 +172,9 @@ class _Plan:
 def _plan(root: Path, tarball: Path, record: dict[str, Any]) -> _Plan:
     """Lire et décider, fichier par fichier ; n'écrit rien."""
     plan = _Plan()
-    after: dict[str, str] | None = record.get("files")
+    files = record.get("files")
+    after: dict[str, str] | None = files if isinstance(files, dict) else None
+    changed = "modifié depuis la mise à jour" if after is not None else "je ne sais pas si tu l'as modifié"
     intact = set(plan_uninstall(root).remove)  # « vient du kit et personne n'y a touché »
     archived: set[str] = set()
     with tarfile.open(tarball, "r:gz") as tar:
@@ -153,6 +192,8 @@ def _plan(root: Path, tarball: Path, record: dict[str, Any]) -> _Plan:
             source = tar.extractfile(member)
             assert source is not None  # un membre régulier a toujours un contenu
             old = source.read()
+            if after is not None and after.get(rel) == hashlib.sha256(old).hexdigest():
+                continue  # la mise à jour n'y avait pas touché : rien à remettre ni à dire
             if not path.is_file():
                 if after is not None and rel in after:
                     plan.keep[rel] = "tu l'as supprimé depuis la mise à jour"
@@ -162,7 +203,7 @@ def _plan(root: Path, tarball: Path, record: dict[str, Any]) -> _Plan:
                 if (rel in intact) if after is None else after.get(rel) == _digest(path):
                     plan.restore.append(rel)
                 else:
-                    plan.keep[rel] = "modifié depuis la mise à jour"
+                    plan.keep[rel] = changed
     for rel, digest in sorted((after or {}).items()):
         path = root / rel
         if rel in archived or rel.startswith(_DATA) or not os.path.lexists(path):
@@ -182,9 +223,12 @@ def _apply(root: Path, tarball: Path, plan: _Plan) -> None:
         for member in tar:
             # Revérifié au moment d'écrire : un dossier a pu devenir un lien depuis l'aperçu.
             if member.name in wanted and member.isfile() and _safe(root, member.name):
-                (root / member.name).parent.mkdir(parents=True, exist_ok=True)
-                (root / member.name).unlink(missing_ok=True)  # jamais à travers un lien physique
-                tar.extract(member, root, filter="data")
+                source = tar.extractfile(member)
+                assert source is not None
+                # D'un seul coup : coupée ici, l'annulation laisse l'ancien fichier ou le nouveau, entier.
+                # Le remplacement ne traverse pas non plus un lien physique.
+                atomic_write(root / member.name, source.read())
+                (root / member.name).chmod(member.mode & 0o755 | 0o600)
     for rel in plan.remove:
         if _safe(root, rel):
             (root / rel).unlink(missing_ok=True)
@@ -203,9 +247,18 @@ def undo_update(root: Path | None, *, yes: bool) -> None:
     except (OSError, tarfile.TarError) as exc:
         console.print(f"[red]Sauvegarde illisible : {escape(str(exc))}. Rien n'a été touché.[/red]")
         raise typer.Exit(1) from exc
+    current = up_version(root)
+    if current is not None and current not in (record.get("from"), record.get("to")):
+        console.print(
+            f"Le projet a été mis à jour autrement depuis (il est en {escape(current)}) : annuler mélangerait "
+            "deux versions. Rien n'a été touché."
+        )
+        raise typer.Exit(1)
     before = record.get("from") or "une version ancienne"
     console.print(f"[bold]Annuler la mise à jour de {escape(root.name)}[/bold] (revenir à {escape(str(before))})")
     console.print(f"  {len(plan.restore)} fichier(s) reviennent, {len(plan.remove)} partent.")
+    if not isinstance(record.get("files"), dict):
+        console.print("  La mise à jour a été coupée : des fichiers qu'elle a créés peuvent rester.")
     if plan.keep:
         console.print("  Restent tels quels :")
         for rel, why in sorted(plan.keep.items()):
@@ -231,6 +284,7 @@ def undo_update(root: Path | None, *, yes: bool) -> None:
                 raise OSError("_archive/ passe par un lien")
             saved = backup_project(root).tarball
             _apply(root, tarball, plan)
+            _rewrite(_mark_of(tarball), undone=True)  # la prochaine mise à jour reprend une sauvegarde neuve
     except TimeoutError as exc:
         console.print("Une mise à jour est en cours sur ce projet : attends qu'elle finisse. Rien n'a été touché.")
         raise typer.Exit(1) from exc
