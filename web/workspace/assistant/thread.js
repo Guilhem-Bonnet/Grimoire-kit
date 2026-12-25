@@ -33,10 +33,11 @@ export function createThread() {
 /**
  * Un échange : ce que la personne a dit, puis tout ce que l'assistant a dit et fait, dans l'ordre (`parts`). `paidBy` : qui
  * paie cette réponse-là (`quota`, `overage` au-delà de l'abonnement, `api`, ou vide si on l'ignore). `voice` : ce qu'il en
- * dirait à voix haute, préparé par le serveur en mode vocal (`lived` : reçu en direct, pas relu dans l'historique).
+ * dirait à voix haute, préparé par le serveur en mode vocal (`lived` : reçu en direct, pas relu dans l'historique). `sent` :
+ * la consigne qu'un bouton a envoyée, quand `text` n'en montre que les mots du bouton.
  */
 function newExchange(text = '') {
-  return { text, chantier: '', parts: [], plan: [], tokens: 0, cost: null, paidBy: '', startedAt: null, endedAt: null, stop: '', spokenToken: '', gesture: '', voice: null };
+  return { text, sent: '', chantier: '', parts: [], plan: [], tokens: 0, cost: null, paidBy: '', startedAt: null, endedAt: null, stop: '', spokenToken: '', gesture: '', voice: null };
 }
 
 export const lastExchange = (thread) => thread.exchanges.at(-1) || null;
@@ -87,7 +88,7 @@ const HANDLERS = {
   host(thread, event) { answeredBy(thread, event.host); thread.agent = 'asleep'; },
   user(thread, event, now) {
     const chantier = (event.chantier && event.chantier.titre) || '';
-    thread.exchanges.push({ ...newExchange(event.text.replace(DICTATED, '')), chantier, startedAt: now });
+    thread.exchanges.push({ ...newExchange(event.text.replace(DICTATED, '')), sent: event.sent || '', chantier, startedAt: now });
     if (event.turn && now !== null) thread.busy = true;
     thread.quietSince = now || 0;
   },

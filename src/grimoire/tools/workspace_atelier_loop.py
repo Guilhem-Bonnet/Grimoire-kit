@@ -121,7 +121,7 @@ def duplicate_requirements(phases: list[dict[str, Any]]) -> list[dict[str, Any]]
             if count > 1:
                 out.append({
                     "req": req, "phase": phase["id"], "count": count,
-                    "message": f"{req} est défini {count} fois dans cette phase : le kit ne saura pas laquelle compte.",
+                    "message": f"{req} est défini {count} fois dans cette partie : le kit ne saura pas laquelle compte.",
                 })
     return out
 

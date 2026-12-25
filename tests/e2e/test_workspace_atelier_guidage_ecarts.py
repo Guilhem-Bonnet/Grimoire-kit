@@ -91,7 +91,7 @@ def test_une_rubrique_sans_objet_ne_compte_plus_dans_les_points_restants(browser
         page.locator("[data-role='na-reason']").press("Enter")
         page.locator("[data-invite='Pourquoi maintenant'][data-etat='sans-objet']").wait_for(timeout=APPEAR_MS)
         expect(page.locator("[data-role='avancement-detail'] > summary")).to_contain_text(
-            f"Voir les {total - 1} points restants", use_inner_text=False,
+            f"Voir les {total - 1} points à compléter", use_inner_text=False,
         )
         detail = page.locator("[data-role='avancement-detail']")
         page.locator("[data-role='avancement-detail'] > summary").click()

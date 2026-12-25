@@ -30,6 +30,12 @@ test('un tour : le message, la réponse en morceaux, le coût, la durée', () =>
   assert.equal(thread.busy, false);
 });
 
+test('un bouton parle avec ses mots ; la consigne envoyée reste lisible à part', () => {
+  const thread = play([{ ...user('Démarre le cadrage.'), sent: 'Applique la méthode, une question à la fois.' }, user('ok')]);
+  assert.deepEqual(thread.exchanges.map(({ text, sent }) => [text, sent]),
+    [['Démarre le cadrage.', 'Applique la méthode, une question à la fois.'], ['ok', '']]);
+});
+
 test('il est occupé dès le message, avant même que l’assistant ait démarré', () => {
   assert.equal(play([user('salut')]).busy, true);
 });

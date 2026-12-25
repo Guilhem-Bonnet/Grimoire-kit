@@ -161,26 +161,26 @@ function chantierRow(ctx, row) {
 
 function library(ctx, root, data, ideas) {
   const rows = data.chantiers || [];
-  const search = el('input', 'at-search', null, { type: 'search', placeholder: 'Chercher', 'aria-label': 'Chercher un chantier' });
+  const search = el('input', 'at-search', null, { type: 'search', placeholder: 'Chercher', 'aria-label': 'Chercher un document' });
   const create = el('button', 'at-btn pri', null, { type: 'button', 'data-role': 'new-chantier' });
-  create.append(icon('i-act-add'), 'Nouveau chantier');
+  create.append(icon('i-act-add'), 'Nouveau document');
   const formSlot = el('div');
   const ideaSlot = el('div');
-  const list = el('section', null, null, { 'aria-label': 'Chantiers par état' });
+  const list = el('section', null, null, { 'aria-label': 'Documents par état' });
   const sub = rows.length
-    ? `${rows.length} chantier${rows.length > 1 ? 's' : ''}, groupés par état.`
-    : 'Un chantier cadre une demande avant tout code : tu remplis le document phase par phase, avec l’assistant, jusqu’aux exigences. '
-      + 'Quand les exigences Must sont validées, « Valider et découper » crée les tâches, sans rien lancer. Crée un premier chantier, ou ouvre-en un depuis une idée.';
+    ? `${rows.length} document${rows.length > 1 ? 's, rangés' : ', rangé'} par état.`
+    : 'Un document dit ce que tu veux avant de construire quoi que ce soit. Tu le remplis partie par partie, avec l’assistant. '
+      + 'Quand l’indispensable est validé, « Valider et découper » crée les tâches, sans rien lancer. Crée un premier document, ou pars d’une idée.';
   const actions = el('div', 'at-actions');
   actions.append(search, create);
   const head = el('div', 'at-head');
   const title = el('div');
-  title.append(el('h2', 'at-title', 'Chantiers'), el('p', 'at-sub', sub));
+  title.append(el('h2', 'at-title', 'Documents'), el('p', 'at-sub', sub));
   head.append(title, actions);
 
   const showForm = () => {
     if (formSlot.firstChild) { formSlot.querySelector('input').focus(); return; }
-    const input = el('input', 'at-input', null, { type: 'text', 'aria-label': 'Titre du chantier', placeholder: 'Titre du chantier', maxlength: '120' });
+    const input = el('input', 'at-input', null, { type: 'text', 'aria-label': 'Titre du document', placeholder: 'Titre du document', maxlength: '120' });
     const submit = el('button', 'at-btn pri', 'Créer', { type: 'submit' });
     const cancel = el('button', 'at-btn ghost', 'Annuler', { type: 'button' });
     const error = el('p', 'at-error', '', { role: 'alert' });
@@ -214,11 +214,11 @@ function library(ctx, root, data, ideas) {
     const shown = rows.filter((r) => !needle || `${r.titre} ${r.slug}`.toLowerCase().includes(needle));
     list.replaceChildren();
     if (!shown.length) {
-      if (rows.length) list.append(el('p', 'at-muted', 'Aucun chantier ne correspond.'));
+      if (rows.length) list.append(el('p', 'at-muted', 'Aucun document ne correspond.'));
       return;
     }
     list.append(el('div', 'at-cols', null, { 'aria-hidden': 'true' }));
-    list.firstChild.append(el('span', null, 'Chantier'), el('span', null, 'Cadrage'), el('span', null, 'Mission'), el('span', null, 'Dernière activité'));
+    list.firstChild.append(el('span', null, 'Document'), el('span', null, 'Avancement'), el('span', null, 'Mission'), el('span', null, 'Dernière activité'));
     for (const [state, label] of GROUPS) {
       const inGroup = shown.filter((r) => r.etat === state && !r.error);
       if (!inGroup.length) continue;
@@ -237,7 +237,7 @@ function library(ctx, root, data, ideas) {
     }
     if (archived.length) {
       const fold = el('details', 'at-fold', null, { 'data-group': 'archive' });
-      fold.append(el('summary', null, `Voir les ${archived.length} chantier${archived.length > 1 ? 's' : ''} archivé${archived.length > 1 ? 's' : ''}`));
+      fold.append(el('summary', null, `Voir les ${archived.length} document${archived.length > 1 ? 's' : ''} archivé${archived.length > 1 ? 's' : ''}`));
       const group = el('div', null, null, { role: 'list', 'aria-label': 'Archivés' });
       group.append(...archived.map((r) => chantierRow(ctx, r)));
       fold.append(group);
@@ -256,13 +256,13 @@ function ideasSection(ctx, ideas) {
   const section = el(ideas.length ? 'section' : 'details', 'at-card' + (ideas.length ? '' : ' at-card-empty'), null, { 'data-role': 'ideas' });
   const h = el(ideas.length ? 'h3' : 'summary', null, ideas.length ? 'Idées' : 'Idées (aucune gardée)', { id: 'at-ideas-h' });
   const top = el('div', 'at-actions');
-  top.append(h, el('span', 'at-muted', 'Une idée devient un chantier quand tu veux la creuser.'));
-  if (ideas.length) { section.setAttribute('aria-labelledby', 'at-ideas-h'); section.append(top); } else { section.append(h, el('p', 'at-muted', 'Aucune idée gardée. Une idée devient un chantier quand tu veux la creuser.')); }
+  top.append(h, el('span', 'at-muted', 'Une idée devient un document quand tu veux la creuser.'));
+  if (ideas.length) { section.setAttribute('aria-labelledby', 'at-ideas-h'); section.append(top); } else { section.append(h, el('p', 'at-muted', 'Aucune idée gardée. Une idée devient un document quand tu veux la creuser.')); }
   const error = el('p', 'at-error', '', { role: 'alert' });
   error.hidden = true;
   for (const idea of ideas) {
     const line = el('div', 'at-idea', null, { 'data-idea': idea.id });
-    const button = el('button', 'at-btn', 'Ouvrir un chantier', { type: 'button' });
+    const button = el('button', 'at-btn', 'En faire un document', { type: 'button' });
     button.addEventListener('click', async () => {
       button.disabled = true;
       error.hidden = true;
@@ -426,7 +426,7 @@ function suggestionNode(sug, decide) {
 function documentView(ctx, root, slug, doc, phaseFocus, chantiers = null) {
   const state = { doc, chantiers }; // `chantiers` : les lignes de la bibliothèque (pour `[[chantier]]`), nul si illisibles
   const chantier = doc.chantier;
-  const sheet = el('article', 'at-sheet', null, { 'aria-label': 'Document du chantier' });
+  const sheet = el('article', 'at-sheet', null, { 'aria-label': 'Document' });
   const nav = el('nav', 'at-phases', null, { 'aria-label': 'Étapes du cadrage' });
   // La ligne d'état reste le miroir lisible du dernier retour (les modules y écrivent) ; l'affichage et l'annonce passent
   // par la zone de notification, ancrée au bas de la fenêtre visible.
@@ -469,7 +469,7 @@ function documentView(ctx, root, slug, doc, phaseFocus, chantiers = null) {
   const refs = createRefs(ctx, { slug, doc: () => state.doc, trace: () => liveTrace, chantiers: () => state.chantiers, go: (req) => goReq(req) });
   // `ownWrite` (défini plus bas) encadre chaque écriture de la page, où qu'elle soit faite : un module n'écrit jamais sans lui.
   const cm = createComments(ctx, slug, { doc: () => state.doc, sheet, reload: (message) => reload(message), drafts, ownWrite: (send) => ownWrite(send) });
-  const steps = el('ol', 'at-steps', null, { 'aria-label': 'Déroulé du chantier', 'data-role': 'steps' });
+  const steps = el('ol', 'at-steps', null, { 'aria-label': 'Parties du document', 'data-role': 'steps' });
   let stepsShown = '';
   const drawSteps = () => {
     const list = stepsOf(state.doc.phases.map((p) => ({ ...p, state: phaseState(state.doc, p) })), liveTrace);
@@ -1013,7 +1013,7 @@ function documentView(ctx, root, slug, doc, phaseFocus, chantiers = null) {
     const refsKey = refs.signature(); // une exigence ou un chantier qui apparaît change le rendu des références
     section.append(tag(el('h2', null, PHASE_NAMES[phase.id] || phase.title, { id: `at-h-${phase.id}`, tabindex: '-1' }), 'title', sigOf(PHASE_NAMES[phase.id] || phase.title)));
     if (!phase.blocks.length) {
-      const text = phase.readable === false ? 'Ce fichier n’est pas de l’UTF-8 : modifie-le hors du cockpit.' : 'Cette phase n’a pas de fichier.';
+      const text = phase.readable === false ? 'Ce fichier n’est pas de l’UTF-8 : modifie-le hors du cockpit.' : 'Cette partie n’a pas de fichier.';
       section.append(tag(el('p', 'at-muted', text), 'empty', sigOf(text)));
     }
     let intro = true;
@@ -1122,12 +1122,12 @@ function documentView(ctx, root, slug, doc, phaseFocus, chantiers = null) {
   };
 
   const back = el('button', 'at-btn ghost', null, { type: 'button' });
-  back.append(icon('i-act-back'), 'Tous les chantiers');
+  back.append(icon('i-act-back'), 'Tous les documents');
   back.addEventListener('click', () => ctx.goto('atelier', {}));
   const title = el('h2', 'at-title', chantier.titre || chantier.slug);
   // L'état et la date de modification suivent les écritures : repeints à chaque rechargement du document.
   const metaText = (c) => [
-    formatDate(c.cree) ? `Ouvert le ${formatDate(c.cree)}.` : 'Chantier historique du projet.',
+    formatDate(c.cree) ? `Ouvert le ${formatDate(c.cree)}.` : 'Premier document du projet.',
     c.modifie ? `Modifié le ${formatDate(c.modifie, { withTime: true })}.` : '',
   ].filter(Boolean).join(' ');
   let stateBadge = badge(STATE_LABEL[chantier.etat] || chantier.etat, STATE_TONE[chantier.etat] || '');
@@ -1231,7 +1231,7 @@ async function askProject(ctx, root) {
   if (ctx.signal.aborted) return;
   const choices = el('div', 'at-actions at-projects');
   choices.append(...projectButtons(projects, (slug) => ctx.scope.set(slug, location.hash)));
-  const question = ctx.empty('Dans quel projet ?', 'Un chantier appartient à un seul projet : choisis-le pour lire et écrire ses documents.');
+  const question = ctx.empty('Dans quel projet ?', 'Un document appartient à un seul projet : choisis-le pour lire et écrire.');
   question.append(choices);
   root.replaceChildren(page(ctx, question));
 }
@@ -1261,10 +1261,10 @@ export async function mount(root, ctx) {
   } catch (error) {
     if (ctx.signal.aborted) return;
     root.replaceChildren(page(ctx, ctx.empty(
-      slug ? 'Chantier introuvable' : 'Atelier indisponible',
+      slug ? 'Document introuvable' : 'Atelier indisponible',
       String(error.message || error),
       null,
-      { label: 'Tous les chantiers', run: () => ctx.goto('atelier', {}) },
+      { label: 'Tous les documents', run: () => ctx.goto('atelier', {}) },
     )));
   }
 }

@@ -1,4 +1,4 @@
-"""Atelier de spec, lecture et navigation : le plan du document, la recherche Ctrl+F et le menu « Document » (copie, fichier, impression).
+"""Atelier de spec, lecture et navigation : le plan du document, la recherche Ctrl+F et le menu « Exporter » (copie, fichier, impression).
 
 Chaque preuve est lue à l'écran, dans un vrai navigateur. Tout est en lecture seule : le Markdown copié ou téléchargé est celui du
 fichier tel que stocké (comparé aux fichiers du chantier sur disque), la recherche ne laisse rien dans la feuille une fois fermée

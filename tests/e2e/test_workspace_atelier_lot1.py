@@ -122,7 +122,7 @@ def test_new_chantier_and_kit_error(browser: Browser, project_on: tuple[str, Pat
     url, root = project_on
     for page in _open(browser, url, "#atelier"):
         page.locator("[data-role='new-chantier']").click()
-        field = page.get_by_label("Titre du chantier")
+        field = page.get_by_label("Titre du document")
         field.fill("Chantiers multiples du cadrage")
         field.press("Enter")
         alert = page.locator("[data-role='new-form'] [role='alert']")

@@ -139,7 +139,7 @@ export function createGuided(ctx, slug, hooks) {
     row.append(
       button('Répondre', 'answer', send, { primary: true, iconName: 'i-act-send' }),
       button('Je ne sais pas', 'unknown', () => !busy && act({ geste: 'guide-ne-sais-pas', angle: cur.angle, index: cur.index }, 'Noté comme hypothèse à valider.')),
-      button('Sans objet', 'skip', () => !busy && act({ geste: 'guide-sans-objet', angle: cur.angle, index: cur.index }, 'Angle écarté : « sans objet ».')),
+      button('Sans objet', 'skip', () => !busy && act({ geste: 'guide-sans-objet', angle: cur.angle, index: cur.index }, 'Sujet écarté : « sans objet ».')),
       previous(guide),
     );
     const form = el('div', 'at-asst-form');
@@ -167,7 +167,7 @@ export function createGuided(ctx, slug, hooks) {
     }
     if (v.error || guide.error) { body.append(el('p', 'at-error', v.error || guide.error, { role: 'alert' })); return body; }
     if (!guide.available) {
-      body.append(el('p', 'at-muted', guide.note || 'Le cadrage guidé n’est pas disponible pour ce chantier.'));
+      body.append(el('p', 'at-muted', guide.note || 'Le cadrage guidé n’est pas disponible pour ce document.'));
       return body;
     }
     if (!guide.started) {

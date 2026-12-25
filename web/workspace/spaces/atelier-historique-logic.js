@@ -172,7 +172,7 @@ export function restoredText(what, counts) {
 /** La liste vide : le texte du serveur, ou un texte neutre. */
 export function emptyText(data) {
   if (data && data.reason_text) return data.reason_text;
-  return 'Aucune version enregistrée pour ce chantier.';
+  return 'Aucune version enregistrée pour ce document.';
 }
 
 /** L'index visé par une flèche dans une liste de `length` éléments (sans boucle) ; `null` si la touche n'est pas une flèche. */

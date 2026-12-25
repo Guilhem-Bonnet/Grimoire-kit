@@ -1,0 +1,2 @@
+- feat(atelier): l'Atelier parle de « documents » et de leurs « parties », plus de « chantiers », de « phases », de « gabarit » ni d'« angles ». Les commandes (`--chantier`), les adresses et les fichiers ne changent pas.
+- fix(atelier): dans la conversation, un bouton de l'Atelier s'affiche avec ses mots (« Démarre le cadrage. »), plus avec la consigne technique envoyée à l'assistant ; celle-ci se lit avec les détails techniques.

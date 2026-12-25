@@ -226,7 +226,7 @@ def _need_flag(root: Path) -> None:
 
 def _slug(raw: str) -> str:
     if raw != "principal" and not _SLUG.match(raw):
-        raise FileNotFoundError(f"chantier inconnu : {raw!r}")
+        raise FileNotFoundError(f"document inconnu : {raw!r}")
     return raw
 
 
@@ -244,19 +244,19 @@ def _phase_path(root: Path, slug: str, filename: str) -> Path:
     else:
         known = next((c.slug for c in list_chantiers(root) if c.slug == slug), None)
         if known is None:
-            raise FileNotFoundError(f"chantier inconnu : {slug!r}")
+            raise FileNotFoundError(f"document inconnu : {slug!r}")
     raw = cadrage_dir(root, known) / filename
     # Même garde que `cadrage_interview._load`, étendue à toute la chaîne : aucun maillon entre la racine du
     # projet et le fichier n'est un lien symbolique (la base n'est pas résolue : un parent en lien sort du projet).
     try:
         parts = raw.relative_to(root).parts
     except ValueError as exc:
-        raise FileNotFoundError(f"chantier inconnu : {slug!r}") from exc
+        raise FileNotFoundError(f"document inconnu : {slug!r}") from exc
     walk = root
     for part in parts:
         walk = walk / part
         if walk.is_symlink():
-            raise FileNotFoundError(f"chantier inconnu : {slug!r}")
+            raise FileNotFoundError(f"document inconnu : {slug!r}")
     return raw
 
 
@@ -385,7 +385,7 @@ def document(root: Path, slug: str) -> dict[str, Any]:
 
         found = read_chantier(root)
     if found is None:
-        raise FileNotFoundError(f"chantier inconnu : {slug!r}")
+        raise FileNotFoundError(f"document inconnu : {slug!r}")
     from grimoire.tools import workspace_atelier_suggestions as sugg
 
     phases = [_phase_view(root, None if found.default else found.slug, p) for p in PHASES]
@@ -442,7 +442,7 @@ def _chantier_name(root: Path, slug: str) -> str | None:
     if found is None and slug == "principal":
         found = read_chantier(root)
     if found is None:
-        raise FileNotFoundError(f"chantier inconnu : {slug!r}")
+        raise FileNotFoundError(f"document inconnu : {slug!r}")
     return None if found.default else found.slug
 
 
@@ -569,7 +569,7 @@ def edit_block(root: Path, slug: str, block_id: str, body: dict[str, Any]) -> di
             if body.get(key) is not None and not isinstance(body[key], str):
                 raise ValueError(f"`{key}` doit être une chaîne")
         if not body["block_fp"]:
-            raise ValueError("`block_fp` requis : l'empreinte du bloc lue avec le chantier")
+            raise ValueError("`block_fp` requis : l'empreinte du bloc lue avec le document")
         if len(body.get("base") or "") > MAX_BLOCK_CHARS:
             raise ValueError(f"`base` trop long ({MAX_BLOCK_CHARS} caractères au plus)")
         twins = body.get("twins")
@@ -580,10 +580,10 @@ def edit_block(root: Path, slug: str, block_id: str, body: dict[str, Any]) -> di
         if len(parts) not in (2, 3) or parts[1] != body["block_fp"][:10]:
             raise ValueError(f"identifiant de bloc {block_id!r} incohérent avec `block_fp` : recharge le document")
     elif not isinstance(expected, str) or not expected:
-        raise ValueError("`expected` requis : l'empreinte du fichier de phase lue avec le chantier")
+        raise ValueError("`expected` requis : l'empreinte de la partie lue avec le document")
     path = _phase_path(root, slug, phase.filename)
     if not path.is_file():
-        raise FileNotFoundError(f"phase absente : {phase.filename}")
+        raise FileNotFoundError(f"partie absente : {phase.filename}")
     try:
         with locked(path):
             try:

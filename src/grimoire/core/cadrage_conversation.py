@@ -510,7 +510,7 @@ def _parse(raw: Any, chantier: str | None) -> Conversation:
         raise ConversationError(f"conversation invalide : schéma {data.get('schema')!r} inconnu (attendu {SCHEMA})")
     name = _text(data, "chantier", 80)
     if chantier is not None and name != chantier:
-        raise ConversationError("conversation invalide : elle appartient à un autre chantier")
+        raise ConversationError("conversation invalide : elle appartient à un autre document")
     if data.get("mode") not in MODES or data.get("mode_avant_pause") not in MODES or data.get("document") not in DOCUMENT_STATES:
         raise ConversationError("conversation invalide : mode ou état du document inconnu")
     tours = [_tour(r) for r in _list(data, "tours", MAX_TURNS)]

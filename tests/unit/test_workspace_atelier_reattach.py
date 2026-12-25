@@ -152,7 +152,7 @@ def test_a_passage_of_another_phase_or_a_structural_block_is_refused(project: Pa
     other = next(p for p in phases if p["id"] != "brainstorm" and any(b["editable"] for b in p["blocks"]))
     target = next(b for b in other["blocks"] if b["editable"])
     code, out = _post(project, cid, {"action": "attach", "block_id": target["id"]})
-    assert code == 400 and "autre phase" in out["error"]
+    assert code == 400 and "autre partie" in out["error"]
     structural = next((b for p in phases for b in p["blocks"] if not b["editable"] and p["id"] == "brainstorm"), None)
     if structural is not None:
         assert _post(project, cid, {"action": "attach", "block_id": structural["id"]})[0] == 403
