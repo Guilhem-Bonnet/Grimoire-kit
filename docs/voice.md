@@ -4,7 +4,7 @@ audience: utilisateur
 
 # Mode vocal : ce que la voix peut faire, et ce qu'elle ne fait jamais
 
-Le mode vocal (`interaction: {mode: voice}` dans `project-context.yaml`) ajoute au chat du cockpit un bouton « Dicter » et des messages parlés, et à la page « Assistant » un bouton « Parler ». Il sert à saisir et à écouter, pas à décider.
+Le mode vocal (`interaction: {mode: voice}` dans `project-context.yaml`) ajoute à la page « Assistant » les boutons « Dicter », « Parler » et « Écouter ». Il sert à saisir et à écouter, pas à décider.
 
 ## Ce que la voix fait
 
@@ -39,7 +39,7 @@ Tout tourne sur la machine, dans le processus du cockpit : reconnaissance (faste
 
 - L'audio entrant n'existe sur disque que le temps de la transcription : un fichier lisible par vous seul (0600) sous `_grimoire-runtime-output/voice/incoming/` dans le projet, dossier ignoré par git par son propre `.gitignore`, supprimé ensuite, y compris en cas d'échec ; le moteur reçoit les octets relus du descripteur qui a servi à l'écriture, rembobiné, jamais un chemin rejouable (un dossier parent remplacé par un lien après l'écriture ne change pas ce qui est transcrit) ; le dossier est atteint depuis un descripteur de la racine du projet, composant par composant (`O_DIRECTORY | O_NOFOLLOW` avec `dir_fd=`, parents compris : un composant remplacé par un lien après le contrôle n'est pas suivi), puis le `.gitignore`, le fichier, sa suppression et la purge se font relativement au dernier descripteur, toujours fermé, sauf là où ces moyens manquent (Windows : repli par chemin). Un fichier laissé par un arrêt brutal est purgé passé `voice.incoming_ttl_seconds`, à l'ouverture du chat et à chaque transcription ; la purge ne suit aucun lien symbolique, et un dossier vocal en lien symbolique est refusé.
 - La synthèse se fait en mémoire ; l'audio part dans la réponse au navigateur et nulle part ailleurs.
-- Le fil du chat, le ledger, les traces et le journal du cockpit ne reçoivent que du texte et des métadonnées (texte transcrit, langue, durée), jamais d'audio.
+- La conversation, le ledger, les traces et le journal du cockpit ne reçoivent que du texte et des métadonnées (texte transcrit, langue, durée), jamais d'audio.
 - Les messages parlés restent en mémoire, perdus au redémarrage du cockpit.
 
 Voir aussi [Synthèse vocale par clonage](voice-clone.md).

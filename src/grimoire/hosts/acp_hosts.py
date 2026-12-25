@@ -356,7 +356,7 @@ def start_failure_remedy(root: Path) -> str:
     alias = chosen_alias(root)
     host_id = resolve_host(alias) if alias else None
     if host_id is None:
-        return " Choisissez un hôte dans le sélecteur « Hôte »."
+        return " Choisissez un assistant dans « Qui répond ? »."
     profile = profile_for(host_id)
     hint = install_hint(profile)
     fix = (
@@ -364,7 +364,7 @@ def start_failure_remedy(root: Path) -> str:
         if hint
         else f"installez ou réparez l'adaptateur ACP de {profile.display_name} (voir sa documentation)"
     )
-    return f" L'hôte « {profile.display_name} » ne démarre pas : {fix}, ou choisissez un autre hôte dans le sélecteur « Hôte »."
+    return f" L'hôte « {profile.display_name} » ne démarre pas : {fix}, ou choisissez-en un autre dans « Qui répond ? »."
 
 
 def chosen_alias(root: Path) -> str:

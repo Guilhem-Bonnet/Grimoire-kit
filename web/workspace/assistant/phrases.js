@@ -88,6 +88,7 @@ const STOPS = {
   max_tokens: 'J’ai atteint la longueur maximale d’une réponse. Dis-moi « continue » pour la suite.',
   max_turn_requests: 'J’ai fait beaucoup d’étapes d’un coup, je m’arrête là. Dis-moi « continue » pour la suite.',
   refusal: 'Je ne peux pas répondre à cette demande.',
+  error: 'Je me suis arrêté sur une erreur.',
   noted: 'C’est noté.',
   left: 'J’ai laissé ton message aux agents. Leur réponse s’affichera ici.',
 };

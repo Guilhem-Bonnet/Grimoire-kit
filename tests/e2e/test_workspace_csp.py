@@ -3,7 +3,7 @@
 Le serveur est le vrai (`grimoire serve`), le navigateur aussi ; la page reçoit donc l'en-tête strict. Deux
 collecteurs, pour ne rien rater : l'évènement `securitypolicyviolation` (posé avant tout script de la page) et
 les messages de la console qui nomment la politique. Vues : accueil, chaque rubrique des espaces, atelier
-(drapeau allumé), chat du dock avec un vrai flux (EventSource), lecture d'un message vocal (moteur simulé :
+(drapeau allumé), page « Assistant » avec un vrai flux (EventSource), lecture d'un message vocal (moteur simulé :
 une réponse `data:audio/wav` jouée par un `Audio`).
 """
 
@@ -12,7 +12,6 @@ from __future__ import annotations
 import base64
 import json
 import os
-import re
 import socket
 import struct
 import subprocess
@@ -20,21 +19,19 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
 
 pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais e2e ignoré")
 
-from playwright.sync_api import Browser, Page, Route
+from playwright.sync_api import Browser, Page, Route, expect
 
 from grimoire.core.chantiers import new_chantier
 from grimoire.tools import workspace_atelier
 
 from .test_workspace_a_traiter_moa import served_moa  # noqa: F401  (fixture réutilisée)
-from .test_workspace_chat_acp4 import pilot_project, pilot_url  # noqa: F401  (fixtures réutilisées)
-from .test_workspace_voice_question import _messages, _ref
 
 AGENT = Path(__file__).resolve().parents[1] / "fixtures" / "acp" / "chat_agent.py"
 APPEAR_MS = 30_000
@@ -257,56 +254,14 @@ def _wav_base64() -> str:
     return base64.b64encode(header + b"data" + struct.pack("<I", len(data)) + data).decode("ascii")
 
 
-def test_le_chat_et_un_message_vocal_sans_violation(watched: _Watched, url: str) -> None:
-    page = watched.page
-    message = {"id": "vm-1", "text": "Résumé parlé de test.", "duration_s": 3, "played": False}
-
-    def outbox(route: Route) -> None:
-        route.fulfill(
-            status=200,
-            content_type="application/json",
-            body=json.dumps({"enabled": True, "max_seconds": 30, "messages": [message]}),
-        )
-
-    def play(route: Route) -> None:
-        played = {**message, "played": True}
-        route.fulfill(
-            status=200,
-            content_type="application/json",
-            body=json.dumps(
-                {
-                    "ok": True,
-                    "message": played,
-                    "client_side": False,
-                    "text": message["text"],
-                    "sample_rate": 8000,
-                    "audio": _wav_base64(),
-                }
-            ),
-        )
-
-    page.route(re.compile(r"/api/workspace/voice/outbox/play"), play)
-    page.route(re.compile(r"/api/workspace/voice/outbox(\?.*)?$"), outbox)
-    page = _open(watched, url)
-    page.evaluate("() => window.GrimoireWorkspace.setAtelier(true)")
-    page.wait_for_function("() => document.documentElement.dataset.atelier === 'on'")
-    page.locator("[data-dock-tab='orchestrateur']").click()
-    page.wait_for_selector(".chat-input", timeout=APPEAR_MS)
+def test_la_page_assistant_et_un_tour_complet_sans_violation(watched: _Watched, url: str) -> None:
+    page = _open(watched, url, "#assistant")
+    expect(page.locator(".as-who")).to_have_attribute("data-state", "ready", timeout=APPEAR_MS)
     # Un tour complet : le flux de réponse arrive par EventSource (connect-src 'self').
-    page.locator(".chat-input").fill("bonjour")
-    page.locator(".chat-input").press("Enter")
-    page.wait_for_function("() => document.querySelector('.chat-msg.is-agent .chat-body strong')", timeout=APPEAR_MS)
-    _assert_clean(watched, "chat")
-    # Lecture du message vocal : un `Audio` sur une URL `data:audio/wav` (media-src data:).
-    page.evaluate(
-        """() => { window.__audioSrc = []; const A = window.Audio;
-        window.Audio = function (src) { window.__audioSrc.push(String(src).slice(0, 20)); return new A(src); }; }"""
-    )
-    page.locator(".chat-voice-play").first.click(timeout=APPEAR_MS)
-    page.wait_for_function("() => window.__audioSrc.length > 0", timeout=APPEAR_MS)
-    assert page.evaluate("window.__audioSrc[0]").startswith("data:audio/wav")
-    page.wait_for_timeout(500)
-    _assert_clean(watched, "lecture d'un message vocal")
+    page.locator(".as-input").fill("bonjour")
+    page.locator(".as-input").press("Enter")
+    expect(page.locator(".as-line strong")).to_be_visible(timeout=APPEAR_MS)
+    _assert_clean(watched, "page assistant")
 
 
 def test_le_collecteur_voit_une_vraie_violation(watched: _Watched, url: str) -> None:
@@ -371,62 +326,37 @@ def test_a_traiter_avec_un_element_moa_sans_violation(browser: Browser, served_m
         context.close()
 
 
-def test_boite_vocale_avec_question_et_lecture_sans_violation(
-    browser: Browser,
-    pilot_url: str,  # noqa: F811
-    pilot_project: tuple[Path, dict[str, str]],  # noqa: F811
-) -> None:
-    """Boîte vocale : question dépliée, lecture d'un message (`Audio` sur `data:`), connexions de l'API (`connect-src`)."""
-    messages = _messages(_ref(pilot_project))
+def test_une_question_lue_a_voix_haute_sans_violation(browser: Browser, url: str) -> None:
+    """La carte d'une question et sa lecture (`Audio` sur `data:`, media-src), flux et routes vocales fournis par le test."""
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     context.add_init_script(_COLLECT)
     page = context.new_page()
     watched = _Watched(page)
+    spoken = {"id": "vm-1", "text": "Pousser ?", "ref": {"task_id": "t-1", "question_id": "q-1"}}
+    events = [
+        {"type": "hello", "state": {"thread": "csp", "seq": 0, "busy": False, "running": False}},
+        {"type": "question", "seq": 0, "task_id": "t-1", "question_id": "q-1", "text": "Pousser ?", "options": ["Oui"]},
+        {"type": "voice_message", "seq": 0, "message": spoken},
+    ]
+    body = "retry: 600000\n\n" + "".join(f"event: chat\ndata: {json.dumps(e)}\n\n" for e in events)
+    voice = {"available": True, "reason": "", "mode": "voice", "max_seconds": 30, "sample_rate": 16000, "problems": []}
 
-    def outbox(route: Route) -> None:
-        route.fulfill(
-            status=200,
-            content_type="application/json",
-            body=json.dumps({"enabled": True, "messages": messages, "older_questions": 0}),
-        )
-
-    def play(route: Route) -> None:
-        route.fulfill(
-            status=200,
-            content_type="application/json",
-            body=json.dumps(
-                {
-                    "ok": True,
-                    "message": {**messages[0], "played": True},
-                    "client_side": False,
-                    "text": "Pousser ?",
-                    "sample_rate": 8000,
-                    "audio": _wav_base64(),
-                }
-            ),
-        )
+    def answer(payload: object) -> Callable[[Route], None]:
+        return lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(payload))
 
     try:
-        page.route(re.compile(r"/api/workspace/voice/outbox/play"), play)
-        page.route(re.compile(r"/api/workspace/voice/outbox(\?.*)?$"), outbox)
-        page.goto(f"{pilot_url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
-        page.wait_for_selector("body[data-ready='1']", timeout=APPEAR_MS)
-        page.evaluate("() => window.GrimoireWorkspace.setAtelier(true)")
-        page.wait_for_function("() => document.documentElement.dataset.atelier === 'on'")
-        page.locator("[data-dock-tab='orchestrateur']").click()
-        first = page.locator(".chat-voice-msg[data-kind='question']").first
-        first.wait_for(timeout=APPEAR_MS)
-        first.get_by_role("button", name="Tout afficher").click()
-        first.locator(".chat-voice-option").first.wait_for(state="visible")
-        first.locator(".chat-voice-option").first.click()
+        page.route("**/api/workspace/chat/stream*", lambda r: r.fulfill(content_type="text/event-stream", body=body))
+        page.route("**/api/workspace/voice/config*", answer(voice))
+        page.route("**/api/workspace/voice/outbox/play*", answer({"message": spoken, "audio": _wav_base64()}))
+        _open(watched, url, "#assistant")
         page.evaluate(
             """() => { window.__audioSrc = []; const A = window.Audio;
             window.Audio = function (src) { window.__audioSrc.push(String(src).slice(0, 20)); return new A(src); }; }"""
         )
-        first.locator(".chat-voice-play").click()
+        page.locator(".as-ask").get_by_role("button", name="Écouter").click(timeout=APPEAR_MS)
         page.wait_for_function("() => window.__audioSrc.length > 0", timeout=APPEAR_MS)
         assert page.evaluate("window.__audioSrc[0]").startswith("data:audio/wav")
         page.wait_for_timeout(600)
-        _assert_clean(watched, "boîte vocale avec question")
+        _assert_clean(watched, "lecture d'une question")
     finally:
         context.close()

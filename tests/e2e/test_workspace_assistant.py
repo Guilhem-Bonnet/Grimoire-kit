@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -269,3 +270,46 @@ def test_la_page_tient_sur_un_telephone(browser: Browser, page: Page, cockpit: s
     phone.wait_for_timeout(500)
     _capture(phone, "12-telephone-sombre")
     context.close()
+
+
+def test_l_accueil_est_depouille_et_le_mandat_fait_revenir_le_pilote(page: Page) -> None:
+    """Sur cette page seulement, la barre du bas ne garde que le thème, et le pilote n'apparaît qu'avec un mandat."""
+    expect(page.locator("#st-theme")).to_be_visible()
+    expect(page.locator("#statusbar > :not(#st-theme):visible")).to_have_count(0)
+    expect(page.locator("#autopilot-switch")).to_be_hidden()
+    expect(page.locator(".as-setup")).to_be_hidden()
+    page.evaluate("() => window.GrimoireWorkspace.goto('a-traiter')")
+    expect(page.locator("#statusbar > :not(#st-theme):visible").first).to_be_visible()
+    expect(page.locator("#autopilot-switch")).to_be_visible()
+
+
+def test_ce_qui_est_ecrit_reste_quand_on_change_de_page(page: Page) -> None:
+    page.locator(".as-input").fill("une phrase pas finie")
+    page.evaluate("() => window.GrimoireWorkspace.goto('a-traiter')")
+    page.evaluate("() => window.GrimoireWorkspace.goto('assistant')")
+    expect(page.locator(".as-input")).to_have_value("une phrase pas finie")
+
+
+def test_un_projet_sans_grimoire_le_dit_et_mene_au_guide(browser: Browser, page: Page, cockpit: str) -> None:
+    def health(route: Route) -> None:
+        payload = route.fetch().json()
+        payload.setdefault("kit", {})["scaffolded"] = False
+        route.fulfill(content_type="application/json", body=json.dumps(payload))
+
+    page.route("**/api/health*", health)
+    page.reload()
+    line = page.locator(".as-setup")
+    expect(line).to_contain_text("Grimoire n’est pas installé dans ce projet.")
+    page.wait_for_timeout(2900)
+    _capture(page, "13-sans-grimoire-clair")
+    context = browser.new_context(viewport={"width": 390, "height": 844}, color_scheme="dark", reduced_motion="reduce")
+    phone = context.new_page()
+    phone.route("**/api/health*", health)
+    phone.goto(f"{cockpit}/workspace/index.html")
+    expect(phone.locator(".as-setup")).to_be_visible()
+    assert phone.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+    phone.wait_for_timeout(500)
+    _capture(phone, "14-sans-grimoire-telephone-sombre")
+    context.close()
+    line.get_by_role("link", name="Voir comment démarrer").click()
+    expect(page).to_have_url(re.compile(r"#a-traiter\?view=demarrer$"))

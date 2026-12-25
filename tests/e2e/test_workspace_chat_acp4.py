@@ -1,4 +1,4 @@
-"""ACP4 du cockpit : le pilote automatique dans le chat de l'orchestrateur, navigateur réel, faux agent ACP.
+"""ACP4 du cockpit : le pilote automatique sur la page « Assistant », navigateur réel, faux agent ACP.
 
 Le projet est semé avant le serveur : mandat accordé, pilote activé, une tâche qui attend une réponse réservée
 à l'humain (un mot de passe) et une décision déjà prise par le pilote.
@@ -17,7 +17,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Browser, Page
+from playwright.sync_api import Browser, BrowserContext, Page, expect
 
 AGENT = Path(__file__).resolve().parents[1] / "fixtures" / "acp" / "chat_agent.py"
 
@@ -106,28 +106,22 @@ def pilot_url(pilot_project: tuple[Path, dict[str, str]], tmp_path_factory: pyte
             process.wait(timeout=10)
 
 
-def _open(browser: Browser, url: str) -> tuple[Page, object]:
+def _open(browser: Browser, url: str) -> tuple[Page, BrowserContext]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
-    page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#assistant", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
-    page.evaluate("() => window.GrimoireWorkspace.setAtelier(true)")
-    page.wait_for_function("() => document.documentElement.dataset.atelier === 'on'")
-    page.locator("[data-dock-tab='orchestrateur']").click()
-    page.wait_for_selector(".chat-input")
     return page, context
 
 
-def test_l_ouverture_du_chat_resume_les_decisions_du_pilote(browser: Browser, pilot_url: str) -> None:
+def test_l_ouverture_de_la_page_dit_ce_que_le_pilote_a_decide(browser: Browser, pilot_url: str) -> None:
     page, context = _open(browser, pilot_url)
     try:
-        summary = page.locator(".chat-pilot")
-        summary.wait_for(timeout=15_000)
-        text = summary.inner_text()
-        assert "1 décision prise" in text and "voie A" in text
-        assert summary.locator("a.chat-pilot-link").get_attribute("href") == "#journal"
+        news = page.locator(".as-news")
+        expect(news).to_contain_text("En ton absence, le pilote a pris une décision.", timeout=15_000)
+        expect(news.locator("a")).to_have_attribute("href", "#journal")
     finally:
-        context.close()  # type: ignore[attr-defined]
+        context.close()
 
 
 def test_une_question_reservee_apparait_et_la_reponse_tapee_la_tranche(
@@ -135,13 +129,12 @@ def test_une_question_reservee_apparait_et_la_reponse_tapee_la_tranche(
 ) -> None:
     page, context = _open(browser, pilot_url)
     try:
-        box = page.locator(".chat-question")
-        box.wait_for(timeout=15_000)
-        assert "mot de passe" in box.inner_text()
-        box.get_by_role("button", name="Répondre ici").click()
-        page.locator(".chat-input").fill("utilise le coffre du projet")
-        page.locator(".chat-input").press("Enter")
-        page.wait_for_function("() => document.querySelector('.chat-question.is-done')", timeout=15_000)
+        card = page.locator(".as-ask")
+        expect(card).to_contain_text("mot de passe", timeout=15_000)
+        card.get_by_role("button", name="Répondre avec mes mots").click()
+        page.locator(".as-input").fill("utilise le coffre du projet")
+        page.locator(".as-input").press("Enter")
+        expect(card).to_have_count(0, timeout=15_000)
         from grimoire.missions.service import TaskService
 
         service = TaskService(pilot_project[0])
@@ -151,19 +144,17 @@ def test_une_question_reservee_apparait_et_la_reponse_tapee_la_tranche(
         ]
         assert [(e.payload["origin"], e.payload["answer"]) for e in answers] == [("human", "utilise le coffre du projet")]
     finally:
-        context.close()  # type: ignore[attr-defined]
+        context.close()
 
 
-def test_l_agent_propose_un_geste_et_la_personne_clique(browser: Browser, pilot_url: str) -> None:
+def test_l_agent_propose_un_geste_et_la_page_mene_au_mandat(browser: Browser, pilot_url: str) -> None:
+    """L'assistant ne change pas le pilote : la conversation mène à la page qui l'autorise."""
     page, context = _open(browser, pilot_url)
     try:
-        page.locator(".chat-input").fill("geste")
-        page.locator(".chat-input").press("Enter")
-        button = page.locator(".chat-gesture-btn")
-        button.wait_for(timeout=15_000)
-        assert "[[pilote" not in page.locator(".chat-log").inner_text()
-        assert button.get_attribute("data-pilot") == "on"
-        button.click()  # sans clé de contrôle valide : refusé, rien n'est activé ni coupé
-        page.wait_for_function("() => document.querySelector('.chat-gesture-result').innerText.includes('refusé')")
+        page.locator(".as-input").fill("geste")
+        page.locator(".as-input").press("Enter")
+        link = page.get_by_role("link", name="Ouvrir le mandat")
+        expect(link).to_have_attribute("href", "#mandat", timeout=15_000)
+        assert "[[pilote" not in page.locator(".as-text").inner_text()
     finally:
-        context.close()  # type: ignore[attr-defined]
+        context.close()

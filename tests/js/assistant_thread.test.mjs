@@ -140,3 +140,15 @@ test('il parle tant que les mots arrivent, puis il cherche', () => {
   assert.equal(isSpeaking(thread, 2500), true);
   assert.equal(isSpeaking(thread, 9000), false);
 });
+
+test('ce que la mascotte permanente reçoit : occupé, demandes en attente, erreur, personne pour répondre', async () => {
+  const { factsOf } = await import('../../web/workspace/assistant/session.js');
+  const thread = createThread();
+  apply(thread, { type: 'user', seq: 1, text: 'salut', turn: true, chantier: { titre: 'Dicter une idée' } }, 1000);
+  assert.equal(thread.exchanges[0].chantier, 'Dicter une idée');
+  apply(thread, { type: 'permission', seq: 2, request_id: 'r', options: [] }, 1000);
+  assert.deepEqual(factsOf({ thread, noAgent: false }), { busy: true, waiting: 1, error: false, noAgent: false });
+  apply(thread, { type: 'error', seq: 3, message: 'panne' }, 1000);
+  apply(thread, { type: 'turn_ended', seq: 4, stop_reason: 'error' }, 1000);
+  assert.deepEqual(factsOf({ thread, noAgent: true }), { busy: false, waiting: 0, error: true, noAgent: true });
+});

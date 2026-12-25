@@ -123,14 +123,6 @@ def flag_off(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     yield from _serve(root, tmp_path_factory, {})
 
 
-def _show_dock(page: Page) -> None:
-    """L'Atelier s'ouvre en pleine largeur (dock replié) : le bouton « Pleine largeur » rouvre les panneaux pour lire le fil du chat."""
-    page.evaluate(
-        "() => { if (document.documentElement.dataset.focus === 'on') document.querySelector(\"[data-role='atelier-largeur']\").click(); }"
-    )
-    page.evaluate("() => window.GrimoireWorkspace.setAtelier(true)")
-
-
 def _open(browser: Browser, url: str, hash_: str, viewport: tuple[int, int] = (1440, 900)) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]}, reduced_motion="reduce")
     page = context.new_page()
@@ -175,11 +167,6 @@ def test_parcours_de_l_assistant(
 ) -> None:
     root, slug = on_root
     for page in _open(browser, with_agent, f"#atelier?chantier={slug}"):
-        # Le fil du chat est ouvert d'abord (le flux écoute), puis la page revient sur l'onglet du dock plus bas.
-        _show_dock(page)
-        page.locator("[data-dock-tab='orchestrateur']").click()
-        page.wait_for_selector(".chat-input")
-        page.evaluate("() => window.GrimoireWorkspace.setAtelier(false)")
         # 1. Aucun entretien : l'invitation et « Démarrer le cadrage ».
         page.locator("[data-role='assistant-invite']").wait_for(timeout=APPEAR_MS)
         _capture(page, "01-invitation-1440x900")
@@ -263,11 +250,9 @@ def test_parcours_de_l_assistant(
         assert PARA not in _prompts(agent_log)[-1]  # l'agent lit le bloc lui-même : la consigne ne le recopie pas
         _capture(page, "06-suggestion-1440x900")
 
-        # 7. Le fil du chat dit le chantier visé.
-        _show_dock(page)
-        page.locator("[data-dock-tab='orchestrateur']").click()
-        page.locator(".chat-chantier").first.wait_for(timeout=APPEAR_MS)
-        expect(page.locator(".chat-chantier").first).to_contain_text("Chantier : Dicter une idée", use_inner_text=True)
+        # 7. La page « Assistant » dit le chantier visé.
+        page.evaluate("() => window.GrimoireWorkspace.goto('assistant')")
+        expect(page.locator(".as-chantier").first).to_have_text("Chantier : Dicter une idée", timeout=APPEAR_MS)
 
     for page in _open(browser, with_agent, f"#atelier?chantier={slug}", (1024, 768)):
         page.locator("[data-role='assistant-pill']").click()  # sous 1100 px l'assistant est un tiroir, replié par défaut
@@ -275,21 +260,36 @@ def test_parcours_de_l_assistant(
         _capture(page, "07-barre-1024x768")
 
 
-def test_le_chat_libre_porte_le_chantier(browser: Browser, with_agent: str, on_root: tuple[Path, str], agent_log: Path) -> None:
+def test_la_conversation_libre_porte_le_chantier_ouvert_tant_qu_on_ne_l_enleve_pas(
+    browser: Browser, with_agent: str, on_root: tuple[Path, str], agent_log: Path
+) -> None:
     _root, slug = on_root
     before = len(_prompts(agent_log))
-    for page in _open(browser, with_agent, f"#atelier?chantier={slug}"):
-        _show_dock(page)
-        page.locator("[data-dock-tab='orchestrateur']").click()
-        page.wait_for_selector(".chat-input")
-        page.locator(".chat-input").fill("Une remarque libre depuis le chat")
-        page.locator(".chat-input").press("Enter")
+
+    def said(rank: int) -> str:
         deadline = time.monotonic() + 30
-        while len(_prompts(agent_log)) <= before and time.monotonic() < deadline:
+        while len(_prompts(agent_log)) <= rank and time.monotonic() < deadline:
             time.sleep(0.2)
-    sent = _prompts(agent_log)[before]
-    assert sent.startswith("Une remarque libre depuis le chat\n\n[Contexte de l'Atelier")
-    assert f"chantier: {slug}\n" in sent
+        return _prompts(agent_log)[rank]
+
+    for page in _open(browser, with_agent, f"#atelier?chantier={slug}"):
+        page.locator("[data-role='assistant']").wait_for(timeout=APPEAR_MS)
+        page.evaluate("() => window.GrimoireWorkspace.goto('assistant')")
+        about = page.locator(".as-about")
+        expect(about).to_contain_text("On parle de : Dicter une idée", timeout=APPEAR_MS)
+        _capture(page, "08-on-parle-de-1440x900")
+        page.locator(".as-input").fill("Une remarque libre depuis la page")
+        page.locator(".as-input").press("Enter")
+        sent = said(before)
+        assert sent.startswith("Une remarque libre depuis la page\n\n[Contexte de l'Atelier")
+        assert f"chantier: {slug}\n" in sent
+        expect(page.get_by_role("button", name="Arrêter", exact=True)).to_be_hidden(timeout=APPEAR_MS)
+
+        page.get_by_role("button", name="Ne plus parler de ce chantier").click()
+        expect(about).to_be_hidden()
+        page.locator(".as-input").fill("Sans le chantier")
+        page.locator(".as-input").press("Enter")
+        assert said(before + 1) == "Sans le chantier"
 
 
 def test_sans_agent_d_hote_la_barre_le_dit_et_donne_la_commande(

@@ -24,7 +24,7 @@ Flotte/Projet par espace. **L'URL dit tout** : `?project=<slug>` ou
 `#executer`… mènent à la rubrique qui les remplace. **Le projet est celui de
 l'onglet** (lot 4) : le choix est retenu dans `sessionStorage` et chaque
 requête porte `?project=` ; deux onglets sur deux projets ne se déplacent
-plus l'un l'autre, et le chat de l'orchestrateur suit l'onglet. La sélection
+plus l'un l'autre, et la conversation de l'assistant suit l'onglet. La sélection
 globale du serveur ne sert plus qu'à ouvrir un onglet neuf ou un lien ancien
 sans paramètre. Un projet absent du registre, ou dont le dossier a disparu,
 reste en **lecture seule** : un bandeau le dit en tête, avec la commande qui
@@ -350,8 +350,7 @@ dossier a disparu vaut 404 — au lieu du 403 « lecture seule » générique de
 autres écritures. La garde de la clé de contrôle reste **identique** sur tous les
 projets : `control_key_path()`, la même clé lue dans le terminal, les mêmes
 refus (403 sans clé valide). Le front nomme le projet cible avant le champ de la
-clé (carte Fournisseurs, rubrique Mandat et pilote, geste du pilote dans le
-chat) ; en portée « Tous les projets », il invite à choisir un projet au lieu de
+clé (carte Fournisseurs, rubrique Mandat et pilote) ; en portée « Tous les projets », il invite à choisir un projet au lieu de
 deviner la cible.
 
 ## Ce que la Console accepte
@@ -378,8 +377,7 @@ livrés. Le basculement et les suppressions sont décrits dans l'ADR, section
 ## L'assistant
 
 L'accueil du cockpit : une mascotte et la conversation, de face, comme dans un appel. Rien ne démarre tant que la personne
-n'a rien écrit ni dit ; la page le dit. Le serveur est celui du chat (section suivante) ; la page ne fait que raconter son
-flux.
+n'a rien écrit ni dit ; la page le dit. Le serveur est décrit dans la section suivante ; la page ne fait que raconter son flux.
 
 | Fichier de `assistant/` | Ce qu'il fait |
 |---|---|
@@ -387,22 +385,37 @@ flux.
 | `phrases.js` | les mots de l'assistant : ce qu'il fait, ce qu'il demande, ce que ça a coûté ; aucun DOM |
 | `session.js` | le flux, unique ; un message écrit pendant une réponse attend son tour ; quitter la page ne coupe rien |
 | `mascot.js` | la goutte et son humeur, déduite de l'état ; ses mouvements sont dans `assistant.css` |
+| `about.js` | « On parle de : … » : le chantier ouvert dans l'Atelier, qui part avec le message tant qu'on ne l'enlève pas |
 | `call.js` | l'appel : ce que le fil apprend au mode conversation, et tout ce qui se dit à voix haute, une seule voix à la fois |
 | `stage.js`, `asks.js`, `composer.js`, `who.js`, `history.js` | la scène, les demandes, la saisie et la barre d'appel, « Qui répond ? », « Notre échange » |
 
 `spaces/assistant.js` les assemble et redessine tout à partir de l'état. Une réponse courte s'affiche en grand (`call`),
 une longue se lit en colonne (`reading`). Une demande montre l'action exacte et prend le focus sur sa carte, jamais sur un
-bouton. Preuves : `tests/js/assistant_*.test.mjs`, `tests/e2e/test_workspace_assistant.py` (faux `claude`, aucun modèle).
+bouton. Une question réservée à la personne (mot de passe, publication) ne s'accorde pas d'un clic : ses choix se lisent,
+la réponse s'écrit. Preuves : `tests/js/assistant_*.test.mjs`, `tests/e2e/test_workspace_assistant.py` (faux `claude`, aucun
+modèle).
+
+### Ce qui mène à la page, et ce qu'elle retire autour d'elle
+
+La mascotte permanente, le bouton de l'Atelier, la palette et les raccourcis ouvrent cette page : il n'y a pas d'autre
+conversation dans le cockpit. La mascotte permanente reçoit de `session.js` ce qui se passe (`factsOf`), et seulement après une
+première visite de la page : au démarrage, rien ne lit la conversation.
+
+- En vue « Tous les projets », la page demande d'abord de quel projet on parle, et rappelle ensuite à qui l'on parle.
+- Grimoire absent du projet (`/api/health`, `kit.scaffolded` faux) : une ligne le dit et mène au guide.
+- Sur cette page seulement, la barre du bas ne garde que le thème, et « Pilote automatique » n'apparaît dans la barre du haut
+  que si un mandat existe.
+- Ce qui est écrit sans être envoyé reste, d'une visite à l'autre du même projet.
 
 ### L'appel
 
 « Parler » (Alt+Maj+V) remplace le champ par une barre d'appel : ce qui se passe, « Micro ouvert » tant qu'il l'est, et
-« Raccrocher ». C'est le mode conversation du chat et de l'Atelier (`conversation.js`), avec la dictée du champ (`voice.js`) et
+« Raccrocher ». C'est le mode conversation de l'Atelier (`conversation.js`), avec la dictée du champ (`voice.js`) et
 la lecture existante (`createPlayer`, dans `voice_outbox.js`) : pas d'autre module audio, pas de route en plus. L'option `call`
 de `conversation_logic.js`, que seule cette page active, en change trois règles :
 
 - **Ce qui est dicté part seul** après trois secondes, le temps de le lire. « Attends », ou une correction au clavier, le
-  retient. Dans le chat et l'Atelier, l'envoi reste un geste de la personne.
+  retient. Dans l'Atelier, l'envoi reste un geste de la personne.
 - **Parler coupe la lecture**, comme « Couper ». Pas quand c'est la voix du navigateur qui lit : elle s'entendrait elle-même.
 - **Un accord ne se donne jamais à la voix.** Une permission, une question ou la confiance dans le dossier ferme le micro et sa
   carte prend le focus. L'appel attend, et reprend quand un clic l'a tranchée.
@@ -413,16 +426,14 @@ Sans le vocal, « Parler » n'est pas là : « Voix », dans « Qui répond ? »
 `tests/js/conversation_call.test.mjs`, `tests/js/voice_player.test.mjs`, `tests/e2e/test_workspace_assistant_appel.py` (faux
 micro, transcription et synthèse remplacées, aucun moteur).
 
-## Chat de l'orchestrateur (ACP2)
+## La conversation côté serveur (ACP2)
 
-Le dock porte un onglet **Orchestrateur** (`chat.js`) : une conversation par projet avec l'agent de l'hôte,
-lancé par le serveur du cockpit en sous-processus (`src/grimoire/tools/workspace_chat.py`). Claude Code répond
-directement par la commande `claude`, sans adaptateur à installer (`src/grimoire/acp/claude_cli.py`) ; les autres
-hôtes parlent ACP. Ouvrir la page montre la conversation gardée sur le poste, hors du projet
-(`src/grimoire/tools/chat_journal.py`) et ne lance aucun agent : c'est le message suivant qui reprend la session,
-après la question de confiance si Claude Code ne connaît pas ce dossier (`src/grimoire/tools/folder_trust.py`).
+Une conversation par projet avec l'agent de l'hôte, lancé par le serveur du cockpit en sous-processus
+(`src/grimoire/tools/workspace_chat.py`). Claude Code répond directement par la commande `claude`, sans adaptateur à installer
+(`src/grimoire/acp/claude_cli.py`) ; les autres hôtes parlent ACP. Ouvrir la page montre la conversation gardée sur le poste,
+hors du projet (`src/grimoire/tools/chat_journal.py`) et ne lance aucun agent : c'est le message suivant qui reprend la
+session, après la question de confiance si Claude Code ne connaît pas ce dossier (`src/grimoire/tools/folder_trust.py`).
 Le flux arrive en SSE (`/api/workspace/chat/stream`), les messages partent en POST sous les gardes d'écriture. Un
 message est un tour humain : la coque n'écrit rien, c'est l'agent qui agit, avec ses permissions. Une demande montre
 l'action exacte (commande, texte modifié, paramètres), et chaque bouton porte le libellé de l'option de l'agent : il
-dit ce qu'il accorde. Preuves : `tests/e2e/test_workspace_chat_acp2.py` (faux agent
-`tests/fixtures/acp/chat_agent.py`), captures dans `docs/captures/acp2-chat/`.
+dit ce qu'il accorde. Preuves : `tests/e2e/test_workspace_chat_acp2.py` (faux agent `tests/fixtures/acp/chat_agent.py`).

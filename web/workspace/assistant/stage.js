@@ -48,6 +48,7 @@ export function createStage(mascot, call) {
   const face = el('div', { class: 'as-face' }, mascot, el('p', { class: 'as-doing' }, now, clock));
 
   const you = el('p', { class: 'as-you' });
+  const chantier = el('p', { class: 'as-chantier' });
   const lines = el('div', { class: 'as-lines' });
   const plan = el('div');
   const remarks = el('div');
@@ -57,7 +58,7 @@ export function createStage(mascot, call) {
   const cost = el('p', { class: 'as-cost' });
   const hear = listenButton(call);
   const text = el('div', { class: 'as-text', tabindex: '0', role: 'region', 'aria-label': 'La réponse de l’assistant' },
-    you, lines, plan, remarks, steps, cost, hear.button);
+    you, chantier, lines, plan, remarks, steps, cost, hear.button);
   // Lu à voix haute par un lecteur d'écran : ce qu'il fait, puis la réponse entière, jamais ses morceaux.
   const spoken = el('p', { class: 'sr-only', role: 'status' });
 
@@ -74,6 +75,7 @@ export function createStage(mascot, call) {
     steps.open = false;
     text.scrollTop = 0;
     you.textContent = exchange && exchange.text ? `Toi : ${exchange.text}` : '';
+    chantier.textContent = exchange && exchange.chantier ? `Chantier : ${exchange.chantier}` : '';
   }
 
   /** Seul un passage qui a changé se redessine. */

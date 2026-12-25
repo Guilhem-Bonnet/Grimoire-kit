@@ -146,7 +146,7 @@ function optionsCard(ctx) {
 // Issue #310 suite : gouvernance des fournisseurs — activer/désactiver un
 // fournisseur déjà déclaré, et poser une clé API (jamais dans le registre du
 // projet : ~/.env-store/ seulement, lu par `grimoire task dispatch`). Même
-// garde que l'autopilote (chat.js, `gesture()`) : la clé de contrôle se lit
+// garde que l'autopilote (`autopilot.js`) : la clé de contrôle se lit
 // depuis le terminal de l'humain, le jeton de session servi sur la loopback
 // n'y suffit pas. `grimoire providers add` (déclarer un NOUVEAU fournisseur,
 // invocation + modèles) reste CLI-only — formula ci-dessous, pas de formulaire.

@@ -8,7 +8,7 @@ import { createCall } from './call.js';
 import { el } from './dom.js';
 import { hungUp, onCall } from './phrases.js';
 
-export function createComposer({ session, readOnly, onActivity, onTrouble }) {
+export function createComposer({ session, readOnly, about, onActivity, onTrouble }) {
   let aimed = null; // la question à laquelle le prochain message répond
   let step = ''; // l'étape de l'appel déjà annoncée au lecteur d'écran
 
@@ -29,7 +29,7 @@ export function createComposer({ session, readOnly, onActivity, onTrouble }) {
   const hangUp = el('button', { type: 'button', class: 'btn as-call-end', text: 'Raccrocher', title: 'Revenir à l’écrit (Échap)', on: { click: () => call.hangUp() } });
 
   const element = el('form', { class: 'as-talk', 'aria-label': 'Parler à l’assistant', on: { submit: (event) => { event.preventDefault(); submit(); } } },
-    waiting,
+    waiting, about.element,
     el('label', { class: 'sr-only', for: input.id, text: 'Ton message' }), input,
     el('div', { class: 'as-talk-row' }, status, now, micOpen, aloud, micSlot, stop, wait, cut, talk, send, hangUp));
 
@@ -57,7 +57,7 @@ export function createComposer({ session, readOnly, onActivity, onTrouble }) {
     call.sent();
     try {
       if (aimed) await api.chatSend(text, { task_id: aimed.task_id, question_id: aimed.question_id }, spoken);
-      else await session.say(text, spoken);
+      else await session.say(text, { ...spoken, chantier: about.chantier() });
       voice.commitDictation();
       aim(null);
     } catch (error) { giveBack(text, error.message); call.unsent(); }
@@ -136,6 +136,7 @@ export function createComposer({ session, readOnly, onActivity, onTrouble }) {
   }
 
   aim(null);
+  input.value = session.state.draft;
   input.addEventListener('input', () => { call.hold(); onActivity(); });
   input.addEventListener('pointerdown', () => { if (call.line().left) correct(); });
   input.addEventListener('keydown', (event) => {
@@ -166,6 +167,7 @@ export function createComposer({ session, readOnly, onActivity, onTrouble }) {
       const line = call.line();
       const focused = document.activeElement;
       renderRow(line, state.thread.busy);
+      about.render();
       const reached = line.left ? 'left' : `${onCall(line)} ${line.held}`;
       if (reached !== step) {
         step = reached;
@@ -175,6 +177,9 @@ export function createComposer({ session, readOnly, onActivity, onTrouble }) {
       keepWaiting(state.queued);
     },
     /** La page est quittée : l'appel se termine, le micro se ferme, la lecture se tait. */
-    release: () => call.release(),
+    release() {
+      session.state.draft = input.value;
+      call.release();
+    },
   };
 }

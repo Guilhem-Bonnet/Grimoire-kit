@@ -5,7 +5,7 @@
 // (réfléchit, écrit, question en attente, livré) ; avec le vocal, l'écoute et la parole s'y ajoutent.
 //
 // Rien ici ne touche à WebGL, au DOM ni à l'audio : ce fichier se teste sous Node (`tests/js/mascotte.test.mjs`).
-// Le rendu est dans `mascotte.js`, le branchement sur le chat dans `mascotte_dock.js`.
+// Le rendu est dans `mascotte.js` ; le lanceur (`mascotte_anchor.js`) et l'Atelier (`atelier-mascotte.js`) la branchent.
 
 /**
  * Les formes du prototype, dans l'ordre des poids du shader (`u_w[i]`). `label` : ce que dit le libellé visible.

@@ -169,30 +169,50 @@ def test_le_pilote_d_un_projet_nomme_s_allume_depuis_la_vue_globale_sans_toucher
     assert not AutopilotStore(roots["beta"]).state().active
 
 
-def test_le_chat_de_la_vue_globale_n_ecrit_a_personne_tant_que_la_cible_n_est_pas_choisie(
+def test_la_conversation_de_la_vue_globale_n_ecrit_a_personne_tant_que_le_projet_n_est_pas_choisi(
     page_globale: Page, served_globale: dict[str, object]
 ) -> None:
     page = page_globale
     open_scope_all(page, "#flotte")
     chat_requests: list[tuple[str, str]] = []
     page.on("request", lambda r: chat_requests.append((r.method, r.url)) if "/chat/" in r.url else None)
-    page.evaluate("() => window.GrimoireWorkspace.setAtelier(true)")
-    page.wait_for_function("() => document.documentElement.dataset.atelier === 'on'")
-    page.locator("[data-dock-tab='orchestrateur']").click()
-    page.wait_for_selector(".chat-input")
-    select = page.locator("select.chat-target")
-    expect(select).to_be_visible()
-    expect(page.locator(".chat-input")).to_be_disabled()
-    expect(page.locator(".chat-status")).to_contain_text("Choisissez le projet")
-    _capture(page, "pilotage-globale-04-chat-sans-cible")
-    assert [u for _m, u in chat_requests if "project=" not in u] == [] and chat_requests == [], chat_requests
+    page.evaluate("() => window.GrimoireWorkspace.goto('assistant')")
+    expect(page.get_by_role("heading", name="On parle de quel projet ?")).to_be_visible()
+    expect(page.locator(".as-input")).to_have_count(0)
+    _capture(page, "pilotage-globale-04-assistant-sans-projet")
+    assert chat_requests == [], chat_requests
 
-    select.select_option("projet-beta")
-    expect(page.locator(".chat-input")).to_be_enabled()
-    page.locator(".chat-input").fill("bonjour beta")
-    page.locator("button.chat-send").click()
-    page.locator(".chat-msg.is-user").filter(has_text="bonjour beta").wait_for()
-    page.locator(".chat-msg.is-agent").first.wait_for()
-    _capture(page, "pilotage-globale-05-chat-cible-choisie")
+    page.get_by_role("button", name="projet-beta").click()
+    expect(page.locator(".as-whom")).to_have_text("Tu parles à « projet-beta »")
+    page.locator(".as-input").fill("bonjour beta")
+    page.locator(".as-input").press("Enter")
+    expect(page.locator(".as-you")).to_have_text("Toi : bonjour beta")
+    expect(page.locator(".as-line").first).to_be_visible(timeout=15_000)
+    _capture(page, "pilotage-globale-05-assistant-projet-choisi")
     assert chat_requests and all("project=projet-beta" in u for _m, u in chat_requests), chat_requests
     assert any(m == "POST" and "/chat/send" in u for m, u in chat_requests)
+
+
+def test_deux_onglets_sur_deux_projets_parlent_chacun_au_sien(
+    browser: Browser, served_globale: dict[str, object]
+) -> None:
+    """Le projet retenu est propre à l'onglet : en changer dans l'un ne détourne pas la conversation de l'autre."""
+    context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    sent: dict[str, list[str]] = {"projet-alpha": [], "projet-beta": []}
+    try:
+        tabs = {}
+        for slug in sent:
+            tab = context.new_page()
+            tab.on("request", lambda r, mine=slug: sent[mine].append(r.url) if "/chat/send" in r.url else None)
+            tab.goto(f"{served_globale['url']}/workspace/index.html?scope=all#assistant", wait_until="domcontentloaded")
+            tab.get_by_role("button", name=slug).click()
+            expect(tab.locator(".as-whom")).to_have_text(f"Tu parles à « {slug} »")
+            tabs[slug] = tab
+        for slug, tab in tabs.items():
+            tab.locator(".as-input").fill(f"bonjour {slug}")
+            with tab.expect_request(lambda r: "/chat/send" in r.url):
+                tab.locator(".as-input").press("Enter")
+        for slug, urls in sent.items():
+            assert len(urls) == 1 and f"project={slug}" in urls[0], sent
+    finally:
+        context.close()

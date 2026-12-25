@@ -2,6 +2,7 @@
 // rien ne démarre tant que la personne n'a rien écrit ni dit.
 
 import { currentChatTarget, setChatTarget } from '../api.js';
+import { createAbout } from '../assistant/about.js';
 import { createAsks } from '../assistant/asks.js';
 import { createComposer } from '../assistant/composer.js';
 import { el, remarkWithLink } from '../assistant/dom.js';
@@ -21,8 +22,18 @@ const STARTERS = [
 ];
 
 export async function mount(canvas, ctx) {
-  if (ctx.scope.all && !currentChatTarget() && !await chooseProject(canvas, ctx)) return;
-  converse(canvas, ctx);
+  if (ctx.scope.all && !await aimedProject(ctx) && !await chooseProject(canvas, ctx)) return;
+  if (!ctx.signal.aborted) converse(canvas, ctx);
+}
+
+/** Le projet retenu en vue « Tous les projets », s'il est encore au registre ; sinon le choix est oublié. */
+async function aimedProject(ctx) {
+  const slug = currentChatTarget();
+  if (!slug) return null;
+  const { projects = [] } = await ctx.api.projects().catch(() => ({}));
+  if (!projects.length || projects.some((project) => project.slug === slug)) return slug;
+  setChatTarget(null);
+  return null;
 }
 
 /** En vue « Tous les projets », un seul est concerné : la personne le choisit. Vrai si la conversation peut commencer. */
@@ -41,10 +52,24 @@ async function chooseProject(canvas, ctx) {
   return false;
 }
 
+/** Grimoire n'est pas installé dans ce projet : une ligne le dit et mène au guide. Sans réponse, on n'affirme rien. */
+async function sayIfNotInstalled(line, ctx, slug) {
+  const health = await ctx.api.health(ctx.scope.all ? slug : undefined).catch(() => null);
+  line.hidden = health?.kit?.scaffolded !== false;
+}
+
+/** En vue « Tous les projets », à qui l'on parle se lit ; le nom vient du registre, le slug à défaut. */
+async function sayWhichProject(label, ctx, slug) {
+  const { projects = [] } = await ctx.api.projects().catch(() => ({}));
+  label.textContent = `Tu parles à « ${projects.find((project) => project.slug === slug)?.name || slug} »`;
+}
+
 function converse(canvas, ctx) {
+  const slug = ctx.scope.all ? currentChatTarget() : ctx.host.project;
   const mascot = createMascot(ctx.signal);
+  const about = createAbout({ project: () => slug, onRemove: () => { composer.focus(); draw(); } });
   const composer = createComposer({
-    session, readOnly: () => ctx.host.readOnly, onActivity: draw, onTrouble: (text) => { trouble = text; draw(); },
+    session, readOnly: () => ctx.host.readOnly, about, onActivity: draw, onTrouble: (text) => { trouble = text; draw(); },
   });
   const { call } = composer;
   const stage = createStage(mascot.element, call);
@@ -65,9 +90,16 @@ function converse(canvas, ctx) {
   const nobody = el('div', { class: 'as-hello' }, el('h2', { text: 'Je n’ai pas encore de voix ici.' }),
     el('p', { text: 'Il me faut un assistant installé sur cette machine, comme Claude Code.' }), el('div', { class: 'as-starters' }));
   const news = el('div', { class: 'as-news' });
+  const guide = remarkWithLink('Grimoire n’est pas installé dans ce projet.', 'Voir comment démarrer', '#a-traiter?view=demarrer');
+  guide.classList.add('as-setup');
+  guide.hidden = true;
+  if (ctx.scope.all) {
+    guide.querySelector('a').addEventListener('click', (event) => { event.preventDefault(); ctx.scope.set(slug, '#a-traiter?view=demarrer'); });
+  }
+  const whom = ctx.scope.all && el('span', { class: 'as-whom' });
   const foot = el('p', { class: 'as-foot', role: 'status' });
   const root = el('section', { class: 'as', 'aria-label': 'Assistant' },
-    el('header', { class: 'as-top' }, who.pill, el('div', { class: 'as-top-more' }, otherProject || null, review, restart), news),
+    el('header', { class: 'as-top' }, who.pill, el('div', { class: 'as-top-more' }, whom || null, otherProject || null, review, restart), guide, news),
     stage.face, hello, nobody, stage.text, asks.element, composer.element, starters, foot, stage.spoken, who.element, history.element);
 
   let wasAnswering = false;
@@ -112,6 +144,7 @@ function converse(canvas, ctx) {
     restart.hidden = !exchange || ctx.host.readOnly;
 
     who.render(thread);
+    session.setNoAgent(who.isMissing());
     stage.render(thread, { texts, seconds, at, billing: who.billing() });
     composer.render(state);
     asks.render(thread, () => !composer.typing());
@@ -134,7 +167,9 @@ function converse(canvas, ctx) {
     composer.release();
     session.leave();
   }, { once: true });
-  session.enter(ctx.scope.all ? currentChatTarget() : ctx.host.project);
+  session.enter(slug);
   who.refresh();
+  sayIfNotInstalled(guide, ctx, slug);
+  if (whom) sayWhichProject(whom, ctx, slug);
   if (matchMedia('(pointer: fine)').matches) composer.focus();
 }

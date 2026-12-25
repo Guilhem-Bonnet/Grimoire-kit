@@ -3890,6 +3890,10 @@
    "version": "3.20.0",
    "path": "framework/tools/hpe-executors.py"
   },
+  "e2a2ed410710a181411f5c92d4582efd114496569f8e6c2115119537eb9ab1d2": {
+   "version": "3.137.0",
+   "path": "framework/glossary.yaml"
+  },
   "e2b68e8e0dc0a9f1c9587de2c371f649e9ffe15e9cb4418fa68cf45527fe01fc": {
    "version": "3.18.0",
    "path": "framework/memory/backends/backend_qdrant_local.py"

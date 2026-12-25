@@ -1,0 +1,4 @@
+- feat(cockpit): un seul assistant : l'onglet « Orchestrateur » du dock disparaît, et la mascotte permanente, l'Atelier et la palette (« chat », « orchestrateur ») mènent à la page « Assistant »
+- feat(cockpit): la page dit de quel chantier de l'Atelier on parle (« On parle de : … ») et permet de l'enlever ; ce que tu as commencé d'écrire reste quand tu changes de page
+- feat(cockpit): l'accueil ne garde en bas que le thème, ne montre « Pilote automatique » que s'il y a un mandat, et dit quand Grimoire n'est pas installé dans le projet
+- fix(cockpit): une question réservée à toi (mot de passe, fusion, publication) n'a plus de bouton qui y réponde en un clic

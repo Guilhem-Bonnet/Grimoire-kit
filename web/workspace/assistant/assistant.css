@@ -13,7 +13,8 @@
   background: radial-gradient(60% 50% at 50% 36%, var(--m-glow), transparent 70%);
 }
 .as > [hidden], .as [hidden] { display: none; }
-.as[data-view="home"] { grid-template-rows: auto minmax(140px, 1fr) auto auto auto minmax(var(--sp-6), .7fr); }
+/* La dernière ligne garde la place de sa phrase : sur un petit écran la page défile plutôt que de la poser sur les boutons. */
+.as[data-view="home"] { grid-template-rows: auto minmax(110px, 1fr) auto auto auto minmax(min-content, .7fr); overflow-y: auto; }
 /* Pendant l'échange, si la place manque, le texte cède le premier, puis la demande défile : la barre du bas reste entière. */
 .as:is([data-view="call"], [data-view="reading"]) { display: flex; flex-direction: column; align-items: center; }
 .as > * { flex: none; }
@@ -24,6 +25,13 @@
 
 /* La mascotte permanente du cockpit ferait double emploi ici. */
 body[data-active-space="assistant"] .mascotte-launcher { display: none; }
+
+/* Accueil simple : de la barre d'état du bas il ne reste que le thème, et « Pilote automatique » n'est là que s'il y a
+ * un mandat (ou un pilote à couper). */
+body[data-active-space="assistant"] #statusbar > :not(#st-theme) { display: none; }
+body[data-active-space="assistant"] #st-theme { margin-left: auto; }
+body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]),
+body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) + #autopilot-why { display: none; }
 
 /* ── Haut de page : qui répond, et la conversation ── */
 .as-top {
@@ -38,6 +46,8 @@ body[data-active-space="assistant"] .mascotte-launcher { display: none; }
 .as-top-more { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .as-news { flex-basis: 100%; text-align: center; }
 .as-news:empty { display: none; }
+.as-setup { flex-basis: 100%; margin: 0; text-align: center; }
+.as-whom { align-self: center; font-size: var(--t-s); color: var(--ink3); }
 .as-who {
   display: inline-flex;
   align-items: center;
@@ -105,6 +115,8 @@ body[data-active-space="assistant"] .mascotte-launcher { display: none; }
   overflow-wrap: anywhere;
 }
 .as-text > .as-you { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.as-chantier { margin: calc(-1 * var(--sp-2)) 0 var(--sp-3); color: var(--ink3); font-size: var(--t-s); }
+.as-chantier:empty { display: none; }
 .as-line { font: var(--t-l)/1.65 var(--voice); overflow-wrap: anywhere; user-select: text; }
 [data-view="reading"] > .as-text .as-line { font-size: 18px; }
 [data-view="call"] > .as-text { text-align: center; }
@@ -195,6 +207,8 @@ body[data-active-space="assistant"] .mascotte-launcher { display: none; }
 .as-input::placeholder { color: var(--ink3); }
 .as-talk-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3) var(--sp-3); }
 .as-talk-status { flex: 1; min-width: 0; margin: 0; font-size: var(--t-s); color: var(--ink3); }
+.as-about { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin: 0; padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--line); font-size: var(--t-s); color: var(--ink2); }
+.as-about span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .as-queued { display: flex; justify-content: space-between; gap: var(--sp-3); margin: 0; padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--line); font-size: var(--t-s); color: var(--ink2); }
 .as-queued span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .as-link { padding: 0; border: 0; background: none; color: var(--ink2); font: inherit; font-size: var(--t-s); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

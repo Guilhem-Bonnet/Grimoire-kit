@@ -32,7 +32,7 @@ export function createThread() {
  * qu'il en dirait à voix haute, préparé par le serveur en mode vocal (`lived` : reçu en direct, pas relu dans l'historique).
  */
 function newExchange(text = '') {
-  return { text, parts: [], plan: [], tokens: 0, cost: null, startedAt: null, endedAt: null, stop: '', spokenToken: '', gesture: '', voice: null };
+  return { text, chantier: '', parts: [], plan: [], tokens: 0, cost: null, startedAt: null, endedAt: null, stop: '', spokenToken: '', gesture: '', voice: null };
 }
 
 export const lastExchange = (thread) => thread.exchanges.at(-1) || null;
@@ -74,7 +74,8 @@ const HANDLERS = {
   status(thread, event) { thread.agent = event.state; },
   ready(thread) { thread.agent = 'ready'; },
   user(thread, event, now) {
-    thread.exchanges.push({ ...newExchange(event.text.replace(DICTATED, '')), startedAt: now });
+    const chantier = (event.chantier && event.chantier.titre) || '';
+    thread.exchanges.push({ ...newExchange(event.text.replace(DICTATED, '')), chantier, startedAt: now });
     if (event.turn && now !== null) thread.busy = true;
   },
   turn_started(thread, event) { answering(thread).spokenToken = event.spoken_token || ''; },
@@ -113,7 +114,10 @@ const HANDLERS = {
   pilot_gesture(thread, event) { answering(thread).gesture = event.on ? 'on' : 'off'; },
   // Sans agent à qui parler, le message part en consigne sur une tâche et la réponse vient plus tard.
   kanban_sent(thread) { answering(thread).stop = 'left'; },
-  reply(thread, event) { addText(answering(thread), 'text', event.text); },
+  // La réponse d'une session à un message laissé : on dit qui répond, et sur quelle tâche.
+  reply(thread, event) {
+    addText(answering(thread), 'text', event.task_id ? `**${event.actor || 'session'}** (${event.task_id}) : ${event.text}` : event.text);
+  },
 };
 
 const askedAs = (thread, ref) => thread.questions.find((asked) => asked.id === `${ref.task_id}/${ref.question_id}`);

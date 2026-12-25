@@ -2,7 +2,7 @@
 // page ne coupe pas une réponse en cours ; une fois finie, le flux se ferme et plus rien ne tourne.
 
 import { api } from '../api.js';
-import { apply, createThread, isWaiting } from './thread.js';
+import { apply, createThread, isWaiting, lastExchange } from './thread.js';
 
 const CLOSED = 2; // `EventSource.CLOSED` : le navigateur a renoncé, il ne réessaiera pas de lui-même
 const RETRY_MS = 3000;
@@ -21,6 +21,8 @@ export function createSession({
     returned: null, // celui qui n'a pas pu partir : { text, reason }
     lost: false, // le cockpit ne répond plus
     unseen: false, // une réponse est arrivée pendant que la page était quittée
+    draft: '', // ce qui a été écrit sans être envoyé, gardé d'une visite à l'autre
+    noAgent: false, // personne pour répondre ici : la page le dit à la mascotte permanente
   };
   const listeners = new Set();
   let stream = null;
@@ -91,11 +93,16 @@ export function createSession({
     state,
     say,
     takeBack,
+    setNoAgent(value) {
+      if (state.noAgent === value) return;
+      state.noAgent = value;
+      changed();
+    },
     /** La page s'affiche sur `slug` ; la conversation d'un autre projet s'efface d'abord. */
     enter(slug) {
       if (slug !== project) {
         disconnect();
-        Object.assign(state, { thread: createThread(), queued: null, returned: null });
+        Object.assign(state, { thread: createThread(), queued: null, returned: null, draft: '', noAgent: false });
         project = slug;
       }
       onScreen = true;
@@ -122,6 +129,13 @@ export function signalOf({ thread, unseen }) {
   if (isWaiting(thread)) return 'waiting';
   if (thread.busy) return 'answering';
   return unseen ? 'unseen' : '';
+}
+
+/** Ce que la mascotte permanente du cockpit sait de la conversation (`mascotte_bus.js`) : des faits, aucune requête. */
+export function factsOf({ thread, noAgent }) {
+  const last = lastExchange(thread);
+  const failed = Boolean(last) && (last.stop === 'error' || last.parts.some((part) => part.kind === 'error'));
+  return { busy: thread.busy, waiting: thread.permissions.length + thread.questions.length, error: failed, noAgent };
 }
 
 /** La conversation du cockpit : la même pour toutes les visites de la page. */

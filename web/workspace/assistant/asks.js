@@ -45,11 +45,15 @@ export function createAsks({ inOwnWords, call }) {
 
   function questionCard(question, more) {
     const target = { task_id: question.task_id, question_id: question.question_id };
-    const answers = (question.options || []).map((option) => ({
+    // Réservée à l'humain (mot de passe, fusion, publication) : ses options se lisent, aucune ne part d'un clic.
+    const options = question.options || [];
+    const reserved = question.reserved !== false; // au moindre doute, aucun bouton
+    const answers = (reserved ? [] : options).map((option) => ({
       name: option, main: option === question.recommended, send: () => api.chatSend(option, target),
     }));
     answers.push({ name: 'Répondre avec mes mots', send: async () => { shown = ''; inOwnWords(question); } });
-    return card(question.text, question.kept ? [el('p', { text: question.kept })] : [], answers, more);
+    const details = [question.kept, reserved && options.length && `Choix proposés : ${options.join(', ')}`];
+    return card(question.text, details.filter(Boolean).map((text) => el('p', { text })), answers, more);
   }
 
   return {
