@@ -1,8 +1,8 @@
 """#1243 — la chauffe du cockpit construit l'index des traces par tâche que lit la vue « attention ».
 
 Défaut empêché : le premier affichage reparsait tout ``traces.jsonl`` (≈ 2 s sur 70 000 traces) parce que la chauffe
-ne remplissait que le journal complet, pas l'index par tâche. Critère de coût : les traces parsées (``stats``), jamais
-une durée. La chauffe ne laisse rien sur le disque et aucun fil derrière elle.
+ne remplissait que le journal complet, pas l'index par tâche. Critère de coût : les lignes parsées (``TraceRecord.from_dict``),
+jamais une durée. La chauffe ne laisse rien sur le disque et aucun fil derrière elle.
 """
 
 from __future__ import annotations
@@ -15,8 +15,10 @@ import pytest
 from grimoire.cli import cockpit_http, cockpit_warm
 from grimoire.tools import workspace_work
 from grimoire.tools.workspace_pulse import TRACES_RELPATH
+from grimoire.traces import journal_cache
 from grimoire.traces.ledger import TraceLedger, TraceOutcome
-from grimoire.traces.task_index import TaskTraceIndex, index_for
+from grimoire.traces.schemas import TraceRecord
+from grimoire.traces.task_index import traces_by_task
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -54,6 +56,32 @@ def _only_the_journals(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cockpit_warm, "warm_fleet", lambda root, stop=None: 0)
 
 
+@pytest.fixture(autouse=True)
+def _fresh_cache() -> None:
+    journal_cache.clear()
+
+
+@pytest.fixture
+def parsed(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    calls: list[str] = []
+    original = TraceRecord.from_dict.__func__  # type: ignore[attr-defined]
+
+    def counting(cls: type[TraceRecord], d: dict[str, object]) -> TraceRecord:
+        calls.append(str(d.get("id")))
+        return original(cls, d)  # type: ignore[no-any-return]
+
+    monkeypatch.setattr(TraceRecord, "from_dict", classmethod(counting))
+    return calls
+
+
+def _cold(project: Path) -> dict[str, list[TraceRecord]]:
+    """La référence : une lecture à froid, cache vidé ensuite."""
+    journal_cache.clear()
+    grouped = traces_by_task(project / TRACES_RELPATH)
+    journal_cache.clear()
+    return grouped
+
+
 def _warm(project: Path, stop: threading.Event | None = None) -> None:
     thread = threading.Thread(target=cockpit_http.warm_sheet, args=(project, stop), name="warm-under-test")
     thread.start()
@@ -65,19 +93,18 @@ def _ids(grouped: dict[str, list[object]]) -> dict[str, list[str]]:
     return {task: [t.id for t in traces] for task, traces in grouped.items()}  # type: ignore[attr-defined]
 
 
-def test_la_chauffe_remplit_l_index_que_lit_la_vue(project: Path) -> None:
+def test_la_chauffe_remplit_l_index_que_lit_la_vue(project: Path, parsed: list[str]) -> None:
     _warm(project)
-    index = index_for(project / TRACES_RELPATH)
-    assert index.stats() == {"full_loads": 1, "incremental_loads": 0, "parsed_records": 6}
+    assert len(parsed) == 6
 
     grouped = workspace_work._traces_by_task(project)  # ce que la vue « attention » appelle
 
-    assert index.stats() == {"full_loads": 1, "incremental_loads": 0, "parsed_records": 6}  # rien de reparsé
+    assert len(parsed) == 6  # rien de reparsé
     assert sorted(grouped) == ["GAO-0", "GAO-1", "GAO-2"]
 
 
 def test_meme_reponse_que_l_index_froid(project: Path) -> None:
-    cold = TaskTraceIndex(project / TRACES_RELPATH).traces_by_task()
+    cold = _cold(project)
     _warm(project)
     assert _ids(workspace_work._traces_by_task(project)) == _ids(cold)
 
@@ -91,18 +118,19 @@ def test_journal_corrompu_meme_reponse_que_le_calcul_complet(project: Path) -> N
     path = project / TRACES_RELPATH
     with open(path, "ab") as fh:
         fh.write(b'{"id": "tronque", "run_id"\n\x00\xff pas du json\n[1, 2]\n')
-    cold = TaskTraceIndex(path).traces_by_task()
+    cold = _cold(project)
     _warm(project)
     assert _ids(workspace_work._traces_by_task(project)) == _ids(cold)
     assert sum(len(v) for v in cold.values()) == 6
 
 
-def test_une_ligne_ajoutee_apres_la_chauffe_ne_parse_que_l_ajout(project: Path) -> None:
+def test_une_ligne_ajoutee_apres_la_chauffe_ne_parse_que_l_ajout(project: Path, parsed: list[str]) -> None:
     _warm(project)
     _record(TraceLedger((project / TRACES_RELPATH).parent), "GAO-9")
+    parsed.clear()
     grouped = workspace_work._traces_by_task(project)
     assert len(grouped["GAO-9"]) == 1
-    assert index_for(project / TRACES_RELPATH).stats() == {"full_loads": 1, "incremental_loads": 1, "parsed_records": 7}
+    assert len(parsed) == 1
 
 
 def test_journal_tronque_ou_remplace_apres_la_chauffe(project: Path) -> None:
@@ -129,11 +157,11 @@ def test_aucun_fil_ne_reste_apres_l_arret(project: Path) -> None:
     assert [t for t in threading.enumerate() if t.name == "cockpit-warm"] == []
 
 
-def test_arret_leve_avant_la_chauffe_rien_n_est_construit(project: Path) -> None:
+def test_arret_leve_avant_la_chauffe_rien_n_est_construit(project: Path, parsed: list[str]) -> None:
     stop = threading.Event()
     stop.set()
     _warm(project, stop)
-    assert index_for(project / TRACES_RELPATH).stats()["parsed_records"] == 0
+    assert parsed == []
 
 
 def test_la_chauffe_n_ecrit_rien_sur_le_disque(project: Path) -> None:
