@@ -19,9 +19,9 @@ module, et ce module ne doit jamais remonter vers lui.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
+from grimoire.core.command_line import join_command
 from grimoire.core.standard_generation import (
     CONTEXT_DIR,
     DECISION_DIR,
@@ -105,7 +105,7 @@ def remedy_command(key: str, *, root: Path, task_id: str, profile_id: str) -> st
     répertoire courant de l'agent qui la copie — un chemin relatif au moment
     du message n'est plus le bon deux ``cd`` plus tard.
     """
-    quoted_root = _shell_quote(str(root))
+    quoted_root = join_command(str(root))
     if key in PROFILE_LEVEL_KEYS:
         if key == "task_board" and (root / "_grimoire-runtime-output" / "ledger" / "events.jsonl").is_file():
             return f"grimoire task board export {quoted_root}"
@@ -139,18 +139,3 @@ def missing_artifact_message(key: str, *, root: Path, task_id: str, profile_id: 
     relpath = gate_artifact_relpath(key, task_id)
     remedy = remedy_command(key, root=root, task_id=task_id, profile_id=profile_id)
     return f"Artefact de gate manquant : {key} — attendu à {relpath.as_posix()} ; remède : {remedy}"
-
-
-def _shell_quote(value: str) -> str:
-    """Guillemets seulement si nécessaire — un chemin sans espace reste lisible tel quel.
-
-    Sous Windows (``os.name == "nt"``), le shell qui recopiera la commande est
-    cmd.exe ou PowerShell : les guillemets simples POSIX n'y sont pas des
-    guillemets, et l'antislash d'un chemin n'y est pas un échappement — on
-    entoure de guillemets doubles, et seulement s'il y a un blanc.
-    """
-    if os.name == "nt":
-        return f'"{value}"' if any(ch.isspace() for ch in value) else value
-    if value and all(ch.isalnum() or ch in "/._-+:@%" for ch in value):
-        return value
-    return "'" + value.replace("'", "'\"'\"'") + "'"
