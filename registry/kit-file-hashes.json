@@ -3922,6 +3922,10 @@
    "version": "3.20.0",
    "path": "framework/tools/stigmergy.py"
   },
+  "df43d9b2ad961b86a2d49696cc54c9410ca84424215b0b57de3a73c3ece4e229": {
+   "version": "3.139.0",
+   "path": "framework/hosts/skills/grimoire-cadrage.md"
+  },
   "df86f35636111b757fa919805f7105d6a648859377ae04fb55ffb6fb848ee018": {
    "version": "3.4.2",
    "path": "framework/workflows/state-checkpoint.md"
