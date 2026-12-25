@@ -11,7 +11,7 @@ export const KINDS = {
   question: { word: 'question', icon: 'chat', tone: 'warn', action: 'Répondre' },
   proposal: { word: 'proposition', icon: 'agent', tone: 'warn', action: 'Examiner' },
   pr_review: { word: 'PR à revoir', icon: 'pr', tone: '', action: 'Revoir' },
-  review_blocked: { word: 'à compléter', icon: 'scale', tone: 'warn', action: 'Voir ce qui manque' },
+  review_blocked: { word: 'à vérifier', icon: 'scale', tone: 'warn', action: 'Voir ce qui manque' },
   task_blocked: { word: 'tâche bloquée', icon: 'stop', tone: 'bad', action: 'Débloquer' },
   directive_unacked: { word: 'consigne à lire', icon: 'bell', tone: 'warn', action: 'Voir les consignes' },
   claim_orphaned: { word: 'travail interrompu', icon: 'terminal', tone: '', action: 'Reprendre' },
@@ -31,6 +31,16 @@ export const KINDS = {
 export const HYGIENE = new Set(['memory_quality', 'memory_contradiction', 'memory_orphan_supersession',
   'memory_parity_drift', 'codegraph_stale', 'shared_aging']);
 export const FALLBACK = { word: 'élément', icon: 'info', tone: '', action: 'Ouvrir' };
+
+/** « 2 choses t’attendent · 3 sans urgence » ; vide quand il n'y a rien. *sections* : celles de l'API, avec leur compte. */
+export function summaryWords(sections) {
+  const n = (id) => (sections.find((s) => s.id === id) || {}).count || 0;
+  const waiting = n('decide') + n('review') + n('unblock') + n('repair');
+  return [
+    waiting && (waiting > 1 ? `${waiting} choses t’attendent` : 'Une chose t’attend'),
+    n('maintain') && `${n('maintain')} sans urgence`,
+  ].filter(Boolean).join(' · ');
+}
 
 /** Le titre : celui du serveur, sauf quand il nomme une mécanique. */
 export function titleWords(item) {

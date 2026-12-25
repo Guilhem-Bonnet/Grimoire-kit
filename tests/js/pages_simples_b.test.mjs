@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { kitPhrase, phraseEtat, phraseTaches } from '../../web/workspace/spaces/apercu-logic.js';
 import { availableGestures } from '../../web/workspace/spaces/pilotage-logic.js';
 import { activeFilters, memoryCount, souvenirTitle } from '../../web/workspace/spaces/memoire-logic.js';
-import { autorisations, isAuthorized, localModels, searchOnly } from '../../web/workspace/spaces/modeles-logic.js';
+import { autorisations, isAuthorized, localModels, searchOnly, splitLocals } from '../../web/workspace/spaces/modeles-logic.js';
 import { restLine } from '../../web/workspace/assistant/phrases.js';
 
 const pilotage = (extra = {}) => ({
@@ -104,4 +104,12 @@ test('la ligne de l’Assistant : ce qui se passe, et ce que ça coûte seulemen
   assert.equal(restLine({ tokens: 0 }), 'Je ne démarre que quand tu m’écris.');
   assert.equal(restLine({ voice: true, tokens: null }), 'Je ne démarre que quand tu m’écris ou me parles.');
   assert.match(restLine({ tokens: 12400 }), /^Je ne démarre que quand tu m’écris\. Aujourd’hui : 12\s400 jetons\.$/);
+});
+
+test('les modèles de l’ordinateur : ceux qui servent d’abord, et seuls ceux qui discutent se comptent', () => {
+  const models = [{ key: 'a', label: 'qwen2.5:7b' }, { key: 'b', label: 'nomic-embed-text' }, { key: 'c', label: 'gpt-oss:20b' }];
+  const { allowed, others, count } = splitLocals(models, [{ id: 'conversation', authorized: [{ key: 'c' }] }]);
+  assert.deepEqual(allowed.map((m) => m.key), ['c']);
+  assert.deepEqual(others.map((m) => m.key), ['a', 'b']);
+  assert.equal(count, 1);
 });

@@ -8,7 +8,7 @@
 
 import { spaceHead } from '../shell.js';
 import {
-  CHOICES, EFFECT, SOURCE_LABELS, blockedProjectsLine, cacheLine, capAlert, choiceFor, countedLine, headline,
+  CHOICES, EFFECT, SOURCE_LABELS, UNIT, blockedProjectsLine, cacheLine, capAlert, choiceFor, countedLine, headline,
   ignoredLine, limitSentence, parseMillions, priceLine, resetTime, runningLine, sourceRows, stopLines,
   switchState, tokensText,
 } from '../depenses_logic.js';
@@ -38,6 +38,7 @@ function todayCard(view) {
     el('p', 'dp-total', headline(view.tokens.total, view.ignored || view.notes.length), { 'data-role': 'total' }),
     line(cacheLine(view.tokens.cache_read), 'dp-note', { 'data-role': 'cache' }),
     line(priceLine(view.cost_usd, view.cost_status), 'dp-note', { 'data-role': 'price' }),
+    line(UNIT, 'dp-note', { 'data-role': 'unit' }),
     line(ignoredLine(view.ignored), 'dp-warn', { 'data-role': 'ignored' }),
     ...view.notes.map((note) => line(note, 'dp-warn')),
   );
@@ -90,7 +91,7 @@ function limitCard(ctx, view, slug, draft, act) {
   const current = String(cap.tokens_per_day);
   const picked = draft.choice ?? choiceFor(cap.tokens_per_day);
   const group = el('fieldset', 'dp-choices');
-  group.append(el('legend', 'dp-note', 'Choisis une limite'));
+  group.append(el('legend', 'dp-note', 'Choisis une limite, en jetons par jour'));
   const custom = el('input', 'dp-input', null, {
     type: 'text', inputmode: 'decimal', autocomplete: 'off', 'data-control': 'custom', 'aria-label': 'Limite, en millions de jetons',
   });
@@ -141,7 +142,7 @@ function limitCard(ctx, view, slug, draft, act) {
     );
   });
   sync();
-  append(section, group, customRow, save, line(EFFECT, 'dp-note', { 'data-role': 'effect' }), line(`Remise à zéro à ${resets}.`));
+  append(section, group, customRow, save, line(EFFECT, 'dp-note', { 'data-role': 'effect' }));
   return section;
 }
 

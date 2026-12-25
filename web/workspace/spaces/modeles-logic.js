@@ -8,6 +8,16 @@ export const searchOnly = (name) => /embed|minilm|\bbge\b/i.test(name);
 
 export const isAuthorized = (usages, key) => usages.some((u) => u.authorized.some((a) => a.key === key));
 
+/** Jusque-là, les modèles se montrent sans rien déplier. */
+export const FEW = 3;
+
+/** Ceux qui servent, les autres, et combien de ces derniers savent discuter. */
+export function splitLocals(models, usages) {
+  const allowed = models.filter((m) => isAuthorized(usages, m.key));
+  const others = models.filter((m) => !allowed.includes(m));
+  return { allowed, others, count: others.filter((m) => !searchOnly(m.label)).length };
+}
+
 /** Les écritures qui autorisent (`on`) ou retirent *key* de chaque usage : une par usage qui change. */
 export function autorisations(usages, key, on) {
   return usages.flatMap((usage) => {

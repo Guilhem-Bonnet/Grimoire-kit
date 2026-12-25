@@ -19,6 +19,7 @@ from typing import Any, NamedTuple
 import pytest
 from playwright.sync_api import Browser, Locator, Page, Route, expect
 
+from .details_techniques import avec_details_techniques
 from .test_workspace_chat_acp2 import _capture, _free_port, _wait_ready
 
 FAKE_CLAUDE = Path(__file__).resolve().parents[1] / "fixtures" / "acp" / "fake_claude.py"
@@ -496,11 +497,13 @@ def test_sans_la_voix_qui_repond_dit_pourquoi_et_comment_l_allumer(page: Page) -
 
 
 def test_l_accueil_est_depouille_et_le_pilote_se_voit_ailleurs(page: Page) -> None:
-    """Sur cette page seulement, la barre du bas ne garde que le thème, et le pilote n'apparaît pas."""
+    """Même avec les détails techniques, la barre du bas ne garde ici que le thème, et le pilote n'apparaît pas."""
     expect(page.locator("#st-theme")).to_be_visible()
     expect(page.locator("#statusbar > :not(#st-theme):visible")).to_have_count(0)
     expect(page.locator("#autopilot-switch")).to_be_hidden()
     expect(page.locator(".as-setup")).to_be_hidden()
+    avec_details_techniques(page)
+    expect(page.locator("#statusbar > :not(#st-theme):visible")).to_have_count(0)
     page.evaluate("() => window.GrimoireWorkspace.goto('a-traiter')")
     expect(page.locator("#statusbar > :not(#st-theme):visible").first).to_be_visible()
     expect(page.locator("#autopilot-switch")).to_be_visible()

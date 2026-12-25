@@ -238,7 +238,7 @@ def test_liste_groupee_par_urgence_une_ligne_par_element(page: Page, served_inbo
     assert kinds == ["question", "proposal", "task_blocked"]
 
     blocked = _row(page, BLOCKED_TITLE)
-    assert blocked.locator(".at-project").inner_text() == HOME_NAME
+    assert blocked.locator(".at-project").count() == 0  # un seul projet : la barre du haut le nomme
     assert blocked.locator(".at-reason").inner_text() == BLOCKED_REASON
     since = blocked.locator("time.at-since")
     assert re.fullmatch(r"il y a \d+ (s|min|h|j)", since.inner_text())
@@ -394,7 +394,7 @@ def test_p63_tuiles_de_comptes_reelles_et_formule_en_tete(page: Page, served_inb
     _open(page, served_inbox, f"?project={served_inbox['home']}#a-traiter")
     assert page.locator(".space-title").inner_text() == "À traiter"
     assert page.locator(".space-title").evaluate("e => getComputedStyle(e).fontSize") == "32px"
-    assert page.locator(".space-sub").inner_text().startswith("2 décisions, 1 blocage")
+    assert page.locator(".space-sub").inner_text() == "3 choses t’attendent"
     assert page.locator(".space-head .at-formula").inner_text().replace("\n", "").strip() == "›grimoire status"
     tiles = page.locator(".kpi .kpi-item")
     # Atelier Nord : 2 à décider (question, proposition), 1 à débloquer — les comptes de l'API.
@@ -422,7 +422,7 @@ def test_p63_detail_contexte_paires_action_existante_et_equivalent_cli(page: Pag
     _open(page, served_inbox, f"?project={served_inbox['home']}#a-traiter")
     _row(page, BLOCKED_TITLE).click()
     detail = page.locator("#inspector-body .at-detail")
-    assert detail.locator(".at-eyebrow").first.inner_text() == f"{HOME_NAME} · tâche bloquée"
+    assert detail.locator(".at-eyebrow").first.inner_text() == "tâche bloquée"
     assert detail.locator("h3").inner_text() == BLOCKED_TITLE
     assert detail.locator(".at-lead").inner_text() == BLOCKED_REASON
     keys = detail.locator(".at-kv dt").all_inner_texts()

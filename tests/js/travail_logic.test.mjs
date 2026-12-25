@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { isTechnicalView, missingWords, requester, sinceWords, situation, stateWords, urgentPriority } from '../../web/workspace/spaces/travail-logic.js';
+import { assistantStep, blockedWords, isTechnicalView, missingWords, requester, sinceWords, situation, stateWords, urgentPriority } from '../../web/workspace/spaces/travail-logic.js';
 
 const NOW = Date.parse('2026-12-25T12:00:00');
 const ago = (minutes) => new Date(NOW - minutes * 60000).toISOString();
@@ -75,4 +75,20 @@ test('les colonnes fines ne sont qu’une précision du mot du tableau', () => {
   assert.deepEqual(stateWords('ready'), ['À faire', 'Prête']);
   assert.deepEqual(stateWords('released'), ['Fait', 'Publiée']);
   assert.deepEqual(stateWords('review'), ['À vérifier', '']);
+});
+
+test('une seule tâche bloquée se nomme, plusieurs se comptent d’abord', () => {
+  assert.equal(blockedWords(['Photo du pain']), 'Bloquée : Photo du pain');
+  assert.equal(blockedWords(['Photo du pain', 'Ranger']), '2 bloquées : Photo du pain, Ranger');
+});
+
+test('chaque tâche ouverte a une suite avec l’assistant, et le message la nomme', () => {
+  const step = (board) => assistantStep({ id: 'GAO-1', title: 'Relire le menu', board });
+  assert.equal(step('proposed').label, 'Confier à l’assistant');
+  assert.deepEqual(step('ready'), step('proposed'));
+  assert.equal(step('in_progress').label, 'Demander où ça en est');
+  assert.equal(step('blocked').label, 'En parler à l’assistant');
+  assert.match(step('review').message, /^Vérifie la tâche « Relire le menu » \(GAO-1\) .*range la preuve/);
+  for (const board of ['ready', 'in_progress', 'blocked']) assert.match(step(board).message, /la tâche « Relire le menu » \(GAO-1\)/);
+  for (const board of ['accepted', 'released', 'archived']) assert.equal(step(board), null);
 });

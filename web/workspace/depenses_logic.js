@@ -20,6 +20,10 @@ export function headline(total, incomplete) {
   return incomplete ? 'Rien trouvé pour aujourd’hui.' : 'Rien consommé aujourd’hui.';
 }
 
+/** L'unité et ce qu'elle couvre, pour qui n'a jamais entendu parler de jetons. */
+export const UNIT = 'Un jeton est un morceau de mot, lu ou écrit par un assistant. Sont comptés : tes conversations avec '
+  + 'Claude Code, l’assistant du cockpit et les agents lancés par Grimoire.';
+
 export function cacheLine(cacheRead) {
   return cacheRead > 0 ? `dont ${tokensText(cacheRead).replace(/ de jetons$| jetons?$/, '')} relus en cache, bien moins chers` : '';
 }

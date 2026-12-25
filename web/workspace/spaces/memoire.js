@@ -129,9 +129,11 @@ function sinceDate(period) {
 
 const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 
+const FREE_ENTRY = 'Saisie libre';
+
 function sourceLabel(entry) {
   const source = (entry.provenance && entry.provenance.source) || {};
-  if (source.kind === 'saisie libre') return 'Saisie libre';
+  if (source.kind === 'saisie libre') return FREE_ENTRY;
   if (source.kind === 'tâche') return `Tâche ${String(source.uri || '').replace(/^task:/, '')}`;
   if (source.uri) return source.uri;
   return entry.source && entry.source !== 'inconnue' ? entry.source : 'Source inconnue';
@@ -491,10 +493,12 @@ export async function mount(root, ctx) {
     const sup = entry.supersession || {};
     const stateNode = el('span', sup.state === 'live' ? 'kn-state' : 'kn-state kn-state-old', stateText(entry));
     stateNode.dataset.state = sup.state || 'live';
-    src.append(
-      el('span', 'kn-path tech-only', sourceLabel(entry)), el('span', 'kn-sep tech-only', '·'),
-      projectChip(entry), el('span', 'kn-sep', '·'), stateNode,
-    );
+    src.append(el('span', 'kn-path tech-only', sourceLabel(entry)), el('span', 'kn-sep tech-only', '·'));
+    // Un seul projet à l'écran : la barre du haut le nomme. « En vigueur » est le cas ordinaire : il ne s'annonce pas.
+    const usual = stateNode.dataset.state === 'live';
+    if (allScope) src.append(projectChip(entry), el('span', usual ? 'kn-sep tech-only' : 'kn-sep', '·'));
+    if (usual) stateNode.classList.add('tech-only');
+    src.append(stateNode);
     body.append(src);
     const date = el('span', 'kn-date', shortDate(entry.date));
     if (entry.date) date.title = String(entry.date);
@@ -602,7 +606,9 @@ export async function mount(root, ctx) {
 
     const head = el('div', 'kn-head');
     const badges = el('span', 'kn-badges');
-    badges.append(badge(type.label, type.tone), badge(st.label, st.tone));
+    const standing = badge(st.label, st.tone);
+    if (st === STATE.live) standing.classList.add('tech-only'); // le cas ordinaire ne s'annonce pas
+    badges.append(badge(type.label, type.tone), standing);
     const title = entry.title || entry.text || '';
     const text = String(entry.text || '').trim();
     // Le titre est la première phrase : le corps reprend la suite, pas tout le texte.
@@ -636,7 +642,7 @@ export async function mount(root, ctx) {
     const when = parseDate(entry.date);
     add(entry.type === 'decision' ? 'Décidé le' : 'Écrit le', when ? DATE_LONG.format(when) : '');
     const who = entry.actor || entry.agent || (entry.userId && entry.userId !== 'global' ? entry.userId : '');
-    add('Par', who ? (entry.sessionId ? `${who}, session ${entry.sessionId}` : who) : (entry.sessionId ? `session ${entry.sessionId}` : 'inconnu'));
+    add('Par', who ? (entry.sessionId ? `${who}, session ${entry.sessionId}` : who) : (entry.sessionId ? `session ${entry.sessionId}` : 'inconnu')).classList.add('tech-only');
     const replaces = sup.replaces || [];
     add('Remplace', replaces.map((r) => (r.title ? souvenirTitle(r) : r.id)).join(' ; '));
     if (sup.replacedBy) {
@@ -648,12 +654,15 @@ export async function mount(root, ctx) {
       link.addEventListener('click', () => ctx.goto('travail', { task: entry.taskRef, of: allScope ? entry.projectSlug || '' : '' }));
       add('Tâche liée', link);
     }
-    add('Source', sourceLabel(entry));
+    const source = sourceLabel(entry);
+    const sourceRow = add('Source', source);
+    if (source === FREE_ENTRY) sourceRow.classList.add('tech-only'); // rien à aller relire
     const fresh = entry.provenance && (entry.provenance.fraicheur_libelle || entry.freshness);
     const freshRow = add('Fraîcheur', fresh ? `${fresh}${entry.provenance.fraicheur_raison ? ` — ${entry.provenance.fraicheur_raison}` : ''}` : '');
     // Seule une alerte (souvenir périmé, source disparue) concerne tout le monde.
     if (freshRow && !/périmé|disparue/.test(fresh)) freshRow.classList.add('tech-only');
-    add('Projet', projectChip(entry));
+    const projectRow = add('Projet', projectChip(entry));
+    if (!allScope) projectRow.classList.add('tech-only');
     add('Nature', entry.kind === 'projection' ? 'projection régénérable' : 'souvenir')?.classList.add('tech-only');
     if (state.q && entry.fleetScore != null) {
       const shown = formatScore(entry.score, entry.scoreKind);
@@ -735,14 +744,14 @@ const gesture = (kind, row) => {
         // Libellés seuls, comme la maquette : les trois gestes tiennent sur une ligne.
         const correct = el('button', 'btn', 'Corriger', { type: 'button' });
         correct.addEventListener('click', () => gesture('correct'));
-        const replace = el('button', 'btn', 'Marquer remplacée…', { type: 'button' });
+        const replace = el('button', 'btn tech-only', 'Marquer remplacée…', { type: 'button' });
         replace.addEventListener('click', () => gesture('supersede'));
         actions.append(correct, replace);
       }
       // « Demander une correction » ouvre une tâche (route de la vue de
       // travail, lot 1) : disponible sur tout projet enrôlé, comme la
       // suppression.
-      const delegate = el('button', 'btn', 'Demander une correction…', { type: 'button' });
+      const delegate = el('button', ownProject ? 'btn tech-only' : 'btn', 'Demander une correction…', { type: 'button' });
       delegate.addEventListener('click', () => askCorrection(entry, box, ctx, (text) => {
         state.status = { key: keyOf(entry), tone: 'ok', text };
         return refresh({ stay: entry });

@@ -40,6 +40,31 @@ export function missingWords(gate, reason) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** « Bloquée : Photo du pain » : une seule se nomme, plusieurs se comptent d'abord. */
+export function blockedWords(titles) {
+  return titles.length === 1 ? `Bloquée : ${titles[0]}` : `${titles.length} bloquées : ${titles.join(', ')}`;
+}
+
+/**
+ * Ce que l'assistant peut faire pour une tâche, là où elle en est : le nom du bouton, et le message que la personne relit
+ * avant de l'envoyer. `null` : la tâche est finie.
+ */
+export function assistantStep({ id, title, board }) {
+  const task = `la tâche « ${title} » (${id})`;
+  if (board === 'proposed' || board === 'ready') {
+    return { label: 'Confier à l’assistant', message: `Fais ${task}. Dis-moi d’abord en deux phrases comment tu vas t’y prendre.` };
+  }
+  if (board === 'in_progress') return { label: 'Demander où ça en est', message: `Où en est ${task} ? Réponds en deux phrases.` };
+  if (board === 'blocked') {
+    return { label: 'En parler à l’assistant', message: `Pourquoi ${task} est-elle bloquée, et que faut-il pour la débloquer ? Explique-moi simplement.` };
+  }
+  if (board !== 'review') return null;
+  return {
+    label: 'Demander à l’assistant',
+    message: `Vérifie ${task} : ce qui est attendu est-il fait ? Dis-le-moi simplement et, si c’est bon, range la preuve pour que je puisse accepter.`,
+  };
+}
+
 // Les noms sous lesquels l'assistant ouvre une tâche.
 const ASSISTANT_OWNERS = new Set(['assistant', 'mcp-agent']);
 

@@ -300,6 +300,11 @@ export function createSession({
       follow();
     },
     follow,
+    /** Un message préparé ailleurs, sur la fiche d'une tâche : devant ce qu'elle a déjà écrit, et une seule fois. */
+    prepare(text) {
+      leaveReply();
+      if (!state.draft.startsWith(text)) giveBack(text);
+    },
     setNoAgent(value) {
       if (state.noAgent === value) return;
       state.noAgent = value;

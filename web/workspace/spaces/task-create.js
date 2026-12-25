@@ -63,7 +63,8 @@ function confirmation(onOpen, onChange) {
   const { id, title, column } = state.created;
   const box = el('section', 'tc-card', null, { 'data-role': 'new-task-done', 'aria-label': 'Tâche créée' });
   const row = el('div', 'tc-done');
-  const status = actionStatus(`Tâche ${id} créée${column ? ` dans « ${column} »` : ''} : ${title}`, 'ok');
+  const status = actionStatus(`Tâche créée${column ? ` dans « ${column} »` : ''} : ${title}`, 'ok');
+  status.append(el('span', 'mono tech-only', ` ${id}`));
   const link = el('a', 'btn', null, { href: `#travail?task=${encodeURIComponent(id)}`, 'data-role': 'open-created' });
   link.append(icon('external'), el('span', null, 'Ouvrir la tâche'));
   link.addEventListener('click', (event) => { event.preventDefault(); onOpen(id); });
@@ -78,7 +79,7 @@ function form(ctx, onCreated, onChange, columnLabel) {
   const card = el('section', 'tc-card', null, { 'data-role': 'new-task-form', 'aria-label': 'Nouvelle tâche' });
   card.append(
     el('h3', null, 'Nouvelle tâche'),
-    el('p', 'tc-sub', `Dans ${ctx.scope.name}, en « Proposée ».`),
+    el('p', 'tc-sub', `Elle s’ajoute à ${ctx.scope.name}, dans « À faire ».`),
     el('p', 'tc-sub tech-only', 'Même entrée que grimoire task add.'),
   );
   const body = el('form', 'tc-form', null, { novalidate: '' });
@@ -116,12 +117,12 @@ function form(ctx, onCreated, onChange, columnLabel) {
     event.preventDefault();
     const criteria = acceptance.value.split('\n').map((line) => line.trim()).filter(Boolean);
     if (!title.value.trim()) {
-      setActionStatus(status, 'Refusé : donne un titre à la tâche.', 'bad');
+      setActionStatus(status, 'Dis d’abord ce que tu veux faire.', 'bad');
       title.focus();
       return;
     }
     if (!criteria.length) {
-      setActionStatus(status, 'Refusé : écris au moins un critère d’acceptation, un par ligne.', 'bad');
+      setActionStatus(status, 'Écris au moins une chose qui montrera que c’est fait.', 'bad');
       acceptance.focus();
       return;
     }
@@ -147,9 +148,9 @@ function form(ctx, onCreated, onChange, columnLabel) {
   const actions = el('div', 'tc-actions');
   actions.append(submit, cancel);
   body.append(
-    field('Titre', null, title),
-    field('Critères d’acceptation', 'un par ligne, au moins un', acceptance),
-    field('Description', 'facultative : contexte, pourquoi, pistes', description),
+    field('Que veux-tu faire ?', null, title),
+    field('Comment sauras-tu que c’est fait ?', 'une chose par ligne', acceptance),
+    field('Autre chose à savoir ?', 'facultatif', description),
     actions,
     status,
   );
