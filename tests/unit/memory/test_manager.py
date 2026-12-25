@@ -14,6 +14,8 @@ import pytest
 from grimoire.core.config import GrimoireConfig, MemoryConfig
 from grimoire.core.exceptions import GrimoireMemoryError
 from grimoire.memory.backends.base import BackendStatus, MemoryBackend, MemoryEntry
+from grimoire.memory.backends.local import LocalMemoryBackend
+from grimoire.memory.embedding import EmbeddingEngineError
 from grimoire.memory.manager import MemoryManager, _create_backend, _resolve_auto, store_identity
 from grimoire.providers.state import load_state
 
@@ -502,6 +504,24 @@ class TestMemoryBackendCooldown:
         entry = load_state(tmp_path)["memory:qdrant"]
         assert entry.failure_count == 0
         assert entry.cooldown_until is None
+
+    @pytest.mark.parametrize("search", ["search", "hybrid_search"])
+    def test_a_model_that_does_not_load_is_said_every_time(
+        self, search: str, mock_backend: MagicMock, tmp_path: Path, clock: _FakeClock
+    ) -> None:
+        """Ce n'est pas une panne du serveur : ni refroidissement, ni moitié lexicale servie comme le tout."""
+        mock_backend.load_model.side_effect = EmbeddingEngineError("modèle illisible")
+        mgr = self._cooled_manager(
+            mock_backend, tmp_path, lexical_companion=LocalMemoryBackend(tmp_path / "companion.json")
+        )
+
+        for _ in range(2):
+            with pytest.raises(GrimoireMemoryError, match="modèle illisible"):
+                getattr(mgr, search)("q")
+            clock.current += timedelta(seconds=10)
+
+        mock_backend.search.assert_not_called()
+        assert load_state(tmp_path) == {}
 
     def test_hybrid_search_applies_the_same_cooldown_to_the_vector_backend(
         self, mock_backend: MagicMock, tmp_path: Path, clock: _FakeClock

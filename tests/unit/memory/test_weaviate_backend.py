@@ -9,6 +9,7 @@ import pytest
 
 from grimoire.memory.backends import weaviate as weaviate_module
 from grimoire.memory.backends.weaviate import WeaviateBackend
+from grimoire.memory.embedding import EmbeddingEngineError
 
 
 def _patch_model(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -242,3 +243,27 @@ def test_get_all_stops_paging_once_the_requested_page_is_full(monkeypatch: pytes
 
     assert [e.text for e in entries] == ["m-1", "m-2"]
     assert len(pages) == 2, "la collection est lue tranche par tranche, et pas au-delà de la page"
+
+
+def test_only_a_text_to_encode_needs_the_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Compter, lister et relire restent possibles quand le modèle ne se charge pas."""
+
+    def broken(*_a: Any, **_k: Any) -> Any:
+        raise EmbeddingEngineError("modèle illisible")
+
+    def fake_request(self: WeaviateBackend, method: str, path: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        if path.startswith("/v1/objects?"):
+            return {"objects": [{"id": "m-1", "properties": {"memory": "un souvenir"}}]}
+        return {}
+
+    monkeypatch.setattr(weaviate_module, "build_embedder", broken)
+    monkeypatch.setattr(WeaviateBackend, "_request_json", fake_request)
+
+    backend = WeaviateBackend(weaviate_url="http://localhost:8080")
+
+    assert backend.count() == 1
+    assert [entry.text for entry in backend.get_all()] == ["un souvenir"]
+    assert backend.health_check().healthy
+    for text_needed in (backend.load_model, lambda: backend.search("q"), lambda: backend.store("souvenir")):
+        with pytest.raises(EmbeddingEngineError, match="modèle illisible"):
+            text_needed()

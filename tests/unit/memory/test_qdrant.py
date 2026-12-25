@@ -59,9 +59,6 @@ def qdrant_env(monkeypatch: pytest.MonkeyPatch) -> tuple[MagicMock, MagicMock]:
     for name, mod in modules.items():
         monkeypatch.setitem(sys.modules, name, mod)
 
-    # Clear cached import to force re-import with mocked deps
-    monkeypatch.delitem(sys.modules, "grimoire.memory.backends.qdrant", raising=False)
-
     return mock_client, mock_encoder
 
 
@@ -99,8 +96,25 @@ class TestQdrantBackendConstruct:
         client.get_collections.return_value.collections = [coll]
         client.get_collection.return_value.config.params.vectors.size = 768
 
-        with pytest.raises(EmbeddingEngineError, match="768-dimension"):
-            _make_backend(qdrant_env)
+        backend = _make_backend(qdrant_env)
+        for text_needed in (backend.load_model, lambda: backend.search("q"), lambda: backend.store("souvenir")):
+            with pytest.raises(EmbeddingEngineError, match="768-dimension"):
+                text_needed()
+        client.upsert.assert_not_called()
+
+    def test_an_existing_collection_is_read_without_the_model(self, qdrant_env: tuple[MagicMock, MagicMock]) -> None:
+        client, encoder = qdrant_env
+        coll = MagicMock()
+        coll.name = "grimoire"
+        client.get_collections.return_value.collections = [coll]
+        client.scroll.return_value = ([], None)
+
+        backend = _make_backend(qdrant_env)
+
+        assert backend.count() == 0
+        assert backend.get_all() == []
+        assert backend.health_check().detail["vector_size"] == 384
+        encoder.embed.assert_not_called()
 
     def test_width_check_stays_silent_on_unknown_server_shape(
         self, qdrant_env: tuple[MagicMock, MagicMock],
@@ -112,7 +126,9 @@ class TestQdrantBackendConstruct:
         client.get_collections.return_value.collections = [coll]
         client.get_collection.side_effect = RuntimeError("unsupported")
 
-        _make_backend(qdrant_env)  # must not raise
+        backend = _make_backend(qdrant_env)
+        backend.load_model()  # must not raise
+        assert backend.health_check().detail["vector_size"] == "unknown"
 
     def test_reports_the_engine_in_health_check(self, qdrant_env: tuple[MagicMock, MagicMock]) -> None:
         backend = _make_backend(qdrant_env)
@@ -342,7 +358,6 @@ class TestQdrantBackendUpdate:
 class TestQdrantBackendImportError:
     def test_missing_qdrant_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Verify clear error when qdrant-client is not installed."""
-        monkeypatch.delitem(sys.modules, "grimoire.memory.backends.qdrant", raising=False)
 
         import builtins
 
@@ -354,7 +369,6 @@ class TestQdrantBackendImportError:
             return real_import(name, *args, **kwargs)
 
         monkeypatch.setattr(builtins, "__import__", fake_import)
-        monkeypatch.delitem(sys.modules, "grimoire.memory.backends.qdrant", raising=False)
 
         from grimoire.memory.backends.qdrant import QdrantBackend
 

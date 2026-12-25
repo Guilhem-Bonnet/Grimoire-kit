@@ -23,6 +23,7 @@ from grimoire.cli.app import app
 from grimoire.core.config import GrimoireConfig
 from grimoire.memory.backends.base import MemoryBackend, MemoryEntry
 from grimoire.memory.backends.local import LocalMemoryBackend
+from grimoire.memory.embedding import EmbeddingEngineError
 from grimoire.memory.manager import MemoryManager
 from grimoire.memory.migration import (
     MigrationInterruptedError,
@@ -302,6 +303,16 @@ class TestCli:
         result = self._invoke(tmp_path, ["--source", "local", "--source-collection", "shared", "--apply"])
         assert result.exit_code == 2
         assert "--all-projects" in result.output and "TTS-Voice" in result.output
+        assert self.target_backend.count() == 0
+
+    def test_a_model_that_does_not_load_stops_before_the_first_copy(self, tmp_path: Path) -> None:
+        """Une panne unique ne se présente pas comme un refus par souvenir."""
+        with patch.object(LocalMemoryBackend, "load_model", side_effect=EmbeddingEngineError("modèle illisible")):
+            result = self._invoke(
+                tmp_path, ["--source", "local", "--source-collection", "shared", "--all-projects", "--apply"],
+            )
+        assert result.exit_code == 1
+        assert "modèle illisible" in str(result.exception)
         assert self.target_backend.count() == 0
 
     def test_preview_counts_what_exists_without_writing(self, tmp_path: Path) -> None:
