@@ -84,12 +84,16 @@ qui n'est pas exposé au réseau.
 
 ### Ce que montrent Observatoire, Mémoire et Kanban
 
-Une couche produite à la demande par `grimoire cockpit refresh`
-(`gen-site-data.py`) pour les anciennes pages (`?legacy=1`), jamais
+Une couche produite par `gen-site-data.py` pour les anciennes pages
+(`?legacy=1`) : sous `cockpit serve`, à la demande par `grimoire cockpit
+refresh` ; sous `python -m grimoire.tools.forge_server`, en arrière-plan au
+démarrage et à chaque changement de projet. Jamais
 l'instantané de la vitrine publique embarqué dans la wheel. Un projet qui n'a
 lancé aucun agent a un observatoire vide, et le dit — afficher des traces
-inventées horodatées à l'instant serait pire. La vue de travail, elle, lit les
-projets en direct : le cockpit s'ouvre sans rien calculer d'avance.
+inventées horodatées à l'instant serait pire. Sous la forme longue, la chip
+**données** du tableau de bord montre l'état de la couche ; un clic la régénère.
+La vue de travail, elle, lit les projets en direct : le cockpit s'ouvre sans rien
+calculer d'avance.
 
 ### Mémoire multi-projets
 

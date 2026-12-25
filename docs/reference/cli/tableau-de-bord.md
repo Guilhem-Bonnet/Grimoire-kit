@@ -201,7 +201,10 @@ dans son arbre : registre et couche de données vivent sous
 ### Données affichées : celles du projet, ou rien
 
 Les anciennes pages Observatoire, Mémoire et Kanban (`?legacy=1`) lisent une
-couche produite par `grimoire cockpit refresh` (`gen-site-data.py`). Tant qu'elle
+couche produite par `gen-site-data.py`. Sous `cockpit serve`, c'est
+`grimoire cockpit refresh` qui la produit. Sous la forme longue
+(`python -m grimoire.tools.forge_server`), elle l'est pour **le projet servi**,
+en arrière-plan au démarrage et à chaque changement de projet. Tant qu'elle
 n'existe pas, ces pages sont vides et le disent.
 
 Le site embarqué dans la wheel contient aussi l'instantané de la vitrine
@@ -211,4 +214,5 @@ d'agents vieilles de deux minutes pour un projet qui n'a rien lancé est pire
 qu'une page vide. Seules les références du kit (catalogue de patterns,
 marketplace, anatomie) restent servies telles quelles.
 
-Pour la mettre à jour, relance `grimoire cockpit refresh`.
+Sous la forme longue, l'état de la couche est visible sur le tableau de bord,
+chip **données** ; un clic la régénère (`POST /api/data/refresh`).
