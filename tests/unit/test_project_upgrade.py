@@ -1195,8 +1195,8 @@ def test_upgrade_flow_run_verifies_against_a_suffixed_manifest_when_backup_is_pu
     (and `apply`) had both just succeeded. The whole run was left `failed`
     with `apply` genuinely applied. This asserts the fixed-path guess never
     resurfaces: `verify` must read the manifest `backup` actually wrote,
-    suffix included, and the run must reach the `destructive` checkpoint
-    like any other successful run."""
+    suffix included, and the run must reach its end like any other successful
+    run with nothing to remove."""
     root = tmp_path_factory.mktemp("upgrade-suffixed") / "projet"
     root.mkdir(parents=True)
     created = _grimoire(["init", ".", "-y", "--name", "upgrade-suffixed", "--backend", "local"], root)
@@ -1221,9 +1221,9 @@ def test_upgrade_flow_run_verifies_against_a_suffixed_manifest_when_backup_is_pu
     payload_json = json.loads(proc.stdout)
     assert payload_json["ok"] is True, payload_json
     assert payload_json["done"] == [
-        "backup", "preview", "orphans", "apply", "overrides", "memory", "needs-hosts", "verify",
+        "backup", "preview", "orphans", "apply", "overrides", "memory", "needs-hosts", "verify", "destructive",
     ]
-    assert payload_json["stopped_at"] == "destructive"
+    assert payload_json["stopped_at"] is None
 
     # `backup`'s real output landed on the suffixed pair, the hand-made
     # tarball untouched.
@@ -1341,3 +1341,15 @@ def test_find_orphans_archives_only_shipped_unchanged_teams_manifests(
     assert (teams / "team-ops.yaml").exists()
     assert (teams / "mon-equipe.yaml").exists()
     assert (custom / "mienne.yaml").exists()
+
+
+def test_projected_removals_passe_un_fichier_pose_sous_archive(tmp_path: Path) -> None:
+    """Une note laissée à côté des dossiers datés ne bloque pas le plan et n'y entre pas."""
+    from grimoire.tools.project_upgrade import projected_removals
+
+    orphans = tmp_path / "_archive" / "2026-01-01-pre-1.0.0" / "orphans"
+    orphans.mkdir(parents=True)
+    (orphans / "ancien.md").write_text("x", encoding="utf-8")
+    (tmp_path / "_archive" / "notes.txt").write_text("x", encoding="utf-8")
+
+    assert projected_removals(tmp_path) == ["archived:ancien.md"]

@@ -172,6 +172,7 @@ def test_la_lecture_refuse_json_invalide_profond_trop_gros_ou_hostile(tmp_path: 
         store.read(tmp_path, "un")
 
 
+@pytest.mark.skipif(os.name != "posix", reason="pas de tube nommé (mkfifo) sous Windows")
 def test_un_lien_symbolique_ou_une_fifo_n_est_jamais_lu(tmp_path: Path, tmp_path_factory: pytest.TempPathFactory) -> None:
     outside = tmp_path_factory.mktemp("dehors") / "secret.json"
     outside.write_text(json.dumps(_raw()), encoding="utf-8")

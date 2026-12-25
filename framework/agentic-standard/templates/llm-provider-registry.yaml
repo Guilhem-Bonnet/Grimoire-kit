@@ -113,12 +113,12 @@ providers:
     provider_type: "hosted"
     allowed_capabilities: ["chat", "code", "multimodal", "reasoning"]
     default_models: []
-    # currency: "quota"
+    # currency: "api"  # depuis le 18/06/2026, Gemini CLI ne sert plus les abonnements : clé API
     # invocation: "gemini -p {prompt} --model {model}"
     # models:
-    #   - id: "gemini-2.5-flash"
+    #   - id: "gemini-4-hydrogen"
     #     tier: "cheap"
-    #   - id: "gemini-2.5-pro"
+    #   - id: "gemini-4-neon"
     #     tier: "strong"
     data_policy:
       allowed_data_classes: []

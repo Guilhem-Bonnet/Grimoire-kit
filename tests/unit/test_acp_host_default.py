@@ -8,6 +8,7 @@ est gardé. Aucun hôte utilisable : le chat et l'assistant de l'Atelier le dise
 from __future__ import annotations
 
 import json
+import os
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -71,7 +72,7 @@ def test_un_hote_detecte_par_ses_fichiers_mais_muet_n_est_jamais_le_defaut(proje
 
 def test_un_seul_hote_utilisable_et_pas_le_premier_de_la_liste(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _declare(project, "claude", "copilot", "gemini")
-    _installed(monkeypatch, "gemini")  # claude-agent-acp absent, copilot absent
+    _installed(monkeypatch, "gemini")  # claude absent, copilot absent
     assert acp_hosts.default_alias(project, probe=Probe()) == "gemini"
 
 
@@ -86,7 +87,7 @@ def test_un_hote_hors_projet_n_est_jamais_pris_d_office_il_est_propose(project: 
     state = workspace_chat.chat_hosts(project, {})
     assert state["fallback"] is True and state["offers"] == [{"alias": "opencode", "display_name": "opencode"}]
     assert "Claude Code est l'hôte de ce projet" in state["reason"]
-    assert acp_hosts.INSTALL_HINTS["claude-agent-acp"] in state["reason"]
+    assert acp_hosts.INSTALL_HINTS["claude"] in state["reason"]
 
 
 def test_l_assistant_de_l_atelier_suit_la_meme_regle_il_ne_prend_pas_l_hote_d_une_autre_machine(
@@ -119,7 +120,7 @@ def test_un_projet_sans_hote_d_agent_le_dit_avec_la_commande_et_propose_les_hote
     assert acp_hosts.default_alias(project) == ""
     reason = acp_hosts.no_host_reason(project)
     assert reason.startswith("Ce projet ne déclare ni ne détecte aucun hôte d'agent compatible ACP.")
-    assert acp_hosts.INSTALL_HINTS["claude-agent-acp"] in reason
+    assert acp_hosts.INSTALL_HINTS["claude"] in reason
     state = workspace_chat.chat_hosts(project, {})
     assert state["fallback"] is True and state["mode"] == "kanban"
     assert state["offers"] == [{"alias": "opencode", "display_name": "opencode"}]
@@ -138,7 +139,7 @@ def test_un_agent_de_secours_force_par_l_environnement_n_est_pas_un_repli(projec
 
 def test_l_hote_du_projet_vivant_est_le_defaut_et_aucune_proposition(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _declare(project, "claude")
-    _installed(monkeypatch, "claude-agent-acp", "opencode")
+    _installed(monkeypatch, "claude", "opencode")
     monkeypatch.setattr(acp_hosts, "_probe_initialize", Probe())
     assert acp_hosts.default_alias(project) == "claude"
     state = workspace_chat.chat_hosts(project, {})
@@ -166,7 +167,7 @@ def test_aucun_hote_utilisable_le_defaut_est_vide_et_la_raison_donne_la_commande
     assert acp_hosts.default_alias(project, probe=Probe()) == ""
     reason = acp_hosts.no_host_reason(project)
     assert "l'hôte de ce projet" in reason or "aucun hôte d'agent" in reason
-    assert acp_hosts.INSTALL_HINTS["claude-agent-acp"] in reason
+    assert acp_hosts.INSTALL_HINTS["claude"] in reason
 
 
 def test_la_raison_nomme_l_hote_du_projet_installe_mais_muet(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -199,9 +200,9 @@ def test_sans_aucun_choix_explicite_le_defaut_n_est_pas_un_hote_mort(project: Pa
 
 
 def test_les_commandes_d_installation_sont_celles_dont_le_paquet_et_l_executable_ont_ete_verifies() -> None:
-    """Figé : `npm view <paquet> bin` (2026-11-26) déclare bien l'exécutable que le kit cherche dans le PATH."""
+    """Figé : `npm view <paquet> bin` (2026-11-26, `claude` le 2026-12-24) déclare bien l'exécutable que le kit cherche dans le PATH."""
     assert acp_hosts.INSTALL_HINTS == {
-        "claude-agent-acp": "npm install -g @agentclientprotocol/claude-agent-acp",
+        "claude": "npm install -g @anthropic-ai/claude-code",
         "copilot": "npm install -g @github/copilot",
         "codex": "npm install -g @openai/codex",
         "gemini": "npm install -g @google/gemini-cli",
@@ -266,15 +267,21 @@ def test_la_raison_d_un_hote_muet_porte_la_cause_et_la_commande(project: Path, m
     assert "Copilot CLI n'est pas installé" in reason and "npm install -g @github/copilot" in reason
 
 
-def test_un_executable_remplace_change_la_cle_donc_refait_la_sonde(project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("contenu", "date"), [("#!/bin/sh\n", 2), ("#!/bin/sh\n# réinstallé\n", 1)], ids=["autre-date", "meme-date-autre-taille"]
+)
+def test_un_executable_remplace_change_la_cle_donc_refait_la_sonde(
+    contenu: str, date: int, project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     exe = tmp_path / "opencode"
     exe.write_text("#!/bin/sh\n", encoding="utf-8")
+    os.utime(exe, (1, 1))
     monkeypatch.setattr(acp_hosts.shutil, "which", lambda n: str(exe) if n == "opencode" else None)
     probe = Probe()
     profile = profile_for(HostId.OPENCODE)
     acp_hosts.acp_usable(profile, project, probe=probe)
-    exe.write_text("#!/bin/sh\n# réinstallé\n", encoding="utf-8")
-    time.sleep(0.01)
+    exe.write_text(contenu, encoding="utf-8")
+    os.utime(exe, (date, date))
     acp_hosts.acp_usable(profile, project, probe=probe)
     assert len(probe.calls) == 2
 
@@ -285,7 +292,7 @@ def test_le_selecteur_montre_les_hotes_inutilisables_grises_avec_leur_raison(pro
     monkeypatch.setattr(acp_hosts, "_probe_initialize", Probe("copilot"))
     by_alias = {c.alias: c for c in acp_hosts.host_choices(project)}
     assert not by_alias["copilot"].available and "ne répond pas" in by_alias["copilot"].reason
-    assert not by_alias["claude"].available and acp_hosts.INSTALL_HINTS["claude-agent-acp"] in by_alias["claude"].reason
+    assert not by_alias["claude"].available and acp_hosts.INSTALL_HINTS["claude"] in by_alias["claude"].reason
     assert by_alias["opencode"].available and by_alias["opencode"].selected and by_alias["opencode"].detected
     assert by_alias["kanban"].available
 
@@ -357,6 +364,6 @@ def test_l_echec_du_demarrage_dit_la_cause_le_geste_de_reparation_et_termine_le_
     finally:
         gen.close()
     assert "introuvable" in error["message"] and "npm install -g opencode-ai" in error["message"]
-    assert "sélecteur « Hôte »" in error["message"]
+    assert "choisissez un autre assistant" in error["message"]
     assert ended["stop_reason"] == "error"
     assert [e for e in events if e["type"] == "error"] == [error], "le même message n'est pas répété"

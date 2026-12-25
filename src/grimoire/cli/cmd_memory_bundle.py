@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 import typer
+from rich.markup import escape
 
 from grimoire.cli.cmd_memory import _get_fmt, console, memory_app
 from grimoire.memory.bundle import (
@@ -64,7 +65,7 @@ _verify_embed_opt = typer.Option(
 
 
 def _fail(exc: BundleError) -> typer.Exit:
-    console.print(f"[red]{exc}[/red]")
+    console.print(f"[red]{escape(str(exc))}[/red]")
     return typer.Exit(1)
 
 
@@ -176,7 +177,7 @@ def bundle_verify(
     elif embed:
         console.print("  Offline load  : [yellow]not proven[/yellow]")
     for err in report.errors:
-        console.print(f"  [red]{err}[/red]")
+        console.print(f"  [red]{escape(str(err))}[/red]")
     raise typer.Exit(0 if report.ok else 1)
 
 

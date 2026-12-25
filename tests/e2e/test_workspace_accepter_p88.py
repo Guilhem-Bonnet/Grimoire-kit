@@ -35,7 +35,7 @@ def projet_accepter(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[
 def workspace(browser: Browser, projet_accepter: tuple[str, Path]) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="dark")
     page = context.new_page()
-    page.goto(f"{projet_accepter[0]}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{projet_accepter[0]}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     try:
         yield page

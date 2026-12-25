@@ -24,6 +24,7 @@ from typing import Annotated, Any
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 
 from grimoire.tools.project_registry import registry_home
 
@@ -123,7 +124,7 @@ def _run_server(http: bool, host: str, port: int) -> None:
     try:
         from grimoire.mcp import server
     except ImportError as exc:
-        console.print(f"[red]✗[/red] SDK MCP absent ({exc}) — [b]pip install grimoire-kit[mcp][/b]")
+        console.print(f"[red]✗[/red] SDK MCP absent ({escape(str(exc))})")
         raise typer.Exit(1) from exc
     if http:
         server.run_http(host, port)

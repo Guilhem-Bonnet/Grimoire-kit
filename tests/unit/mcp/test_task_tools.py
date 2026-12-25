@@ -497,3 +497,10 @@ def test_idea_add_borne_le_texte_et_la_session(tmp_path: Path, monkeypatch: pyte
     # Une autre session repart de zéro.
     monkeypatch.setenv("GRIMOIRE_SESSION_ID", "autre")
     assert _json(idea_add("nouvelle session", project_path=str(tmp_path)))["id"]
+
+
+def test_la_liste_ne_repete_pas_le_conseil_de_lancement(projet: Path) -> None:
+    tid = ouvre(projet)
+    listed = _json(task_list_ready(project_path=str(projet)))["tasks"]
+    assert listed and all("agents_advice" not in t for t in listed)
+    assert _json(task_show(tid, project_path=str(projet)))["agents_advice"]

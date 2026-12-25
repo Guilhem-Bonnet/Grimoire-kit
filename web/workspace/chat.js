@@ -7,18 +7,21 @@
 //
 // Gouvernance (ADR-007) : un message tapé ici est un tour humain. Rien dans ce fichier
 // n'écrit dans le projet — c'est l'agent qui agit, avec ses permissions, et chacune de ses
-// demandes s'affiche dans le fil en trois boutons : « Autoriser une fois », « Toujours »,
-// « Refuser ». Sans réponse, rien n'est accordé.
+// demandes s'affiche dans le fil avec l'action exacte et ses boutons : une fois, toujours
+// (en nommant ce qui le serait), refuser. Sans réponse, rien n'est accordé.
 //
 // Accessibilité : le fil est un `role="log"` (`aria-live="polite"`), la saisie est au
-// clavier — Entrée envoie, Maj+Entrée saute une ligne — et les boutons de permission
-// reçoivent le focus quand la demande apparaît.
+// clavier — Entrée envoie, Maj+Entrée saute une ligne. Une demande de permission prend le
+// focus sur sa carte, jamais sur un bouton ni pendant que la personne écrit : Entrée
+// n'accorde rien par accident.
 
 import { api, currentChatTarget, host, projectName, setChatTarget } from './api.js';
-import { renderMarkdown } from './markdown.js';
+import { markdownInto } from './markdown.js';
 import { getAtelierContext } from './atelier-context.js';
 import { publish } from './mascotte_bus.js';
 import { createMascotteLink } from './mascotte_lazy.js';
+import { answersTo } from './tool_call.js';
+import { callDetails } from './tool_call_view.js';
 import { createVoiceInput } from './voice.js';
 import { createVoiceOutbox, liveTarget, withoutSpokenTag } from './voice_outbox.js';
 
@@ -33,17 +36,17 @@ function mk(tag, attrs, ...children) {
   return node;
 }
 
-/** Du markdown de l'agent vers le DOM : le texte est échappé d'abord, les liens à schéma non sûr perdent leur cible (liste blanche dans markdown.js). */
-function markdownInto(node, source) {
-  node.innerHTML = renderMarkdown(source);
-  for (const link of node.querySelectorAll('a')) link.setAttribute('target', '_blank');
-}
-
 const STATUS_LABEL = {
   pending: 'en attente',
   in_progress: 'en cours',
   completed: 'terminé',
   failed: 'échec',
+};
+
+const AGENT_STATE = {
+  starting: 'Démarrage de l’agent…',
+  resuming: 'Reprise de la conversation…',
+  asleep: 'Orchestrateur au repos : le prochain message le réveille.',
 };
 
 const STOP_LABEL = {
@@ -53,12 +56,6 @@ const STOP_LABEL = {
   max_turn_requests: 'Tour interrompu : limite d’appels atteinte.',
   refusal: 'L’agent a refusé de poursuivre.',
   error: 'Tour interrompu par une erreur.',
-};
-
-const DECISION_LABEL = {
-  allow_once: 'Autoriser une fois',
-  allow_always: 'Toujours',
-  reject: 'Refuser',
 };
 
 /**
@@ -126,6 +123,7 @@ export function createChat({ readOnly = () => false } = {}) {
 
   let stream = null;
   let lastSeq = 0;
+  let thread = null; // identité du fil côté serveur : une relance du cockpit renumérote les événements
   let replayUntil = 0; // dernier numéro de l'historique annoncé par `hello` : ce qui le précède est rejoué, pas vécu
   let busy = false;
   let opened = false;
@@ -197,24 +195,6 @@ export function createChat({ readOnly = () => false } = {}) {
   }
 
   // ── Appels d'outils, diffs, plans ───────────────────────────────────────
-  function renderContent(items) {
-    const out = [];
-    for (const item of items || []) {
-      if (item.type === 'diff') {
-        const pre = mk('pre', { class: 'chat-diff', 'aria-label': `Diff de ${item.path}` });
-        pre.append(mk('div', { class: 'chat-diff-path', text: item.path }));
-        for (const line of String(item.oldText ?? '').split('\n')) if (line || item.oldText) pre.append(mk('div', { class: 'is-del', text: `- ${line}` }));
-        for (const line of String(item.newText ?? '').split('\n')) pre.append(mk('div', { class: 'is-add', text: `+ ${line}` }));
-        out.push(pre);
-      } else if (item.type === 'content' && item.content && item.content.type === 'text') {
-        out.push(mk('pre', { class: 'chat-tool-text', text: item.content.text }));
-      } else if (item.type === 'terminal') {
-        out.push(mk('div', { class: 'chat-tool-text', text: `terminal ${item.terminalId || ''}` }));
-      }
-    }
-    return out;
-  }
-
   function toolCall(update) {
     current = null;
     let entry = tools.get(update.toolCallId);
@@ -234,10 +214,8 @@ export function createChat({ readOnly = () => false } = {}) {
       mk('span', { class: 'chat-tool-title', text: entry.title || update.toolCallId }),
       mk('span', { class: `chat-tool-status is-${entry.status || 'pending'}`, text: STATUS_LABEL[entry.status] || entry.status || '' }),
     );
-    if (update.content && update.content.length) entry.body.replaceChildren(...renderContent(update.content));
-    if (update.rawInput && !entry.body.childElementCount) {
-      entry.body.append(mk('pre', { class: 'chat-tool-text', text: JSON.stringify(update.rawInput, null, 2) }));
-    }
+    const details = callDetails({ ...update, title: entry.title });
+    if (details.length) entry.body.replaceChildren(...details);
   }
 
   let planBox = null;
@@ -271,14 +249,9 @@ export function createChat({ readOnly = () => false } = {}) {
   function permission(event) {
     current = null;
     const call = event.tool_call || {};
-    const kinds = new Set(event.options.map((o) => o.kind));
-    const decisions = [];
-    if (kinds.has('allow_once')) decisions.push('allow_once');
-    if (kinds.has('allow_always')) decisions.push('allow_always');
-    decisions.push('reject');
     const result = mk('div', { class: 'chat-perm-result', role: 'status' });
-    const buttons = decisions.map((decision) => {
-      const button = mk('button', { type: 'button', class: `btn chat-perm-btn${decision === 'reject' ? '' : ' pri'}`, 'data-decision': decision, text: DECISION_LABEL[decision] });
+    const buttons = answersTo(event.options).map(({ decision, name }) => {
+      const button = mk('button', { type: 'button', class: `btn chat-perm-btn${decision === 'reject' ? '' : ' pri'}`, 'data-decision': decision, text: name });
       button.addEventListener('click', async () => {
         for (const b of buttons) b.disabled = true;
         try {
@@ -290,13 +263,14 @@ export function createChat({ readOnly = () => false } = {}) {
       });
       return button;
     });
-    const box = mk('section', { class: 'chat-perm', role: 'group', 'aria-label': 'Demande de permission', 'data-request': event.request_id },
+    const box = mk('section', { class: 'chat-perm', role: 'group', 'aria-label': 'Demande de permission', 'data-request': event.request_id, tabindex: '-1' },
       mk('div', { class: 'chat-who', text: 'Permission demandée' }),
       mk('div', { class: 'chat-perm-title', text: call.title || call.toolCallId || 'Action de l’agent' }),
+      ...callDetails(call),
       mk('div', { class: 'chat-perm-actions' }, ...buttons), result);
     permissions.set(String(event.request_id), { box, buttons, result });
     append(box);
-    buttons[0].focus({ preventScroll: true });
+    if (document.activeElement !== input) box.focus({ preventScroll: true });
     refreshWaiting();
   }
 
@@ -498,6 +472,19 @@ export function createChat({ readOnly = () => false } = {}) {
   });
 
   // ── Le flux ─────────────────────────────────────────────────────────────
+  /** Vide le fil affiché : autre projet, serveur relancé, nouvelle conversation. */
+  function clearThread() {
+    log.replaceChildren();
+    lastSeq = 0;
+    replayUntil = 0;
+    current = null;
+    tools.clear();
+    permissions.clear();
+    questions.clear();
+    gestures.clear();
+    target = null;
+  }
+
   /** L'ouverture du pilote arrive hors journal (seq 0) : elle ne touche pas au compteur de rejeu. */
   function handle0(event) {
     if (event.type === 'pilot_summary') pilotSummary(event);
@@ -522,16 +509,17 @@ export function createChat({ readOnly = () => false } = {}) {
     if (event.seq) lastSeq = event.seq;
     switch (event.type) {
       case 'hello':
+        if (thread && event.state && event.state.thread !== thread) clearThread();
+        thread = (event.state && event.state.thread) || thread;
         replayUntil = Number((event.state && event.state.seq) || 0);
         setBusy(Boolean(event.state && event.state.busy));
         setStatus(event.state && event.state.running ? 'Orchestrateur connecté.' : 'Orchestrateur au repos : le premier message le lance.');
         break;
       case 'status':
-        setStatus(event.state === 'resuming' ? 'Reprise de la conversation…' : 'Démarrage de l’agent…');
+        setStatus(AGENT_STATE[event.state] || AGENT_STATE.starting);
         break;
       case 'ready':
         setStatus(event.resumed ? 'Conversation reprise.' : 'Nouvelle conversation.');
-        if (!event.resumed) note('Nouvelle conversation : la continuité passe par la mémoire du projet et le kanban, pas par le transcript.');
         break;
       case 'user':
         current = null;
@@ -597,6 +585,9 @@ export function createChat({ readOnly = () => false } = {}) {
         element.dispatchEvent(new CustomEvent('chat:turn-ended', { bubbles: true, detail: { stopReason: event.stop_reason } }));
         break;
       }
+      case 'notice':
+        note(event.text);
+        break;
       case 'error':
         note(event.message || 'Erreur de l’agent.', 'error');
         failed = true;
@@ -705,15 +696,8 @@ export function createChat({ readOnly = () => false } = {}) {
     if (stream) stream.close();
     stream = null;
     setChatTarget(slug);
-    log.replaceChildren();
-    lastSeq = 0;
-    replayUntil = 0;
-    current = null;
-    tools.clear();
-    permissions.clear();
-    questions.clear();
-    gestures.clear();
-    target = null;
+    clearThread();
+    thread = null;
     setBusy(false);
     lockForTarget(slug);
     if (!slug) return;

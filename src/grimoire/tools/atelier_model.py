@@ -62,7 +62,7 @@ KEY_VAR = "ANTHROPIC_API_KEY"
 CONFIG = ("cockpit", "atelier_model")
 USAGE_RELPATH = Path("_grimoire-runtime-output") / "atelier" / "modele-usage.json"
 #: Les modèles par défaut : le petit pour les gestes courts, le grand pour les gestes lourds. Surchargeables.
-DEFAULT_ALIASES: dict[str, str] = {"haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-5"}
+DEFAULT_ALIASES: dict[str, str] = {"haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-6"}
 DEFAULT_DAILY_TOKENS = 50_000
 DEFAULT_CHANTIER_TOKENS = 20_000
 DEFAULT_TIMEOUT_S = 20.0

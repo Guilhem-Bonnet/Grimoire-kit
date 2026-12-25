@@ -103,6 +103,8 @@ def _meta_project(root: Path) -> Path:
 
     (root / "_grimoire" / "_memory").mkdir(parents=True, exist_ok=True)
     (root / "_grimoire" / "_memory" / "shared-context.md").write_text("# Contexte\n", encoding="utf-8")
+    # La fixture date du lancement sans demander : le réglage qui le redonne doit la redonner à l'octet.
+    (root / "project-context.yaml").write_text("project:\n  name: parite\nagents:\n  delegation: auto\n", encoding="utf-8")
     agents = layout.agent_dirs(root)[0]
     agents.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(META_AGENTS / "security-auditor.md", agents / "security-auditor.md")

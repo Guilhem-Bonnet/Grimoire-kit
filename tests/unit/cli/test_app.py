@@ -95,7 +95,7 @@ class TestVersion:
     def test_help(self) -> None:
         result = runner.invoke(app, ["--help"])
         assert result.exit_code == 0
-        assert "init" in result.output
+        assert "start" in result.output
         assert "doctor" in result.output
 
 

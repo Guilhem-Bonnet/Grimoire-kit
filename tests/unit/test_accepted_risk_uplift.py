@@ -102,7 +102,7 @@ def test_cli_task_show_et_mcp_disent_la_meme_chose(tmp_path: Path) -> None:
         runner.invoke(app, ["--output", "json", "task", "show", task.id, "--project-root", str(tmp_path)]).stdout
     )
     mcp = _task_json(task)
-    for key in ("verifiability", "recommended_model", "model_tier"):
+    for key in ("verifiability", "recommended_model", "model_tier", "agents_advice"):
         assert shown[key] == mcp[key]
     assert shown["accepted_risks"][0]["run_id"] == mcp["accepted_risks"][0]["run_id"]
 

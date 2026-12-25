@@ -27,6 +27,7 @@ import hashlib
 import json
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -38,6 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from grimoire.core.exceptions import GrimoireRuntimeError
+from grimoire.core.strict_files import files_or_raise
 
 __all__ = [
     "ApplyResult",
@@ -215,8 +217,8 @@ def write_memory_manifest(target: Path, dest: Path) -> int:
     return len(memory_files)
 
 
-def _backup_digest(target: Path) -> str:
-    """Content-only SHA-256 over every real file under :data:`BACKUP_PATHS`.
+def _backup_digest(target: Path, paths: tuple[str, ...]) -> str:
+    """Content-only SHA-256 over every real file under *paths*.
 
     Immune to the gzip stream's own embedded timestamp, which makes two
     ``tarfile.open(..., "w:gz")`` writes of byte-identical *input* produce
@@ -224,7 +226,7 @@ def _backup_digest(target: Path) -> str:
     tell "nothing changed" from "something changed" the way this can.
     """
     entries: dict[str, str] = {}
-    for rel in BACKUP_PATHS:
+    for rel in paths:
         base = target / rel
         if not base.exists():
             continue
@@ -264,11 +266,11 @@ def _tarball_digest(tarball: Path) -> str | None:
         return None
 
 
-def backup_project(target: Path) -> BackupResult:
+def backup_project(target: Path, paths: tuple[str, ...] = BACKUP_PATHS) -> BackupResult:
     """Tarball + memory manifest under ``_archive/<date>-pre-<version>/`` — the node's whole job.
 
     A second ``backup`` run on the same day, at the same kit version, whose
-    tracked files (:data:`BACKUP_PATHS`) have not changed since an earlier
+    tracked files (*paths*, by default :data:`BACKUP_PATHS`) have not changed since an earlier
     one is a no-op read of that earlier snapshot — the common case (the
     blueprint's own acceptance re-checking a node's output). One where that
     content genuinely changed since every existing snapshot of the day — a
@@ -291,7 +293,7 @@ def backup_project(target: Path) -> BackupResult:
     """
     root = archive_root(target)
     root.mkdir(parents=True, exist_ok=True)
-    digest = _backup_digest(target)
+    digest = _backup_digest(target, paths)
 
     suffix, n = "", 2
     while True:
@@ -315,7 +317,7 @@ def backup_project(target: Path) -> BackupResult:
     manifest = root / f"memory-manifest-sha256{suffix}.txt"
 
     with tarfile.open(tarball, "w:gz") as tar:
-        for rel in BACKUP_PATHS:
+        for rel in paths:
             path = target / rel
             if not path.exists():
                 continue
@@ -1054,6 +1056,8 @@ def archive_orphans(target: Path, report: OrphanReport) -> list[str]:
 def projected_removals(target: Path) -> list[str]:
     """La liste projetée des retraits que le checkpoint ``destructive`` engage (W2-11), triée, sans doublon.
 
+    Un dossier ou un fichier illisible lève ``OSError`` : la liste serait incomplète.
+
     Deux familles, relues sur le disque à chaque appel (jamais mémorisées) :
 
     - ``orphan:<chemin>`` : un fichier que :func:`find_orphans` ferait
@@ -1067,13 +1071,32 @@ def projected_removals(target: Path) -> list[str]:
     décision donne ``plan_drifted``. Limite : la liste dit ce que ce module sait
     retirer ; elle ne couvre aucun retrait qu'un autre outil ferait.
     """
+    from grimoire.core import layout
+
+    # ``find_orphans`` passe sous silence ce qu'il ne peut pas lire : on le vérifie d'abord.
+    for directory in (
+        *layout.agent_dirs(target),
+        *(layout.kit_dir(target) / name for name in layout.RETIRED_KIT_SUBDIRS),
+        *(target / tree for tree, _ in _HOST_AGENT_DIRS_WITH_SUFFIX),
+    ):
+        for path in files_or_raise(directory):
+            if path.is_file():
+                path.open("rb").close()
     items = {f"orphan:{path.relative_to(target).as_posix()}" for o in find_orphans(target).orphans for path in o.paths}
     archive = target / "_archive"
-    if archive.is_dir():
-        for orphans_dir in sorted(archive.glob("*/orphans")):
-            for path in sorted(orphans_dir.rglob("*")):
-                if path.is_file() and path != orphans_dir / "README.md":
-                    items.add(f"archived:{path.relative_to(orphans_dir).as_posix()}")
+    try:
+        dated = sorted(archive.iterdir())
+    except FileNotFoundError:
+        if archive.is_symlink():
+            raise
+        dated = []
+    for folder in dated:
+        if not stat.S_ISDIR(folder.stat().st_mode):
+            continue
+        orphans_dir = folder / "orphans"
+        for path in files_or_raise(orphans_dir):
+            if path != orphans_dir / "README.md":
+                items.add(f"archived:{path.relative_to(orphans_dir).as_posix()}")
     return sorted(items)
 
 

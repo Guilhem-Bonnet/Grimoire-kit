@@ -129,7 +129,7 @@ def _comment(root: Path, slug: str, texte: str, quote: str = QUOTE, para: str = 
 
 
 def _open(
-    browser: Browser, url: str, hash_: str = "", viewport: tuple[int, int] = (1440, 900), *, scheme: str = "light", block_storage: bool = False
+    browser: Browser, url: str, hash_: str = "#a-traiter", viewport: tuple[int, int] = (1440, 900), *, scheme: str = "light", block_storage: bool = False
 ) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]}, reduced_motion="reduce", color_scheme=scheme)  # type: ignore[arg-type]
     if block_storage:

@@ -899,6 +899,7 @@ def test_probe_host_true_probes_each_version_once(projet: Path, monkeypatch: pyt
     from grimoire.hosts.contract_probe import ProbeProof
 
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))  # Path.home() sous Windows
     runs: list[str] = []
 
     def fake_probe(host_id: Any, version: str, *, binary: Any = None) -> ProbeProof:

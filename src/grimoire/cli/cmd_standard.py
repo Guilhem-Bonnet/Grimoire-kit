@@ -696,7 +696,7 @@ def doctor(
         table.add_row(
             str(row["extra"]),
             "[green]yes[/green]" if available else "[yellow]no[/yellow]",
-            "-" if available else extras_install_hint([str(row["extra"])]),
+            "-" if available else escape(extras_install_hint([str(row["extra"])])),
             "-" if available else str(row["degrades_to"]),
         )
     console.print(table)

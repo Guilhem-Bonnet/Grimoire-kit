@@ -764,6 +764,7 @@ def _task_json(task: Any, project_root: Path | None = None) -> dict[str, Any]:
     data["verifiability"] = advice["verifiability"]
     data["recommended_model"] = advice["recommended_model"]
     data["model_tier"] = advice["model_tier"]
+    data["agents_advice"] = advice["agents_advice"]
     # Issue #638 lot B : la priorité effective (déclarée ou dérivée) et le
     # compte des consignes non lues, pour qu'un agent voie ce que l'humain a
     # posé sans relire tout le journal.
@@ -877,7 +878,10 @@ def task_list_ready(
         if not service.has_ledger:
             return json.dumps({"tasks": [], "count": 0, "note": "no Mission Ledger yet — `task add` opens one"})
         tasks = service.list_ready(mission or None)
-        return json.dumps({"tasks": [_task_json(t, service.home_root) for t in tasks], "count": len(tasks)}, indent=2, ensure_ascii=False)
+        listed = [_task_json(t, service.home_root) for t in tasks]
+        for entry in listed:
+            del entry["agents_advice"]  # la même phrase par tâche : `task_show` la donne
+        return json.dumps({"tasks": listed, "count": len(listed)}, indent=2, ensure_ascii=False)
     except (GrimoireError, OSError, ValueError) as exc:
         return _task_error(exc)
 

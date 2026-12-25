@@ -60,7 +60,7 @@ Termes liés : [Panneau](#panneau), [Toile](#toile), [Porte de preuve](#porte-de
 
 ## Dock {: #dock }
 
-La bande basse commune aux cinq espaces : Console, Traces, Timeline, Problèmes.
+La bande basse commune à tous les espaces : Console, Traces, Timeline, Problèmes.
 
 Raccourci : `5`
 

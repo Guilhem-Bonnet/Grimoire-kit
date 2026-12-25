@@ -27,7 +27,7 @@ from playwright.sync_api import Browser, Page
 
 pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais e2e ignoré")
 
-SPACES = ["a-traiter", "travail", "flotte", "savoir", "configuration"]
+SPACES = ["assistant", "a-traiter", "travail", "flotte", "savoir", "configuration"]
 
 
 def _goto(page: Page, space: str) -> None:
@@ -46,7 +46,7 @@ def _open_palette(page: Page, query: str) -> None:
 
 @pytest.mark.parametrize("index,space", list(enumerate(SPACES)))
 def test_le_raccourci_meta_chiffre_change_d_espace(workspace: Page, index: int, space: str) -> None:
-    """``⌘1``…``⌘5`` (``bindShortcuts``, ``shell.js``) — jamais pressé par un
+    """``⌘1``…``⌘6`` (``bindShortcuts``, ``shell.js``) — jamais pressé par un
     test jusqu'ici, seul ``GrimoireWorkspace.goto`` l'était directement."""
     workspace.locator("body").press(f"ControlOrMeta+{index + 1}")
     workspace.wait_for_function("(id) => window.GrimoireWorkspace.space === id", arg=space)
@@ -117,7 +117,7 @@ def test_choisir_un_projet_dans_la_palette_recharge_sur_ce_projet(
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
     try:
-        page.goto(f"{served}/workspace/index.html?project={slug}", wait_until="domcontentloaded")
+        page.goto(f"{served}/workspace/index.html?project={slug}#a-traiter", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
 
         page.locator("#project-chip").click()

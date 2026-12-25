@@ -129,7 +129,7 @@ def _douce_symbols() -> list[tuple[str, dict[str, str], str]]:
 
 #: Familles Douce du sprite et leur effectif : chaque `i-*` en relève d'une.
 FAMILIES = {
-    "i-space-": 6,  # cinq espaces + l'Atelier, en test
+    "i-space-": 7,  # six espaces + l'Atelier, en test
     "i-ui-": 9,
     "i-task-": 9,
     "i-store-": 8,
@@ -145,7 +145,7 @@ FAMILIES = {
 def test_le_sprite_porte_cinq_icones_d_espace_et_neuf_de_chrome() -> None:
     ids = [sid for sid, _, _ in _douce_symbols()]
     assert len(ids) == len(set(ids)), "identifiants en double"
-    assert sum(i.startswith("i-space-") for i in ids) == 6
+    assert sum(i.startswith("i-space-") for i in ids) == 7
     assert sum(i.startswith("i-ui-") for i in ids) == 9
     assert all(i.startswith(tuple(FAMILIES)) for i in ids)
 
@@ -204,13 +204,13 @@ def test_la_coque_appelle_le_sprite_et_ne_dessine_plus_en_ligne() -> None:
     rail = shell[shell.index("const RAIL = [") :]
     rail_icons = re.findall(r"icon:\s*'(i-[a-z-]+)'", rail[: rail.index("];")])
     assert len(rail_icons) == 5, "le rail appelle cinq icônes Douce"
-    # Les cinq espaces (P31) : quatre icônes dans shell.js, celle du 4e espace
+    # Les six espaces : cinq icônes dans shell.js, celle de la mémoire
     # dans glossary.js, à côté de son libellé.
     spaces = shell[shell.index("const SPACES = [") :]
     space_icons = re.findall(r"icon:\s*'(i-space-[a-z-]+)'", spaces[: spaces.index("\n];")])
     glossary_js = (WORKSPACE / "glossary.js").read_text(encoding="utf-8")
     space_icons += re.findall(r"FOURTH_SPACE = .*icon:\s*'(i-space-[a-z-]+)'", glossary_js)
-    assert len(set(space_icons)) == 5, "les cinq espaces appellent chacun leur icône i-space-*"
+    assert len(set(space_icons)) == 6, "les six espaces appellent chacun leur icône i-space-*"
     assert html.count("icons.svg#i-ui-pin") == 3, "les trois boutons d'épinglage appellent i-ui-pin"
     called = set(rail_icons) | set(space_icons) | set(re.findall(r"icons\.svg#(i-[a-z-]+)", html))
     assert called <= known, f"symboles appelés mais absents : {called - known}"

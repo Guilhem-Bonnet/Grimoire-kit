@@ -6,6 +6,34 @@ audience: référence
 
 ## Commandes principales
 
+### `grimoire start`
+
+La première commande à taper, dans le dossier du projet : elle installe Grimoire
+s'il n'y est pas, démarre le tableau de bord en arrière-plan et ouvre le
+navigateur sur ce projet.
+
+```bash
+grimoire start [DOSSIER] [OPTIONS]
+```
+
+| Option | Description | Défaut |
+|--------|-------------|--------|
+| `--yes, -y` | Installer sans demander | `false` |
+| `--no-open` | Ne pas ouvrir le navigateur | `false` |
+| `--port, -p` | Port local du tableau de bord | `8420` |
+
+- **Quel projet** : le premier installé (`project-context.yaml` et `_grimoire/`)
+  en remontant depuis `DOSSIER`, sinon la racine git, sinon `DOSSIER`. Le dossier
+  personnel, ses parents et la racine du disque ne sont jamais un projet.
+- **Installation** : celle d'`init` en mode express, sans Docker ni aucun service.
+  Un projet déjà installé n'est pas réécrit. Une installation interrompue se
+  termine à la commande suivante, sans reposer la question.
+- **Sans terminal** et sans `-y`, rien n'est écrit et la commande sort en erreur.
+- **Tableau de bord** : s'il tourne déjà, le projet y est ajouté et son port est
+  conservé ; s'il ne répond plus, la commande le dit. Si le port est pris par un autre programme, ou par le tableau de bord
+  d'un autre compte, la commande en prend un libre et le dit.
+- **Arrêt** : `grimoire cockpit stop`.
+
 ### `grimoire init`
 
 Initialise un nouveau projet Grimoire.
@@ -124,6 +152,7 @@ grimoire doctor [PATH] [--fix]
 | `--fix` | Auto-correction des répertoires manquants |
 
 Vérifie : config YAML, répertoires, archétype, backend, validation sémantique, dépendances optionnelles, version Python.
+Elle lance aussi le serveur MCP `grimoire` déclaré dans `.mcp.json` (`grimoire-mcp --help`), seulement si c'est celui du `grimoire` en cours ou celui de ton `PATH` ; sinon elle dit « démarrage non vérifié » et donne la commande.
 Avec `--fix`, les répertoires manquants sont créés automatiquement.
 
 ### `grimoire status`

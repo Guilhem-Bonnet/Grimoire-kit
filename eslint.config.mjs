@@ -34,7 +34,7 @@ const navigateur = lecture([
   "fetch", "AbortController", "AbortSignal", "EventSource", "URL", "URLSearchParams",
   "Blob", "FileReader", "atob", "btoa",
   // DOM et événements
-  "Node", "Element", "HTMLElement", "HTMLDialogElement", "Event", "CustomEvent", "CSS", "Image",
+  "Node", "Element", "HTMLElement", "HTMLDialogElement", "Event", "CustomEvent", "CSS", "Image", "DOMParser",
   // Observateurs, notifications, workers
   "MutationObserver", "IntersectionObserver", "ResizeObserver", "PerformanceObserver",
   "Notification", "Worker",

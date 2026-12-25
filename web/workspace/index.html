@@ -10,7 +10,7 @@
   structure : pas de couleur, pas de logique. Les tokens sont dans tokens.css,
   la géométrie dans shell.css, le comportement dans shell.js.
 
-  Le squelette est délibérément vide : chaque rubrique d'un des cinq espaces
+  Le squelette est délibérément vide : chaque rubrique d'un des six espaces
   est montée par son module (spaces/*.js), qui expose `mount(root, ctx)` —
   voir README.md.
 -->
@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="./shell.css">
 <!-- Feuilles des modules : après shell.css, comme leur ancienne injection par JS (#1366). Un module qui en importe
      un autre passe avant lui : l'injection du second suivait celle du premier. -->
+<link rel="stylesheet" href="./assistant/assistant.css">
 <link rel="stylesheet" href="./spaces/a-traiter.css">
 <link rel="stylesheet" href="./spaces/a-traiter-since.css">
 <link rel="stylesheet" href="./spaces/atelier.css">
@@ -154,7 +155,7 @@
     </aside>
 
     <!-- Panneau droit : preuves (#534) — possédé par la coque, jamais par un
-         espace, pour rester utilisable depuis n'importe lequel des cinq. -->
+         espace, pour rester utilisable depuis n'importe lequel des six. -->
     <aside class="panel panel-right" id="panel-evidence" data-state="collapsed" aria-label="Preuves">
       <div class="panel-head">
         <span class="panel-title">Preuves</span>

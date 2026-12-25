@@ -111,6 +111,8 @@ class HostProfile:
     acp_preview: bool = False
     #: Ce que l'utilisateur doit savoir du mode ACP de cet hôte (preview, migration d'outil…).
     acp_note: str = ""
+    #: Programme de l'hôte quand il parle au chat sans adaptateur ACP ; préféré à ``acp_command`` s'il est installé.
+    direct_command: tuple[str, ...] = ()
     notes: str = ""
 
     @property
@@ -207,6 +209,7 @@ CLAUDE_CODE_PROFILE = HostProfile(
     mcp_native=True,
     instructions_entrypoint="CLAUDE.md",
     acp_command=("claude-agent-acp",),
+    direct_command=("claude",),
     notes=(
         "Every surface has a native counterpart. Starting inside an agent: `claude --agent <name>` "
         "(code.claude.com/docs/en/cli-reference) and the `agent` setting "

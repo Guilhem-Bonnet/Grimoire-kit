@@ -102,7 +102,7 @@ def _open(browser: Browser, url: str, *, permission: str = "default", width: int
     page = context.new_page()
     page.add_init_script(f"window.__permission = {json.dumps(permission)};")
     page.add_init_script(_INIT)
-    page.goto(f"{url}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     return page
 

@@ -20,7 +20,6 @@ Pour les fonctionnalités optionnelles :
 
 ```bash
 pip install "grimoire-kit[all]"     # Tout inclus
-pip install "grimoire-kit[mcp]"     # Serveur MCP seulement
 pip install "grimoire-kit[qdrant]"  # Backend Qdrant seulement
 ```
 
@@ -81,11 +80,9 @@ Voir le guide [Créer un agent](creer-un-agent.md). En résumé :
 
 ### Puis-je utiliser Grimoire sans MCP ?
 
-Oui. MCP est optionnel. La CLI fonctionne sans le package `mcp`. Installez-le uniquement si vous voulez exposer les outils Grimoire comme serveur MCP :
+Oui. La CLI fonctionne seule. Le serveur MCP est livré avec `grimoire-kit` : rien de plus à installer pour exposer les outils Grimoire.
 
-```bash
-pip install "grimoire-kit[mcp]"
-```
+Sur Mac Intel, le serveur MCP n'est pas compris : ajoute-le avec `pip install "grimoire-kit[mcp]"` (il faut Rust et OpenSSL sur la machine). Sur Windows, prends un Python 64 bits : en 32 bits, l'installation demande ces mêmes outils.
 
 ---
 

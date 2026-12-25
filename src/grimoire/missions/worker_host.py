@@ -547,6 +547,8 @@ def _same_file(spec: object, expected: Path) -> bool:
     text = str(spec)
     if text.startswith("file://"):
         text = unquote(urlsplit(text).path)
+        if not _POSIX and text[2:3] == ":":
+            text = text[1:]  # « /C:/… » n'est pas un chemin Windows
     try:
         return Path(text).resolve() == expected.resolve()
     except (OSError, RuntimeError, ValueError):
