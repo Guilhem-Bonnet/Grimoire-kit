@@ -45,15 +45,16 @@ from __future__ import annotations
 
 import contextlib
 import fnmatch
-import hashlib
 import json
 import re
 import stat as stat_mod
 import threading
 from collections import OrderedDict, deque
 from collections.abc import Mapping
+from copy import copy
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -64,21 +65,27 @@ from grimoire.memory.validation import redact_secrets
 from grimoire.missions.lease import parse_instant
 from grimoire.missions.liveness import DEFAULT_ACTIVE_WINDOW, TERMINE, VIVANT, liveness
 from grimoire.missions.session_link import resume_command
+from grimoire.tools.model_catalog import MODELS, normalize_model_id
 from grimoire.tools.project_registry import load_registry
 from grimoire.tools.workspace_fleet_copilot import assemble_copilot, journals_by_root
+from grimoire.tools.workspace_fleet_ledger import _Ledger
 from grimoire.tools.workspace_work import claude_projects_dir, model_tier
 from grimoire.traces.copilot_usage import copilot_logs_location
 
 __all__ = [
     "DEFAULT_WINDOW_MINUTES",
     "MAX_CALLS",
+    "MAX_DAY_JOURNALS",
     "MAX_FILE_STATES",
     "MAX_WINDOW_MINUTES",
     "READ_CHUNK_BYTES",
     "SCHEMA_VERSION",
     "TAIL_CALLS",
+    "DayJournal",
+    "DayUsage",
     "fleet_live_route",
     "fleet_live_view",
+    "read_day_journal",
     "reset_cache",
     "stats",
 ]
@@ -111,6 +118,9 @@ MAX_CALLS = 512
 #: Journaux dont l'état incrémental est gardé. Au-delà, le plus anciennement lu sort ; s'il redevient actif, il
 #: est relu depuis zéro (chunké) et ses agrégats sont recalculés — aucun coût n'est compté deux fois.
 MAX_FILE_STATES = 512
+#: Résumés par jour gardés (quelques nombres par journal) : un jour chargé dépasse :data:`MAX_FILE_STATES` journaux,
+#: et un journal inchangé dont l'état est sorti ne doit pas être relu pour autant.
+MAX_DAY_JOURNALS = 20_000
 #: Identifiants d'outils gardés (anti-doublon du fil) et outils encore ouverts, par session.
 _MAX_SEEN_TOOLS = 8192
 _MAX_OPEN_TOOLS = 256
@@ -129,8 +139,6 @@ _SYNTHETIC_MODEL = "<synthetic>"
 _HUMAN_ENTRYPOINTS = frozenset({"cli", "claude-vscode", "vscode", "desktop", "claude-desktop"})
 #: Marqueurs de dossier de worktree dans le slug Claude Code.
 _WORKTREE_MARKERS = (".git-grimoire-worktrees-", "--claude-worktrees-")
-#: Une PR liée dans la description ou une consigne.
-_PR_URL_RE = re.compile(r"github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(\d+)", re.IGNORECASE)
 _HAS_GLOB = re.compile(r"[*?[]")
 
 # Préfixes que les fournisseurs publient eux-mêmes dans leurs identifiants de
@@ -269,6 +277,38 @@ class _Call:
     effort: str
     origin: str
     counters: tuple[int, int, int, int]
+    #: Jour UTC du premier signe de l'appel (``""`` : sans horodatage lisible), répartition 5 min / 1 h écrite au cache.
+    day: str = ""
+    writes: tuple[int, int] = (0, 0)
+    long_prompt: bool = False
+
+
+@dataclass(slots=True)
+class DayUsage:
+    """Les compteurs d'un jour UTC, pour un modèle et un palier de longueur de prompt."""
+
+    input: int = 0
+    output: int = 0
+    cache_read: int = 0
+    cache_write: int = 0
+    write_5m: int = 0
+    write_1h: int = 0
+    #: Appels dont le journal ne porte aucun compteur exploitable : comptés zéro, donc le total est un minimum.
+    unmeasured: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class DayJournal:
+    """Ce qu'un journal dit d'un jour : compteurs par ``(modèle, prompt long)``, et s'il a pu être lu."""
+
+    usage: dict[tuple[str, bool], DayUsage]
+    #: Des appels sans horodatage lisible : on ne sait pas de quel jour ils sont.
+    undated: bool
+    #: Refusé (lien, tube, droit manquant) ou rien de lisible dedans.
+    unreadable: bool
+    last_at: str
+    #: Des lignes illisibles, de jour inconnu : ce qui est compté est un minimum.
+    damaged: bool = False
 
 
 class _Raw:
@@ -372,6 +412,10 @@ class _FileState:
     open_tools: dict[str, _Tool] = field(default_factory=dict)
     seen_tools: dict[str, None] = field(default_factory=dict)
     pr: dict[str, Any] | None = None
+    days: dict[str, dict[tuple[str, bool], DayUsage]] = field(default_factory=dict)
+    #: Lignes repliées et lignes illisibles : un journal qui n'a que des illisibles n'est pas un journal vide.
+    parsed_lines: int = 0
+    bad_lines: int = 0
 
     @property
     def guard(self) -> bytes:
@@ -436,6 +480,8 @@ _METAS: dict[str, _MetaState] = {}
 _STATS = {"opens": 0, "lines": 0}
 #: Registre et tarifs par projet, valables tant que la signature du fichier ne change pas (au plus 16 projets).
 _REGISTRIES: dict[str, tuple[tuple[int, int, int, int], _Registry, dict[str, Any]]] = {}
+#: ``chemin → (signature, jour, résumé)``.
+_DAYS: OrderedDict[str, tuple[tuple[int, int, int], str, DayJournal]] = OrderedDict()
 _MAX_REGISTRIES = 16
 
 
@@ -455,6 +501,7 @@ def reset_cache() -> None:
         _FILES.clear()
         _METAS.clear()
         _REGISTRIES.clear()
+        _DAYS.clear()
         _STATS["opens"] = 0
         _STATS["lines"] = 0
 
@@ -487,6 +534,27 @@ def _reset_state(state: _FileState) -> None:
     state.open_tools.clear()
     state.seen_tools.clear()
     state.pr = None
+    state.days.clear()
+    state.parsed_lines = 0
+    state.bad_lines = 0
+
+
+def _day_of(stamp: str) -> str:
+    moment = parse_instant(stamp) if stamp else None
+    return moment.astimezone(UTC).date().isoformat() if moment is not None else ""
+
+
+def _add_day(
+    state: _FileState, call: _Call, counters: tuple[int, int, int, int], writes: tuple[int, int], *, blind: bool = False
+) -> None:
+    bucket = state.days.setdefault(call.day, {}).setdefault((call.model or "?", call.long_prompt), DayUsage())
+    bucket.input += counters[0]
+    bucket.output += counters[1]
+    bucket.cache_read += counters[2]
+    bucket.cache_write += counters[3]
+    bucket.write_5m += writes[0]
+    bucket.write_1h += writes[1]
+    bucket.unmeasured += blind
 
 
 def _add_usage(state: _FileState, model: str, counters: tuple[int, int, int, int]) -> None:
@@ -597,6 +665,27 @@ def _counters(usage: Any) -> tuple[int, int, int, int] | None:
     )
 
 
+def _writes(usage: Any) -> tuple[int, int]:
+    """La part écrite au cache pour 5 min et pour 1 h, ``(0, 0)`` si le journal ne la donne pas."""
+    split = usage.get("cache_creation") if isinstance(usage, dict) else None
+    if not isinstance(split, dict):
+        return 0, 0
+    return _count(split.get("ephemeral_5m_input_tokens")), _count(split.get("ephemeral_1h_input_tokens"))
+
+
+@lru_cache(maxsize=256)
+def _long_threshold(model: str) -> int | None:
+    """Au-delà de combien de jetons d'entrée ce modèle change de tarif ; ``None`` : jamais."""
+    row = MODELS.get(normalize_model_id(model))
+    return row.long[0] if row is not None and row.long else None
+
+
+def _long_prompt(model: str, counters: tuple[int, int, int, int]) -> bool:
+    """Vrai si cet appel est au palier « long prompt » de son modèle (tarif plus haut)."""
+    threshold = _long_threshold(model)
+    return threshold is not None and counters[0] + counters[2] + counters[3] > threshold
+
+
 def _grow(call: _Call, counters: tuple[int, int, int, int] | None) -> tuple[int, int, int, int]:
     """Porte les compteurs du groupe à leur maximum ; rend le delta à ajouter à l'usage."""
     if counters is None:
@@ -627,10 +716,14 @@ def _fold_assistant(state: _FileState, line: dict[str, Any]) -> None:
     effort = _text(line.get("effort"))
     origin = _text(line.get("turnOrigin"))
     stamp = _text(line.get("timestamp"))
+    writes = _writes(message.get("usage"))
 
     call = state.calls.get(message_id)
     if call is None:
         call = _Call(message_id, stamp, model, requested, effort, origin, counters or (0, 0, 0, 0))
+        call.day, call.writes = _day_of(stamp), writes
+        call.long_prompt = _long_prompt(model, call.counters)
+        _add_day(state, call, call.counters, writes, blind=counters is None)
         state.calls[message_id] = call
         # Les compteurs sont déjà agrégés par :func:`_add_usage` : garder tous les appels d'un journal de
         # plusieurs centaines de Mo ne sert qu'à fusionner un identifiant réécrit à quelques lignes d'écart.
@@ -639,8 +732,12 @@ def _fold_assistant(state: _FileState, line: dict[str, Any]) -> None:
         _record_call(state, call)
     else:
         delta = _grow(call, counters)
+        grown = (max(call.writes[0], writes[0]), max(call.writes[1], writes[1]))
         if any(delta):
             _add_usage(state, call.model, delta)
+        if any(delta) or grown != call.writes:
+            _add_day(state, call, delta, (grown[0] - call.writes[0], grown[1] - call.writes[1]))
+            call.writes = grown
         if not call.model and model:
             call.model = model
         if not call.requested and requested:
@@ -724,10 +821,13 @@ def _fold_line(state: _FileState, raw: bytes) -> None:
     try:
         line = json.loads(raw.decode("utf-8", errors="replace"))
     except ValueError:
+        state.bad_lines += 1
         return
     if not isinstance(line, dict):
+        state.bad_lines += 1
         return
     _STATS["lines"] += 1
+    state.parsed_lines += 1
     _note_meta(state, line)
     if line.get("isCompactSummary") is True:
         _note_marker(state, _text(line.get("timestamp")), "compaction", "contexte compacté")
@@ -835,6 +935,38 @@ def _state_for(path: Path) -> _FileState:
     return state
 
 
+def read_day_journal(path: Path, day: str) -> DayJournal:
+    """Les compteurs du jour UTC *day* (``AAAA-MM-JJ``) d'un journal, par le même lecteur incrémental que la flotte."""
+    key = str(path)
+    with _LOCK:
+        try:
+            info = path.lstat()
+        except OSError:
+            return DayJournal({}, False, True, "")
+        signature = (info.st_size, info.st_mtime_ns, info.st_ino)
+        cached = _DAYS.get(key)
+        if cached is not None and cached[0] == signature and cached[1] == day:
+            _DAYS.move_to_end(key)
+            return cached[2]
+        try:
+            state = _state_for(path)
+        except OSError:
+            _FILES.pop(key, None)  # lecture interrompue : l'état partiel ne sert plus
+            return DayJournal({}, False, True, "")
+        journal = DayJournal(
+            {bucket: copy(used) for bucket, used in state.days.get(day, {}).items()},
+            bool(state.days.get("")),
+            state.refused or (state.bad_lines > 0 and state.parsed_lines == 0),
+            state.last_at,
+            state.bad_lines > 0,
+        )
+        if not journal.unreadable:  # un refus peut se lever (droit rendu) sans que taille ni date changent
+            _DAYS[key] = (signature, day, journal)
+            while len(_DAYS) > MAX_DAY_JOURNALS:
+                _DAYS.popitem(last=False)
+        return journal
+
+
 def _meta_for(path: Path) -> _MetaState:
     key = str(path)
     try:
@@ -870,133 +1002,6 @@ def _meta_for(path: Path) -> _MetaState:
     meta.tool_use_id = _text(data.get("toolUseId"))
     _METAS[key] = meta
     return meta
-
-
-# ── Ledger : rôle, tâche, PR ────────────────────────────────────────────────
-
-
-class _Ledger:
-    """Ce que le Mission Ledger d'un projet dit des sessions, lu une fois par vue."""
-
-    def __init__(self, root: Path) -> None:
-        self.tasks: dict[str, Any] = {}
-        self.launched: dict[str, tuple[str, dict[str, Any]]] = {}
-        self.digests: dict[str, tuple[str, str]] = {}
-        self.claims: dict[str, str] = {}
-        self.prs: dict[str, int] = {}
-        self.extra_prs: dict[str, tuple[int | None, str | None]] = {}
-        self._repo: str | None = None
-        self._repo_read = False
-        self._root = root
-        self._load()
-
-    def _load(self) -> None:
-        from grimoire.missions.service import TaskService
-
-        with contextlib.suppress(Exception):
-            service = TaskService(self._root)
-            if not service.has_ledger:
-                return
-            self.tasks = {task.id: task for task in service.list_tasks()}
-            for event in service.ledger.list_events():
-                payload = event.payload if isinstance(event.payload, dict) else {}
-                if event.event_type == "task.session_launched":
-                    session_id = _text(payload.get("session_id"))
-                    if session_id:
-                        self.launched[session_id] = (event.entity_id, payload)
-                elif event.event_type in ("task.review_launched", "orchestrator.session_launched"):
-                    digest = _text(payload.get("session_sha256"))
-                    if digest:
-                        role = "reviewer" if event.event_type == "task.review_launched" else "orchestrator"
-                        self.digests[digest] = (role, event.entity_id)
-                elif event.event_type in ("task.merged", "task.merged_externally", "task.merge_requested"):
-                    number = payload.get("pr")
-                    if isinstance(number, int) and not isinstance(number, bool) and number > 0:
-                        self.prs[event.entity_id] = number
-        for task_id, task in self.tasks.items():
-            claim = getattr(task, "claim", None)
-            session_id = _text(getattr(claim, "session_id", "")) if claim is not None else ""
-            if session_id:
-                self.claims[session_id] = task_id
-            extra = getattr(task, "extra", None)
-            if isinstance(extra, dict):
-                number, url = _extra_pr(extra)
-                if number or url:
-                    self.extra_prs[task_id] = (number, url)
-
-    def role_and_task(self, session_id: str) -> tuple[str | None, Any]:
-        launched = self.launched.get(session_id)
-        if launched is not None:
-            return "worker", self.tasks.get(launched[0])
-        digest = hashlib.sha256(session_id.encode("utf-8")).hexdigest()
-        known = self.digests.get(digest)
-        if known is not None:
-            return known[0], self.tasks.get(known[1])
-        claimed = self.claims.get(session_id)
-        return None, self.tasks.get(claimed) if claimed else None
-
-    def launch_payload(self, task_id: str | None) -> dict[str, Any]:
-        if not task_id:
-            return {}
-        for tid, payload in self.launched.values():
-            if tid == task_id:
-                return payload
-        return {}
-
-    def _repository(self) -> str:
-        if self._repo_read:
-            return self._repo or ""
-        self._repo_read = True
-        with contextlib.suppress(Exception):
-            from grimoire.missions.ci_slots import ci_repository
-
-            self._repo = ci_repository(self._root, self._root)
-        return self._repo or ""
-
-    def pr_of(self, task: Any) -> dict[str, Any] | None:
-        if task is None:
-            return None
-        task_id = task.id
-        number, url = self.extra_prs.get(task_id, (None, None))
-        if number is None and url is None:
-            number = self.prs.get(task_id)
-        if number is None and url is None:
-            number, url = _description_pr(task)
-        if number is None and url is None:
-            return None
-        if url is None and number is not None:
-            repository = self._repository()
-            if repository:
-                url = f"https://github.com/{repository}/pull/{number}"
-        return {"number": number, "url": url}
-
-
-def _extra_pr(extra: dict[str, Any]) -> tuple[int | None, str | None]:
-    """``(numéro, url)`` lus dans ``task.extra``, sans deviner ce qui n'y est pas."""
-    number: int | None = None
-    url: str | None = None
-    for key in ("pr", "pull_request", "pr_url"):
-        value = extra.get(key)
-        if isinstance(value, int) and not isinstance(value, bool) and value > 0:
-            number = value
-        elif isinstance(value, str) and value.strip():
-            if value.strip().isdigit():
-                number = int(value.strip())
-            elif value.startswith(("http://", "https://")):
-                url = value.strip()
-    return number, url
-
-
-def _description_pr(task: Any) -> tuple[int | None, str | None]:
-    texts = [str(getattr(task, "description", "") or "")]
-    for directive in getattr(task, "directives", ()) or ():
-        texts.append(str(getattr(directive, "text", "") or ""))
-    for text in texts:
-        matches = list(_PR_URL_RE.finditer(text))
-        if matches:
-            last = matches[-1]
-            return int(last.group(2)), last.group(0) if last.group(0).startswith("http") else f"https://{last.group(0)}"
-    return None, None
 
 
 # ── Registre des modèles ────────────────────────────────────────────────────

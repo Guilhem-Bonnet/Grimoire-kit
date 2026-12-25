@@ -30,9 +30,9 @@ class Trap:
 
     def prog(self, name: str) -> str:
         script = self.dir / f"{name}.sh"
-        script.write_text(f'#!/bin/sh\necho "$*" >> "{self.marks}/{name}"\ncat >/dev/null 2>&1 || true\nexit 1\n', encoding="utf-8")
+        script.write_text(f'#!/bin/sh\necho "$*" >> "{self.marks.as_posix()}/{name}"\ncat >/dev/null 2>&1 || true\nexit 1\n', encoding="utf-8")
         script.chmod(0o755)
-        return str(script)
+        return script.as_posix()  # git passe la commande à sh : des « \\ » y seraient des échappements
 
     def written(self) -> list[str]:
         return sorted(p.name for p in self.marks.iterdir())
@@ -63,9 +63,17 @@ def _env() -> dict[str, str]:
 
 
 def git(root: Path, *args: str, stdin: str | None = None) -> str:
-    done = subprocess.run([*_GIT_QUIET, *args], cwd=root, capture_output=True, text=True, check=True,
-                          env=_env(), input=stdin, stdin=None if stdin else subprocess.DEVNULL)
-    return done.stdout.strip()
+    # En octets : en mode texte, Windows écrirait « \r\n » dans l'objet commit, que git refuse alors.
+    done = subprocess.run([*_GIT_QUIET, *args], cwd=root, capture_output=True, check=True, env=_env(),
+                          input=None if stdin is None else stdin.encode("utf-8"),
+                          stdin=subprocess.DEVNULL if stdin is None else None)
+    return done.stdout.decode("utf-8").strip()
+
+
+def _drop_object(root: Path, blob: str) -> None:
+    path = root / ".git" / "objects" / blob[:2] / blob[2:]
+    path.chmod(0o644)  # git écrit ses objets en lecture seule : Windows refuse alors de les supprimer
+    path.unlink()
 
 
 def build(tmp_path: Path, *, signed: bool = False) -> tuple[Path, str, Path, Trap]:
@@ -154,7 +162,7 @@ def test_compare_and_restore_never_fetch_a_promised_blob(tmp_path: Path) -> None
     root, slug, brief, trap = build(tmp_path)
     rel = brief.relative_to(root).as_posix()
     blob = git(root, "rev-parse", f"HEAD:{rel}")
-    (root / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+    _drop_object(root, blob)
     config(root, core__repositoryformatversion="1", extensions__partialClone="origin", remote__origin__promisor="true",
            remote__origin__url=str(tmp_path / "nowhere"), remote__origin__uploadpack=trap.prog("uploadpack"),
            core__sshCommand=trap.prog("ssh"), core__gitProxy=trap.prog("proxy"))
@@ -192,7 +200,7 @@ def test_lazy_fetch_of_a_missing_blob_never_runs(tmp_path: Path) -> None:
     root, slug, brief, trap = build(tmp_path)
     rel = brief.relative_to(root).as_posix()
     blob = git(root, "rev-parse", f"HEAD:{rel}")
-    (root / ".git" / "objects" / blob[:2] / blob[2:]).unlink()  # le blob devient « promis »
+    _drop_object(root, blob)  # le blob devient « promis »
     config(root, core__repositoryformatversion="1", extensions__partialClone="origin", remote__origin__promisor="true", remote__origin__url=str(tmp_path / "nowhere"), remote__origin__uploadpack=trap.prog("uploadpack"), core__sshCommand=trap.prog("ssh"), core__gitProxy=trap.prog("proxy"))
     versions = h.listing(root, slug)["versions"]
     for version in versions:
@@ -206,7 +214,7 @@ def test_missing_blob_is_reported_not_invented(tmp_path: Path) -> None:
     rel = brief.relative_to(root).as_posix()
     head = git(root, "rev-parse", "HEAD")
     blob = git(root, "rev-parse", f"HEAD:{rel}")
-    (root / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+    _drop_object(root, blob)
     out = h.detail(root, slug, head)
     (phase,) = out["phases"]
     assert phase["rows"] == [] and phase["added"] == 0 and "indisponible" in phase["note"] and out["truncated"] is True

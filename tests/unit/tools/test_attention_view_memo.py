@@ -540,4 +540,5 @@ class TestRealRunStatusFollowsEachStep:
         steps.append(shown())
         assert steps[-1][0] == "completed"
         assert len(set(steps)) == 3  # chaque étape a changé ce que la vue affiche
-        assert any(kind == "kernel-run-events" for kind, _ in file_memo._view_entries)
+        if os.name == "posix":  # sous Windows la vue ne garde rien (st_ctime n'y dit pas un changement)
+            assert any(kind == "kernel-run-events" for kind, _ in file_memo._view_entries)

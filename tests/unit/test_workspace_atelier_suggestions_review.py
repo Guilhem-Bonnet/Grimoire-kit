@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -132,17 +133,27 @@ def test_a_damaged_store_is_set_aside_before_being_rewritten(project: Path) -> N
     assert [s.texte for s in store.load(path.parent)] == ["- B"]
 
 
-def test_an_unreadable_store_is_never_overwritten(project: Path) -> None:
+def test_an_unreadable_store_is_never_overwritten(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     made = _deposit(project, "- A")
     path = _dir(project) / store.FILENAME
     before = path.read_bytes()
-    path.chmod(0)
+    real_read = Path.read_bytes
+    if os.name == "posix":
+        path.chmod(0)
+    else:  # Windows ne sait pas retirer le droit de lecture par chmod : la lecture est refusée à la source
+        def refused(target: Path) -> bytes:
+            if target.name == store.FILENAME:
+                raise PermissionError("accès refusé")
+            return real_read(target)
+
+        monkeypatch.setattr(Path, "read_bytes", refused)
     try:
         code, out = _post(project, "", {"block_id": made["block_id"], "texte": "- B"})
         assert code == 400 and "illisible" in out["error"]
         assert workspace_get(project, f"{P}atelier/chantiers/un", {})["phases"]  # le document ne tombe pas
     finally:
         path.chmod(0o644)
+        monkeypatch.undo()
     assert path.read_bytes() == before
 
 

@@ -517,6 +517,12 @@ export const api = {
     post(WS + 'providers/direct-use', { usage, models, control_key: controlKey, ...projectBody() }),
   providersAddLocal: (models, controlKey) =>
     post(WS + 'providers', { action: 'add-local', models, control_key: controlKey, ...projectBody() }),
+  // Dépenses : ce qui a été consommé aujourd'hui (`all` : tous les projets) et la limite par jour, geste d'humain :
+  // le projet est nommé dans l'URL et dans le corps.
+  depenses: (all) => get(WS + 'depenses', all ? { all: '1' } : undefined),
+  depensesLimit: (project, tokensPerDay, controlKey) =>
+    post(WS + 'depenses/limite?project=' + encodeURIComponent(project),
+      { project, tokens_per_day: tokensPerDay, control_key: controlKey }),
   // Options du projet (P75) : taux USD→CAD de la colonne Fait, lu et écrit
   // dans project-context.yaml (section cockpit) par le serveur.
   options: () => get(WS + 'options'),

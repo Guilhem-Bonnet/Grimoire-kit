@@ -105,7 +105,7 @@ def test_les_rubriques_sont_verticales_avec_leurs_comptes(cockpit_workspace: Pag
     _open_configuration(page, payloads)
     tabs = page.locator("#section-tabs .tab")
     assert [t.locator(".tab-lbl").inner_text() for t in tabs.all()] == [
-        "Agents", "Fichiers", "Blueprints", "Hôtes et hooks", "Fournisseurs et budgets", "Modèles autorisés",
+        "Agents", "Fichiers", "Blueprints", "Hôtes et hooks", "Fournisseurs", "Modèles autorisés", "Dépenses",
         "Mandat et pilote", "Projets", "Préférences", "Fonctions en test",
     ]
     page.wait_for_selector("#section-tabs [data-count='hotes']")
@@ -171,7 +171,7 @@ def test_fournisseurs_agents_et_fichiers_ont_leur_rubrique(cockpit_workspace: Pa
     page.locator("#section-tabs [data-section='fournisseurs']").click()
     page.wait_for_function("window.GrimoireWorkspace.section === 'fournisseurs'")
     page.wait_for_selector(".cf-wrap tbody tr")
-    assert page.locator(".cf-wrap .space-title").inner_text() == "Fournisseurs et budgets"
+    assert page.locator(".cf-wrap .space-title").inner_text() == "Fournisseurs"
     assert page.locator(".cf-wrap tbody tr").count() == 3
     assert page.locator("#panel-inspector").is_hidden()
 

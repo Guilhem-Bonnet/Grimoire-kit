@@ -39,7 +39,7 @@ def test_copilot_recoit_le_skill_de_cadrage_le_serveur_mcp_et_le_rappel_de_tache
     assert ".github/hooks/grimoire-session-start.json" in files
     assert "SessionStart" in json.loads(files[".github/hooks/grimoire-session-start.json"])["hooks"]
     plan = emitter_for(HostId.GITHUB_COPILOT).plan(build_surface(project, write_cache=False), project)
-    assert any(".vscode/mcp.json" in str(getattr(m, "relpath", m)) for m in plan.merges)
+    assert ".vscode/mcp.json" in [m.relpath.as_posix() for m in plan.merges]
 
 
 def test_le_fichier_d_instructions_du_kit_nomme_skills_cadrage_et_atelier(project: Path) -> None:

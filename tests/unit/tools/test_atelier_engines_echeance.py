@@ -175,6 +175,9 @@ def test_la_poignee_de_main_tls_au_compte_gouttes_tient_l_echeance_totale(accept
         return reel(*args, **kw)
 
     monkeypatch.setattr(socket, "getaddrinfo", lent)
+    # Le chargement des certificats du système (0,3 s sous Windows) est prouvé à part, plus bas : ici on mesure le réseau.
+    contexte = tr._contexte_tls()
+    monkeypatch.setattr(tr, "_contexte_tls", lambda: contexte)
     stop = threading.Event()
     t = _tls_au_compte_gouttes(stop, ecouteur, accepte_apres)
     debut = time.monotonic()
@@ -189,6 +192,43 @@ def test_la_poignee_de_main_tls_au_compte_gouttes_tient_l_echeance_totale(accept
         t.join(5)
         ecouteur.close()
     assert not t.is_alive()
+
+
+def test_le_chargement_des_certificats_compte_dans_l_echeance(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Un magasin de certificats lent à charger (Windows) ne s'ajoute pas au délai : l'échéance est posée avant."""
+    ecouteur = socket.socket()
+    ecouteur.bind(("127.0.0.1", 0))
+    ecouteur.listen(1)
+    port = ecouteur.getsockname()[1]
+    contexte = tr._contexte_tls()
+
+    def lent() -> Any:
+        time.sleep(0.4)
+        return contexte
+
+    monkeypatch.setattr(tr, "_contexte_tls", lent)
+    stop = threading.Event()
+    t = _tls_au_compte_gouttes(stop, ecouteur, 0.0)
+    debut = time.monotonic()
+    try:
+        with pytest.raises(tr.EngineDelai):
+            tr.default_transport(f"https://127.0.0.1:{port}/v1", {}, b"{}", DELAI)
+        duree = time.monotonic() - debut
+        assert duree < DELAI + 0.25, f"{duree:.2f} s pour un délai total de {DELAI} s"  # avant : 0,4 s + 0,5 s
+    finally:
+        stop.set()
+        t.join(5)
+        ecouteur.close()
+
+
+def _lire_requete(conn: socket.socket) -> None:
+    """La requête ENTIÈRE : fermer sur des octets non lus envoie un RST, qui sous Windows efface la réponse reçue."""
+    lu = b""
+    while b"\r\n\r\n" not in lu or len(lu.split(b"\r\n\r\n", 1)[1]) < 2:  # le corps envoyé ici : ``{}``
+        bloc = conn.recv(65536)
+        if not bloc:
+            return
+        lu += bloc
 
 
 def test_une_file_d_ecoute_pleine_borne_la_connexion_tcp_a_l_echeance() -> None:
@@ -226,7 +266,7 @@ def test_une_reponse_rapide_passe_telle_quelle() -> None:
     def repondre() -> None:
         conn, _ = s.accept()
         with conn:
-            conn.recv(65536)
+            _lire_requete(conn)
             conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
 
     t = threading.Thread(target=repondre, daemon=True)
@@ -248,11 +288,11 @@ def test_une_redirection_n_est_pas_suivie_et_le_corps_est_borne() -> None:
     def repondre() -> None:
         conn, _ = s.accept()
         with conn:
-            conn.recv(65536)
+            _lire_requete(conn)
             conn.sendall(b"HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:1/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
         conn, _ = s.accept()
         with conn:
-            conn.recv(65536)
+            _lire_requete(conn)
             conn.settimeout(3)
             try:
                 conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(gros) + gros)
@@ -278,5 +318,5 @@ def test_un_port_ferme_est_une_erreur_reseau_sans_citer_l_adresse() -> None:
     port = s.getsockname()[1]
     s.close()
     with pytest.raises(tr.EngineReseau) as info:
-        tr.default_transport(f"http://127.0.0.1:{port}/", {}, b"{}", 1.0)
+        tr.default_transport(f"http://127.0.0.1:{port}/", {}, b"{}", 10.0)  # Windows met ~2 s à dire « refusé »
     assert str(port) not in str(info.value) and info.value.__context__ is None and info.value.__cause__ is None
