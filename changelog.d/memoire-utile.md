@@ -1,0 +1,3 @@
+- fix(memory): la recherche en mémoire n'indexe plus le journal des tâches (événements, packs de preuve, verdicts) ; `grimoire memory vector sync-tasks` retire les copies déjà écrites et dit combien
+- feat(memory): `grimoire memory remember "texte"` suffit, comme dans le README ; le fait est retrouvé par `recall`, le cockpit et le rappel de tâche
+- feat(memory): à l'écriture d'un fait, le souvenir proche déjà là est nommé, avec la commande qui le remplace (CLI et outil MCP `grimoire_memory_store`)

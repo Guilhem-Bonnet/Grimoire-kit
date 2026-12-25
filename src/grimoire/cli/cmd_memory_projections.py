@@ -38,6 +38,9 @@ from grimoire.cli.cmd_memory import (
 
 __all__ = ["graph_app", "vector_app"]
 
+# Acceptée et sans effet : les preuves ne sont plus indexées, de vieux scripts la passent encore.
+_vector_evidence_opt = typer.Option(Path(), "--evidence", hidden=True)
+
 
 def _print_vector_stats(stats: dict[str, Any]) -> None:
     console.print(f"  Vector entries : {stats.get('vector_entries', stats.get('expected', 0))}")
@@ -45,6 +48,8 @@ def _print_vector_stats(stats: dict[str, Any]) -> None:
         console.print(f"  Upserted       : {stats['upserted']}")
     if "skipped" in stats:
         console.print(f"  Skipped        : {stats['skipped']}")
+    if stats.get("removed"):
+        console.print(f"  Removed        : {stats['removed']} (old copies of the task journal)")
     if "code_files" in stats:
         console.print(f"  Code files     : {stats['code_files']}")
     if "code_symbols" in stats:
@@ -397,7 +402,7 @@ def memory_vector_sync_tasks(
             code_paths=_parse_paths(paths),
             code_exclude=_parse_exclude(exclude),
         )
-    stats = sync_task_vector_projection(mgr, ledger=ledger, evidence=evidence)
+    stats = sync_task_vector_projection(mgr, ledger=ledger)
     result = {"vector": stats, "graph": graph_stats}
 
     fmt = _get_fmt(ctx)
@@ -417,10 +422,9 @@ def memory_vector_verify(
     exclude: str = _graph_exclude_opt,
     granularity: str = _vector_granularity_opt,
     ledger_root: Path = _graph_ledger_opt,
-    evidence_root: Path = _graph_evidence_opt,
+    _evidence: Path = _vector_evidence_opt,
 ) -> None:
     """Verify code/task vector projections exist and match current content hashes."""
-    from grimoire.evidence.service import EvidenceService
     from grimoire.memory.projections import (
         build_code_vector_entries,
         build_task_vector_entries,
@@ -430,7 +434,6 @@ def memory_vector_verify(
 
     mgr, _, root = _load_manager_context()
     ledger_path = ledger_root if ledger_root.is_absolute() else root / ledger_root
-    evidence_path = evidence_root if evidence_root.is_absolute() else root / evidence_root
     expected = [
         *build_code_vector_entries(
             root,
@@ -438,7 +441,7 @@ def memory_vector_verify(
             exclude=_parse_exclude(exclude),
             granularity=_parse_granularity(granularity),
         ),
-        *build_task_vector_entries(MissionLedger(ledger_path), evidence=EvidenceService(evidence_path)),
+        *build_task_vector_entries(MissionLedger(ledger_path)),
     ]
     stats = vector_projection_verify(mgr, expected)
 

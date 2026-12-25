@@ -127,6 +127,11 @@ def _extract_keywords(text: str) -> set[str]:
     return {w for w in words if w not in _STOPWORDS}
 
 
+def shared_keywords(text_a: str, text_b: str) -> set[str]:
+    """Significant keywords both texts use."""
+    return _extract_keywords(text_a) & _extract_keywords(text_b)
+
+
 def similarity(text_a: str, text_b: str) -> float:
     """Jaccard similarity on extracted keywords."""
     ka = _extract_keywords(text_a)

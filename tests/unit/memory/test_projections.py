@@ -207,24 +207,17 @@ def test_sync_task_memory_projection_links_task_and_evidence_to_code(tmp_path: P
 def test_build_and_sync_task_vector_projection(tmp_path: Path) -> None:
     ledger = MissionLedger(tmp_path / "ledger")
     mission = ledger.create_mission("Target", origin="user")
-    task = ledger.create_task(mission.id, "Sync tasks", acceptance=("projection written",))
-    evidence = EvidenceService(tmp_path / "evidence")
-    item = EvidenceItem.from_text("ev-1", EvidenceKind.TEST, "projection written", summary="projection written")
-    pack = evidence.create_pack(task.id, EvidenceProfile.LIGHT, [item], acceptance=task.acceptance)
-    evidence.verify(pack, acceptance=task.acceptance)
+    ledger.create_task(mission.id, "Sync tasks", acceptance=("projection written",))
     manager = MemoryManager.from_backend(LocalMemoryBackend(tmp_path / "memory.json"))
 
-    expected = build_task_vector_entries(ledger, evidence=evidence)
-    stats = sync_task_vector_projection(manager, ledger=ledger, evidence=evidence)
+    expected = build_task_vector_entries(ledger)
+    stats = sync_task_vector_projection(manager, ledger=ledger)
     verify = vector_projection_verify(manager, expected, groups={"task_memory"})
 
-    assert stats == {"vector_entries": 6, "upserted": 6, "skipped": 0}
+    assert stats == {"vector_entries": 2, "upserted": 2, "skipped": 0, "removed": 0}
     assert {entry["metadata"]["projection_kind"] for entry in expected} == {
         "mission",
         "task",
-        "ledger_event",
-        "evidence_pack",
-        "verdict",
     }
     assert verify["ok"] is True
 

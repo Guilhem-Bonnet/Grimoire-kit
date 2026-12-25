@@ -378,6 +378,7 @@ def grimoire_memory_store(text: str, user_id: str = "", project_path: str = ".",
     The write crosses the memory trust boundary first: content schema, size
     ceiling, refusal of instruction-shaped text, and redaction when the project
     policy requires it. A refusal comes back named, never as a silent success.
+    ``similar`` in the reply names close memories: supersede one if replaced.
 
     Args:
         text: The text to remember.
@@ -388,6 +389,7 @@ def grimoire_memory_store(text: str, user_id: str = "", project_path: str = ".",
             entry is free text and is never reported up to date.
     """
     from grimoire.memory.manager import MemoryManager
+    from grimoire.memory.supersession import similar_payload
     from grimoire.memory.validation import MemoryWriteRefusedError
 
     target = Path(project_path).resolve()
@@ -398,7 +400,7 @@ def grimoire_memory_store(text: str, user_id: str = "", project_path: str = ".",
         entry = mgr.store(
             text, user_id=user_id, emitter="mcp", metadata={"source_uri": source} if source else None,
         )
-        return json.dumps(entry.to_dict(), indent=2, ensure_ascii=False)
+        return json.dumps({**entry.to_dict(), **similar_payload(mgr, entry)}, indent=2, ensure_ascii=False)
     except MemoryWriteRefusedError as exc:
         return _tool_error(exc.to_dict())
     except GrimoireError as exc:
