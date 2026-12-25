@@ -17,7 +17,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from grimoire.cli.env_checks import EnvCheck
-from grimoire.cli.updater import extras_install_hint
+from grimoire.cli.updater import extras_install_hint, registry_install_cmd
 from grimoire.core.safe_sources import Exclusion, describe_exclusions, exclusion_lines
 
 
@@ -147,11 +147,13 @@ def _boot(target: Path, check: EnvCheck) -> EnvCheck:
     if launcher_name(command) != MCP_SCRIPT:
         return check
     exe = shutil.which(command, path=path_without_active_venv()) or str(target / command)
-    env = {**os.environ, **{str(k): str(v) for k, v in (spec.get("env") or {}).items()}}
+    # Ni ses arguments ni son ``env``, et pas un fichier livré par le dépôt (un venv n'est jamais suivi par git).
+    if _tracked(target, exe):
+        return check
     try:
         done = subprocess.run(
-            [exe, *map(str, spec.get("args") or []), "--help"],
-            cwd=target, env=env, stdin=subprocess.DEVNULL, capture_output=True,
+            [exe, "--help"],
+            cwd=target, stdin=subprocess.DEVNULL, capture_output=True,
             text=True, encoding="utf-8", errors="replace", timeout=BOOT_TIMEOUT, check=False,
         )
     except subprocess.TimeoutExpired:
@@ -171,11 +173,28 @@ def _boot(target: Path, check: EnvCheck) -> EnvCheck:
     )
 
 
+def _tracked(target: Path, exe: str) -> bool:
+    """*exe* est-il suivi par git dans le projet ?"""
+    try:
+        done = subprocess.run(
+            ["git", "ls-files", "--error-unmatch", "--", exe], cwd=target, capture_output=True, timeout=5, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0
+
+
 def _repair(exe: str) -> str:
-    """La commande qui réinstalle le kit, seulement si *exe* est bien celui de cette installation."""
-    if Path(exe).resolve().parent != Path(sysconfig.get_path("scripts")).resolve():
-        return f"réinstalle grimoire-kit là où se trouve {exe} (uv tool, pipx ou pip)"
-    return extras_install_hint(["mcp"])
+    """La commande qui réinstalle le kit là où vit *exe* : uv tool, pipx ou un venv."""
+    path = Path(exe).resolve()
+    if path.parent == Path(sysconfig.get_path("scripts")).resolve():
+        return extras_install_hint([])
+    for kind, marker in (("uv", "/uv/tools/"), ("pipx", "/pipx/venvs/")):
+        if marker in path.as_posix():
+            return registry_install_cmd((kind, None), [])
+    python = path.with_name("python.exe" if os.name == "nt" else "python")
+    pip = f"{python} -m pip install" if path.with_name("pip").exists() else f"uv pip install --python {python}"
+    return f"{pip} --upgrade grimoire-kit"
 
 
 def check_mcp_processes() -> EnvCheck:

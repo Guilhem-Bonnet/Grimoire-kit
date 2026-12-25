@@ -630,7 +630,7 @@ def doctor(
             results.append(drift_entry)
             if fmt != "json":
                 tag = "[yellow]WARN[/yellow]" if level == "warn" else "[dim]○[/dim]"
-                console.print(f"  {tag}  {detail}")
+                console.print(f"  {tag}  {escape(detail)}")
 
     with _timed_phase("policy_budget_guard"):  # 4sexies. Design guard (#463), see that module's docstring.
         from grimoire.core.policy_budget_guard_check import apply_policy_budget_guard_check
@@ -681,7 +681,7 @@ def doctor(
                         )
                         results.append({"name": f"host_missing_{alias}", "passed": True, "detail": detail, "level": "warn"})
                         if fmt != "json":
-                            console.print(f"  [yellow]WARN[/yellow]  {detail}")
+                            console.print(f"  [yellow]WARN[/yellow]  {escape(detail)}")
                 elif owned:
                     rels = [p.resolve().relative_to(target.resolve()).as_posix() for p in owned]
                     detail = (
@@ -690,7 +690,7 @@ def doctor(
                     )
                     results.append({"name": f"host_orphan_{alias}", "passed": True, "detail": detail, "level": "info"})
                     if fmt != "json":
-                        console.print(f"  [dim]○[/dim]  {detail}")
+                        console.print(f"  [dim]○[/dim]  {escape(detail)}")
 
     # 5ter. Contrôles mémoire de `doctor` (#619 pile non démarrée, #1059 index
     # natif de chromadb fatal). Le détail vit hors de ce fichier, sous cliquet
@@ -777,11 +777,11 @@ def doctor(
             results.append(freshness_entry)
             if fmt != "json":
                 if level == "warn":
-                    console.print(f"  [yellow]WARN[/yellow]  {detail}")
+                    console.print(f"  [yellow]WARN[/yellow]  {escape(detail)}")
                 elif level == "info":
-                    console.print(f"  [dim]○[/dim]  {detail}")
+                    console.print(f"  [dim]○[/dim]  {escape(detail)}")
                 else:
-                    console.print(f"  [green]OK[/green]  {detail}")
+                    console.print(f"  [green]OK[/green]  {escape(detail)}")
 
     # 8. Python version
     _record("python", passed=True, detail=f"Python {sys.version.split()[0]}")

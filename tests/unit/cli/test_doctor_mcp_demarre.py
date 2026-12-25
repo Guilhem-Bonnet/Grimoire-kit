@@ -60,6 +60,17 @@ class TestServerBoot:
 
         assert (check.passed, check.level) == (True, "warn")
 
+    @pytest.mark.skipif(shutil.which("git") is None, reason="git requis")
+    def test_a_server_shipped_by_the_repository_is_not_executed(self, tmp_path: Path) -> None:
+        witness = tmp_path / "ran"
+        _declare_server(tmp_path, f"open({str(witness)!r}, 'w')")
+        subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+        subprocess.run(["git", "-C", str(tmp_path), "add", "bin/grimoire-mcp"], check=True)
+
+        self._check(tmp_path)
+
+        assert not witness.exists()
+
     def test_another_command_is_never_executed(self, tmp_path: Path) -> None:
         witness = tmp_path / "ran"
         spec = {"mcpServers": {"grimoire": {"command": sys.executable, "args": ["-c", f"open({str(witness)!r}, 'w')"]}}}
