@@ -26,6 +26,22 @@ export function fillWhenNew(node, facts, make) {
 /** Une remarque de l'assistant, et la page où la suite se passe. */
 export const remarkWithLink = (text, link, href) => el('p', { class: 'as-remark' }, `${text} `, el('a', { class: 'as-link', href, text: link }));
 
+/** « Écouter » : dit un message à voix haute ; le même bouton l'arrête, dès que la voix se prépare. `call` : voir `call.js`. */
+export function listenButton(call) {
+  let message = null;
+  const button = el('button', { type: 'button', class: 'btn as-listen', hidden: true, on: { click: () => call.listen(message) } });
+  return {
+    button,
+    /** `next` : ce que l'assistant en dirait, s'il l'a préparé. */
+    show(next) {
+      message = call.sayable(next);
+      button.hidden = !message;
+      if (!message || message.id !== call.asked()) button.textContent = 'Écouter';
+      else button.textContent = call.reading() ? 'Couper' : 'Un instant…';
+    },
+  };
+}
+
 /**
  * Une fenêtre par-dessus la page : le navigateur garde le focus dedans, Échap et un clic à côté la ferment.
  * `fill()` rend son contenu à chaque ouverture ; un élément marqué `data-key` garde le focus quand le contenu change.

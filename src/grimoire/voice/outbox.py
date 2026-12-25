@@ -106,7 +106,7 @@ def interview_instruction(chantier: str) -> str:
     return (
         f" Un entretien de cadrage est en cours : dans la balise, pose UNE seule question, courte "
         f"(~{QUESTION_MAX_S:g} s), formulée pour être entendue (ni liste, ni code, ni chemin), qui se termine "
-        f"par un point d'interrogation ; elle s'affichera comme question en tête de la boîte vocale. "
+        f"par un point d'interrogation ; elle s'affichera comme question sur la page « Assistant ». "
         f"Quand la personne répond, sa réponse est une transcription : elle peut se tromper sur les noms propres "
         f"et les nombres. Reformule la réponse entendue, puis consigne-la comme une réponse écrite : "
         f'`grimoire cadrage interview{flag} answer <angle> "<réponse>"`. Si l\'entretien est fini, ne pose '

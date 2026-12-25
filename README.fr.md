@@ -33,12 +33,13 @@ Tous les autres réglages sont dans le [manuel](https://guilhem-bonnet.github.io
 
 ### Le tableau de bord
 
-Une page web locale qui réunit les projets Grimoire de ta machine et leurs tâches. Lancée
-depuis un projet, elle l'ajoute et s'ouvre dessus ; elle ne lance pas de session, cela reste
-dans ton éditeur.
+Une page locale qui s'ouvre sur l'assistant : dis ce que tu veux, par écrit ou à voix haute, et le
+Claude Code déjà présent sur ta machine te répond. Au même endroit, tes projets, leurs tâches et ce
+que les agents dépensent, avec une limite par jour à fixer et un bouton qui arrête les lancements
+automatiques.
 
 ```bash
-grimoire cockpit start    # démarre en arrière-plan et ouvre le navigateur
+grimoire start    # depuis ton projet ; `grimoire cockpit stop` ferme le tableau de bord
 ```
 
 ### Les tâches

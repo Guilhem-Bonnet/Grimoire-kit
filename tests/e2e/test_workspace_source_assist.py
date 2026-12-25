@@ -139,7 +139,7 @@ def served_assist(
     root.mkdir(parents=True)
     subprocess.run(["git", "init", "-q"], cwd=str(root), check=False, capture_output=True)
     subprocess.run(
-        [sys.executable, "-m", "grimoire", "init", ".", "-y", "--name", "projet-assist"],
+        [sys.executable, "-m", "grimoire", "init", ".", "-y", "--name", "projet-assist", "--backend", "local"],
         cwd=str(root), check=False, capture_output=True, timeout=180,
     )
     if not (root / "_grimoire" / "kit").is_dir():

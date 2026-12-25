@@ -67,8 +67,9 @@ DEFAULT_TOKEN_BUDGET = 400
 MAX_HIT_CHARS = 280
 
 #: Types typés (voir ``grimoire.memory.manager.MEMORY_TYPES``) que le rappel
-#: interroge — les deux seuls que :func:`consolidate_task_memory` écrit.
-_RECALL_MEMORY_TYPES: tuple[str, ...] = ("decisions", "failures")
+#: interroge : les deux que :func:`consolidate_task_memory` écrit, puis
+#: ``shared-context``, le type d'un ``memory remember "texte"`` sans option.
+_RECALL_MEMORY_TYPES: tuple[str, ...] = ("decisions", "failures", "shared-context")
 
 _STOPWORDS = frozenset({
     "the", "and", "for", "with", "from", "this", "that", "into", "your",

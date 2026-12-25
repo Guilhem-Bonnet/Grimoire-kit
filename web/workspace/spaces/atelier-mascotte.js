@@ -1,8 +1,8 @@
 // Atelier de spec : la mascotte incarne l'assistant du cadrage (épique #1197, assistant #1409, mascotte #1408).
 //
-// C'est le MÊME composant que celle du chat (`mascotte.js` pour le rendu, `mascotte_logic.js` pour les états) : ici
-// seul le branchement change. Ce module n'est chargé que si la fonction en test « Mascotte » est allumée
-// (`atelier-assistant.js` lit le drapeau), jamais autrement. Il ne dépend pas du vocal.
+// Le rendu est dans `mascotte.js`, les états dans `mascotte_logic.js` : ici, seulement le branchement. Ce module
+// n'est chargé que si la fonction en test « Mascotte » est allumée (`atelier-assistant.js` lit le drapeau), jamais
+// autrement. Il ne dépend pas du vocal.
 //
 // Les états viennent de ce que l'assistant dit réellement (`GET atelier/chantiers/<slug>/entretien`, relu par la
 // barre) et des suggestions en attente du document : repos, réfléchit (requête à l'agent en cours), question ou
@@ -10,7 +10,7 @@
 // plan sur ce qui attend : la question, la permission, ou la première suggestion.
 //
 // Voix : seulement si le vocal est actif (`voice/config` : disponible et en mode voix), un bouton lit la question de
-// l'assistant avec la synthèse déjà employée par la boîte vocale du chat (`speakText`, le moteur du navigateur) :
+// l'assistant avec la synthèse déjà employée par la page « Assistant » (`speakText`, le moteur du navigateur) :
 // aucune route nouvelle, aucun son envoyé. Sans vocal, rien de vocal n'apparaît.
 
 import { createMascotte } from '../mascotte.js';
@@ -146,7 +146,7 @@ export function createAtelierMascotte(ctx, hooks) {
     conversation.sync();
   }
 
-  // Le long message « Vocal indisponible : … » du mode conversation (partagé avec le chat) devient, ici, une ligne :
+  // Le long message « Vocal indisponible : … » du mode conversation devient, ici, une ligne :
   // le message reste dans la page (il décrit le bouton) mais ne se déplie que sur « Pourquoi ? ».
   function shortenNote(conv) {
     const note = conv.querySelector('.conv-note');

@@ -109,3 +109,95 @@ test('la saisie garde le jeton du serveur avec la dictée et le perd avec elle',
   again.voice.commitDictation();
   assert.deepEqual(again.voice.dictationTokens(again.input.value), []);
 });
+
+/**
+ * Une saisie dont le micro ne s'ouvre qu'à `allow()`, ou se refuse à `refuse(error)`. `mic.asked` compte les demandes,
+ * `mic.tracks` ce qui a été ouvert, `hear(level)` fait entendre un son, `sizes` ce qui est parti à la transcription.
+ */
+async function prompted() {
+  const mic = { asked: 0, tracks: [] };
+  const sizes = [];
+  const notes = [];
+  let node;
+  const answer = {};
+  const answered = new Promise((resolve, reject) => { answer.allow = resolve; answer.refuse = reject; });
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { mediaDevices: { async getUserMedia() {
+      mic.asked += 1;
+      await answered;
+      const track = { open: true, stop() { this.open = false; } };
+      mic.tracks.push(track);
+      return { getTracks: () => [track] };
+    } } },
+  });
+  globalThis.window = { AudioContext: function AudioContext() {
+    return {
+      sampleRate: 16000, close: async () => {},
+      createMediaStreamSource: () => ({ connect() {}, disconnect() {} }),
+      createScriptProcessor: () => { node = { connect() {}, disconnect() {} }; return node; },
+    };
+  } };
+  const api = {
+    voiceConfig: async () => ({ available: true, mode: 'voice', max_seconds: 5 }),
+    async voiceTranscribe(audio) { sizes.push(atob(audio).length); return { text: 'bonjour' }; },
+  };
+  const voice = createVoiceInput({ api, input: element(), slot: element(), note: (text) => notes.push(text), setStatus() {} });
+  await voice.refresh();
+  const hear = (level) => node.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(1600).fill(level) } });
+  return { voice, mic, sizes, notes, hear, ...answer };
+}
+
+test('couper pendant que le navigateur demande l’accès : le micro accordé ensuite se referme aussitôt', async () => {
+  const { voice, mic, allow } = await prompted();
+  const opening = voice.start();
+  voice.abort();
+  allow();
+  assert.equal(await opening, null, 'ni ouvert, ni refusé : coupé entre-temps');
+  assert.equal(voice.isRecording(), false);
+  assert.deepEqual(mic.tracks.map((track) => track.open), [false]);
+});
+
+test('deux gestes pendant l’invite n’ouvrent qu’un micro', async () => {
+  const { voice, mic, allow } = await prompted();
+  const both = [voice.start({ keep: false }), voice.start()];
+  allow();
+  assert.deepEqual(await Promise.all(both), [true, true]);
+  assert.equal(mic.asked, 1);
+  voice.abort();
+  assert.deepEqual(mic.tracks.map((track) => track.open), [false]);
+});
+
+test('un micro refusé se dit, et se redemande au geste suivant', async () => {
+  const { voice, mic, notes, refuse } = await prompted();
+  const opening = voice.start();
+  refuse(new Error('Permission denied'));
+  assert.equal(await opening, false);
+  assert.deepEqual(notes, ['Micro refusé ou absent : Permission denied']);
+  await voice.start();
+  assert.equal(mic.asked, 2);
+});
+
+test('entendre sans garder : seul ce qui suit le vrai départ part à la transcription', async () => {
+  const { voice, sizes, allow, hear } = await prompted();
+  allow();
+  await voice.start({ keep: false });
+  hear(0.5);
+  hear(0.5);
+  assert.equal(voice.isRecording(), true, 'le micro est ouvert, et ça se voit');
+  await voice.start();
+  hear(0.5);
+  await voice.stop();
+  assert.deepEqual(sizes, [44 + 1600 * 2], 'un seul des trois sons');
+});
+
+test('pourquoi on ne peut pas parler : la raison du serveur, ou ce qui a empêché de la lire', async () => {
+  const reason = async (voiceConfig) => {
+    const voice = createVoiceInput({ api: { voiceConfig }, input: element(), slot: element(), note() {}, setStatus() {} });
+    await voice.refresh();
+    return voice.unavailableReason();
+  };
+  assert.equal(await reason(async () => ({ available: false, reason: 'le mode vocal est éteint' })), 'le mode vocal est éteint');
+  assert.equal(await reason(async () => { throw new Error('ouvrez un projet'); }), 'ouvrez un projet');
+  assert.equal(await reason(async () => ({ available: true, mode: 'voice' })), '');
+});

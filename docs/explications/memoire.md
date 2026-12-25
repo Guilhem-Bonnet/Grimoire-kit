@@ -327,7 +327,12 @@ et ordre de classement identique.
 La dimension n'est jamais devinée depuis une table de correspondance : elle est
 lue sur un vecteur sonde au chargement, donc juste pour n'importe quel modèle.
 Si une collection Qdrant existante a une autre largeur que le modèle courant,
-le backend refuse de démarrer au lieu d'écrire des vecteurs incohérents.
+la recherche et l'écriture refusent au lieu de mêler des vecteurs incohérents.
+
+Le modèle se charge à la première recherche ou au premier souvenir écrit : lire,
+compter et afficher la mémoire s'en passent. S'il ne se charge pas, les souvenirs
+restent lisibles ; la recherche, l'écriture et `grimoire memory status` en disent
+la raison.
 
 Clés de `project-context.yaml` :
 
@@ -470,6 +475,11 @@ déclassent, rien n'est supprimé. Une décision remplacée
 `grimoire_memory_supersede`) n'est plus servie mais reste lisible avec
 `--include-superseded`. Pour qu'un fait écrit à la main porte une source :
 `grimoire memory remember … --source task:T-42` (ou un chemin de fichier).
+
+Un nouveau fait ne remplace rien de lui-même. À l'écriture (`memory remember` et
+l'outil MCP `grimoire_memory_store`), au plus deux souvenirs proches sont nommés
+(clé `similar`) — au moins trois mots utiles communs et un tiers des mots utiles.
+À vous de dire s'il les remplace ou les complète.
 
 ### Corriger la mémoire sans la perdre
 
@@ -736,7 +746,7 @@ Les couches `code_graph` et `task_memory` utilisent des producteurs explicites :
 - `grimoire memory graph sync-tasks` projette missions, tâches, événements, incidents, evidence packs et verdicts depuis `MissionLedger` et `EvidenceService`.
 - `grimoire memory graph verify` compare les sources locales avec les compteurs Neo4j et sert de gate pour les agents.
 - `grimoire memory vector sync-code` écrit un chunk Weaviate déterministe par fichier Python, avec hash de contenu et lien `MEMORY_FOR` vers le `CodeNode` module correspondant.
-- `grimoire memory vector sync-tasks` écrit les documents sémantiques déterministes pour missions, tâches, événements, incidents, evidence packs et verdicts.
+- `grimoire memory vector sync-tasks` écrit les documents sémantiques déterministes pour missions, tâches et incidents — ce qui se cherche. Les événements, evidence packs et verdicts restent dans le graphe. Les copies de ces trois genres écrites par les versions précédentes sont supprimées du store et le nombre est dit (`removed`) ; un souvenir, une tâche, une fiche de code ou de documentation n'est jamais touché. Avec Neo4j, chaque copie supprimée laisse une pierre tombale vide, que `grimoire memory graph purge-orphans --apply` retire.
 - `grimoire memory vector verify` compare les projections attendues avec Weaviate via les hashes `content_hash`.
 - `grimoire memory gate` orchestre le contrôle Memory OS complet : migration Weaviate/Neo4j, sync optionnel du graphe, vérification des projections vectorielles, puis vérification Neo4j. Utilise `--soft` pour les hooks shadow.
 

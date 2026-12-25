@@ -258,7 +258,7 @@
 .at-cm-orphans p { margin: 0; }
 /* Lot 5 : la barre de l'assistant (sticky, toujours au même endroit) et « Challenger ce bloc ». */
 .at-asst-main { display: flex; flex-direction: column; gap: var(--sp-2); flex: 1; min-width: 0; }
-/* La mascotte de l'assistant (fonction en test) : le même slime d'encre que celui du chat, posé à côté de la barre. */
+/* La mascotte de l'assistant (fonction en test) : le slime d'encre, posé à côté de la barre. */
 /* Une vignette de 40 px, la légende à côté : la mascotte ne prend plus la place du contenu. */
 .at-mascotte { display: flex; flex-flow: row wrap; align-items: center; gap: var(--sp-1) var(--sp-2); flex: none; max-width: 100%; }
 .at-mascotte-btn { position: relative; display: block; flex: none; padding: 0; border: 1px solid var(--line); border-radius: var(--r); background: none; cursor: pointer; }
@@ -319,7 +319,6 @@
 .at-ch-menu { position: absolute; top: 26px; right: 0; width: max-content; max-width: 420px; flex-wrap: wrap; display: flex; gap: var(--sp-1); padding: var(--sp-2); background: var(--overlay, var(--card)); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
 .at-ch-menu[hidden] { display: none; }
 @media (hover: none) { .at-ch-add { opacity: 1; } }
-.chat-chantier { margin-top: var(--sp-1, 4px); font-size: 12px; color: var(--ink2); }
 @container canvas (max-width: 900px) {
   .at-sheet.has-cm .at-cmrow { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
   .at-cm-margin { padding-left: var(--sp-4); }

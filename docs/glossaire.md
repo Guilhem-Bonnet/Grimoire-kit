@@ -78,7 +78,7 @@ Documentation : [reference/cli/index.md](/reference/cli/index.md)
 
 ## Orchestrateur {: #orchestrateur }
 
-L'agent de l'hôte (Claude Code d'abord), lancé dans le dossier du projet : le chat du dock lui relaie un tour humain, et c'est lui qui agit, avec ses permissions.
+L'agent de l'hôte (Claude Code d'abord), lancé dans le dossier du projet : la page « Assistant » lui relaie un tour humain, et c'est lui qui agit, avec ses permissions.
 
 Termes liés : [Dock](#dock)
 

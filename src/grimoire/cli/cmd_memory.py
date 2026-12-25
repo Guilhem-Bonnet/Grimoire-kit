@@ -376,11 +376,9 @@ def memory_gate(
 
     if not skip_vectors:
         ledger_path = ledger_root if ledger_root.is_absolute() else root / ledger_root
-        evidence_path = evidence_root if evidence_root.is_absolute() else root / evidence_root
         try:
             mgr, _, _ = _load_manager_context()
             ledger = MissionLedger(ledger_path)
-            evidence = EvidenceService(evidence_path)
             expected_entries = [
                 *build_code_vector_entries(
                     root,
@@ -388,7 +386,7 @@ def memory_gate(
                     exclude=_parse_exclude(exclude),
                     granularity=_parse_granularity(granularity),
                 ),
-                *build_task_vector_entries(ledger, evidence=evidence),
+                *build_task_vector_entries(ledger),
             ]
             if sync_vectors:
                 report["vector_sync"] = {
@@ -399,7 +397,7 @@ def memory_gate(
                         exclude=_parse_exclude(exclude),
                         granularity=_parse_granularity(granularity),
                     ),
-                    "tasks": sync_task_vector_projection(mgr, ledger=ledger, evidence=evidence),
+                    "tasks": sync_task_vector_projection(mgr, ledger=ledger),
                 }
             report["vector_verify"] = vector_projection_verify(mgr, expected_entries)
             for issue in report["vector_verify"].get("issues", []):
@@ -849,17 +847,20 @@ def memory_bench(
 def memory_remember(
     ctx: typer.Context,
     text: str = typer.Argument(..., help="Text to remember."),
-    type_: str = typer.Option(..., "--type", "-t", help="Memory type: shared-context | decisions | agent-learnings | failures | stories."),
-    agent: str = typer.Option(..., "--agent", "-a", help="Emitting agent tag."),
+    type_: str = typer.Option("shared-context", "--type", "-t", help="Memory type: shared-context | decisions | agent-learnings | failures | stories."),
+    agent: str = typer.Option("cli", "--agent", "-a", help="Emitting agent tag."),
     tags: str = typer.Option("", "--tags", help="Comma-separated tags."),
     source: str = typer.Option("", "--source", help="Where the fact comes from: a file path (path or path:line), task:<id>, session:<id>, commit:<sha>. Omitted: free text, never reported up to date."),
 ) -> None:
     """Typed idempotent memory write — same text + agent never duplicates.
 
+    The text alone is enough: ``--type shared-context --agent cli`` by default.
+
     SDK equivalent of the legacy `mem0-bridge.py remember` agent protocol
     (deterministic UUID5 on project + agent + text).
     """
     from grimoire.core.exceptions import GrimoireMemoryError
+    from grimoire.memory.supersession import similar_memories, similar_notice
 
     mgr = _load_manager()
     tag_tuple = tuple(t.strip() for t in tags.split(",") if t.strip())
@@ -869,10 +870,13 @@ def memory_remember(
         console.print(f"[red]{escape(str(exc))}[/red]")
         raise typer.Exit(1) from None
 
+    similar = similar_memories(mgr, entry)
     if _get_fmt(ctx) == "json":
-        typer.echo(json.dumps(_entry_payload(entry), indent=2, default=str))
+        typer.echo(json.dumps({**_entry_payload(entry), "similar": similar}, indent=2, default=str))
         return
     console.print(f"[green]OK[/green] remembered \\[{type_}] as {entry.id[:12]}… (agent: {agent})")
+    for line in similar_notice(similar, entry.id):
+        console.print(line, markup=False, highlight=False, soft_wrap=True)
 
 
 @memory_app.command("recall")

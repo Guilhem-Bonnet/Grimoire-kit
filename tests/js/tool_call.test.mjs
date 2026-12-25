@@ -71,15 +71,15 @@ test('des paramètres absents ou d’une forme inattendue ne cassent rien', () =
 
 test('une seule réponse par décision, et toujours de quoi refuser', () => {
   const answers = answersTo([
-    { option_id: 'a', name: 'Une fois', kind: 'allow_once' }, { option_id: 'b', name: 'Une fois, vraiment', kind: 'allow_once' },
+    { option_id: 'a', name: 'Toujours ici', kind: 'allow_always' }, { option_id: 'b', name: 'Toujours partout', kind: 'allow_always' },
     { option_id: 'c', name: 'Mystère', kind: 'inconnue' },
   ]);
-  assert.deepEqual(answers, [{ decision: 'allow_once', name: 'Une fois' }, { decision: 'reject', name: 'Refuser' }]);
+  assert.deepEqual(answers, [{ decision: 'allow_always', name: 'Toujours ici' }, { decision: 'reject', name: 'Refuser' }]);
 });
 
 test('en mots simples, une réponse ne dépend pas de la langue de l’agent, et un accord durable garde son étendue', () => {
   const english = [{ name: 'Allow once', kind: 'allow_once' }, { name: 'Always allow git', kind: 'allow_always' }, { name: 'Reject', kind: 'reject_once' }];
-  assert.deepEqual(answersTo(english, { plain: true }).map(({ name }) => name), ['Autoriser une fois', 'Toujours autoriser (« Always allow git »)', 'Refuser']);
+  assert.deepEqual(answersTo(english).map(({ name }) => name), ['Autoriser une fois', 'Toujours autoriser (« Always allow git »)', 'Refuser']);
   const trust = [{ name: 'Oui, j’ai confiance', kind: 'allow_always' }, { name: 'Non, réponds sans ces réglages', kind: 'reject_once' }];
-  assert.deepEqual(answersTo(trust, { plain: true }).map(({ name }) => name), ['Oui, j’ai confiance', 'Non, réponds sans ces réglages']);
+  assert.deepEqual(answersTo(trust).map(({ name }) => name), ['Oui, j’ai confiance', 'Non, réponds sans ces réglages']);
 });

@@ -24,11 +24,16 @@ vector, so it is right by construction for any model.
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import os
-from collections.abc import Iterator
+import threading
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
+
+from grimoire.core.exceptions import GrimoireMemoryError
 
 #: Model used when the project declares none.
 DEFAULT_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
@@ -38,8 +43,14 @@ _PROBE = "grimoire embedding probe"
 #: Hub switches honoured by both engines when offline mode is requested.
 _OFFLINE_ENV = ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "HF_DATASETS_OFFLINE")
 
+_NO_ENGINE = (
+    "No embedding engine installed.\n"
+    "  → pip install grimoire-kit[qdrant]  (fastembed, ~200 MB)\n"
+    "  → or use a backend that needs no model: memory.retrieval_mode: lexical"
+)
 
-class EmbeddingEngineError(RuntimeError):
+
+class EmbeddingEngineError(GrimoireMemoryError, RuntimeError):
     """No usable embedding engine, or the configured model cannot load."""
 
 
@@ -74,6 +85,62 @@ class Embedder:
     def encode(self, text: str) -> list[float]:
         vector: list[float] = self._encode(text)
         return vector
+
+
+class LazyEmbedder:
+    """Un :class:`Embedder` chargé au premier texte à encoder.
+
+    Compter, lister ou dessiner la mémoire ne demande aucun modèle : il prend près de 200 Mo et une seconde, et la
+    première fois il se télécharge. Un moteur absent ou un dossier de modèle disparu se disent dès la construction ;
+    des poids illisibles, au premier texte ou par :meth:`load`.
+    """
+
+    def __init__(
+        self,
+        build: Callable[..., Embedder],
+        model: str,
+        *,
+        cache_dir: str = "",
+        model_path: str = "",
+        offline: bool = False,
+    ) -> None:
+        _require_model_dir(model_path)
+        self._engine = _installed_engine()
+        self._build = partial(build, model, cache_dir=cache_dir, model_path=model_path, offline=offline)
+        self._lock = threading.Lock()
+        self._loaded: Embedder | None = None
+
+    @property
+    def engine(self) -> str:
+        """Le moteur chargé ou, avant le premier texte, celui qui servira."""
+        return self._loaded.engine if self._loaded is not None else self._engine
+
+    def load(self) -> Embedder:
+        with self._lock:
+            if self._loaded is None:
+                self._loaded = self._build()
+            return self._loaded
+
+    def encode(self, text: str) -> list[float]:
+        return self.load().encode(text)
+
+
+def _installed_engine() -> str:
+    """Le premier moteur installé, dans l'ordre de :func:`build_embedder`, sans l'importer."""
+    for engine, module in (("fastembed", "fastembed"), ("sentence-transformers", "sentence_transformers")):
+        try:
+            found = importlib.util.find_spec(module) is not None
+        except ValueError:  # déjà importé, sans ``__spec__``
+            found = True
+        if found:
+            return engine
+    raise EmbeddingEngineError(_NO_ENGINE)
+
+
+def _require_model_dir(model_path: str) -> None:
+    if model_path and not Path(model_path).expanduser().is_dir():
+        msg = f"Embedding model path does not exist: {model_path}"
+        raise EmbeddingEngineError(msg)
 
 
 def _build_fastembed(model: str, cache_dir: str, model_path: str) -> Any:
@@ -141,9 +208,7 @@ def build_embedder(
         Set the hub offline switches while loading.
     """
     model = model or DEFAULT_MODEL
-    if model_path and not Path(model_path).expanduser().is_dir():
-        msg = f"Embedding model path does not exist: {model_path}"
-        raise EmbeddingEngineError(msg)
+    _require_model_dir(model_path)
 
     with offline_env(offline):
         for engine, factory in (
@@ -165,9 +230,4 @@ def build_embedder(
                 raise EmbeddingEngineError(msg) from exc
             return Embedder(engine=engine, model_name=model, dim=len(vector), _encode=encode)
 
-    msg = (
-        "No embedding engine installed.\n"
-        "  → pip install grimoire-kit[qdrant]  (fastembed, ~200 MB)\n"
-        "  → or use a backend that needs no model: memory.retrieval_mode: lexical"
-    )
-    raise EmbeddingEngineError(msg)
+    raise EmbeddingEngineError(_NO_ENGINE)

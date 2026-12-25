@@ -1,12 +1,12 @@
-"""Mode conversation de la mascotte (chat d'un projet et Atelier), navigateur réel, micro et synthèse simulés.
+"""Mode conversation de l'Atelier, navigateur réel, micro et synthèse simulés.
 
-Un geste explicite ouvre le mode (bouton « Converser » ou Alt+Maj+V) ; ensuite écoute (la dictée existante) → texte dicté
-dans la saisie, JAMAIS envoyé tout seul (l'envoi reste un clic ou Entrée) → réponse lue → écoute. Arrêt immédiat (bouton,
-Échap, perte de focus, permission), sortie après un silence prolongé. Le micro n'est ouvert qu'après le geste.
+Un geste explicite ouvre le mode (bouton « Converser » ou Alt+Maj+V) ; ensuite la question est lue, puis écoute (la dictée
+existante) → texte dicté dans le champ de réponse, JAMAIS envoyé tout seul. L'appel de la page « Assistant » est éprouvé
+dans ``test_workspace_assistant_appel.py``, qui reprend d'ici le faux micro et la fausse synthèse.
 
 Le micro est un oscillateur dont le test règle le gain (la parole commence et finit à la demande), la synthèse du
-navigateur et les routes vocales sont simulées, le flux du chat reçoit les événements poussés par le test : aucun
-moteur, aucun modèle, aucun agent. ``GRIMOIRE_E2E_CAPTURES=<dossier>`` écrit les captures 1440x900 et 1024x768.
+navigateur et les routes vocales sont simulées : aucun moteur, aucun modèle, aucun agent.
+``GRIMOIRE_E2E_CAPTURES=<dossier>`` écrit les captures 1440x900 et 1024x768.
 """
 
 from __future__ import annotations
@@ -68,17 +68,6 @@ FAKE_SPEECH = """(() => {
     cancel() { window.__spoken.push('<cancel>'); },
   } });
 })()"""
-
-#: Capte l'écouteur du flux du chat : le test y pousse des événements, comme le ferait le serveur.
-CAPTURE_STREAM = """(() => {
-  const add = EventSource.prototype.addEventListener;
-  EventSource.prototype.addEventListener = function (type, fn, ...rest) {
-    if (type === 'chat') window.__chat = fn;
-    return add.call(this, type, fn, ...rest);
-  };
-  window.__push = (event) => window.__chat({ data: JSON.stringify(event) });
-})()"""
-
 
 def _wav_base64(seconds: float = 0.8, rate: int = 16000) -> str:
     out = io.BytesIO()
@@ -152,44 +141,6 @@ def _voice_routes(page: Page, voice: dict[str, object]) -> None:
     )
 
 
-def _open_chat(
-    browser: Browser,
-    url: str,
-    voice: dict[str, object] = VOICE_ON,
-    viewport: tuple[int, int] = (1440, 900),
-    reduced: bool = False,
-) -> tuple[Page, BrowserContext, list[str], list[str]]:
-    page, context, requests, errors = _page(browser, viewport, reduced)
-    for script in (FAKE_MIC, FAKE_SPEECH, CAPTURE_STREAM):
-        page.add_init_script(script)
-    _voice_routes(page, voice)
-    # Ce test parle à un faux fil : l'hôte du chat est un faux agent annoncé utilisable. Le poste de CI n'a aucun hôte
-    # réel, et sans lui le chat dit « aucun hôte utilisable » et ferme la saisie (comportement voulu, éprouvé ailleurs).
-    page.route(
-        "**/api/workspace/chat/hosts*",
-        lambda route: _json(route, {"chosen": "fake", "mode": "acp", "reason": "", "hosts": [{
-            "alias": "fake", "display_name": "Faux agent", "mode": "acp", "available": True, "reason": "",
-            "command": ["fake"], "preview": False, "note": "", "selected": True, "detected": True,
-        }]}),
-    )
-    page.route("**/api/workspace/chat/send*", lambda route: _json(route,{"ok": True, "accepted": True}))
-    body = (
-        "retry: 600000\n\n"
-        + f"id: 0\nevent: chat\ndata: {json.dumps({'seq': 0, 'type': 'hello', 'state': {'running': True, 'busy': False, 'seq': 0}})}\n\n"
-    )
-    page.route(
-        "**/api/workspace/chat/stream*",
-        lambda route: route.fulfill(status=200, headers={"Content-Type": "text/event-stream"}, body=body),
-    )
-    page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
-    page.wait_for_selector("body[data-ready='1']", timeout=READY_MS)
-    page.evaluate("() => window.GrimoireWorkspace.setAtelier(true)")
-    page.wait_for_function("() => document.documentElement.dataset.atelier === 'on'")
-    page.locator("[data-dock-tab='orchestrateur']").click()
-    page.wait_for_selector(".chat-input")
-    return page, context, requests, errors
-
-
 def _status(page: Page, text: str, timeout: int = READY_MS) -> None:
     page.wait_for_function(
         "([sel, t]) => (document.querySelector(sel)?.textContent || '').includes(t)",
@@ -222,153 +173,6 @@ def _capture(page: Page, name: str, viewport: tuple[int, int]) -> None:
     folder = Path(target)
     folder.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=str(folder / f"{name}-{viewport[0]}x{viewport[1]}.png"), full_page=False)
-
-
-def test_chat_without_voice_shows_the_disabled_button_with_the_reason_and_never_opens_the_mic(
-    browser: Browser, project: tuple[str, Path]
-) -> None:
-    url, _root = project
-    page, context, _requests, errors = _open_chat(browser, url, VOICE_NONE)
-    try:
-        toggle = page.locator(f".chat {TOGGLE}")
-        toggle.wait_for(state="visible", timeout=READY_MS)
-        expect(toggle).to_have_attribute("aria-disabled", "true")
-        note = page.locator(".chat [data-role='conversation-note']")
-        note.wait_for(state="visible")
-        expect(note).to_contain_text("moteur vocal absent", use_inner_text=True)  # la raison donnée par le serveur
-        expect(note).to_contain_text("interaction.mode: voice", use_inner_text=True)  # le geste pour l'activer
-        expect(note).to_contain_text("grimoire-kit[voice]", use_inner_text=True)
-        expect(toggle).to_have_attribute("aria-describedby", note.get_attribute("id") or "")
-        toggle.click(force=True)  # `aria-disabled` : Playwright n'attend pas un bouton « activé », le clic ne fait rien
-        page.keyboard.press("Alt+Shift+V")  # le raccourci ne fait rien non plus
-        # Assertion négative (« le micro ne s'ouvre jamais ») : fenêtre d'observation bornée et explicite, après le geste.
-        page.wait_for_timeout(500)
-        assert _mic_calls(page) == 0
-        assert not errors, errors
-    finally:
-        context.close()
-
-
-def test_chat_loop_dictates_without_sending_then_reads_the_reply_then_listens(
-    browser: Browser, project: tuple[str, Path]
-) -> None:
-    url, _root = project
-    page, context, requests, errors = _open_chat(browser, url)
-    try:
-        toggle = page.locator(f".chat {TOGGLE}")
-        toggle.wait_for(state="visible", timeout=READY_MS)
-        assert _mic_calls(page) == 0, "le micro ne s'ouvre qu'après le geste"
-        expect(page.locator(MIC)).to_be_hidden()
-        expect(toggle).to_have_attribute("aria-keyshortcuts", "Alt+Shift+V")
-        expect(page.locator(STATUS)).to_have_attribute("aria-live", "polite")
-        toggle.click()
-        _status(page, "je t’écoute")
-        page.locator(MIC).wait_for(
-            state="visible", timeout=READY_MS
-        )  # l'indicateur reste visible tant que le micro est ouvert
-        assert _mic_calls(page) == 1
-        _talk_once(page)
-        _status(page, "relis puis envoie")
-        expect(page.locator(".chat-input")).to_have_value(TRANSCRIPT)  # la dictée arrive dans la saisie
-        assert [r for r in requests if r.startswith("POST") and "chat/send" in r] == [], "rien n'est envoyé tout seul"
-        _mic_closed(page)  # le micro est fermé pendant la relecture
-        expect(page.locator(MIC)).to_be_hidden()
-        # L'envoi est humain : Entrée.
-        page.locator(".chat-input").press("Enter")
-        page.wait_for_function(
-            "() => document.querySelector('.chat-stop') && !document.querySelector('.chat-stop').hidden",
-            timeout=READY_MS,
-        )
-        assert len([r for r in requests if r.startswith("POST") and "chat/send" in r]) == 1
-        page.evaluate("(e) => window.__push(e)", {"seq": 1, "type": "turn_started"})
-        _status(page, "réfléchit")
-        page.evaluate("(e) => window.__push(e)", {"seq": 2, "type": "voice_message", "message": REPORT})
-        page.evaluate("(e) => window.__push(e)", {"seq": 3, "type": "turn_ended", "stop_reason": "end_turn"})
-        _status(page, "parle")
-        _status(page, "je t’écoute")  # la lecture finie, le mode réécoute
-        assert _mic_calls(page) == 2
-        page.keyboard.press("Escape")
-        _status(page, "Conversation arrêtée")
-        _mic_closed(page)
-        expect(page.locator(MIC)).to_be_hidden()
-        assert not errors, errors
-    finally:
-        context.close()
-
-
-def test_chat_shortcut_opens_and_stops_and_focus_loss_stops_immediately(
-    browser: Browser, project: tuple[str, Path]
-) -> None:
-    url, _root = project
-    page, context, _requests, errors = _open_chat(browser, url)
-    try:
-        page.locator(f".chat {TOGGLE}").wait_for(state="visible", timeout=READY_MS)
-        page.keyboard.press("Alt+Shift+V")
-        _status(page, "je t’écoute")
-        page.keyboard.press("Alt+Shift+V")
-        _status(page, "Conversation arrêtée")
-        page.keyboard.press("Alt+Shift+V")
-        _status(page, "je t’écoute")
-        page.wait_for_timeout(2300)  # passé l'invite du micro, une perte de focus coupe tout de suite
-        page.evaluate("() => window.dispatchEvent(new Event('blur'))")
-        _status(page, "perdu le focus")
-        page.wait_for_function("() => window.__mic.tracks.every((t) => t.readyState === 'ended')", timeout=READY_MS)
-        assert not errors, errors
-    finally:
-        context.close()
-
-
-def test_chat_permission_closes_the_mode_only_a_click_decides(browser: Browser, project: tuple[str, Path]) -> None:
-    url, _root = project
-    page, context, _requests, errors = _open_chat(browser, url)
-    try:
-        page.locator(f".chat {TOGGLE}").click()
-        _status(page, "je t’écoute")
-        perm = {
-            "seq": 1,
-            "type": "permission",
-            "request_id": "r1",
-            "tool_call": {"title": "Écrire x"},
-            "options": [{"optionId": "a", "kind": "allow_once", "name": "Oui"}],
-        }
-        page.evaluate("(e) => window.__push(e)", perm)
-        _status(page, "permission")
-        _mic_closed(page)
-        assert not errors, errors
-    finally:
-        context.close()
-
-
-def test_chat_long_silence_closes_the_mode(browser: Browser, project: tuple[str, Path]) -> None:
-    url, _root = project
-    page, context, _requests, errors = _open_chat(browser, url)
-    try:
-        page.locator(f".chat {TOGGLE}").click()
-        _status(page, "je t’écoute")
-        _status(page, "silence prolongé", timeout=25_000)
-        _mic_closed(page)
-        assert not errors, errors
-    finally:
-        context.close()
-
-
-def test_chat_captures(browser: Browser, project: tuple[str, Path]) -> None:
-    if not os.environ.get("GRIMOIRE_E2E_CAPTURES"):
-        return
-    url, _root = project
-    for viewport in ((1440, 900), (1024, 768)):
-        page, context, _requests, _errors = _open_chat(browser, url, viewport=viewport)
-        try:
-            page.locator(f".chat {TOGGLE}").click()
-            _status(page, "je t’écoute")
-            page.wait_for_timeout(1200)
-            _capture(page, "chat-ecoute", viewport)
-            _talk_once(page)
-            _status(page, "relis puis envoie")
-            page.wait_for_timeout(600)
-            _capture(page, "chat-relecture", viewport)
-        finally:
-            context.close()
 
 
 # ── Atelier ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -514,6 +318,9 @@ def test_atelier_captures(browser: Browser, project: tuple[str, Path]) -> None:
             browser, url, slug, [_entretien(question=Q1)], viewport=viewport
         )
         try:
+            page.locator("[data-role='assistant']").wait_for(state="attached", timeout=READY_MS)
+            if viewport[0] < 1100:  # sous 1100 px l'assistant est un tiroir, replié par défaut
+                page.locator("[data-role='assistant-pill']").click()
             page.locator(f"[data-role='assistant-mascotte'] {TOGGLE}").click()
             _status(page, "je t’écoute")
             page.wait_for_timeout(1500)

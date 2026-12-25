@@ -15,10 +15,11 @@ import pytest
 
 from grimoire.acp import AcpError
 from grimoire.cli.doctor_acp import check_acp_hosts
+from grimoire.core.chantiers import new_chantier
 from grimoire.hosts import acp_hosts
 from grimoire.hosts.capabilities import HostId, all_profiles, profile_for
 from grimoire.missions.service import TaskService
-from grimoire.tools import workspace_chat
+from grimoire.tools import workspace_atelier, workspace_chat
 
 # ── La table de lancement ───────────────────────────────────────────────────
 
@@ -277,6 +278,18 @@ def test_without_an_acp_host_the_chat_writes_a_directive_and_shows_the_reply_a_s
         assert [e["text"] for e in events if e["type"] == "user"] == ["où en es-tu ?"]  # pas de doublon
     finally:
         gen.close()
+
+
+def test_the_directive_says_which_chantier_the_message_is_about(kanban: Path) -> None:
+    (kanban / "project-context.yaml").write_text("project:\n  name: photos\n", encoding="utf-8")
+    workspace_atelier.set_atelier(kanban, True)
+    slug = new_chantier(kanban, "Refaire la page des photos").slug
+    _service, task_id = _live_task(kanban)
+    workspace_chat.chat_send(kanban, {"text": "et aussi plus jolie", "chantier": {"slug": slug}})
+    (directive,) = TaskService(kanban).require(task_id).directives
+    assert directive.text.startswith("et aussi plus jolie\n")
+    assert slug in directive.text
+    assert "Refaire" not in directive.text  # le titre a pu être écrit par un agent : il ne passe pas pour une consigne humaine
 
 
 def test_a_reopened_chat_rebuilds_the_thread_from_the_ledger(kanban: Path) -> None:

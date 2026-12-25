@@ -119,7 +119,7 @@ def served_upgrade_checkpoint(
     env["GRIMOIRE_NO_COCKPIT"] = "1"
     env["NO_COLOR"] = "1"
     init = subprocess.run(
-        [sys.executable, "-m", "grimoire", "init", ".", "-y", "--name", "projet-checkpoint-badge"],
+        [sys.executable, "-m", "grimoire", "init", ".", "-y", "--name", "projet-checkpoint-badge", "--backend", "local"],
         cwd=str(root), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, timeout=180,
     )
     if not (root / "_grimoire" / "kit").is_dir():

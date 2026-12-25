@@ -16,7 +16,7 @@ from typing import Any
 
 from grimoire.memory.backends._qdrant_mixin import QdrantStorageMixin
 from grimoire.memory.backends.base import BackendStatus, MemoryBackend
-from grimoire.memory.embedding import DEFAULT_MODEL, Embedder, EmbeddingEngineError, build_embedder
+from grimoire.memory.embedding import DEFAULT_MODEL, EmbeddingEngineError, LazyEmbedder, build_embedder
 
 _DEFAULT_COLLECTION = "grimoire"
 
@@ -69,13 +69,13 @@ class QdrantBackend(QdrantStorageMixin, MemoryBackend):
         self._collection = collection
         self._embedding_model_name = embedding_model
 
-        self._embedder: Embedder = build_embedder(
+        self._embedder = LazyEmbedder(
+            build_embedder,
             embedding_model,
             cache_dir=embedding_cache_dir,
             model_path=embedding_model_path,
             offline=embedding_offline,
         )
-        self._vector_size = self._embedder.dim
 
         # Resolve mode: explicit params → env vars → local default
         url = qdrant_url or os.environ.get("GRIMOIRE_QDRANT_URL", "")
@@ -93,40 +93,45 @@ class QdrantBackend(QdrantStorageMixin, MemoryBackend):
             self._client = qdrant_client.QdrantClient(path=path)
             self._mode = "local"
 
-        # Create collection if it doesn't exist, otherwise refuse a geometry clash.
+        # Only creating the collection needs the model; an existing one knows its own width.
         existing = [c.name for c in self._client.get_collections().collections]
-        if self._collection not in existing:
+        if self._collection in existing:
+            self._vector_size = self._stored_width()
+        else:
+            self._vector_size = self._embedder.load().dim
             self._client.create_collection(
                 collection_name=self._collection,
                 vectors_config=VectorParams(size=self._vector_size, distance=Distance.COSINE),
             )
-        else:
-            self._assert_dimension_matches()
 
-    def _assert_dimension_matches(self) -> None:
-        """Fail loudly when the store was written with a different model.
+    def _stored_width(self) -> int:
+        """The width of the collection's vectors, ``0`` when this server does not say."""
+        try:
+            params = self._client.get_collection(collection_name=self._collection).config.params.vectors
+            return int(params.size) if hasattr(params, "size") else 0
+        except Exception:  # shape varies across server versions
+            return 0
+
+    def load_model(self) -> None:
+        """Load the model, and fail loudly when the store was written with a different one.
 
         Writing 384-dim vectors into a 768-dim collection is rejected by Qdrant,
         but the reverse — a model swap at equal dimension — degrades silently.
         The dimension is the part we can check, and it catches every model change
         that would otherwise corrupt the store.
         """
-        try:
-            info = self._client.get_collection(collection_name=self._collection)
-            params = info.config.params.vectors
-            stored = int(params.size) if hasattr(params, "size") else 0
-        except Exception:  # pragma: no cover - shape varies across server versions
-            return
-        if stored and stored != self._vector_size:
+        width = self._embedder.load().dim
+        if self._vector_size and width != self._vector_size:
             msg = (
-                f"Collection '{self._collection}' holds {stored}-dimension vectors but "
-                f"'{self._embedding_model_name}' produces {self._vector_size}.\n"
+                f"Collection '{self._collection}' holds {self._vector_size}-dimension vectors but "
+                f"'{self._embedding_model_name}' produces {width}.\n"
                 "  → keep the original model, or re-index with:\n"
                 "      grimoire memory export … && grimoire memory import …"
             )
             raise EmbeddingEngineError(msg)
 
     def _embed(self, text: str) -> list[float]:
+        self.load_model()
         return self._embedder.encode(text)
 
     # ── health_check (backend-specific detail) ────────────────────────────
@@ -143,7 +148,7 @@ class QdrantBackend(QdrantStorageMixin, MemoryBackend):
                     "collection": self._collection,
                     "embedding_model": self._embedding_model_name,
                     "embedding_engine": self._embedder.engine,
-                    "vector_size": self._vector_size,
+                    "vector_size": self._vector_size or "unknown",
                     "search": f"semantic ({self._embedder.engine})",
                 },
             )

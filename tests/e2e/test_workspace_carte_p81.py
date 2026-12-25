@@ -48,7 +48,7 @@ def served_carte(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     root.mkdir(parents=True)
     subprocess.run(["git", "init", "-q"], cwd=str(root), check=False, capture_output=True)
     created = subprocess.run(
-        [sys.executable, "-m", "grimoire", "init", ".", "-y", "--name", "projet-carte"],
+        [sys.executable, "-m", "grimoire", "init", ".", "-y", "--name", "projet-carte", "--backend", "local"],
         cwd=str(root),
         capture_output=True,
         text=True,

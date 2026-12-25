@@ -1,0 +1,1 @@
+- fix(cockpit): chaque page passe l'audit d'accessibilité automatique (WCAG 2.1 A et AA), en clair et en sombre

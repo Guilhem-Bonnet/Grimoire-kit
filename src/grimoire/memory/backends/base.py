@@ -102,6 +102,9 @@ class MemoryBackend(abc.ABC):
         """
         return []
 
+    def load_model(self) -> None:  # noqa: B027 - rien à charger pour la plupart des backends
+        """Charge le modèle dont la recherche a besoin, ou dit pourquoi il ne se charge pas."""
+
     @abc.abstractmethod
     def health_check(self) -> BackendStatus:
         """Check backend health and return status."""

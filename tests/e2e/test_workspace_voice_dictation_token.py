@@ -59,12 +59,9 @@ def _open(browser: Browser, url: str) -> tuple[Page, Any, list[dict[str, Any]]]:
         lambda r: _json(r, {"ok": True, "text": SAID, "language": "fr", "duration_s": 1.0, "dictation_token": TOKEN}),
     )
     page.route("**/chat/send*", chat_send)
-    page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#assistant", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
-    page.evaluate("() => window.GrimoireWorkspace.setAtelier(true)")
-    page.wait_for_function("() => document.documentElement.dataset.atelier === 'on'")
-    page.locator("[data-dock-tab='orchestrateur']").click()
-    page.wait_for_selector(".chat-input")
+    page.wait_for_selector(".as-input")
     return page, context, sent
 
 
@@ -76,13 +73,13 @@ def _dictate(page: Page) -> None:
     page.wait_for_timeout(400)  # quelques blocs audio
     mic.click()  # fin : transcription interceptée
     page.wait_for_function(
-        f"() => document.querySelector('.chat-input').value.includes({json.dumps(SAID)})", timeout=15_000
+        f"() => document.querySelector('.as-input').value.includes({json.dumps(SAID)})", timeout=15_000
     )
 
 
 def _send(page: Page, sent: list[dict[str, Any]]) -> dict[str, Any]:
     before = len(sent)
-    page.locator(".chat-input").press("Enter")
+    page.locator(".as-input").press("Enter")
     for _ in range(50):
         if len(sent) > before:
             break
@@ -111,7 +108,7 @@ def test_a_dictation_corrected_in_part_still_sends_the_token(
     page, context, sent = _open(browser, pilot_url)
     try:
         _dictate(page)
-        page.locator(".chat-input").fill("ouvre la tâche 12")  # une correction partielle garde la dictée
+        page.locator(".as-input").fill("ouvre la tâche 12")  # une correction partielle garde la dictée
         body = _send(page, sent)
         assert body["dictation"] is True and body["dictation_tokens"] == [TOKEN]
     finally:
@@ -123,7 +120,7 @@ def test_a_message_typed_at_the_keyboard_sends_neither(
 ) -> None:
     page, context, sent = _open(browser, pilot_url)
     try:
-        page.locator(".chat-input").fill("bonjour, un message tapé")
+        page.locator(".as-input").fill("bonjour, un message tapé")
         body = _send(page, sent)
         assert body["text"] == "bonjour, un message tapé"
         assert "dictation" not in body and "dictation_tokens" not in body
@@ -137,7 +134,7 @@ def test_a_dictation_entirely_rewritten_at_the_keyboard_sends_neither(
     page, context, sent = _open(browser, pilot_url)
     try:
         _dictate(page)
-        page.locator(".chat-input").fill("tout autre chose")  # plus aucun mot dicté
+        page.locator(".as-input").fill("tout autre chose")  # plus aucun mot dicté
         body = _send(page, sent)
         assert body["text"] == "tout autre chose"
         assert "dictation" not in body and "dictation_tokens" not in body

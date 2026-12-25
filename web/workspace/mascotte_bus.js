@@ -1,4 +1,4 @@
-// Le bus des faits de la mascotte permanente du cockpit : le chat de l'orchestrateur et l'assistant de l'Atelier y posent
+// Le bus des faits de la mascotte permanente du cockpit : la conversation de la page « Assistant » et l'assistant de l'Atelier y posent
 // ce qu'ils savent (un tour en cours, ce qui attend la personne, une erreur), la mascotte l'y lit. Rien ne passe par le
 // réseau et rien ne se charge ici : quelques lignes, importées d'office sans coût. Éteinte, la mascotte n'écoute pas.
 

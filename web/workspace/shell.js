@@ -57,8 +57,8 @@
 import { api, boot, host, rememberProject } from './api.js';
 import glossary, { FOURTH_SPACE } from './glossary.js';
 import { agoText, createLive, refreshSince } from './live.js';
-import { elsewhere, watchSessions } from './assistant/session.js';
-import { createChat } from './chat.js';
+import { elsewhere, factsOf, watchSessions } from './assistant/session.js';
+import { publish } from './mascotte_bus.js';
 import { createNotify } from './notify.js';
 import { createAutopilot } from './autopilot.js';
 import { focusForPref, focusStep, readWidthPref, writeWidthPref } from './spaces/atelier-layout-logic.js';
@@ -155,15 +155,8 @@ async function applyMascotteAnchor(on) {
   try {
     const { mountMascotteAnchor } = await import('./mascotte_anchor.js');
     mascotteAnchor = await mountMascotteAnchor({
-      openChat: () => {
-        if (root.dataset.atelier !== 'on') setAtelier(true); // hors atelier, le dock n'existe pas à l'écran : on l'y amène
-        if ($('dock').dataset.state === 'collapsed') setDock('pinned');
-        selectDockTab('orchestrateur');
-        const input = document.querySelector('.chat-input');
-        if (input) input.focus({ preventScroll: true });
-      },
+      openChat: () => goto('assistant'),
       openAtelier: (slug) => goto('atelier', slug ? { chantier: slug } : undefined),
-      watchChat: () => chatInstance().watch(),
     });
   } catch { /* sans mascotte, le cockpit reste tel quel */ } finally { mascotteMounting = false; }
 }
@@ -232,7 +225,6 @@ const DOCK_TABS = [
   { id: 'traces', icon: 'network',   label: 'Traces',   term: 'trace' },
   { id: 'timeline', icon: 'chart', label: 'Timeline', term: 'timeline' },
   { id: 'problemes', icon: 'alert', label: 'Problèmes', term: 'probleme' },
-  { id: 'orchestrateur', icon: 'agent', label: 'Orchestrateur', term: 'orchestrateur' },
 ];
 
 const PANELS = { explorer: 'panel-explorer', inspector: 'panel-inspector', evidence: 'panel-evidence' };
@@ -790,7 +782,7 @@ function applyTheme() {
   root.dataset.themePref = pref;
   root.dataset.theme = resolveTheme(pref);
   // La barre d'état et la rubrique Préférences portent les mêmes boutons.
-  for (const button of document.querySelectorAll('[data-theme-pref]')) {
+  for (const button of document.querySelectorAll('button[data-theme-pref]')) {  // <html> porte aussi cet attribut
     button.setAttribute('aria-pressed', String(button.dataset.themePref === pref));
   }
 }
@@ -1644,24 +1636,9 @@ function selectDockTab(id) {
   renderDock();
 }
 
-// Le chat de l'orchestrateur (ACP2) : monté une fois, son DOM et son flux survivent aux changements d'onglet.
-let orchestratorChat = null;
-
-function chatInstance() {
-  orchestratorChat ||= createChat({ readOnly: () => host.readOnly });
-  return orchestratorChat;
-}
-
 function renderDock() {
   const body = $('dock-body');
   body.replaceChildren();
-  body.classList.toggle('is-chat', dockTab === 'orchestrateur');
-  if (dockTab === 'orchestrateur') {
-    chatInstance();
-    body.append(orchestratorChat.element);
-    orchestratorChat.open();
-    return;
-  }
   const lines = dockBuffers[dockTab] || [];
   if (!lines.length) {
     const empty = document.createElement('div');
@@ -2201,6 +2178,8 @@ function markAssistant() {
 }
 
 watchSessions(markAssistant);
+// La mascotte permanente n'apprend que ce que les conversations de la page savent déjà : rien ne s'ouvre pour elle.
+watchSessions(() => publish('orchestrator', factsOf()));
 
 /** Les rubriques de l'espace courant ; masquées quand il n'en a qu'une. */
 /** Le compte d'une rubrique (« Agents 3 ») : lu une fois par portée, jamais
@@ -2768,7 +2747,8 @@ function settle(result, fallback) {
 async function buildPalette() {
   // Un espace, et chaque rubrique d'un espace qui en a plusieurs.
   const spaces = SPACES.flatMap((s) => [
-    { section: 'Espaces', label: s.label, hint: 'Espace', command: `grimoire cockpit serve # ${s.id}`, run: () => goto(s.id) },
+    // « chat » et « orchestrateur » trouvent encore la page qui les a remplacés.
+    { section: 'Espaces', label: s.label, hint: s.id === 'assistant' ? 'Parler (chat, orchestrateur)' : 'Espace', command: `grimoire cockpit serve # ${s.id}`, run: () => goto(s.id) },
     ...(s.sections.length > 1 ? s.sections.map((r) => ({
       section: 'Espaces', label: `${s.label} › ${r.label}`, hint: 'Rubrique',
       command: `grimoire cockpit serve # ${s.id}/${r.id}`, run: () => goto(r.id),
@@ -3196,7 +3176,7 @@ const SHORTCUTS = [
   ['1 à 5', 'Ouvrir ou fermer un panneau'],
   ['⇧⌘F', 'Plein écran'],
   ['⇧⌘L', "Afficher ou masquer les panneaux d'atelier"],
-  ['Alt+Maj+V', "Mode conversation vocal (chat, assistant de l'Atelier) : ouvrir ou arrêter ; Échap l'arrête"],
+  ['Alt+Maj+V', "Parler à l'assistant, ou mode conversation de l'Atelier : ouvrir ou arrêter ; Échap l'arrête"],
   ['?', "Afficher cette aide"],
   ['Échap', 'Fermer la palette, un tiroir ou cette aide'],
 ];
