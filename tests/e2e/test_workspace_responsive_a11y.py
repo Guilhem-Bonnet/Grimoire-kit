@@ -98,6 +98,7 @@ _CONTRAST_JS = """
 def phone(browser: Browser, served: str) -> Iterator[Page]:
     """La coque à 390 px de large, prête."""
     context = browser.new_context(viewport=PHONE, reduced_motion="reduce")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     page = context.new_page()
     page.goto(f"{served}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
@@ -214,6 +215,7 @@ def test_un_tiroir_se_ferme_d_un_appui_tactile_hors_de_lui_et_rend_le_focus(brow
     tiroir de droite occupe de 46,8 à 390 px, un appui à 370 px est dedans."""
     context = browser.new_context(viewport=PHONE, reduced_motion="reduce", has_touch=True)
     try:
+        context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
         page = context.new_page()
         page.goto(f"{served}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
@@ -377,6 +379,7 @@ _SLOW_FETCH = """
 
 def test_un_espace_qui_charge_montre_un_squelette_annonce_aux_lecteurs_d_ecran(browser: Browser, served: str) -> None:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     page = context.new_page()
     try:
         page.add_init_script(_SLOW_FETCH)
@@ -464,6 +467,7 @@ def test_api_injoignable_propose_de_reessayer(browser: Browser, served: str) -> 
     """Le bloc « API injoignable » était écrit puis aussitôt effacé par le
     premier ``goto()`` : il reste, avec le geste qui relance."""
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     page = context.new_page()
     try:
         page.route("**/api/**", lambda route: route.abort())

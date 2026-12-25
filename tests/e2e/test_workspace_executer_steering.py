@@ -1,7 +1,7 @@
 """Espace Exécuter — pilotage humain depuis l'inspecteur (issue #638, lot B).
 
 Sélecteur de priorité, zone de consigne, bouton « Annuler » avec raison
-exigée, badge « message en attente de la session » sur la carte. Chaque geste part en
+exigée, badge « Ton message attend d’être lu » sur la carte. Chaque geste part en
 ``api.taskAction`` vers ``TaskService`` — la webview ne touche jamais le
 ledger (ADR-007) ; ce que la page affiche ensuite est relu du serveur.
 """
@@ -20,6 +20,8 @@ TITRE = "Piloter depuis Exécuter"
 
 
 def _goto(page: Page, space: str) -> None:
+    # Ce test vérifie des détails techniques : le réglage est allumé.
+    page.evaluate("() => { localStorage.setItem('grimoire.workspace.technical-details', 'on'); document.documentElement.dataset.technical = 'on'; }")
     page.evaluate("(id) => window.GrimoireWorkspace.goto(id)", space)
     page.wait_for_function("(id) => window.GrimoireWorkspace.module === id", arg=space)
 
@@ -123,7 +125,7 @@ def test_executer_priorite_consigne_et_annulation_depuis_l_inspecteur(workspace:
         card = workspace.locator(".ex-card").filter(has_text=TITRE).first
         card.locator("[data-role='directive-badge']").wait_for()
         # P74 : fin du jargon « consigne non lue » — le badge dit ce qui se passe.
-        assert "message en attente de la session" in card.inner_text()
+        assert "Ton message attend d’être lu" in card.inner_text()
         assert [d.text for d in TaskService(real_project).require(task_id).directives] == ["lis d'abord le test de fait"]
 
         # Annuler : inerte sans raison, refusé par le serveur jamais contourné.

@@ -140,6 +140,7 @@ def served_lotb(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, 
 @pytest.fixture
 def page(browser: Browser, served_lotb: dict[str, Any]) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="light")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     shot = context.new_page()
     errors: list[str] = []
     dialogs: list[str] = []
@@ -198,7 +199,7 @@ def _undo_and_wait(page: Page, words: str) -> None:
 
 def _block(page: Page, reason: str) -> None:
     page.locator("#inspector-body [data-role='block-reason']").fill(reason)
-    page.locator("#inspector-body button", has_text="Réaliser : bloquer").click()
+    page.locator("#inspector-body .ex-gate-row[data-target='blocked'] [data-role='transition']").click()
 
 
 def _seed(srv: dict[str, Any], text: str) -> str:
@@ -339,6 +340,7 @@ def test_p55_sans_popover_api_le_menu_s_ouvre_et_se_ferme_au_bouton(browser: Bro
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     context.add_init_script("delete HTMLElement.prototype.showPopover; delete HTMLElement.prototype.hidePopover;")
     try:
+        context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
         shot = context.new_page()
         _travail(shot, served_lotb)
         card = shot.locator(".ex-card").first
@@ -495,6 +497,7 @@ def test_p52_a_390_px_un_geste_irreversible_demande_encore_sa_confirmation(
 ) -> None:
     """Sur mobile comme sur bureau : rien n'est supprimé avant la confirmation, jamais de toast « Annuler »."""
     context = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     shot = context.new_page()
     try:
         word = "mot" + uuid.uuid4().hex[:10]
@@ -527,6 +530,7 @@ def test_p52_a_390_px_un_geste_irreversible_demande_encore_sa_confirmation(
 def test_p57_le_toast_tient_4_5_pour_1_dans_les_deux_themes(browser: Browser, served_lotb: dict[str, Any], scheme: str) -> None:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme=scheme)
     try:
+        context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
         shot = context.new_page()
         _open(shot, served_lotb, "?project=forge-lotb#configuration/projets")
         shot.locator("tr[data-slug='calme-lotb'] [data-role='registry-remove']").click()
@@ -643,6 +647,7 @@ _GEOMETRY_JS = """
 def test_p59_le_detail_passe_sous_la_liste_quand_la_place_manque(browser: Browser, served_lotb: dict[str, Any], width: int) -> None:
     context = browser.new_context(viewport={"width": width, "height": 900}, reduced_motion="reduce", color_scheme="light")
     try:
+        context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
         shot = context.new_page()
         _travail(shot, served_lotb)
         _select_task(shot, served_lotb, READY_SHOTS)
@@ -695,6 +700,7 @@ def test_captures_palette_menu_toast_et_largeurs(browser: Browser, served_lotb: 
     for scheme, word in (("light", "clair"), ("dark", "sombre")):
         context = browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme=scheme, reduced_motion="reduce")
         try:
+            context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
             shot = context.new_page()
             _travail(shot, served_lotb)
             shot.keyboard.press("Control+k")

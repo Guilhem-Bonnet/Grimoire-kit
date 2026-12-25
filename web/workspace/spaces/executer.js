@@ -70,11 +70,11 @@ const presenceFilter = { state: '' };
 // « Bloquée » garde ses lignes d'attente (glyphe `user`/`hourglass`) : elle n'a
 // pas de ligne de présence en plus.
 const PRESENCE_UI = {
-  working: { word: 'Au travail', icon: 'i-session-live', tone: 'acc' },
-  silent: { word: 'Silencieuse', icon: 'i-session-idle', tone: '' },
+  working: { word: 'En cours', icon: 'i-session-live', tone: 'acc' },
+  silent: { word: 'Sans nouvelles', icon: 'i-session-idle', tone: '' },
   resume: { word: 'À reprendre', icon: 'i-session-resume', tone: 'warn' },
   blocked: { word: 'Bloquée', icon: 'hourglass', tone: 'warn' },
-  none: { word: 'Sans agent', icon: 'i-session-unknown', tone: '' },
+  none: { word: 'Personne dessus', icon: 'i-session-unknown', tone: '' },
 };
 const PRESENCE_ORDER = ['working', 'silent', 'resume', 'blocked', 'none'];
 // Tentatives avant « tentatives épuisées » (grimoire.missions.lease.MAX_ATTEMPTS).
@@ -107,6 +107,7 @@ import {
 import { agoText, costText, durationText } from '../live.js';
 import { activityBlockAsync } from '../activity.js';
 import { DONE_RECENT_LIMIT, splitRecent } from './board-split.js';
+import { isTechnicalView, missingWords, requester, requesterName, sinceWords, situation, urgentPriority } from './travail-logic.js';
 import { renderSessionInspector, renderSessions } from './sessions.js';
 import { newTaskBlock, newTaskButton } from './task-create.js';
 import { appendQuestionV2, isV2 } from './decision-card.js';
@@ -117,7 +118,7 @@ import { el as rcEl, plural as rcPlural, receiptMeta, replayControl, servedList,
 const COLUMN_LABEL = {
   proposed: 'Proposée', ready: 'Prête', in_progress: 'En cours', blocked: 'Bloquée',
   // `archived` ne reçoit que des tâches annulées (`_TO_BOARD` : CANCELLED → archived).
-  review: 'Revue', accepted: 'Acceptée', released: 'Publiée', archived: 'Annulée',
+  review: 'À vérifier', accepted: 'Acceptée', released: 'Publiée', archived: 'Annulée',
 };
 // Board à 4 colonnes : regroupement des 8 états du standard. Les colonnes
 // repliées sont nommées sous le titre, jamais tues (revue §4.3). Une tâche
@@ -127,7 +128,7 @@ const GROUPS4 = [
   // P72v2 : pas de 5e colonne pour « Bloquée » — un compteur de ton warn sous
   // « En cours » et une section « Bloqué » repliée par défaut (`blockedFold`).
   { id: 'doing', icon: 'bolt', label: 'En cours', cols: ['in_progress', 'blocked'], blockedFold: true },
-  { id: 'review', icon: 'microscope', label: 'Revue', cols: ['review'] },
+  { id: 'review', icon: 'microscope', label: 'À vérifier', cols: ['review'] },
   { id: 'done', icon: 'seal', label: 'Fait', cols: ['accepted', 'released'], recentLimit: DONE_RECENT_LIMIT },
   { id: 'cancelled', icon: 'archive', label: 'Annulées', cols: ['archived'], folded: true },
 ];
@@ -195,7 +196,7 @@ const byPriority = (a, b) =>
   (priorityRank(b.effective_priority || 'medium') - priorityRank(a.effective_priority || 'medium')) ||
   String(a.id).localeCompare(String(b.id));
 // La raison d'une attente, en clair — icône + mot, jamais la couleur seule.
-const WAIT_LABEL = { human: 'décision attendue', ci: 'attend la CI', quota: 'attend le quota', paused: 'en pause' };
+const WAIT_LABEL = { human: 'attend ta réponse', ci: 'attend la CI', quota: 'attend le quota', paused: 'en pause' };
 const waitGlyph = (waiting) => glyph(waiting.reason === 'human' ? 'user' : 'hourglass', 'attente');
 const QUESTION_KIND_LABEL = {
   merge: 'fusion', permission: 'permission', choice: 'choix', resume_branch: 'reprise de branche',
@@ -268,9 +269,7 @@ function sessionLine(task, { full = false } = {}) {
 
 // ── P74 : lisibilité humaine des cartes ─────────────────────────────────────
 
-// « Ouverte par » : qui a ouvert la tâche (champ `owner` du ledger), pas qui
-// travaille dessus. Humain ou agent : déduit du nom (aucun champ ne le dit),
-// le `title` l'assume. Icônes du sprite : `user` (personne), `agent` (agent).
+// `owner` du ledger : qui a demandé ; humain ou agent, déduit du nom.
 const OWNER_AGENT = /\b(agent|bot|claude|copilot|codex|cursor|gemini|ci|kit)\b|[-_](dev|bot|agent)\b/i;
 const ownerIsAgent = (owner) => OWNER_AGENT.test(String(owner || ''));
 function ownerNode(task) {
@@ -280,12 +279,24 @@ function ownerNode(task) {
   const owner = task.owner || '';
   const agent = ownerIsAgent(owner);
   node.dataset.ownerKind = owner ? (agent ? 'agent' : 'humain') : 'inconnu';
-  node.title = owner
-    ? `ouverte par ${owner} — qui a ouvert la tâche, pas qui travaille dessus (${agent ? 'agent' : 'humain'}, déduit du nom)`
-    : 'qui a ouvert la tâche, pas qui travaille dessus — personne n’est nommé';
-  node.append(glyph(agent ? 'agent' : 'user', agent ? 'ouverte par un agent' : 'ouverte par un humain'));
-  node.append(text('span', null, owner ? `ouverte par ${owner}` : 'ouverte par — non renseigné'));
+  node.title = 'Qui a demandé la tâche, pas qui travaille dessus.';
+  node.append(glyph(agent ? 'agent' : 'user', agent ? 'demandée par un agent' : 'demandée par une personne'));
+  node.append(text('span', null, requester(task)));
   return node;
+}
+
+/** La phrase de ce qui se passe, la même sur la carte et dans le détail. */
+function situationLine(task) {
+  const now = situation(task);
+  const line = document.createElement('div');
+  line.className = `ex-presence${now.tone ? ` ${now.tone}` : ''}`;
+  line.dataset.role = now.role;
+  if (task.presence) line.dataset.state = task.presence.state;
+  const words = text('span', 'ex-presence-word', now.text);
+  if (now.since) words.append(' ', sinceNode(now.since));
+  line.title = words.textContent;
+  line.append(glyph(now.icon, 'état', now.tone), words);
+  return line;
 }
 
 // Couleur stable par « ouverte par » : hash du nom → un des six tokens
@@ -655,18 +666,6 @@ function proofRing(task) {
 /** Les actions secondaires d'une tâche (P56), sur sa carte comme sur sa ligne :
  *  révélées au survol et au focus, toutes dans le menu « … ». L'action
  *  principale reste le clic sur la carte (et Entrée) : ouvrir le détail. */
-// P91 : UNE ligne d'état par carte ouverte — glyphe + mot + âge, lue du seul
-// champ `task.presence` (P90) : la même vérité pour la forme, le mot et le temps.
-// Une absence ne s'écrit pas ici (« aucun signe de vie lu », « durée inconnue »
-// restent dans l'inspecteur). « Bloquée » est portée par les lignes d'attente.
-function ageWords(iso) {
-  const ms = Date.now() - Date.parse(iso);
-  return Number.isFinite(ms) ? agoText(ms).replace(/^il y a /, '') : '';
-}
-function clockText(iso) {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-}
 function resumeNowButton(task) {
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -680,36 +679,25 @@ function resumeNowButton(task) {
   });
   return btn;
 }
-function presenceLine(task) {
+// Ce que le spécialiste lit en plus sous la phrase : la reprise automatique, la
+// tentative, sa cause, et la commande qui n'attend pas.
+function presenceDetail(task) {
   const p = task.presence;
-  if (!p || isClosed(task) || p.state === 'blocked') return null;
-  const ui = PRESENCE_UI[p.state];
-  if (!ui) return null;
-  const line = document.createElement('div');
-  line.className = 'ex-presence' + (ui.tone ? ` ${ui.tone}` : '');
-  line.dataset.role = 'presence';
-  line.dataset.state = p.state;
-  line.append(glyph(ui.icon, ui.word, ui.tone), text('span', 'ex-presence-word', ui.word));
+  if (!p || isClosed(task) || !['silent', 'resume'].includes(p.state)) return null;
   const sub = [];
-  if (p.state === 'working') {
-    if (p.sign_at) line.append(text('span', null, '·'), sinceNode(p.sign_at));
-  } else if (p.state === 'silent') {
-    line.append(text('span', null, '·'), text('span', null, p.sign_at ? `rien depuis ${ageWords(p.sign_at)}` : (p.cause || 'sans signal de l’outil')));
-    if (p.lease_left_s != null) sub.push(`reprise auto dans ${durationText(p.lease_left_s)} si ça continue`);
-  } else if (p.state === 'resume') {
-    if (p.attempt) line.append(text('span', null, '·'), text('span', null, `tentative ${p.attempt} sur ${RESUME_MAX_ATTEMPTS}`));
-    if (p.cause) sub.push(p.cause);
-  } else if (p.state === 'none' && p.queue_position != null) {
-    line.append(text('span', null, '·'), text('span', null, `en file, position ${p.queue_position}`));
-  }
-  if (sub.length) line.append(text('div', 'ex-presence-sub', sub.join(' · ')));
+  if (p.lease_left_s != null) sub.push(`reprise auto dans ${durationText(p.lease_left_s)} si ça continue`);
+  if (p.attempt) sub.push(`tentative ${p.attempt} sur ${RESUME_MAX_ATTEMPTS}`);
+  if (p.cause) sub.push(p.cause);
+  const box = text('div', 'ex-presence tech-only', '');
+  box.dataset.role = 'presence-detail';
+  if (sub.length) box.append(text('div', 'ex-presence-sub', sub.join(' · ')));
   if (p.state === 'resume') {
     const act = document.createElement('div');
     act.className = 'ex-presence-act';
-    act.append(text('span', null, p.retry_at && clockText(p.retry_at) ? `retentée vers ${clockText(p.retry_at)}` : 'dès qu’un créneau se libère'), resumeNowButton(task));
-    line.append(act);
+    act.append(resumeNowButton(task));
+    box.append(act);
   }
-  return line;
+  return box.childElementCount ? box : null;
 }
 
 function taskActions(task, onTimeline) {
@@ -736,85 +724,42 @@ if (task.presence && !isClosed(task)) card.dataset.presence = task.presence.stat
 
   // Ligne du haut (artboard Travail) : identifiant, classe de route, anneau de preuve.
   const top = document.createElement('div');
-  top.className = 'ex-card-top';
-  // Le numéro de tâche est un détail technique : au survol de la carte, et dans l'inspecteur.
-  const cardId = text('span', 'ex-card-id mono tech-only', task.id);
-  cardId.title = task.id;
-  card.title = task.id;
+  top.className = 'ex-card-top tech-only';
+  const cardId = text('span', 'ex-card-id mono', task.id);
+  card.title = task.title || task.id;
   top.append(cardId);
   appendIf(top, routeBadge(task));
   appendIf(top, proofRing(task));
-  card.append(top);
-  // P74 : le préfixe interne (« R52 — », « [P47] », « P68 — ») quitte le titre
-  // affiché ; le titre entier reste au survol, l'identifiant dans l'inspecteur.
   const cardTitle = text('div', 'ex-card-title', titleParts(task.title || task.id).title);
   cardTitle.title = task.title || task.id;
-  card.append(cardTitle);
+  card.append(cardTitle, top);
   if (portfolio) card.append(portfolioRow(task));
-  // P74 : qui a ouvert, et depuis quand la carte est là — une ligne à eux,
-  // la méta (type, risque, priorité) garde la sienne : rien ne se collapse.
   const who = text('div', 'ex-card-who lbl', '');
   who.append(ownerNode(task));
-  appendIf(who, cardAge(task));
-  card.append(who);
-  const meta = text('div', 'ex-card-meta lbl', '');
-  if (task.type) meta.append(typeGlyph(task.type));
-  meta.append(typeBadge(task));
-  if (task.risk_profile) {
-    // Le profil par défaut garde son glyphe (forme + nom au survol) ; seul un
-    // profil qui s'écarte du défaut écrit son mot, la ligne tient sur une carte.
-    const riskGlyph = RISK_ICON[task.risk_profile] ? glyph(RISK_ICON[task.risk_profile], `profil de risque : ${task.risk_profile}`) : null;
-    if (riskGlyph) meta.append(riskGlyph);
-    if (task.risk_profile !== 'standard' || !riskGlyph) meta.append(text('span', null, task.risk_profile));
-  }
-  // Priorité effective (issue #638) : barres + mot, jamais la couleur seule.
-  const priority = task.effective_priority || 'medium';
-  const bars = priorityBars(priority);
-  if (bars) meta.append(bars);
-  meta.append(text('span', null, PRIORITY_LABEL[priority] || priority));
-  card.append(meta);
+  const age = cardAge(task);
+  if (age) age.classList.add('tech-only');
+  appendIf(who, age);
+  card.append(who, situationLine(task));
+  appendIf(card, presenceDetail(task));
+  appendIf(card, cardMeta(task));
   // Le badge « message en attente de la session » tant qu'une consigne de
   // l'orchestrateur n'a pas été livrée à la session — sur sa propre ligne.
   const flags = document.createElement('div');
   flags.className = 'ex-card-flags';
   if (task.directives_pending > 0) {
     const unread = badge(
-      `message en attente de la session (${task.directives_pending})`, 'acc',
+      `Ton message attend d’être lu (${task.directives_pending})`, 'acc',
       'Consigne inscrite au journal, pas encore livrée à la session qui tient la tâche.',
     );
     unread.dataset.role = 'directive-badge';
     flags.append(unread);
   } else if (task.directives_unacknowledged > 0) {
     flags.append(badge(
-      `message livré, sans accusé (${task.directives_unacknowledged})`, 'acc',
+      `Ton message est arrivé, sans réponse (${task.directives_unacknowledged})`, 'acc',
       'Consigne livrée à la session, dont aucun agent n’a encore accusé réception.',
     ));
   }
   if (flags.childElementCount) card.append(flags);
-  if (task.board === 'blocked' && task.status !== 'waiting') {
-    // Le mot ET la raison, jamais la seule couleur (une attente nommée a déjà
-    // sa propre ligne juste en dessous).
-    const line = document.createElement('div');
-    line.className = 'ex-wait flag bad';
-    line.dataset.role = 'blocked';
-    line.title = `Bloquée : ${task.blocked_reason || 'raison non écrite'}`;
-    line.append(stateIcon('bad'), text('span', null, 'Bloquée'));
-    line.append(text('span', 'lbl', task.blocked_reason || 'raison non écrite'));
-    card.append(line);
-  }
-  if (task.status === 'waiting' && task.waiting) {
-    const human = isHumanWait(task);
-    const line = document.createElement('div');
-    line.className = 'ex-wait' + (human ? ' human' : '');
-    line.dataset.role = 'waiting';
-    line.title = waitingText(task.waiting);
-    // P91 : « Bloquée » est le mot d'état, la cause nommée vient après.
-    line.append(waitGlyph(task.waiting), text('span', 'ex-presence-word', 'Bloquée'), text('span', null, `· ${human ? 'attend ta réponse' : waitingText(task.waiting)}`));
-    if (human) line.append(text('span', 'lbl', QUESTION_KIND_LABEL[task.waiting.question.kind] || task.waiting.question.kind));
-    card.append(line);
-    if (human) card.append(text('div', 'lbl', task.waiting.question.text));
-  }
-
   // Une carte en revue dit ce qui lui manque : la première condition rouge du
   // passage à « Acceptée », en clair, avec son gate au survol.
   if (task.board === 'review' && task.next_gate) {
@@ -824,7 +769,7 @@ if (task.presence && !isClosed(task)) card.dataset.presence = task.presence.stat
       flag.className = 'ex-wait flag warn';
       flag.dataset.role = 'missing-condition';
       flag.title = `${missing.gate} — ${missing.reason}`;
-      flag.append(stateIcon('warn'), text('span', null, sentence(missing.reason) || gateLabel(missing.gate)));
+      flag.append(stateIcon('warn'), text('span', null, missingWords(missing.gate, missing.reason) || gateLabel(missing.gate)));
       card.append(flag);
     }
   }
@@ -834,12 +779,10 @@ if (task.presence && !isClosed(task)) card.dataset.presence = task.presence.stat
   // absents tant qu'aucune session d'hôte n'a travaillé sous ce claim.
   // P74 : plus d'UUID sur la carte (hôte + persona + palier), et plus rien de
   // tout cela sur une tâche close — c'est l'inspecteur qui parle de sa session.
-  // P91 : la ligne de présence est LA ligne d'état ; en dessous, seulement les
-  // faits connus (hôte · persona · palier · effort · tokens), jamais une absence.
-  appendIf(card, presenceLine(task));
+  const facts = text('div', 'ex-card-facts tech-only', '');
   if (task.session_id && !isClosed(task)) {
-    appendIf(card, cardSessionLine(task));
-    appendIf(card, workLiveRow(task));
+    appendIf(facts, cardSessionLine(task));
+    appendIf(facts, workLiveRow(task));
   }
   // P69v2 : la dernière entrée du fil d'activité, en une ligne — le serveur ne
   // la pose que sur une tâche tenue dont la session est vivante.
@@ -848,19 +791,19 @@ if (task.presence && !isClosed(task)) card.dataset.presence = task.presence.stat
     feedLine.dataset.role = 'feed-last';
     feedLine.title = `Dernière entrée du journal : ${task.feed_last.label}`;
     feedLine.append(icon('history'), text('span', 'ex-card-feed-text', task.feed_last.label));
-    card.append(feedLine);
+    facts.append(feedLine);
   }
   // P75 : une carte close dit le total de tokens et le coût approximatif en
   // CAD — c'est son bilan ; la ligne « coût (dispatch) » de P11 reste aux
   // cartes ouvertes (deux « coût inconnu » superposés ne disaient rien).
   const closedTotal = isClosed(task) && task.work ? workTotalRow(task.work) : null;
   const cost = closedTotal || !(task.cost && task.cost.status && task.cost.status !== 'unknown') ? null : costRow(task);
-  if (closedTotal) card.append(closedTotal);
-  else if (cost) card.append(cost);
+  appendIf(facts, closedTotal || cost);
+  if (facts.childElementCount) card.append(facts);
 
   const { forward, canBlock } = nextMoves(task);
   const nextRow = document.createElement('div');
-  nextRow.className = 'ex-card-next';
+  nextRow.className = 'ex-card-next tech-only';
   nextRow.dataset.role = 'next-moves';
   nextRow.append(text('span', null, forward ? `→ ${COLUMN_LABEL[forward]}` : 'colonne terminale'));
   const actions = document.createElement('span');
@@ -880,6 +823,30 @@ if (task.presence && !isClosed(task)) card.dataset.presence = task.presence.stat
   nextRow.append(actions);
   card.append(nextRow);
   return card;
+}
+
+// Type, risque et priorité : des détails, sauf une priorité haute ou critique.
+function cardMeta(task) {
+  const urgent = urgentPriority(task);
+  const meta = text('div', `ex-card-meta lbl${urgent ? '' : ' tech-only'}`, '');
+  const detail = text('span', 'ex-card-kind tech-only', '');
+  if (task.type) detail.append(typeGlyph(task.type));
+  detail.append(typeBadge(task));
+  if (task.risk_profile) {
+    // Le profil par défaut garde son glyphe (forme + nom au survol) ; seul un
+    // profil qui s'écarte du défaut écrit son mot, la ligne tient sur une carte.
+    const riskGlyph = RISK_ICON[task.risk_profile] ? glyph(RISK_ICON[task.risk_profile], `profil de risque : ${task.risk_profile}`) : null;
+    if (riskGlyph) detail.append(riskGlyph);
+    if (task.risk_profile !== 'standard' || !riskGlyph) detail.append(text('span', null, task.risk_profile));
+  }
+  meta.append(detail);
+  const priority = task.effective_priority || 'medium';
+  // Priorité effective (issue #638) : barres + mot, jamais la couleur seule.
+  const level = text('span', `ex-card-level${urgent ? '' : ' tech-only'}`, '');
+  appendIf(level, priorityBars(priority));
+  level.append(text('span', null, `Priorité ${(PRIORITY_LABEL[priority] || priority).toLowerCase()}`));
+  meta.append(level);
+  return meta;
 }
 
 function renderBoard(root, ctx, tasks, groups, onSelect, portfolio = false, isSelected = () => false, onTimeline = null) {
@@ -902,6 +869,9 @@ function renderBoard(root, ctx, tasks, groups, onSelect, portfolio = false, isSe
     col.dataset.group = group.id;
     col.id = `ex-col-${group.id}`;
     const inColumn = group.cols.flatMap((c) => byColumn.get(c) || []).sort(byPriority);
+    // Une colonne d'annulées vide n'apprend rien : elle n'apparaît qu'avec du contenu.
+    if (group.folded && !inColumn.length) continue;
+    const count = inColumn.length ? String(inColumn.length) : '';
     const folded = group.folded && !unfolded.has(group.id);
     // P72v2 : sur le board compact, les bloquées sortent du flux de la colonne —
     // compteur de ton warn sous le titre, section « Bloqué » repliée par défaut.
@@ -912,7 +882,7 @@ function renderBoard(root, ctx, tasks, groups, onSelect, portfolio = false, isSe
     head.className = 'ex-col-head';
     const title = document.createElement('div');
     title.className = 'ex-col-title';
-    title.append(icon(group.icon), text('span', null, group.label), text('span', 'mono lbl', String(inColumn.length)));
+    title.append(icon(group.icon), text('span', null, group.label), text('span', 'mono lbl', count));
     if (group.cols.length > 1) title.dataset.term = 'porte-de-preuve';
     head.append(title);
     if (group.folded) {
@@ -927,13 +897,13 @@ function renderBoard(root, ctx, tasks, groups, onSelect, portfolio = false, isSe
         renderBoard(fresh, ctx, tasks, groups, onSelect, portfolio, isSelected, onTimeline);
         shell.replaceWith(fresh.firstElementChild);
       });
-      head.append(toggle);
-      head.append(text('div', 'ex-col-gate', 'tâches annulées : ni faites, ni à reprendre'));
+      title.append(toggle);
+      head.append(text('div', 'ex-col-gate tech-only', 'tâches annulées : ni faites, ni à reprendre'));
     } else if (group.cols.length > 1) {
-      head.append(text('div', 'ex-col-gate', 'colonnes repliées : ' + group.cols.map((c) => COLUMN_LABEL[c]).join(', ')));
+      head.append(text('div', 'ex-col-gate tech-only', 'colonnes repliées : ' + group.cols.map((c) => COLUMN_LABEL[c]).join(', ')));
     } else {
       const evidences = [...new Set(inColumn.flatMap((t) => t.expected_evidence || []))];
-      head.append(text('div', 'ex-col-gate', evidences.length ? `porte : requiert ${evidences.slice(0, 3).join(', ')}` : 'porte : aucune preuve déclarée'));
+      head.append(text('div', 'ex-col-gate tech-only', evidences.length ? `porte : requiert ${evidences.slice(0, 3).join(', ')}` : 'porte : aucune preuve déclarée'));
     }
     col.append(head);
 
@@ -986,7 +956,7 @@ function renderBoard(root, ctx, tasks, groups, onSelect, portfolio = false, isSe
     // I4 : « Fait » garde les plus récentes en cartes ; le reste, en lignes compactes derrière un bouton.
     const split = group.recentLimit && shown.length > group.recentLimit ? splitRecent(shown, group.recentLimit) : null;
     if (!shown.length) {
-      body.append(text('span', null, 'vide'));
+      body.append(text('span', null, 'Rien ici'));
     } else {
       if (resuming.length) {
         const lane = document.createElement('section');
@@ -998,7 +968,7 @@ function renderBoard(root, ctx, tasks, groups, onSelect, portfolio = false, isSe
         lane.append(laneTitle);
         for (const task of resuming) lane.append(taskCard(task, onSelect, portfolio, isSelected(task), onTimeline));
         body.append(lane);
-        if (rest.length) body.append(text('div', 'ex-queue-title', `En file · ${rest.length}`));
+        if (rest.length) body.append(text('div', 'ex-queue-title', `Les autres · ${rest.length}`));
       }
       for (const task of split ? split.recent : rest) body.append(taskCard(task, onSelect, portfolio, isSelected(task), onTimeline));
     }
@@ -1049,7 +1019,7 @@ function renderBoard(root, ctx, tasks, groups, onSelect, portfolio = false, isSe
     tab.dataset.group = group.id;
     tab.setAttribute('role', 'tab');
     tab.setAttribute('aria-controls', col.id);
-    tab.append(icon(group.icon), text('span', null, group.label), text('span', 'mono', String(inColumn.length)));
+    tab.append(icon(group.icon), text('span', null, group.label), text('span', 'mono', count));
     tabs.append(tab);
   }
 
@@ -1100,8 +1070,10 @@ function renderList(root, ctx, tasks, onSelect, portfolio = false, isSelected = 
   const thead = document.createElement('thead');
   const headRow = document.createElement('tr');
   const columns = portfolio
-    ? ['Projet', 'Tâche', 'État', 'Session', 'Priorité', 'Owner', 'Coût', 'Prochaine porte']
-    : ['Tâche', 'État', 'Priorité', 'Owner', 'Session', 'Preuves', 'Coût', 'Prochaine porte'];
+    ? ['Projet', 'Tâche', 'État', 'Session', 'Priorité', 'Demandée par', 'Depuis', 'Coût', 'Prochaine porte']
+    : ['Tâche', 'État', 'Priorité', 'Demandée par', 'Depuis', 'Session', 'Preuves', 'Coût', 'Prochaine porte'];
+  const simple = new Set(['Projet', 'Tâche', 'État', 'Demandée par', 'Depuis']);
+  const technical = columns.map((label) => !simple.has(label));
   for (const label of columns) headRow.append(text('th', null, label));
   const actionsHead = text('th', 'ex-list-actions', '');
   actionsHead.setAttribute('aria-label', 'Actions');
@@ -1148,7 +1120,8 @@ function renderList(root, ctx, tasks, onSelect, portfolio = false, isSelected = 
       prioCell.append(row(priorityBars(prio) || '', text('span', null, PRIORITY_LABEL[prio] || prio)));
       tr.append(prioCell);
     }
-    tr.append(text('td', null, task.owner || '—'));
+    tr.append(text('td', null, requesterName(task) || '—'));
+    tr.append(text('td', null, sinceWords(task.in_state_since || task.created_at).replace(/^il y a /, '') || '—'));
     if (!portfolio) {
       const sessionCell = document.createElement('td');
       if (task.session_id) sessionCell.append(sessionLine(task));
@@ -1168,6 +1141,7 @@ function renderList(root, ctx, tasks, onSelect, portfolio = false, isSelected = 
     tbody.append(tr);
   }
   table.append(tbody);
+  for (const line of table.rows) technical.forEach((tech, i) => { if (tech) line.cells[i].classList.add('tech-only'); });
   wrap.append(table);
   root.append(wrap);
 }
@@ -2043,11 +2017,11 @@ function decisionsBanner(count, onOpen) {
   const banner = document.createElement('div');
   banner.className = 'ex-banner';
   banner.dataset.role = 'decisions-banner';
-  banner.append(glyph('user', 'décisions'), text('span', null, `${count} décision${count > 1 ? 's' : ''} en attente d'un humain`));
+  banner.append(glyph('user', 'décisions'), text('span', null, count > 1 ? `${count} questions attendent ta réponse` : '1 question attend ta réponse'));
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'btn pri';
-  btn.textContent = 'Voir les décisions';
+  btn.textContent = 'Répondre';
   btn.addEventListener('click', onOpen);
   banner.append(btn);
   return banner;
@@ -2740,24 +2714,24 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
   // ici, en métadonnée discrète à côté de l'identifiant complet.
   const { title: shownTitle, ref: titleRef } = titleParts(detail.title || detail.id);
   const headRow = row(
-    text('span', 'lbl mono', detail.id),
+    text('span', 'lbl mono tech-only', detail.id),
     badge(stateLabel, waitingNow ? 'warn' : STATE_TONE[detail.board]),
   );
   headRow.classList.add('ex-insp-idrow');
   if (titleRef) {
-    const refNode = text('span', 'lbl mono', titleRef);
+    const refNode = text('span', 'lbl mono tech-only', titleRef);
     refNode.dataset.role = 'title-ref';
     refNode.title = `identifiant interne du titre : ${detail.title}`;
     headRow.insertBefore(refNode, headRow.children[1]);
   }
   appendIf(headRow, moreMenu(ctx, detail, onWritten, target));
   head.append(headRow);
-  head.append(text('h3', null, shownTitle));
+  head.append(text('h3', null, shownTitle), text('div', 'lbl', requester(detail)), situationLine({ ...task, ...detail }));
   // P74 : les deux temps, nommés — l'âge dans la colonne et l'âge total.
   const inColumnAge = ageText(task.in_state_since || detail.in_state_since || '');
   const totalAge = ageText(detail.created_at || '');
   if (inColumnAge || totalAge) {
-    const ages = text('div', 'lbl', [
+    const ages = text('div', 'lbl tech-only', [
       inColumnAge ? `dans ${COLUMN_LABEL[detail.board] || detail.board} ${inColumnAge}` : '',
       totalAge ? `ouverte ${totalAge}` : '',
     ].filter(Boolean).join(' · '));
@@ -2770,7 +2744,8 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
 
   if (waitingNow) {
     const waitBlock = document.createElement('div');
-    waitBlock.className = 'ex-insp-block';
+    // Une question à trancher se voit toujours ; les autres attentes, la phrase du haut les dit déjà.
+    waitBlock.className = `ex-insp-block${isHumanWait(detail) ? '' : ' tech-only'}`;
     waitBlock.dataset.role = 'waiting-block';
     waitBlock.append(text('h4', null, 'En attente'));
     waitBlock.append(row(waitGlyph(detail.waiting), text('span', null, waitingText(detail.waiting))));
@@ -2781,6 +2756,8 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
     ctx.inspector.append(waitBlock);
   }
 
+  appendIf(ctx.inspector, acceptanceBlock(detail));
+
   // ── Carte « Pour passer en … » : d'abord les gates, puis les gestes (P11) ──
   // Chaque passage déclaré depuis la colonne (`next_moves_require`) avec ses
   // conditions vertes ou rouges, leur raison et leur remède (`gate_checks`), et
@@ -2789,9 +2766,10 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
   const checks = detail.gate_checks || {};
   const requirements = detail.next_moves_require || {};
   const gateBlock = document.createElement('section');
-  gateBlock.className = 'ex-gate-card';
+  // En vérification, le geste simple est « Accepter… » ; une tâche close n'a plus de geste.
+  gateBlock.className = `ex-gate-card${detail.board === 'review' || isClosed(detail) ? ' tech-only' : ''}`;
   gateBlock.dataset.role = 'gate-card';
-  const gateHead = text('span', 'micro', '');
+  const gateHead = text('span', 'micro tech-only', '');
   gateHead.dataset.term = 'porte-de-preuve';
   if (gate) {
     gateHead.append('Pour passer en ', text('strong', null, COLUMN_LABEL[gate.to] || gate.to));
@@ -2801,7 +2779,7 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
   gateBlock.append(gateHead);
 
   const gatesBox = document.createElement('div');
-  gatesBox.className = 'ex-gates';
+  gatesBox.className = 'ex-gates tech-only';
   gatesBox.dataset.role = 'gates';
   appendIf(gatesBox, lastRefusalLine(detail.last_gate_refusal));
   // Le passage suivant d'abord (celui de l'en-tête), puis les autres passages
@@ -2837,12 +2815,12 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
   if (gestureFeedback) feedback.append(gestureFeedback.build());
   for (const target of targets) {
     const gateRow = document.createElement('div');
-    gateRow.className = 'ex-gate-row';
+    gateRow.className = `ex-gate-row${target === 'blocked' ? ' tech-only' : ''}`;
     gateRow.dataset.target = target;
     const required = requirements[target] || [];
     // Les conditions de ce passage sont déjà listées plus haut, avec leur état.
     if (!(checks[target] && checks[target].conditions.length) && !(gate && gate.to === target && gate.conditions.length)) {
-      gateRow.append(text('div', 'ex-gate-req', required.length ? `requiert : ${required.join(', ')}` : 'aucune preuve requise'));
+      gateRow.append(text('div', 'ex-gate-req tech-only', required.length ? `requiert : ${required.join(', ')}` : 'aucune preuve requise'));
     }
 
     let reasonInput = null;
@@ -2866,7 +2844,7 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
     // Un seul bouton primaire : le passage suivant (celui que les gates ci-dessus décrivent en tête).
     btn.className = target === targets.find((t) => t !== 'blocked') ? 'btn pri' : 'btn';
     btn.dataset.role = 'transition';
-    btn.textContent = locked ? 'Écriture désactivée (cockpit)' : (target === 'blocked' ? 'Réaliser : bloquer' : `Réaliser : → ${COLUMN_LABEL[target] || target}`);
+    btn.textContent = locked ? 'Écriture désactivée (cockpit)' : (MOVE_LABEL[target] || `Passer en ${COLUMN_LABEL[target] || target}`);
     btn.disabled = locked;
     if (locked) {
       gateRow.append(text('div', 'lbl', "le cockpit est en lecture seule : ouvrez l'atelier de ce projet, ou affichez « Tous les projets »"));
@@ -2949,19 +2927,12 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
     moves.append(gateRow);
   }
   gateBlock.append(moves, feedback);
+  if (!targets.length) gateBlock.classList.add('tech-only');
   ctx.inspector.append(gateBlock);
   appendIf(ctx.inspector, acceptBlock(ctx, detail, trace, { taskId, project, portfolio, onWritten }));
 
-  // ── Critères d'acceptation : ce que la transition doit prouver ──────────
-  const acceptance = document.createElement('div');
-  acceptance.className = 'ex-insp-block';
-  acceptance.dataset.role = 'acceptance-block';
-  acceptance.append(text('h4', null, "Critères d'acceptation"));
-  const ul = document.createElement('ul');
-  for (const item of detail.acceptance || []) ul.append(text('li', null, item));
-  if (!(detail.acceptance || []).length) acceptance.append(text('p', 'lbl', 'aucun critère déclaré'));
-  else acceptance.append(ul);
-  ctx.inspector.append(acceptance);
+  // Tout ce qui suit est du diagnostic et du pilotage : affiché avec les détails techniques.
+  const simpleEnd = ctx.inspector.childElementCount;
 
   // ── Preuves : ce que le kit sait, ligne à ligne ─────────────────────────
   const hasEvidencePack = (trace?.entries || []).some((e) => e.kind === 'evidence.pack');
@@ -3137,6 +3108,9 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
     depsBlock.append(dUl);
     ctx.inspector.append(depsBlock);
   }
+  const more = text('div', 'tech-only', '');
+  more.append(...[...ctx.inspector.children].slice(simpleEnd));
+  ctx.inspector.append(more);
   restoreFields(ctx.inspector, kept);
   if (focusBlockReason) {
     focusBlockReason = false;
@@ -3144,6 +3118,23 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
     if (reasonField) reasonField.focus();
   }
   return true;
+}
+
+// Le geste que porte un bouton de passage, en mots simples.
+const MOVE_LABEL = {
+  ready: 'Marquer prête', in_progress: 'Commencer', review: 'Envoyer à vérifier',
+  accepted: 'Clore comme acceptée', released: 'Marquer publiée', blocked: 'Bloquer',
+};
+
+function acceptanceBlock(detail) {
+  const block = document.createElement('div');
+  block.className = 'ex-insp-block';
+  block.dataset.role = 'acceptance-block';
+  block.append(text('h4', null, 'Ce qui est attendu'));
+  const ul = document.createElement('ul');
+  for (const item of detail.acceptance || []) ul.append(text('li', null, item));
+  block.append((detail.acceptance || []).length ? ul : text('p', 'lbl', 'Rien de précisé.'));
+  return block;
 }
 
 // ── Pilotage humain (issue #638, lot B) ───────────────────────────────────
@@ -3419,7 +3410,8 @@ function scopeToolbar(ctx, portfolio, onChange) {
   liveLabel.append(liveBox, text('span', null, `Sessions vivantes (< ${portfolio.live_minutes} min)`));
 
   const summary = portfolio.summary || {};
-  const count = text('span', 'ex-count', `${portfolio.count} / ${summary.tasks ?? 0} tâche(s) · ${(summary.liveness || {}).vivant ?? 0} session(s) vivante(s) · ${summary.readable ?? 0}/${summary.projects ?? 0} projet(s) lisible(s)`);
+  liveLabel.className = 'tech-only';
+  const count = text('span', 'ex-count tech-only', `${portfolio.count} / ${summary.tasks ?? 0} tâche(s) · ${(summary.liveness || {}).vivant ?? 0} session(s) vivante(s) · ${summary.readable ?? 0}/${summary.projects ?? 0} projet(s) lisible(s)`);
   bar.append(stateLabel, projectLabel, liveLabel, count);
   return bar;
 }
@@ -3435,7 +3427,7 @@ function presenceTally(tasks) {
 function presenceFilterBar(counts, onChange) {
   if (!PRESENCE_ORDER.some((k) => counts[k])) return null;
   const bar = document.createElement('div');
-  bar.className = 'ex-presence-filter';
+  bar.className = 'ex-presence-filter tech-only';
   bar.dataset.role = 'presence-filter';
   bar.setAttribute('role', 'group');
   bar.setAttribute('aria-label', 'Filtrer par présence');
@@ -3540,7 +3532,11 @@ export async function mount(root, ctx) {
   // Vue Sessions (P33) : la session sélectionnée, et le dernier compte lu pour le segment.
   let selectedSession = ctx.params.session || '';
   let sessionsCount = null;
-  const viewLabels = () => VIEW_LABELS.map((v) => (v.id === 'sessions' && sessionsCount !== null ? { ...v, count: sessionsCount } : v));
+  const viewLabels = () => VIEW_LABELS.map((v) => ({
+    ...v,
+    className: isTechnicalView(v.id, view) ? 'tech-only' : '',
+    ...(v.id === 'sessions' && sessionsCount ? { count: sessionsCount } : {}),
+  }));
   // La portée de la coque (P31) : « Tous les projets » = le portefeuille.
   scope.mode = ctx.host.kind === 'cockpit' && ctx.scope && ctx.scope.all ? 'portfolio' : 'project';
   let board = await ctx.api.tasks();
@@ -3590,8 +3586,9 @@ export async function mount(root, ctx) {
     ask.className = 'btn ex-ask';
     ask.dataset.role = 'ask-me';
     ask.setAttribute('aria-pressed', String(askMe.on));
-    ask.title = "Garde les tâches qui attendent un humain : une question, une revue, un blocage";
-    ask.append(icon('filter'), text('span', null, 'Demande une action de moi'), badge(String(shown), askMe.on ? 'acc' : ''));
+    ask.title = 'Garde les tâches qui attendent quelqu’un : une question, une vérification, un blocage';
+    ask.append(icon('filter'), text('span', null, 'Attend ma réponse'), badge(String(shown), askMe.on ? 'acc' : ''));
+    ask.hidden = !shown;
     ask.addEventListener('click', () => { askMe.on = !askMe.on; draw(); });
     const formula = document.createElement('span');
     formula.className = 'ex-formula';
@@ -3622,7 +3619,7 @@ export async function mount(root, ctx) {
     // pouvait pas deviner ce que l'espace propose une fois un Mission Ledger
     // ouvert. On les rend désormais, désactivés, avec la raison en `title`.
     ctx.docbar.setViews(
-      VIEW_LABELS.map((v) => ({
+      viewLabels().map((v) => ({
         ...v,
         disabled: true,
         disabledReason: "Aucune liste de tâches : ouvrez-en une d'abord.",
@@ -3733,6 +3730,9 @@ export async function mount(root, ctx) {
     releaseSeg();
     wrap.replaceChildren();
     const everyTask = tasks;
+    // Un filtre dont le bouton n'est plus à l'écran ne doit rien cacher.
+    askMe.on = askMe.on && everyTask.some(needsHuman);
+    if (document.documentElement.dataset.technical === 'off') presenceFilter.state = '';
     if (askMe.on) tasks = tasks.filter(needsHuman);
     const presenceCounts = presenceTally(tasks);
     if (presenceFilter.state) tasks = tasks.filter((t) => presenceOf(t) === presenceFilter.state);

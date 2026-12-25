@@ -19,6 +19,8 @@ from .conftest import open_scope_all
 
 
 def _goto(page: Page, space: str) -> None:
+    # Ces tests vérifient aussi les détails techniques : le réglage est allumé.
+    page.evaluate("() => { localStorage.setItem('grimoire.workspace.technical-details', 'on'); document.documentElement.dataset.technical = 'on'; }")
     page.evaluate("(id) => window.GrimoireWorkspace.goto(id)", space)
     page.wait_for_function("(id) => window.GrimoireWorkspace.module === id", arg=space)
 
@@ -100,6 +102,7 @@ def test_piloter_kit_aligne_distinct_de_installe_ne_dit_pas_a_jour(browser: Brow
     inchangé : ne jamais dire « à jour » à côté de deux nombres différents.
     """
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     page = context.new_page()
 
     def _divergent_kit(route) -> None:
@@ -148,6 +151,7 @@ def test_piloter_kit_exactement_synchronise_dit_a_jour(browser: Browser, served:
     `upVersion` forcé à `None` pour la même raison que le test précédent —
     cible délibérément le repli sans marqueur connu (issue #519)."""
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     page = context.new_page()
 
     def _synced_kit(route) -> None:
@@ -190,9 +194,9 @@ def test_executer_propose_trois_vues_et_le_board_par_defaut(
     assert {"Tableau", "Huit colonnes", "Liste", "Chronologie"} <= labels
 
     workspace.wait_for_selector(".ex-col")
-    # Quatre colonnes de travail ; les tâches annulées ont la leur, repliée (P07).
+    # Quatre colonnes de travail ; les annulées n'ont la leur, repliée (P07), que s'il y en a.
     assert workspace.locator(".ex-col:not(.ex-col-folded)").count() == 4, "Board 4 : quatre colonnes par défaut"
-    assert workspace.locator(".ex-col.ex-col-folded").count() == 1, "Board 4 : les annulées à part, repliées"
+    assert workspace.locator(".ex-col.ex-col-folded").count() == 0, "aucune tâche annulée : pas de colonne vide"
 
     views.filter(has_text="Liste").click()
     workspace.wait_for_selector(".ex-list-wrap")
@@ -224,8 +228,8 @@ def test_executer_un_move_reussi_deplace_la_carte_puis_un_claim_est_refuse(
     # à jour) : on attend cet état stable — « → En cours », la porte suivante —
     # plutôt que le message de confirmation transitoire, que le réaffichage
     # peut effacer avant que le harnais ne l'observe.
-    inspector.locator("button", has_text="Réaliser").first.click()
-    inspector.get_by_text("→ En cours").first.wait_for()
+    inspector.locator("[data-role='transition']").first.click()
+    inspector.locator(".ex-gate-row[data-target='in_progress']").first.wait_for()
 
     # Deuxième porte, maintenant proposée : ready → in_progress (claim), refusée.
     # Le refus s'écrit dans le bloc de retour de l'inspecteur tel qu'il est au
@@ -234,7 +238,7 @@ def test_executer_un_move_reussi_deplace_la_carte_puis_un_claim_est_refuse(
     # remplace le panneau et emporte le refus avec lui. Le geste est sans effet
     # de bord (le claim est refusé, rien n'est écrit) : on le rejoue donc tant
     # que le refus n'est pas resté affiché, avec le même constat final.
-    claim = inspector.get_by_role("button", name="Réaliser : → En cours")
+    claim = inspector.get_by_role("button", name="Commencer")
     refusal = workspace.locator(".ex-refusal")
     for _attempt in range(5):
         claim.click()
@@ -280,6 +284,7 @@ def test_executer_le_board_change_quand_on_change_de_projet(
     un mélange des deux."""
     served, slug_a, slug_b = served_cockpit_multi
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     page = context.new_page()
     try:
         page.goto(f"{served}/workspace/index.html?project={slug_a}#a-traiter", wait_until="domcontentloaded")
@@ -312,6 +317,7 @@ def test_choisir_un_projet_dans_la_flotte_change_la_portee_et_ouvre_sa_fiche(
     de la coque (URL `?project=<B>`), et la Flotte montre la fiche de B."""
     served, _slug_a, slug_b = served_cockpit_multi
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     page = context.new_page()
     try:
         page.goto(f"{served}/workspace/index.html?scope=all#flotte", wait_until="domcontentloaded")
@@ -346,15 +352,15 @@ def test_executer_review_sans_evidence_pack_est_refuse_et_nomme_l_artefact(
     workspace.locator(".ex-card").first.click()
     inspector.get_by_text(task_id, exact=True).wait_for()
 
-    gate_row = inspector.locator(".ex-gate-row").filter(has_text="Revue")
-    gate_row.locator("button", has_text="Réaliser").click()
+    gate_row = inspector.locator(".ex-gate-row[data-target='review']")
+    gate_row.locator("[data-role='transition']").click()
 
     workspace.wait_for_selector(".ex-refusal")
     refusal_text = workspace.locator(".ex-refusal").inner_text().lower()
     assert "refusé" in refusal_text
     assert "evidence" in refusal_text or "evidence_pack" in refusal_text
     # La carte n'a pas bougé : la porte « Revue » reste celle à franchir.
-    assert inspector.locator(".ex-gate-row", has_text="Revue").count() == 1
+    assert inspector.locator(".ex-gate-row[data-target='review']").count() == 1
 
 
 def test_executer_timeline_montre_dispatch_et_refus_et_se_filtre_par_source(

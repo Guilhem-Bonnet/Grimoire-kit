@@ -133,6 +133,8 @@ def test_observer_activite_ne_reste_jamais_muet(workspace: Page) -> None:
 def test_executer_view_seg_bascule_correctement(project_with_task: tuple, workspace: Page) -> None:
     # La tâche AVANT la page : écrite après, le flux du pouls (P10) la pousse en
     # moins d'une seconde et l'actualisation redessine `#view-seg` entre deux clics.
+    # Les autres vues sont des détails techniques : le réglage est allumé.
+    workspace.evaluate("() => { localStorage.setItem('grimoire.workspace.technical-details', 'on'); document.documentElement.dataset.technical = 'on'; }")
     _goto(workspace, "executer")
     workspace.wait_for_selector("#view-seg button")
     _assert_segment_toggles(workspace, "#view-seg button")

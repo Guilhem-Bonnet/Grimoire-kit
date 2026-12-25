@@ -43,7 +43,7 @@ def _tache_en_attente(real_project: Path) -> tuple[str, str, str]:
 def test_un_lot_de_questions_se_tranche_question_par_question(workspace: Page, real_project: Path) -> None:
     tid, first, second = _tache_en_attente(real_project)
     _goto(workspace, "executer")
-    workspace.get_by_role("button", name="Voir les décisions").click()
+    workspace.locator("[data-role='decisions-banner'] button").click()
     card = workspace.locator(f"[data-role='decision'][data-task='{tid}']")
     expect(card.locator("[data-role='decision-question']")).to_have_count(2)
     expect(card).to_contain_text("2 questions en un lot")

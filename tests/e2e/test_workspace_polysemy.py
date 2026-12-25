@@ -31,6 +31,8 @@ _FILES = re.compile(r".*/api/workspace/files(\?.*)?$")
 
 
 def _goto(page: Page, space: str) -> None:
+    # Ce test vérifie des détails techniques : le réglage est allumé.
+    page.evaluate("() => { localStorage.setItem('grimoire.workspace.technical-details', 'on'); document.documentElement.dataset.technical = 'on'; }")
     page.evaluate("(id) => window.GrimoireWorkspace.goto(id)", space)
     page.wait_for_function("(id) => window.GrimoireWorkspace.module === id", arg=space)
 

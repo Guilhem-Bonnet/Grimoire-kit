@@ -3587,6 +3587,16 @@ dialog.kn-confirm-project {
   margin-left: auto;
 }
 
+/* Au téléphone, la barre du bas ne propose que ce qui a quelque chose à montrer. */
+@media (max-width: 900px) {
+  :root[data-technical="off"] #rail .rail-btn:is([data-panel="evidence"], [data-panel="dock"]),
+  html[data-technical="off"]:has(#panel-inspector[data-detail="off"]) #rail .rail-btn[data-panel="inspector"],
+  html[data-technical="off"]:has(#panel-inspector[data-detail="off"]):has(#panel-explorer[data-detail="off"])
+    #rail:not(:has([data-panel="library"]:not([hidden]))) {
+    display: none;
+  }
+}
+
 .to-type {
   display: flex;
   flex-direction: column;

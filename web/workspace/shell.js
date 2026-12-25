@@ -1969,6 +1969,7 @@ function segment(el, items, active, onPick) {
       button.append(count);
     }
     button.dataset.value = item.id || item;
+    if (item.className) button.className = item.className;
     // Un segment désactivé n'est jamais pressé : la vue active d'un espace
     // vide se lit à l'état vide de la toile, pas à un bouton inerte allumé.
     button.setAttribute('aria-pressed', String(!item.disabled && (item.id || item) === active));
