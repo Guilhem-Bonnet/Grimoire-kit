@@ -11,6 +11,7 @@ import sys
 import tarfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import pytest
 import typer
@@ -521,7 +522,7 @@ def test_a_silent_index_is_said_in_french(
     monkeypatch: pytest.MonkeyPatch, args: tuple[str, ...], answer: object, expected: str
 ) -> None:
     def urlopen(url: str, timeout: float | None = None) -> Any:
-        if answer == "github" and "pypi.org" in url:
+        if answer == "github" and urlsplit(url).hostname == "pypi.org":
             return io.BytesIO(b'{"info": {"version": "99.0.0"}}')
         raise OSError("réseau")
 
