@@ -9,7 +9,9 @@ from __future__ import annotations
 import json
 import re
 from fnmatch import fnmatchcase
+from itertools import product
 from pathlib import Path
+from string import ascii_lowercase
 from typing import Any
 
 import pytest
@@ -34,13 +36,13 @@ REFUSED = [
     f"{ENV}.{suffix}"
     for suffix in (
         *("local", "production", "prod", "ci", "dev", "development", "staging", "stage", "test", "testing"),
-        *("secret", "secrets", "docker", "demo", "enc", "encrypted", "tmp"),
+        *("secret", "secrets", "docker", "demo", "enc", "encrypted", "tmp", "e2e", "s3", "db", "stripe", "token"),
         *("example.local", "sample.local", "default.local", "schema.local", "development.local", "example.test.local"),
     )
 ]
 
-#: Noms rares ou voisins d'un gabarit : ils passent entre les globs, la regex les refuse.
-REGEX_ONLY = [f"{ENV}.{suffix}" for suffix in ("examples", "templates", "distro", "sampler", "e2e", "s3")]
+#: Voisins d'un gabarit : ils passent entre les globs, la regex les refuse.
+REGEX_ONLY = [f"{ENV}.{suffix}" for suffix in ("examples", "templates", "distro", "sampler", "temp")]
 
 
 def _is_secret(tool: str, payload: dict[str, str]) -> bool:
@@ -78,7 +80,7 @@ def test_real_and_ambiguous_files_stay_refused_by_both(name: str) -> None:
 
 
 @pytest.mark.parametrize("name", REGEX_ONLY)
-def test_rare_names_are_refused_by_the_regex(name: str) -> None:
+def test_a_near_template_is_refused_by_the_regex(name: str) -> None:
     assert _read_refused(name)
     assert _is_secret("Bash", {"command": f"cat {name}"})
 
@@ -93,9 +95,12 @@ def test_a_jq_field_is_not_a_file(field: str) -> None:
     assert not _is_secret("Bash", {"command": f"jq {ENV}.{field} x.json"})
 
 
-def test_the_globs_stay_few_and_readable() -> None:
-    assert len(RULE.globs) <= 10
-    assert f"**/{ENV}.*" not in secret_read_globs()
+def test_the_globs_let_through_only_what_starts_like_a_template() -> None:
+    globs = [glob.removeprefix("**/") for glob in RULE.globs]
+    letters = ("".join(three) for three in product(ascii_lowercase, repeat=3))
+    readable = {start for start in letters if not any(fnmatchcase(f"{ENV}.{start}", glob) for glob in globs)}
+    assert readable == {suffix[:3] for suffix in DOTENV_TEMPLATE_SUFFIXES}
+    assert len(globs) <= 12  # la table se lit dans les réglages de chaque projet
 
 
 @pytest.mark.parametrize("glob", RULE.globs)
