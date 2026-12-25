@@ -766,6 +766,11 @@ class FlowEngine:
             return ""
         return "pause hold en vigueur (" + "; ".join(f.label for f in state.applying(wfi.task_id)) + ")"
 
+    def hold_reason(self, run_id: str) -> str:
+        """Le motif d'une pause ``hold`` qui couvre *run_id*, ``""`` sinon : à lire avant de rejouer un node franchi."""
+        wfi = self._kernel.get_instance(run_id)
+        return "" if wfi is None else self._hold_in_force(wfi)
+
     def _present(self, run_id: str, contract: NodeContract | None, blueprint: Mapping[str, Any]) -> None:
         """Un checkpoint présenté émet son challenge, lié à la session courante (rien pour un autre kind).
 

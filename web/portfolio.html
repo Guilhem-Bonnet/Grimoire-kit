@@ -583,7 +583,8 @@
         updateModal(`<h2 style="margin:0 0 6px">${done.ok ? 'Projet aligné' : 'Mise à jour refusée'}</h2>
           <p style="font-size:0.78rem;color:${done.ok ? 'var(--data-green,#34d399)' : 'var(--data-red,#f87171)'};margin:0">
             ${esc(done.ok ? name + ' est aligné sur le kit installé.' : (done.error || 'échec'))}</p>
-          ${done.removals?.length ? `<p style="font-size:0.78rem">Une décision reste à prendre. Serait supprimé :<br>${done.removals.map(esc).join('<br>')}</p>` : ''}
+          ${done.removals?.length ? `<p style="font-size:0.78rem">Serait supprimé (rien ne l'est sans vous ; pour décider, lancez /grimoire-upgrade-review dans Claude Code) :<br>${done.removals.map(r => esc(r.replace(/^(orphan|archived):/, ''))).join('<br>')}</p>` : ''}
+          ${done.removalsError ? `<p style="font-size:0.78rem">Impossible de lister ce qui serait supprimé (${esc(done.removalsError)}). Corrigez, puis relancez.</p>` : ''}
           ${updateOutput(done.report || done.output)}
           ${proposalsNote(slug, done.proposals)}
           <div style="margin-top:16px;display:flex;justify-content:flex-end">

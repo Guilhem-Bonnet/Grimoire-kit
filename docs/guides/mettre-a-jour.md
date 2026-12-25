@@ -23,18 +23,25 @@ grimoire upgrade-flow run --project-root .
 
 La commande finit sur l'une de ces deux réponses :
 
-- **« Mise à jour terminée. »** : il n'y avait rien à retirer, tu n'as rien à faire.
+- **« Mise à jour terminée. »** : il n'y avait rien à retirer.
 - **La liste de ce qui serait supprimé**, fichier par fichier. La mise à jour est appliquée, seule la
-  décision sur cette liste reste à prendre : lance `/grimoire-upgrade-review` dans ton assistant
-  (Claude Code, Copilot) et réponds toi-même. Rien n'est supprimé sans toi.
+  décision sur cette liste reste à prendre : lance `/grimoire-upgrade-review` dans Claude Code et
+  réponds toi-même. Rien n'est supprimé sans toi.
+
+Dans les deux cas, s'il reste des propositions à accepter ou refuser, la commande en donne le nombre :
+`grimoire proposals list` les montre.
+
+Si la liste ne peut pas être lue (dossier interdit, lien cassé), la mise à jour reste en attente et dit
+pourquoi : corrige, puis relance. Une pause `hold` l'arrête aussi.
 
 Les fichiers déjà mis de côté dans `_archive/…/orphans/` restent dans la liste tant qu'ils y sont : la
-question revient à chaque mise à jour jusqu'à ta décision.
+question revient, même après ta réponse. Déplace-les ou supprime-les toi-même pour qu'elle cesse.
 
 Si tu relances la commande alors qu'une mise à jour attend, elle est reprise : la sauvegarde, `up` et
 les vérifications sont rejoués, sans créer une nouvelle attente. S'il en restait plusieurs, la plus
 récente est reprise. Les autres sont fermées avec le motif « remplacée », seulement s'il n'y a rien à
-retirer. Un aperçu (`--dry-run`) se ferme tout seul.
+retirer. Un aperçu (`--dry-run`) se ferme tout seul. Une seule mise à jour tourne à la fois sur un
+projet : un second lancement s'arrête sans rien toucher.
 
 ## Les nœuds, dans l'ordre
 
@@ -227,7 +234,7 @@ grimoire upgrade-flow review --project-root . --json
 ```
 
 Rend `tool_version` (l'écart outil/kit, ou `null`), `last_run` (id, statut, nœud courant du dernier
-run `project-upgrade` — `grimoire.tools.flow_runs.list_flow_runs`), `checkpoint_pending` (booléen) et
+run `project-upgrade`, ou de celui qui attend une décision s'il y en a un — `grimoire.tools.flow_runs.list_flow_runs`), `checkpoint_pending` (booléen) et
 `pending_proposals` (le même contenu que `grimoire proposals list -o json`, filtré sur `status ==
 "pending"`). Aucune de ces trois portes n'écrit ni ne décide à la place de l'humain — la décision
 reste `grimoire proposals accept|reject <slug>` et `grimoire flow resume <run-id> --result

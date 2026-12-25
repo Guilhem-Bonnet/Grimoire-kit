@@ -421,9 +421,11 @@ def upgrade_flow_review(
         )
         return
 
-    runs = list_flow_runs(root, blueprint_id="project-upgrade", limit=1)
-    last_run = runs[0] if runs else None
-    checkpoint_pending = bool(last_run and last_run.get("currentNode") == "destructive")
+    # Une mise à jour plus ancienne peut attendre alors que la dernière est terminée.
+    runs = list_flow_runs(root, blueprint_id="project-upgrade", limit=1000)
+    waiting = next((r for r in runs if r.get("currentNode") == "destructive"), None)
+    last_run = waiting or (runs[0] if runs else None)
+    checkpoint_pending = waiting is not None
     proposals = [p.to_dict() for p in list_proposals(root, sync=False) if p.status == "pending"]
     checkpoint_plan = _pending_checkpoint_plan(root, last_run) if checkpoint_pending and last_run else None
 
@@ -528,18 +530,18 @@ def _print_decision(run_id: str, plan: dict[str, Any] | None) -> None:
             kind, _, path = str(item).partition(":")
             note = " (déjà mis de côté dans _archive/)" if kind == "archived" else ""
             console.print(f"  - {path}{note}", markup=False, highlight=False, soft_wrap=True)
-    console.print(
-        "Rien n'est supprimé sans toi. Pour décider, lance /grimoire-upgrade-review dans ton assistant "
-        f"(Claude Code, Copilot) et réponds toi-même. Mise à jour concernée : {run_id}",
-        soft_wrap=True,
-    )
+    if plan is None or plan.get("error"):
+        gesture = "corrige ce qui empêche la lecture, puis relance la mise à jour"
+    else:
+        gesture = "pour décider, lance /grimoire-upgrade-review dans Claude Code et réponds toi-même"
+    console.print(f"Rien n'est supprimé sans toi : {gesture}. Mise à jour concernée : {run_id}", soft_wrap=True)
 
 
 def _node_handlers(node_outputs: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """One handler per node this command can execute itself under ``--executor interactive``.
 
-    Every node except the ``destructive`` checkpoint, which is always left
-    for a human (or the host driving a different session) to decide — the
+    Every node except the ``destructive`` checkpoint, which this command never
+    decides (it only closes it when there is nothing to remove) — the
     loop in :func:`upgrade_flow_run` stops the moment ``contract.node_id``
     is not a key here. The dict's own order is documentation only; the real
     sequence — backup, preview, orphans (before ``apply``: a leftover
@@ -665,8 +667,10 @@ def upgrade_flow_run(
     Une mise à jour restée ouverte est reprise au lieu d'en créer une autre.
     `--dry-run` s'arrête plus tôt, juste après `preview`, et ferme son aperçu.
     """
+    from grimoire.core.fsio import locked
     from grimoire.flows.engine import FlowEngine, log_repairs
     from grimoire.flows.executor import InteractiveNodeExecutor
+    from grimoire.proposals import list_proposals
     from grimoire.tools.project_upgrade import bundled_blueprint_path
 
     if executor not in ("interactive", "dispatch"):
@@ -678,6 +682,18 @@ def upgrade_flow_run(
 
     root = project_root.resolve()
     blueprint = bundled_blueprint_path()
+    # Un second lancement reprendrait l'exécution du premier en plein travail.
+    try:
+        ctx.with_resource(
+            locked(root / "_grimoire-runtime-output" / "flows" / "upgrade-flow", timeout=0, keepalive=True)
+        )
+    except TimeoutError:
+        _fail(
+            ctx,
+            "une mise à jour est déjà en cours sur ce projet : attends qu'elle finisse, puis relance",
+            json_flag=json_flag,
+        )
+        return
 
     if executor == "dispatch":
         from grimoire.flows.dispatch_executor import run_with_dispatch
@@ -724,9 +740,10 @@ def upgrade_flow_run(
             wfi, contract = engine.run(blueprint, executor=_silent_executor(), preview=dry_run)
             run_id = wfi.id
         else:
+            if held := engine.hold_reason(resumed):
+                raise GrimoireRuntimeError(f"{held} : `grimoire orchestrate resume`, puis relance")
             view = engine.status(resumed)
-            if view.contract is None:
-                raise GrimoireRuntimeError(f"mise à jour {resumed} en pause : `grimoire orchestrate resume`, puis relance")
+            assert view.contract is not None
             run_id, contract, replay = resumed, view.contract, list(view.completed_nodes)
     except GrimoireRuntimeError as exc:
         _fail(ctx, str(exc), json_flag=json_flag)
@@ -737,6 +754,14 @@ def upgrade_flow_run(
     repairs_proposed = 0
     while True:
         node_id = replay[0] if replay else contract.node_id
+        # Les nodes rejoués ne repassent pas par le moteur, seul à respecter la pause.
+        if resumed and (held := engine.hold_reason(run_id)):
+            _fail_run(
+                ctx, f"{held} : `grimoire orchestrate resume`, puis relance",
+                json_flag=json_flag, run_id=run_id, done=done, failed_node=node_id,
+                backup_path=(node_outputs.get("backup") or {}).get("tarball"),
+            )
+            return
         if node_id not in handlers:
             stopped_at = node_id
             break
@@ -866,3 +891,5 @@ def upgrade_flow_run(
         _print_decision(run_id, plan)
     else:
         console.print("Mise à jour terminée.")
+    if not dry_run and (waiting := sum(p.status == "pending" for p in list_proposals(root, sync=False))):
+        console.print(f"{waiting} proposition(s) attendent ta réponse : `grimoire proposals list`.")

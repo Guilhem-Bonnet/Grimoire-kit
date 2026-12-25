@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -17,6 +18,7 @@ from typer.testing import CliRunner
 
 import grimoire.tools.project_upgrade as project_upgrade
 from grimoire.cli.app import app
+from grimoire.core.fsio import locked
 from grimoire.flows.engine import FlowEngine
 from grimoire.flows.executor import InteractiveNodeExecutor
 
@@ -113,7 +115,7 @@ def test_with_nothing_to_remove_the_update_finishes_alone(tmp_path: Path, played
     ("answer", "shown"),
     [
         ([f"orphan:dossier/fichier-{i}.md" for i in range(25)], "dossier/fichier-24.md"),
-        (OSError("disque illisible"), "disque illisible"),
+        (OSError("disque illisible"), "corrige ce qui empêche la lecture"),
     ],
     ids=["plan non vide", "plan en erreur"],
 )
@@ -125,7 +127,7 @@ def test_otherwise_it_stops_and_says_why(
     output = _run(tmp_path)
 
     assert shown in output
-    assert "/grimoire-upgrade-review" in output
+    assert ("/grimoire-upgrade-review" in output) is isinstance(answer, list)
     assert "Mise à jour terminée." not in output
     [run_id] = _engine(tmp_path).list_run_ids()
     assert _engine(tmp_path).status(run_id).current_node == "destructive"
@@ -211,3 +213,106 @@ def test_an_update_left_by_another_kit_version_is_replaced_not_resumed(
     assert payload["run_id"] != old
     assert payload["stopped_at"] is None
     assert _engine(tmp_path).status(old, include_contract=False).status == "aborted"
+
+
+# ── Sans doublure de la liste : ce que le disque laisse vraiment lire ─────────
+
+_REAL_REMOVALS = project_upgrade.projected_removals
+
+
+def _forbidden(path: Path) -> None:
+    path.chmod(0)
+    if os.access(path, os.R_OK):  # root, ou Windows : le droit n'est pas retiré
+        path.chmod(0o755)
+        pytest.skip("impossible de rendre le chemin illisible ici")
+
+
+@pytest.mark.parametrize("case", ["archive interdite", "archive débranchée", "agent illisible"])
+def test_what_cannot_be_read_keeps_the_update_waiting(
+    tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    monkeypatch.setattr(project_upgrade, "projected_removals", _REAL_REMOVALS)
+    root = tmp_path / "projet"
+    root.mkdir()
+    locked_path: Path | None = None
+    if case == "archive interdite":
+        locked_path = root / "_archive" / "2026-01-01-pre-1.0.0" / "orphans"
+        locked_path.mkdir(parents=True)
+    elif case == "archive débranchée":
+        dated = root / "_archive" / "2026-01-01-pre-1.0.0"
+        dated.mkdir(parents=True)
+        try:
+            (dated / "orphans").symlink_to(tmp_path / "disque-absent", target_is_directory=True)
+        except OSError:
+            pytest.skip("pas de liens symboliques ici")
+    else:
+        locked_path = root / ".claude" / "agents" / "ancien.md"
+        locked_path.parent.mkdir(parents=True)
+        locked_path.write_text("x", encoding="utf-8")
+    if locked_path is not None:
+        _forbidden(locked_path)
+
+    try:
+        payload = _run_json(root)
+    finally:
+        if locked_path is not None:
+            locked_path.chmod(0o755)
+
+    assert payload["stopped_at"] == "destructive"
+    assert payload["removals_error"]
+    assert _decisions(root, payload["run_id"]) == []
+
+
+@pytest.mark.parametrize("removals", [[], ["orphan:a.md"]], ids=["liste vide", "liste pleine"])
+def test_a_hold_stops_a_waiting_update_before_anything_runs(
+    tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch, removals: list[str]
+) -> None:
+    _removals(monkeypatch, removals)
+    _left_open(tmp_path)
+    monkeypatch.setattr(FlowEngine, "_hold_in_force", lambda self, wfi: "pause hold en vigueur")
+
+    result = CliRunner().invoke(app, ["upgrade-flow", "run", "--project-root", str(tmp_path)])
+
+    assert result.exit_code == 1, result.output
+    assert "pause hold en vigueur" in result.output
+    assert played == []
+
+
+def test_a_second_launch_leaves_the_running_update_alone(tmp_path: Path, played: list[str]) -> None:
+    waiting = _left_open(tmp_path)
+
+    with locked(tmp_path / "_grimoire-runtime-output" / "flows" / "upgrade-flow"):
+        result = CliRunner().invoke(app, ["upgrade-flow", "run", "--project-root", str(tmp_path)])
+
+    assert result.exit_code == 1, result.output
+    assert "déjà en cours" in result.output
+    assert played == []
+    assert _engine(tmp_path).status(waiting).current_node == "backup"
+    _run(tmp_path)  # le verrou rendu, la commande repart
+
+
+def test_review_finds_the_waiting_update_behind_a_finished_one(
+    tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _removals(monkeypatch, ["orphan:a.md"])
+    waiting = _run_json(tmp_path)["run_id"]
+    newer = _left_open(tmp_path)
+    _engine(tmp_path).abort(newer, reason="terminée ailleurs")
+
+    result = CliRunner().invoke(app, ["upgrade-flow", "review", "--project-root", str(tmp_path), "--json"])
+
+    payload = json.loads(result.output.strip().splitlines()[-1])
+    assert payload["checkpoint_pending"] is True
+    assert payload["last_run"]["runId"] == waiting
+    assert payload["checkpoint_plan"]["items"] == ["orphan:a.md"]
+
+
+def test_the_end_says_when_proposals_are_waiting(
+    tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("grimoire.proposals.list_proposals", lambda *_a, **_k: [SimpleNamespace(status="pending")])
+
+    output = _run(tmp_path)
+
+    assert "Mise à jour terminée." in output
+    assert "grimoire proposals list" in output

@@ -27,6 +27,7 @@ import hashlib
 import json
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -1051,8 +1052,35 @@ def archive_orphans(target: Path, report: OrphanReport) -> list[str]:
     return moved
 
 
+def _raise(exc: OSError) -> None:
+    raise exc
+
+
+def _files_or_raise(directory: Path) -> list[Path]:
+    """Les fichiers sous *directory*, aucun s'il n'existe pas ; ``OSError`` dès qu'on ne peut pas voir.
+
+    ``glob`` et ``is_dir`` rendent « rien » pour un dossier interdit ou un lien cassé,
+    ce qui se lirait « rien à retirer ».
+    """
+    try:
+        directory.stat()
+    except FileNotFoundError:
+        if directory.is_symlink():
+            raise
+        return []
+    found: list[Path] = []
+    for folder, dirs, names in directory.walk(on_error=_raise):
+        found.extend(folder / name for name in names)
+        found.extend(folder / name for name in dirs if (folder / name).is_symlink())
+    for path in found:
+        path.stat()  # un lien cassé lève ici
+    return found
+
+
 def projected_removals(target: Path) -> list[str]:
     """La liste projetée des retraits que le checkpoint ``destructive`` engage (W2-11), triée, sans doublon.
+
+    Un dossier ou un fichier illisible lève ``OSError`` : la liste serait incomplète.
 
     Deux familles, relues sur le disque à chaque appel (jamais mémorisées) :
 
@@ -1067,13 +1095,32 @@ def projected_removals(target: Path) -> list[str]:
     décision donne ``plan_drifted``. Limite : la liste dit ce que ce module sait
     retirer ; elle ne couvre aucun retrait qu'un autre outil ferait.
     """
+    from grimoire.core import layout
+
+    # ``find_orphans`` passe sous silence ce qu'il ne peut pas lire : on le vérifie d'abord.
+    for directory in (
+        *layout.agent_dirs(target),
+        *(layout.kit_dir(target) / name for name in layout.RETIRED_KIT_SUBDIRS),
+        *(target / tree for tree, _ in _HOST_AGENT_DIRS_WITH_SUFFIX),
+    ):
+        for path in _files_or_raise(directory):
+            if path.is_file():
+                path.open("rb").close()
     items = {f"orphan:{path.relative_to(target).as_posix()}" for o in find_orphans(target).orphans for path in o.paths}
     archive = target / "_archive"
-    if archive.is_dir():
-        for orphans_dir in sorted(archive.glob("*/orphans")):
-            for path in sorted(orphans_dir.rglob("*")):
-                if path.is_file() and path != orphans_dir / "README.md":
-                    items.add(f"archived:{path.relative_to(orphans_dir).as_posix()}")
+    try:
+        dated = sorted(archive.iterdir())
+    except FileNotFoundError:
+        if archive.is_symlink():
+            raise
+        dated = []
+    for folder in dated:
+        if not stat.S_ISDIR(folder.stat().st_mode):
+            continue
+        orphans_dir = folder / "orphans"
+        for path in _files_or_raise(orphans_dir):
+            if path != orphans_dir / "README.md":
+                items.add(f"archived:{path.relative_to(orphans_dir).as_posix()}")
     return sorted(items)
 
 

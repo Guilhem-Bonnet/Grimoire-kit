@@ -2063,7 +2063,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
           preview.append(text('div', 'lbl', "Serait supprimé (rien ne l'est sans vous) :"), list);
         }
         if (awaiting && result.removalsError) {
-          preview.append(text('div', 'lbl', `Impossible de lister ce qui serait supprimé (${result.removalsError}).`));
+          preview.append(text('div', 'lbl', `Impossible de lister ce qui serait supprimé (${result.removalsError}). Corrigez, puis relancez.`));
         }
         if (result.nodes) preview.append(renderNodeList(result.nodes));
         if (result.backupPath) preview.append(text('div', 'lbl', `Sauvegarde : ${result.backupPath}`));

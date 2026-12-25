@@ -131,7 +131,7 @@ def _derive_state(
     - ``upgraded-checkpoint-pending`` — le flow s'est arrêté, non décidé, au
       nœud `destructive` ;
     - ``completed`` — le flow est allé à son terme (`stopped_at` vide :
-      le checkpoint avait déjà été décidé par ailleurs, `engine.resume`
+      rien à retirer, ou checkpoint déjà décidé par ailleurs, `engine.resume`
       reprend un run existant jusqu'au bout).
     """
     if raw_state:

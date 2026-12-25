@@ -303,8 +303,8 @@ def close_if_nothing_to_remove(
     """Franchit le checkpoint courant si son plan, recalculé maintenant, ne retire rien.
 
     Ne prend ni sortie, ni décision, ni plan de l'appelant. Rend ``(franchi, plan)``. Plan non vide ou en
-    erreur, node sans plan, pause ou blueprint modifié : rien n'est franchi, le checkpoint est présenté à
-    la session courante comme avant.
+    erreur : rien n'est franchi et le checkpoint est présenté à la session courante. Pause, blueprint
+    modifié ou node sans plan : rien n'est franchi ni présenté.
     """
     from grimoire.core.standard_state import current_session
     from grimoire.flows.attestation import UNATTESTED, Attestation
@@ -333,10 +333,12 @@ def close_if_nothing_to_remove(
     journal = engine._authority(run_id)
     session_id = current_session(None)[0]
     challenge = journal.open_challenge(current_id, session_id) or {}
+    # Ce qui a été listé plus tôt et n'est plus là reste nommé au journal.
+    gone = sorted({i for e in journal.entries() if e.get("node_id") == current_id for i in (e.get("plan") or {}).get("items") or []})
     journal.record_decision(
         current_id,
         NOTHING_TO_REMOVE,
-        "rien à retirer",
+        "rien à retirer" + (f" (plus présents : {', '.join(gone)})" if gone else ""),
         Attestation(UNATTESTED, NOTHING_TO_REMOVE, str(challenge.get("challenge_id", "")), session_id),
     )
     resume_accept(
