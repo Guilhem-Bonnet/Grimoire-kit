@@ -21,7 +21,9 @@ import typer
 from rich.console import Console
 from rich.markup import escape
 
+from grimoire.cli._shared import output_format
 from grimoire.cli.cmd_task_portfolio import list_all_projects
+from grimoire.core.clock import now_iso as _now_iso
 from grimoire.missions.liveness import DEFAULT_ACTIVE_MINUTES
 
 task_app = typer.Typer(
@@ -41,8 +43,7 @@ _BOARD_RELPATH = Path("_grimoire/standard/task-board.yaml")
 _DEFAULT_LEDGER = Path("_grimoire-runtime-output/ledger")
 
 
-def _fmt(ctx: typer.Context) -> str:
-    return str((ctx.obj or {}).get("output", "text"))
+_fmt = output_format
 
 
 @board_app.command("export")
@@ -978,12 +979,6 @@ def task_record_model_call(
         typer.echo(json.dumps(trace.to_dict(), indent=2, ensure_ascii=False, default=str))
         return
     console.print(f"[green]OK[/green] appel modèle journalisé : {model}, {tokens_in}+{tokens_out} tokens ({f'~${cost:.4f}' if cost is not None else 'coût inconnu : modèle non tarifé'})")
-
-
-def _now_iso() -> str:
-    from datetime import UTC, datetime
-
-    return datetime.now(tz=UTC).isoformat()
 
 
 @task_app.command("handoff")

@@ -36,6 +36,16 @@ def _timed_phase(name: str) -> Generator[None, None, None]:
     _phase_timings.append((name, time.perf_counter() - start))
 
 
+def output_format(ctx: Any) -> str:
+    """Format demandé par ``--output`` — ``text`` ou ``json``."""
+    return str((ctx.obj or {}).get("output", "text") or "text")
+
+
+def wants_json(ctx: Any, flag: bool) -> bool:
+    """``--json`` propre à la commande, ou ``--output json`` global."""
+    return flag or output_format(ctx) == "json"
+
+
 def _status_spinner(msg: str, *, show: bool = True) -> Any:
     """Return a Rich Status spinner (or a no-op context manager when silent)."""
     if show:

@@ -10,7 +10,7 @@ import signal
 import sys
 import time
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import typer
 from rich.console import Console
@@ -20,6 +20,7 @@ from grimoire.__version__ import __version__
 from grimoire.cli._condensed_help import _RootHelpGroup
 from grimoire.cli._lazy import LazyCommandSpec, LazyGroupSpec, LazyTyperGroup
 from grimoire.cli._shared import _AUDIT_FILENAME, _log_operation, _phase_timings, _status_spinner, _timed_phase
+from grimoire.cli._shared import output_format as _get_fmt
 from grimoire.cli.cmd_self_update import register_self_update_commands, update_command
 from grimoire.core.config import GrimoireConfig
 from grimoire.core.exceptions import GrimoireConfigError, GrimoireError
@@ -119,11 +120,6 @@ console = Console(stderr=True)
 _EXIT_OK = 0
 _EXIT_USER = 1      # user/input error (missing file, bad arg, validation fail)
 _EXIT_CONFIG = 2    # configuration error (parse error, missing key)
-
-
-def _get_fmt(ctx: typer.Context) -> str:
-    """Return the output format from context — 'text' or 'json'."""
-    return cast(str, (ctx.obj or {}).get("output", "text"))
 
 
 def _version_callback(value: bool) -> None:

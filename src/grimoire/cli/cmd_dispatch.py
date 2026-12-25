@@ -26,6 +26,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from grimoire.cli._shared import output_format as _get_fmt
 from grimoire.core.exceptions import GrimoireRuntimeError
 from grimoire.core.standard_generation import TRACES_DIR
 from grimoire.costs import format_usd
@@ -42,11 +43,6 @@ _JSON_OPTION = typer.Option("--json", help="Sortie JSON.")
 _SINCE_OPTION = typer.Option("--since", help="Ne garder que les dispatchs depuis cette ancienneté, ex. `30d`.")
 
 _SINCE_PATTERN = re.compile(r"^(?P<amount>\d+)(?P<unit>[dh])$")
-
-
-def _get_fmt(ctx: typer.Context) -> str:
-    """Format hérité du ``-o/--output`` global, si l'appelant ne force pas ``--json``."""
-    return str((ctx.obj or {}).get("output", "text") or "text")
 
 
 def _since_iso(since: str | None, *, now: datetime | None = None) -> str | None:

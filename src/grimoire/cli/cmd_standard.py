@@ -12,6 +12,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
+from grimoire.cli._shared import output_format as _get_fmt
 from grimoire.cli.cmd_standard_claims import claims_command
 from grimoire.cli.standard_score_view import print_score
 from grimoire.cli.updater import extras_install_hint
@@ -90,10 +91,6 @@ standard_app.add_typer(task_app, name="task")
 standard_app.command("claims")(claims_command)
 # Human-readable Rich output goes to stderr so JSON emitted with typer.echo remains pipeable on stdout.
 console = Console(stderr=True)
-
-
-def _get_fmt(ctx: typer.Context) -> str:
-    return str((ctx.obj or {}).get("output", "text"))
 
 
 def _paths(paths: list[Path]) -> list[str]:

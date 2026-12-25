@@ -23,6 +23,7 @@ from grimoire.core.exceptions import GrimoireAgentError, GrimoireRegistryError
 
 if TYPE_CHECKING:
     from grimoire.core.expertises import Expertise
+from grimoire.cli._shared import output_format as _get_fmt
 
 expertise_app = typer.Typer(help="Catalogue d'expertises optionnelles : langages, ingénierie, cloud.")
 # Sortie texte sur stdout (`grimoire expertise list | grep …` doit voir la
@@ -34,10 +35,6 @@ errors = Console(stderr=True)
 _PROJECT_ROOT_OPTION = typer.Option(Path.cwd(), "--project-root", help="Racine du projet.", show_default=False)
 _DETECTED_OPTION = typer.Option(False, "--detected", help="N'afficher que les expertises recommandées par détection.")
 _IDS_ARGUMENT = typer.Argument(..., help="Un ou plusieurs id d'expertise (voir `grimoire expertise list`).")
-
-
-def _get_fmt(ctx: typer.Context) -> str:
-    return str((ctx.obj or {}).get("output", "text") or "text")
 
 
 @expertise_app.command("list")

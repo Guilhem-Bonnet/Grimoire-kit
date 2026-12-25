@@ -24,6 +24,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from grimoire.cli._shared import output_format as _get_fmt
 from grimoire.core import layout
 from grimoire.data import framework_path
 
@@ -45,10 +46,6 @@ _MNEMO_SOURCE = "mnemo-consolidate.sh"
 #: and ``framework/hooks/`` only exists in a checkout of the kit itself.
 _PROJECT_HOOKS_DIR = f"{layout.KIT_DIR}/hooks"
 _PRECOMMIT_CONFIG_TEMPLATE = ".pre-commit-config.tpl.yaml"
-
-
-def _get_fmt(ctx: typer.Context) -> str:
-    return str((ctx.obj or {}).get("output", "text"))
 
 
 def _git_path(name: str, cwd: Path) -> Path | None:

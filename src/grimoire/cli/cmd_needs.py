@@ -17,6 +17,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from grimoire.cli._shared import output_format as _get_fmt
 from grimoire.core.execution_needs import resolve_execution_needs
 
 needs_app = typer.Typer(help="Résoudre les besoins d'exécution d'un flow (issue #205).", no_args_is_help=False)
@@ -24,10 +25,6 @@ console = Console()
 
 _PROJECT_ROOT_OPTION = typer.Option("--project-root", help="Racine du projet.", show_default=False)
 _JSON_OPTION = typer.Option("--json", help="Sortie JSON.")
-
-
-def _get_fmt(ctx: typer.Context) -> str:
-    return str((ctx.obj or {}).get("output", "text") or "text")
 
 
 @needs_app.command("resolve")

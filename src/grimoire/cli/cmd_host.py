@@ -21,6 +21,7 @@ from rich.table import Table
 
 from grimoire.bridges.host import HostBridge
 from grimoire.bridges.schemas import HostId
+from grimoire.cli._shared import output_format as _get_fmt
 from grimoire.hosts import capability_probe, gemini_wire
 from grimoire.hosts.capabilities import (
     GOVERNANCE_FUNCTIONS,
@@ -80,11 +81,6 @@ _HOOK_EVENT_OPTION = typer.Option(..., "--event", help="Événement de cycle de 
 _HOOK_ROOT_OPTION = typer.Option(None, "--project-root", help="Racine du projet.")
 _HOOK_DECISION_OPTION = typer.Option(None, "--decision", help="Décision explicite à exécuter.")
 _RUN_SLUG_ARGUMENT = typer.Argument(..., help="Slug de la commande.")
-
-
-def _get_fmt(ctx: typer.Context) -> str:
-    """Output format from the root app's global ``-o/--output``."""
-    return str((ctx.obj or {}).get("output", "text") or "text")
 
 
 #: Ce que `host sync` dit d'un fichier qu'il n'écrase pas, selon la cause.

@@ -23,8 +23,8 @@ from rich.console import Console
 from rich.markup import escape
 
 from grimoire.__version__ import __version__
-from grimoire.cli._shared import _log_operation, _timed_phase
-from grimoire.cli.app import _MEMORY_DIR, _REQUIRED_DIRS, _get_fmt, console
+from grimoire.cli._shared import _log_operation, _timed_phase, output_format
+from grimoire.cli.app import _MEMORY_DIR, _REQUIRED_DIRS, console
 from grimoire.core import layout
 from grimoire.core.config import GrimoireConfig
 from grimoire.core.exceptions import GrimoireConfigError
@@ -472,7 +472,7 @@ def doctor(
       [cyan]grimoire doctor -o json .[/cyan]    Machine-readable output
     """
     context = Context(path.resolve(), fix)
-    as_json = (output or _get_fmt(ctx)) == "json"
+    as_json = (output or output_format(ctx)) == "json"
     results: list[Result] = []
     if not as_json:
         console.print(f"[bold]Grimoire Doctor[/bold] — grimoire-kit {__version__}")

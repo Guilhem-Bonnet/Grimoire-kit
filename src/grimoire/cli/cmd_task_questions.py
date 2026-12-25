@@ -15,6 +15,8 @@ from typing import Annotated, Any
 import typer
 from rich.console import Console
 
+from grimoire.cli._shared import output_format as _fmt
+
 console = Console(stderr=True)
 
 _PROJECT_ROOT = Annotated[Path, typer.Option("--project-root", help="Racine du projet.")]
@@ -68,10 +70,6 @@ def _precedents(ctx: typer.Context, service: Any, forget_id: str, actor: str, or
             f"{p.answered_at[:10]}, {p.task_id}"
         )
         console.print(f"    [dim]question d'origine : {p.question}[/dim]")
-
-
-def _fmt(ctx: typer.Context) -> str:
-    return str((ctx.obj or {}).get("output", "text"))
 
 
 def read_mapping(source: str) -> dict[str, Any]:

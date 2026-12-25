@@ -18,6 +18,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
+from grimoire.cli._shared import output_format
 from grimoire.core.config import GrimoireConfig
 from grimoire.core.exceptions import GrimoireConfigError, GrimoireMemoryError
 from grimoire.memory.manager import MemoryManager
@@ -114,8 +115,7 @@ def project_root_override(path: Path) -> Iterator[None]:
         _PROJECT_ROOT_OVERRIDE.reset(token)
 
 
-def _get_fmt(ctx: typer.Context) -> str:
-    return str((ctx.obj or {}).get("output", "text"))
+_get_fmt = output_format
 
 
 def _load_manager_context(path: Path = Path()) -> tuple[MemoryManager, GrimoireConfig, Path]:

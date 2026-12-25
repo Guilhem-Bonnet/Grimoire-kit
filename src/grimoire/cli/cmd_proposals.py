@@ -17,6 +17,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from grimoire.cli._shared import output_format as _get_fmt
 from grimoire.proposals import accept_proposal, list_proposals, reject_proposal
 from grimoire.tools._common import find_project_root
 
@@ -25,10 +26,6 @@ proposals_app = typer.Typer(
     no_args_is_help=True,
 )
 console = Console()
-
-
-def _get_fmt(ctx: typer.Context) -> str:
-    return str((ctx.obj or {}).get("output", "text") or "text")
 
 
 def _root() -> Path:

@@ -20,11 +20,11 @@ import os
 import sys
 import time
 from dataclasses import replace
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from grimoire.bridges.schemas import HostId
+from grimoire.core.clock import now_iso as _now_iso
 from grimoire.core.standard_state import active_task_id, suspended_state_writes
 from grimoire.hosts import codex_wire, copilot_wire, cursor_wire, gemini_wire
 from grimoire.hosts.capabilities import profile_for
@@ -734,10 +734,6 @@ def _args_hash(tool_input: dict[str, Any]) -> str:
     except (TypeError, ValueError):
         payload = repr(tool_input)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
-
-
-def _now_iso() -> str:
-    return datetime.now(UTC).isoformat()
 
 
 def _decide(hook: HookInput, decision_id: str, recognized: bool) -> Decision:

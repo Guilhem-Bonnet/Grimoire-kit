@@ -16,12 +16,13 @@ import hashlib
 import json
 import shutil
 from pathlib import Path
-from typing import Any, TypedDict, cast
+from typing import Any, TypedDict
 
 import typer
 from rich.table import Table
 
 from grimoire.cli._shared import console
+from grimoire.cli._shared import output_format as _get_fmt
 from grimoire.core import layout
 from grimoire.data import framework_path
 from grimoire.workflows.registry import (
@@ -46,11 +47,6 @@ class _WorkflowDiffPayload(TypedDict):
 workflows_app = typer.Typer(help="Inspect available Copilot workflows.")
 
 _WORKFLOW_PATH_ARGUMENT = typer.Argument(Path(), help="Project root (optional).")
-
-
-def _get_fmt(ctx: typer.Context) -> str:
-    """Return the output format from context — 'text' or 'json'."""
-    return cast(str, (ctx.obj or {}).get("output", "text"))
 
 
 def _sha256_file(path: Path) -> str:

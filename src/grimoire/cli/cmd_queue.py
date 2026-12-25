@@ -19,6 +19,7 @@ from rich.table import Table
 
 if TYPE_CHECKING:
     from grimoire.missions.admission import Admit, Defer, QueuePlan
+from grimoire.cli._shared import wants_json as _as_json
 
 queue_app = typer.Typer(help="File des tâches prêtes et admission par réservoirs : plan, release.", no_args_is_help=True)
 console = Console()
@@ -27,10 +28,6 @@ _PROJECT_ROOT_OPTION = typer.Option("--project-root", help="Racine du projet.", 
 _LEDGER_ROOT_OPTION = typer.Option("--ledger-root", help="Racine du Mission Ledger (relative au projet).")
 _JSON_OPTION = typer.Option("--json", help="Sortie JSON.")
 _DEFAULT_LEDGER = Path("_grimoire-runtime-output/ledger")
-
-
-def _as_json(ctx: typer.Context, flag: bool) -> bool:
-    return flag or str((ctx.obj or {}).get("output", "text") or "text") == "json"
 
 
 @queue_app.command("plan")

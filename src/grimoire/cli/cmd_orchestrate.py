@@ -20,6 +20,7 @@ from rich.console import Console
 if TYPE_CHECKING:
     from grimoire.missions.orchestrate import TickReport
     from grimoire.missions.pause import PauseState
+from grimoire.cli._shared import wants_json as _as_json
 
 orchestrate_app = typer.Typer(
     help="Pause drain/hold (projet, machine, tâches), tick d'orchestration et son minuteur optionnel.",
@@ -31,10 +32,6 @@ _PROJECT_ROOT_OPTION = typer.Option("--project-root", help="Racine du projet.", 
 _LEDGER_ROOT_OPTION = typer.Option("--ledger-root", help="Racine du Mission Ledger (relative au projet).")
 _JSON_OPTION = typer.Option("--json", help="Sortie JSON.")
 _DEFAULT_LEDGER = Path("_grimoire-runtime-output/ledger")
-
-
-def _as_json(ctx: typer.Context, flag: bool) -> bool:
-    return flag or str((ctx.obj or {}).get("output", "text") or "text") == "json"
 
 
 def _require_human(what: str, *, gesture: str = "", project_root: Path | None = None) -> None:

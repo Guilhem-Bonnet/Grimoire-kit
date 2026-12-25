@@ -36,10 +36,10 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ParamSpec, TypeVar
 
+from grimoire.core.clock import now_iso_seconds as _now
 from grimoire.core.fsio import atomic_write, lock_files, locked
 from grimoire.core.regular_file import open_regular
 from grimoire.missions.schemas import ORIGIN_HUMAN
@@ -115,10 +115,6 @@ class WakeOutcome:
 
 def _skipped(why: str) -> WakeOutcome:
     return WakeOutcome("skipped", why)
-
-
-def _now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _state_path(root: Path) -> Path:
