@@ -335,6 +335,16 @@ def test_raccrocher_rend_le_champ_et_ce_qui_etait_ecrit(line: tuple[Page, Voice]
     expect(page.locator(".as-call-mic")).to_be_hidden()
 
 
+def test_une_lettre_tapee_en_plein_appel_ne_vise_pas_raccrocher(line: tuple[Page, Voice]) -> None:
+    page, _ = line
+    _call(page)
+    page.evaluate("document.activeElement.blur()")
+    page.keyboard.press("n")
+    expect(_button(page, "Raccrocher")).not_to_be_focused()
+    page.keyboard.press("Space")
+    _now(page, "Je t’écoute")
+
+
 def test_appeler_pendant_une_reponse_attend_son_tour(line: tuple[Page, Voice]) -> None:
     """L'appel ouvert pendant une réponse n'ouvre pas le micro ; le message qui attendait revient au clic, ou à « Arrêter »."""
     page, voice = line

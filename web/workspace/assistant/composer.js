@@ -186,6 +186,8 @@ export function createComposer({ session, readOnly, about, onActivity, onRefused
     /** La personne préfère répondre à `question` avec ses mots : elle écrit, l'appel est fini. */
     aim: (question) => act(() => { call.hangUp(); session.replyTo(question); }),
     typing: () => document.activeElement === input && input.value !== '',
+    /** Le champ est-il là ? Pas en plein appel. */
+    canWrite: () => !input.hidden,
     recording: () => voice.isRecording(),
     /** Commence le message par `text`, sans rien envoyer ni effacer : la personne relit et complète. */
     suggest: (text) => act(() => session.write(text + input.value)),
