@@ -18,6 +18,7 @@ from typer.testing import CliRunner
 from grimoire.cli import app as cli_app
 from grimoire.cli import cmd_cockpit, cmd_init, cmd_start
 from grimoire.cli.app import app
+from grimoire.core.command_line import join_command
 from grimoire.core.fsio import locked
 from grimoire.tools import memory_setup, project_registry
 
@@ -142,7 +143,7 @@ def test_without_terminal_gives_the_command(machine: Machine, project: Path) -> 
     result = _start(str(project))
 
     assert result.exit_code == 1
-    assert f"grimoire start {project} -y" in result.output
+    assert join_command("grimoire", "start", str(project), "-y") in result.output
     assert list(project.iterdir()) == []
     assert machine.spawned == []
 
@@ -194,7 +195,7 @@ def test_from_a_subfolder_uses_the_installed_project(
     assert Path.cwd() == sub
 
     monkeypatch.chdir(project)
-    assert f"un projet à part : grimoire init {sub}\n" in _start("src/deep").output
+    assert f"un projet à part : {join_command('grimoire', 'init', str(sub))}\n" in _start("src/deep").output
 
 
 def test_new_project_installs_at_the_git_root(machine: Machine, project: Path) -> None:

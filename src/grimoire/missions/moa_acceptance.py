@@ -41,6 +41,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from grimoire.core.command_line import join_command
 from grimoire.core.exceptions import GrimoireMissionError
 from grimoire.missions import requirement_gate as rg
 from grimoire.missions.schemas import ORIGIN_HUMAN
@@ -533,12 +534,7 @@ def follow_up_command(key: str, verdict: str, motif: str) -> str:
 
     Sans ``extra.recette``, ``cadrage status`` continue de signaler la suite à créer : la tâche créée ainsi se voit
     comme une nouvelle livraison une fois close, et la MOA recette de nouveau."""
-    import shlex
-
-    return (
-        f"grimoire task add {shlex.quote(follow_up_title(key, verdict, motif))} "
-        f"--acceptance {shlex.quote(motif)} --requirement {key}"
-    )
+    return join_command("grimoire", "task", "add", follow_up_title(key, verdict, motif), "--acceptance", motif, "--requirement", key)
 
 
 def pronounce(

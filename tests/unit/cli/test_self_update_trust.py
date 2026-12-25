@@ -18,6 +18,7 @@ import pytest
 from typer.testing import CliRunner
 
 from grimoire.cli.app import app
+from grimoire.core.command_line import join_command
 
 from ._fake_release import FakeRelease, sha
 
@@ -249,7 +250,8 @@ def test_a_receipt_that_cannot_be_released_says_the_command_that_repairs_it(tmp_
     result, _ = _managed_update("uv", tools, on_install=uv_writes_a_shape_we_do_not_know)
     assert result.exit_code == 0, result.output
     assert "retient encore un fichier temporaire" in result.output
-    assert "uv tool install --force --python=3.12 --with=iniconfig 'grimoire-kit[mcp]'" in " ".join(result.output.split())
+    command = join_command("uv", "tool", "install", "--force", "--python=3.12", "--with=iniconfig", "grimoire-kit[mcp]")
+    assert command in " ".join(result.output.split())
 
 
 def test_pipx_metadata_is_released_from_the_temporary_wheel_after_the_install(tmp_path: Path) -> None:
