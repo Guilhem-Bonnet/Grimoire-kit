@@ -57,7 +57,7 @@ patterns: [ORC-01]
 | `first-wins` | Premier sous-agent à terminer décide, les autres valident ou overrident | Decisions rapides avec validation |
 | `vote` | Chaque agent vote pour la meilleure option — majorité gagne | Choix techniques controversés |
 | `structured` | Chaque output va dans une section prédéfinie du résultat final | Rapports multi-sections |
-| `cross-validate` | Un agent produit, un second valide par dimension — verdict pass/fail/unverified avec preuve (BM-52 CVTL) | Outputs critiques, ADRs, décisions irréversibles |
+| `cross-validate` | Un agent produit, un second valide par dimension — verdict pass/fail/unverified avec preuve | Outputs critiques, ADRs, décisions irréversibles |
 
 <img src="../../docs/assets/divider.svg" width="100%" alt="">
 
@@ -164,8 +164,6 @@ merge:
   save_to: "_grimoire-output/implementation-artifacts/auth-validated.md"
 ```
 
-> Référence complète : `../framework/cross-validation-trust.md` (BM-52)
-
 ### Pattern 5 — Orchestration avec incertitudes déclarées + QEC (BM-50/51)
 
 ```yaml
@@ -188,8 +186,6 @@ on_escalation:
   max_questions_per_lot: 7         # chunking 7±2
 ```
 
-> Référence complète : `../framework/honest-uncertainty-protocol.md` (BM-50) · `../framework/question-escalation-chain.md` (BM-51)
-
 <img src="../../docs/assets/divider.svg" width="100%" alt="">
 
 ## <img src="../../docs/assets/icons/doc.svg" width="28" height="28" alt=""> Règles Obligatoires
@@ -202,7 +198,7 @@ on_escalation:
 6. **Bloc d'incertitudes exigé sur chaque sub-agent** — point bloquant déclaré = Uncertainty Report, pas d'hallucination (BM-50)
 7. **Escalations QEC agrégées** — les questions des sub-agents sont collectées et présentées en lot (BM-51)
 8. **Dispatch via AMN** — les tâches sont dispatchées via le mesh (BM-55), avec discovery et load balancing
-9. **Assignation via ARG** — l'agent optimal est sélectionné par le graphe relationnel (BM-57)
+9. **Assignation** — l'agent le mieux placé est choisi selon les relations entre agents
 10. **Events ELSS émis** — chaque spawn, completion, et failure émet un événement dans l'event bus (BM-59)
 11. **Tool Resolution pré-step** — l'orchestrateur (v1.2+) appelle `tool-resolver.py resolve` automatiquement avant chaque step pour identifier et vérifier les outils nécessaires. Les outils résolus sont injectés dans le contexte du sub-agent via `resolved_tools`.
 
@@ -239,8 +235,8 @@ Pour les workflows complexes avec dépendances mixtes, utiliser `type: hybrid-or
       on_failure: pause-and-escalate
 ```
 
-Le HPE construit le DAG, identifie le chemin critique, et exécute en parallèle
-tout ce qui peut l'être. Voir `../framework/hybrid-parallelism-engine.md` (BM-58) pour les détails.
+L'orchestrateur construit le DAG, identifie le chemin critique, et exécute en parallèle
+tout ce qui peut l'être.
 
 
 *BM-19 Subagent Orchestration Protocol | framework/workflows/subagent-orchestration.md*

@@ -13,8 +13,7 @@
 > Les agents peuvent communiquer directement en P2P pour les échanges ciblés, tout en respectant
 > la gouvernance de l'orchestrateur pour les décisions finales.
 >
-> **Implémentation** : S'appuie sur `message-bus.py` (transport), `agent-worker.py` (KNOWN_AGENTS),
-> `agent-caller.py` (A2A calls), ARG (BM-57) pour le graphe relationnel, et ELSS (BM-59) pour
+> **Implémentation** : S'appuie sur ARG (BM-57) pour le graphe relationnel et ELSS (BM-59) pour
 > l'observabilité.
 
 <img src="../docs/assets/divider.svg" width="100%" alt="">
@@ -203,7 +202,7 @@ p2p_message:
     
   # Transport
   transport:
-    via: "message-bus"
+    via: "p2p"
     channel: "p2p-{to_agent_id}"
     pattern: "request-reply"
 ```
@@ -366,9 +365,6 @@ observability:
 
 ## <img src="../docs/assets/icons/doc.svg" width="28" height="28" alt=""> Référence Croisée
 
-- Message Bus : [framework/tools/message-bus.py](tools/message-bus.py) — transport P2P
-- Agent Worker : [framework/tools/agent-worker.py](tools/agent-worker.py) — worker lifecycle
-- Agent Caller : [framework/tools/agent-caller.py](tools/agent-caller.py) — A2A tool calling
 - Agent Relationship Graph : [framework/agent-relationship-graph.md](agent-relationship-graph.md) (BM-57)
 - Event Log : [framework/event-log-shared-state.md](event-log-shared-state.md) (BM-59)
 - Orchestrator Gateway : [framework/orchestrator-gateway.md](orchestrator-gateway.md) (BM-53)

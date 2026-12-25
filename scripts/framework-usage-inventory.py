@@ -6,7 +6,8 @@ references to its basename and classifies it:
 
 - REFERENCED   — referenced from a runtime surface (src/, archetypes/,
                  _grimoire/, extensions/, scripts/, .github/, Makefile,
-                 root shell entrypoints, framework/ outside tools/)
+                 root shell entrypoints, framework/ outside tools/). A .md
+                 file counts only when it makes an agent run the tool
 - TEST_ONLY    — only referenced from tests/
 - TRANSITIVE   — loaded at runtime by a REFERENCED tool (importlib on a file
                  path); drainable only after its caller
@@ -89,6 +90,14 @@ def grep_hits(needle: str, paths: list[str]) -> set[str]:
     return {h for h in out.splitlines() if h not in GENERATED_INDEXES}
 
 
+def is_call(path: str, name: str) -> bool:
+    """Un .md n'appelle un outil que s'il le fait exécuter : le citer ne suffit pas."""
+    if not path.endswith(".md"):
+        return True
+    text = (ROOT / path).read_text(encoding="utf-8", errors="replace")
+    return re.search(rf"(python3?|exec=|[Aa]ppeler|[Ee]xécuter|[Cc]harger)[^\n]*{re.escape(name)}", text) is not None
+
+
 def check_generated_indexes() -> list[str]:
     """Retourne les entrées de GENERATED_INDEXES qui n'existent plus.
 
@@ -107,6 +116,9 @@ def classify(rel: str) -> tuple[str, dict[str, int]]:
     tools_internal = {h for h in tools if h.startswith("framework/tools/")}
     framework_other = tools - tools_internal
     runtime |= framework_other  # framework/ outside tools counts as runtime
+    mentions = {h for h in runtime if not is_call(h, name)}
+    runtime -= mentions
+    docs |= mentions
     counts = {
         "runtime": len(runtime),
         "tests": len(tests),

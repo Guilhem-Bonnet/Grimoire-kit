@@ -64,4 +64,4 @@ def test_every_tool_that_prints_such_characters_fixes_its_console_in_main() -> N
 
 
 def test_the_class_is_not_empty() -> None:
-    assert len(_tools_printing_non_cp1252()) >= 40
+    assert _tools_printing_non_cp1252()

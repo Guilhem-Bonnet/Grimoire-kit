@@ -78,7 +78,6 @@ _grimoire-output/.event-log.jsonl
 _grimoire-output/memory-reads.jsonl
 _grimoire-output/.session-lifecycle/
 _grimoire-output/.tool-resolver/
-_grimoire-output/agent-debugger.html
 _grimoire-output/hpe-dashboard.html
 _grimoire-output/pheromone-board.json
 _grimoire-output/Grimoire_TRACE.md
