@@ -7,11 +7,13 @@ au moment du contrôle, par le même calcul que la page « Dépenses » ; tout m
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -728,31 +730,86 @@ def test_un_resume_et_une_sonde_sont_comptes(tmp_path: Path, monkeypatch: pytest
 
 # ── Le garde : aucun chemin de lancement sans contrôle ───────────────────────
 
-#: Ce qui trahit un appel de modèle, ou le départ d'une session.
-_APPELS = ('"--bg"', '"-p", f"', "_run_provider_call(", "resume_worker(", "run_dispatch(", ".start(plan", "_run_session(")
-#: Modules qui portent un de ces signes sans devoir contrôler eux-mêmes, et pourquoi.
+_BINAIRES = {"claude", "opencode", "gemini", "codex", "ollama"}
+#: Sous-commandes de ces binaires qui n'appellent aucun modèle.
+_SANS_MODELE = {"--version", "--help", "stop", "agents", "mcp", "list", "plugin", "auth", "logs", "config", "models", "show", "ps", "pull"}
+#: Les fonctions du dépôt qui composent ou lancent une session : qui les appelle lance un modèle.
+_LANCEURS = {
+    "render_invocation", "_run_provider_call", "run_dispatch", "resume_worker", "resume_opencode_worker", "resume_gemini_worker",
+    "launch_opencode", "launch_gemini", "probe_host", "_leg", "_run_session", "session_runner",
+}
+#: Fonctions qui portent un de ces signes sans contrôler elles-mêmes, et pourquoi.
 _DISPENSES = {
-    "missions/worker_host.py": "compose la ligne de commande ; le lanceur et la reprise contrôlent avant",
-    "missions/worker_lifecycle.py": "atteint par le seul lanceur et par resume_worker, qui contrôlent",
-    "missions/gemini_lifecycle.py": "atteint par le seul lanceur et par resume_worker, qui contrôlent",
-    "tools/workspace_launch_preflight.py": "affiche la commande, ne l'exécute jamais",
-    "flows/dispatch_executor.py": "run_dispatch contrôle avant chaque fournisseur",
-    "missions/digest.py": "_run_provider_call contrôle lui-même",
-    "missions/check_gate.py": "cite run_dispatch dans sa documentation",
-    "cli/cmd_task.py": "run_dispatch contrôle avant chaque fournisseur",
+    "cli/cmd_host.py:_brake_status": "probe_host contrôle avant de lancer l'hôte",
+    "cli/cmd_task.py:task_dispatch": "run_dispatch contrôle avant chaque fournisseur",
+    "hosts/capability_probe.py:_command": "compose la ligne de commande ; run_probe contrôle",
+    "hosts/capability_probe.py:run_probe": "contrôle par _held",
+    "hosts/contract_probe.py:_leg": "atteinte par le seul probe_host, qui contrôle",
+    "hosts/contract_probe.py:probe_host": "contrôle par _held",
+    "hosts/contract_probe.py:ensure_probed": "contrôle par _held",
+    "missions/arbiter.py:_resume_for_another_cycle": "ArbiterStage contrôle avant d'appliquer une décision qui reprend",
+    "missions/digest.py:_call": "_run_provider_call contrôle",
+    "missions/dispatch.py:run_dispatch": "_run_provider_call contrôle",
+    "missions/gemini_host.py:GeminiWorkerHost.plan": "compose la ligne de commande ; qui l'appelle est vu",
+    "missions/gemini_lifecycle.py:launch_gemini": "atteinte par le seul lanceur, qui contrôle",
+    "missions/gemini_lifecycle.py:resume_gemini_worker": "atteinte par resume_worker, dont les appelants sont vus",
+    "missions/launcher.py:_step_up_session": "atteinte par resume_worker, dont les appelants sont vus",
+    "missions/launcher.py:resume_worker": "ses appelants contrôlent et sont vus",
+    "missions/launcher.py:WorkerLauncher._argv": "aperçu de la commande, jamais exécutée ici",
+    "missions/worker_host.py:ClaudeCodeWorkerHost.plan": "compose la ligne de commande ; qui l'appelle est vu",
+    "missions/worker_lifecycle.py:launch_opencode": "atteinte par le seul lanceur, qui contrôle",
+    "missions/worker_lifecycle.py:resume_opencode_worker": "atteinte par resume_worker, dont les appelants sont vus",
+    "tools/workspace_launch_preflight.py:_commande": "affiche la commande, ne l'exécute jamais",
 }
 
 
+def _nom(func: ast.expr) -> str:
+    return func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+
+
+def _lance(node: ast.AST) -> bool:
+    """*node* compose ou lance une commande de modèle."""
+    if isinstance(node, ast.Constant):
+        return node.value == "--bg"
+    if isinstance(node, ast.List) and len(node.elts) > 1:
+        first, second = (e.value if isinstance(e, ast.Constant) else None for e in node.elts[:2])
+        if first in _BINAIRES:
+            return second not in _SANS_MODELE
+        prompt = second == "-p" or ast.unparse(node.elts[1]).startswith("f'--prompt=")
+        return prompt and isinstance(node.elts[0], (ast.Name, ast.Attribute))
+    if not isinstance(node, ast.Call):
+        return False
+    name = _nom(node.func)
+    if name in _LANCEURS or (name == "start" and bool(node.args) and _nom(node.args[0]) == "plan"):
+        return True
+    return name == "plan" and len(node.args) == 1 and "host" in ast.unparse(node.func).lower()
+
+
+def _fonctions(tree: ast.Module) -> Iterator[tuple[str, ast.AST]]:
+    for top in tree.body:
+        for node in top.body if isinstance(top, ast.ClassDef) else [top]:
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                yield (f"{top.name}." if isinstance(top, ast.ClassDef) else "") + node.name, node
+
+
 def test_tout_module_qui_lance_un_modele_passe_par_le_controle() -> None:
+    """Fonction par fonction, sur l'arbre syntaxique : un commentaire ou une docstring ne compte pas.
+
+    Hors de portée : une requête HTTP à un modèle, et un nom de commande construit à l'exécution.
+    """
+    seen = set()
     oublis = []
-    for path in SRC.rglob("*.py"):
-        name = path.relative_to(SRC).as_posix()
-        text = path.read_text(encoding="utf-8")
-        if any(signe in text for signe in _APPELS) and "launch_refusal(" not in text and name not in _DISPENSES:
-            oublis.append(name)
+    for path in sorted(SRC.rglob("*.py")):
+        for name, function in _fonctions(ast.parse(path.read_text(encoding="utf-8"))):
+            nodes = list(ast.walk(function))
+            if not any(_lance(n) for n in nodes) or any(isinstance(n, ast.Call) and _nom(n.func) == "launch_refusal" for n in nodes):
+                continue
+            key = f"{path.relative_to(SRC).as_posix()}:{name}"
+            seen.add(key)
+            if key not in _DISPENSES:
+                oublis.append(key)
     assert not oublis, f"lancent un modèle sans passer par `launch_refusal` : {oublis}"
-    for name in _DISPENSES:
-        assert any(signe in (SRC / name).read_text(encoding="utf-8") for signe in _APPELS), f"dispense périmée : {name}"
+    assert not (stale := sorted(set(_DISPENSES) - seen)), f"dispenses périmées : {stale}"
 
 
 def test_la_limite_illimitee_ne_lit_aucun_journal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
