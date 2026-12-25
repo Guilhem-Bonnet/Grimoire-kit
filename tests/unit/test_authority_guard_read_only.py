@@ -19,6 +19,8 @@ Tous les tests travaillent sous ``tmp_path`` avec un HOME isolé : la zone est c
 
 from __future__ import annotations
 
+import threading
+from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -40,7 +42,7 @@ SPELLINGS = ("absolu", "tilde", "variable-home")
 
 
 @pytest.fixture(autouse=True)
-def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """Un HOME de test qui porte la zone ; le répertoire courant est un dossier de travail ordinaire."""
     root = tmp_path / "home"
     work = tmp_path / "work"
@@ -53,7 +55,10 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     zone = control_key_path().parent
     assert zone.is_relative_to(tmp_path), "la zone de test doit vivre sous tmp_path, jamais sous le vrai HOME"
     zone.mkdir(parents=True)
-    return root
+    yield root
+    for thread in threading.enumerate():  # abandonnée par son budget, une analyse finirait dans le HOME du test suivant
+        if thread.name == "grimoire-tool-policy":
+            thread.join(30)
 
 
 @pytest.fixture
