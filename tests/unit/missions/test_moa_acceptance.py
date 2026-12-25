@@ -235,7 +235,7 @@ def test_moa_acceptance_follow_up_failure_keeps_seal_and_says_so(
     done = _verdict(root, "non-conforme", "rien ne marche")
     assert "disque plein" in done["error"] and len(_recettes()) == 1
     assert join_command("grimoire", "task", "add", "Recette non conforme REQ-001 : rien ne marche") in done["error"]
-    assert "--acceptance 'rien ne marche' --requirement REQ-001" in done["error"]
+    assert join_command("--acceptance", "rien ne marche", "--requirement", "REQ-001") in done["error"]
     assert done["state"] == "suite-a-creer"
     from rich.console import Console
 
