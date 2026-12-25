@@ -50,7 +50,7 @@ export function createHistory(ctx, slug, hooks) {
   const close = el('button', 'at-hist-close', null, { type: 'button', 'aria-label': 'Fermer l’historique', 'data-role': 'hist-fermer' });
   close.append(icon('i-act-close'));
   head.append(el('h2', 'at-hist-title', 'Historique'), close);
-  const note = el('p', 'at-muted at-hist-note', 'Compare deux versions, restaure un bloc ou une phase. Une restauration modifie seulement tes fichiers : rien n’est commité.');
+  const note = el('p', 'at-muted at-hist-note', 'Compare deux versions, restaure un bloc ou une partie. Une restauration modifie seulement tes fichiers : rien n’est commité.');
   const ackBox = el('div', 'at-hist-ack', null, { role: 'status', 'data-role': 'hist-accuse', hidden: '' });
   const pairBar = el('div', 'at-hist-pair', null, { 'data-role': 'hist-selection', hidden: '' });
   const pairText = el('span', 'at-hist-pair-text');
@@ -144,28 +144,28 @@ export function createHistory(ctx, slug, hooks) {
     const name = phaseName(phase);
     const planned = restoreCounts(phase);
     const yes = await confirmBox({
-      title: `Restaurer la phase ${name} ?`,
+      title: `Restaurer la partie ${name} ?`,
       lines: [
-        `Le fichier de la phase ${name} sera remplacé par celui de ${data.from.kind === 'working' ? 'la version actuelle' : `la version « ${versionTitle(data.from)} »`} (${countsText(planned)}).`,
+        `Le fichier de la partie ${name} sera remplacé par celui de ${data.from.kind === 'working' ? 'la version actuelle' : `la version « ${versionTitle(data.from)} »`} (${countsText(planned)}).`,
         'Rien n’est commité : c’est une modification non commitée de tes fichiers, que tu pourras annuler dans cette session.',
       ],
-      yes: 'Restaurer cette phase',
+      yes: 'Restaurer cette partie',
     });
     if (!yes) return;
     try {
       const out = await ownWrite(() => ctx.api.atelierRestore(slug, { phase: phase.id, expected: phase.file_fp, version: data.from.id }));
       leaveCompare();
       if (out.unchanged) {
-        setAck(`La phase ${name} est déjà identique à cette version : rien n’a changé.`);
+        setAck(`La partie ${name} est déjà identique à cette version : rien n’a changé.`);
       } else {
         const undo = out.undo ? async () => ownWrite(() => ctx.api.atelierRestore(slug, { phase: phase.id, undo: out.undo, expected: out.phase.fingerprint })) : null;
-        setAck(restoredText(`La phase ${name}`, { plus: out.added, minus: out.removed }), { undo });
+        setAck(restoredText(`La partie ${name}`, { plus: out.added, minus: out.removed }), { undo });
       }
-      hooks.say(`Phase ${name} restaurée (non commité).`);
-      if (hooks.reload) await hooks.reload(`Phase ${name} restaurée (non commité).`, 'ok');
+      hooks.say(`Partie ${name} restaurée (non commité).`);
+      if (hooks.reload) await hooks.reload(`Partie ${name} restaurée (non commité).`, 'ok');
       if (open()) load(1);
     } catch (cause) {
-      await failure(cause, `La phase ${name} n’a pas été restaurée`);
+      await failure(cause, `La partie ${name} n’a pas été restaurée`);
     }
   };
 
@@ -174,7 +174,7 @@ export function createHistory(ctx, slug, hooks) {
     const yes = await confirmBox({
       title: 'Restaurer ce bloc ?',
       lines: [
-        `Le bloc de la phase ${phaseName(phase)} (ligne ${block.line}) reprendra le texte de ${data.from.kind === 'working' ? 'la version actuelle' : `la version « ${versionTitle(data.from)} »`} (${countsText(planned)}).`,
+        `Le bloc de la partie ${phaseName(phase)} (ligne ${block.line}) reprendra le texte de ${data.from.kind === 'working' ? 'la version actuelle' : `la version « ${versionTitle(data.from)} »`} (${countsText(planned)}).`,
         'Rien n’est commité : c’est une modification non commitée de tes fichiers, que tu pourras annuler dans cette session.',
       ],
       yes: 'Restaurer ce bloc',
@@ -204,7 +204,7 @@ export function createHistory(ctx, slug, hooks) {
     if (data.restorable) {
       const actions = el('div', 'at-cmp-actions');
       const why = restoreNote(phase);
-      const whole = el('button', 'at-btn', 'Restaurer cette phase', { type: 'button', 'data-role': 'hist-restaurer-phase' });
+      const whole = el('button', 'at-btn', 'Restaurer cette partie', { type: 'button', 'data-role': 'hist-restaurer-phase' });
       if (why) {
         whole.disabled = true;
         whole.setAttribute('aria-disabled', 'true');
@@ -256,7 +256,7 @@ export function createHistory(ctx, slug, hooks) {
     text.append(el('strong', null, heading.strong), ` ${heading.rest} `);
     banner.append(text, back);
     section.append(banner);
-    if (!data.phases.length) section.append(el('p', 'at-muted', 'Aucune ligne ne diffère dans les phases de ce chantier.', { 'data-role': 'hist-vide' }));
+    if (!data.phases.length) section.append(el('p', 'at-muted', 'Aucune ligne ne diffère dans ce document.', { 'data-role': 'hist-vide' }));
     for (const phase of data.phases) section.append(phaseView(phase, data));
     if (data.truncated) section.append(el('p', 'at-muted', 'Comparaison tronquée : le document est trop long pour tout afficher ici.', { 'data-role': 'hist-tronque' }));
     hooks.sheet.hidden = true;

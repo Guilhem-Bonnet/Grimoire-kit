@@ -470,6 +470,7 @@ class Conversation:
         dictation: bool = False,
         context: dict[str, str] | None = None,
         fallback: bool = True,
+        shown: str = "",
     ) -> dict[str, Any]:
         """Un message de la personne. ``dictation`` : le texte vient d'une dictée vocale (lot V5).
 
@@ -478,6 +479,8 @@ class Conversation:
 
         ``context`` : le chantier ouvert dans l'Atelier (déjà validé côté serveur, voir
         :func:`grimoire.tools.workspace_atelier_assistant.resolve_context`) ; le tour en porte le contexte de forme fixe.
+
+        ``shown`` : les mots du bouton qui a envoyé *text*. Le fil montre ces mots-là, avec la consigne à part (``sent``).
 
         Une dictée ne résout jamais une permission : tant qu'une demande attend, elle est refusée (seul le
         clic à l'écran, ``decide``, la tranche). Répondant à une question, le texte part tel quel — la mention
@@ -496,9 +499,11 @@ class Conversation:
             if not fallback and acp_hosts.chosen_alias(self.root) != acp_hosts.KANBAN:
                 raise ValueError("aucun assistant n'est prêt à répondre ici : choisis qui répond, puis renvoie-le")
             return self._send_kanban(text, task_id, reason, context)
-        shown: dict[str, Any] = {"type": "user", "text": text, "turn": True}  # une réponse va suivre
+        said: dict[str, Any] = {"type": "user", "text": shown or text, "turn": True}  # une réponse va suivre
+        if shown:
+            said["sent"] = text
         if context:
-            shown["chantier"] = {"slug": context["slug"], "titre": context["titre"], "phase": context.get("phase", "")}
+            said["chantier"] = {"slug": context["slug"], "titre": context["titre"], "phase": context.get("phase", "")}
         with self._cond:
             # Le cockpit rouvert relance l'agent (reprise de session) pendant que la personne tape déjà :
             # le message attend la fin de ce démarrage au lieu d'être refusé comme « un tour en cours ».
@@ -512,7 +517,7 @@ class Conversation:
             if context:
                 self._questions.pop(context["slug"], None)  # la personne a répondu : l'ancienne question est caduque
         try:
-            self._emit(shown)
+            self._emit(said)
         except Exception:
             self._busy = False
             raise

@@ -71,8 +71,8 @@ REASONS = {
     "git-absent": "git n'est pas installé sur cette machine : l'historique n'est pas disponible.",
     "pas-de-depot": "Ce projet n'est pas dans un dépôt git : il n'y a pas d'historique à montrer.",
     "depot-sans-commit": "Le dépôt n'a encore aucun commit : l'historique commencera au premier.",
-    "fichiers-non-suivis": "Les fichiers de ce chantier ne sont pas encore suivis par git : ajoute-les à un commit pour garder leur historique.",
-    "aucune-version": "Aucun commit n'a encore touché ce chantier.",
+    "fichiers-non-suivis": "Les fichiers de ce document ne sont pas encore suivis par git : ajoute-les à un commit pour garder leur historique.",
+    "aucune-version": "Aucun commit n'a encore touché ce document.",
     "git-trop-ancien": "La version de git installée est trop ancienne pour lire l'historique sans risque (2.44 ou plus requis).",
     "git-illisible": "git n'a pas pu lire l'historique (délai dépassé ou dépôt illisible).",
 }
@@ -204,7 +204,7 @@ def _phases(root: Path, slug: str) -> list[_Phase]:
             continue
         out.append(_Phase(phase.id, phase.title, path.relative_to(root).as_posix(), path))
     if not out:
-        raise FileNotFoundError(f"chantier inconnu : {slug!r}")
+        raise FileNotFoundError(f"document inconnu : {slug!r}")
     return out
 
 

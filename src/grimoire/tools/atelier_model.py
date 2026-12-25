@@ -238,7 +238,7 @@ def _adjust(root: Path, slug: str, delta: int, *, cfg: Settings | None, now: dat
             if cfg is not None and total > cfg.daily_tokens:
                 raise ModelError(f"plafond du jour atteint ({cfg.daily_tokens} jetons) : appel refusé")
             if cfg is not None and mine > cfg.chantier_tokens:
-                raise ModelError(f"plafond du chantier atteint ({cfg.chantier_tokens} jetons) : appel refusé")
+                raise ModelError(f"plafond du document atteint ({cfg.chantier_tokens} jetons) : appel refusé")
             data["total"], data["chantiers"][slug] = max(0, total), max(0, mine)
             atomic_write(path, json.dumps(data, sort_keys=True).encode("utf-8"))
     except TimeoutError as exc:

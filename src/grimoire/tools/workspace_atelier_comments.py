@@ -296,7 +296,7 @@ def create(root: Path, slug: str, body: dict[str, Any], auteur: str) -> dict[str
     phase = sugg._phase_of(block_id)
     blocks = sugg._blocks(root, slug, phase)
     if blocks is None:
-        raise FileNotFoundError(f"phase illisible ou absente : {phase.filename}")
+        raise FileNotFoundError(f"partie illisible ou absente : {phase.filename}")
     try:
         block = atelier_blocs.find_block(blocks, block_id)
     except atelier_blocs.BlockNotFoundError as exc:
@@ -375,7 +375,7 @@ def reattach(root: Path, slug: str, comment_id: str, body: dict[str, Any]) -> di
         # Le bloc et l'ancre se lisent sous le verrou du magasin : rien ne s'intercale entre la lecture et l'écriture.
         blocks = sugg._blocks(root, slug, phase)
         if blocks is None:
-            raise FileNotFoundError(f"phase illisible ou absente : {phase.filename}")
+            raise FileNotFoundError(f"partie illisible ou absente : {phase.filename}")
         try:
             block = atelier_blocs.find_block(blocks, block_id)
         except atelier_blocs.BlockNotFoundError as exc:
@@ -390,7 +390,7 @@ def reattach(root: Path, slug: str, comment_id: str, body: dict[str, Any]) -> di
         if found is None:
             raise FileNotFoundError(f"fil inconnu : {comment_id!r}")
         if found.phase != phase.id:
-            raise ValueError("le passage choisi est dans une autre phase que le fil : choisis un passage de la même phase")
+            raise ValueError("le passage choisi est dans une autre partie que le fil : choisis un passage de la même partie")
         every = _phase_blocks(root, slug)
         if _locate(every, found).state != "orphelin":
             raise _conflict("ce fil n'est pas orphelin : son passage est toujours là", "pas-orphelin")

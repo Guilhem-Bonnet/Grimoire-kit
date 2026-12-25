@@ -211,7 +211,7 @@ def deposit(root: Path, slug: str, body: dict[str, Any]) -> dict[str, Any]:
     phase = _phase_of(block_id)
     path = wa._phase_path(root, slug, phase.filename)
     if not path.is_file():
-        raise FileNotFoundError(f"phase absente : {phase.filename}")
+        raise FileNotFoundError(f"partie absente : {phase.filename}")
     try:
         blocks = atelier_blocs.split(phase.id, path.read_bytes().decode("utf-8"))
     except UnicodeDecodeError as exc:

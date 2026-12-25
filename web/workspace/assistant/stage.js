@@ -75,7 +75,7 @@ export function createStage(mascot, call) {
     steps.open = false;
     text.scrollTop = 0;
     you.textContent = exchange && exchange.text ? `Toi : ${exchange.text}` : '';
-    chantier.textContent = exchange && exchange.chantier ? `Chantier : ${exchange.chantier}` : '';
+    chantier.textContent = exchange && exchange.chantier ? `Document : ${exchange.chantier}` : '';
   }
 
   /** Seul un passage qui a changé se redessine. */

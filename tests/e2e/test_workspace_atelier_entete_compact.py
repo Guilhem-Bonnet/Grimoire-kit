@@ -57,7 +57,7 @@ def test_the_document_starts_high_and_the_help_is_folded(browser: Browser, proje
         # Le titre de la première section et son premier paragraphe se lisent aussi dans le premier écran.
         assert _box(page, ".at-sec h2")["y"] - offset < 340
         # Rien n'a disparu : avancement, détail, étapes, phases, bouton et son état sont tous là.
-        expect(page.locator("[data-role='avancement']")).to_contain_text("au gabarit", use_inner_text=True)
+        expect(page.locator("[data-role='avancement']")).to_contain_text("à compléter", use_inner_text=True)
         expect(page.locator("[data-role='avancement-detail'] summary")).to_be_visible()
         expect(page.locator("[data-role='steps'] li")).to_have_count(4)
         expect(page.locator(".at-phase")).to_have_count(5)

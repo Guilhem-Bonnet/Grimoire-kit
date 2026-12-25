@@ -83,7 +83,7 @@ export function createInvites(ctx, slug, hooks) {
     node.append(...explain(rub));
     if (rub.etat === 'je-ne-sais-pas') node.append(el('p', 'at-muted at-inv-note', 'Noté « je ne sais pas » : l’hypothèse est dans « Questions ouvertes ». Tu peux préciser ici quand tu sauras.'));
     const write_ = el('button', 'at-btn', 'Écrire ici', { type: 'button', 'data-act': 'invite-write' }); // le clic remonte au bloc : l'éditeur s'ouvre
-    const skip = el('button', 'at-btn ghost', 'Sans objet pour ce besoin…', { type: 'button', 'data-act': 'na-open', title: 'Cette rubrique ne concerne pas ce chantier : elle se replie et sort de ce qu’il reste à faire. Une raison facultative te sera proposée ; Entrée valide directement.' });
+    const skip = el('button', 'at-btn ghost', 'Sans objet pour ce besoin…', { type: 'button', 'data-act': 'na-open', title: 'Cette rubrique ne concerne pas ce document : elle se replie et sort de ce qu’il reste à faire. Une raison facultative te sera proposée ; Entrée valide directement.' });
     const actions = el('div', 'at-inv-actions');
     actions.append(write_, skip);
     node.append(actions);

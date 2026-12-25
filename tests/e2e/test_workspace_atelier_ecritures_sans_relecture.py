@@ -301,7 +301,7 @@ def test_restoring_a_phase_while_a_pulse_answers_does_not_reload(browser: Browse
 
         release = _race(page, project_git.slug, f"**/chantiers/{project_git.slug}/restore*", gesture)
         release()
-        page.locator("[data-role='hist-accuse']").filter(has_text="La phase Brief restaurée").wait_for(timeout=WAIT_MS)
+        page.locator("[data-role='hist-accuse']").filter(has_text="La partie Brief restaurée").wait_for(timeout=WAIT_MS)
         assert project_git.text() == BRIEF_1
 
 

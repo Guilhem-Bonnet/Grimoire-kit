@@ -212,7 +212,7 @@ def _ouverte(ctx: Contexte, rev: int, *, vivante: bool = True) -> Conversation:
     """La conversation enregistrée, vérifiée : elle existe, ``rev`` est celui que l'appelant a vu, elle n'est pas classée."""
     conv = store.read(ctx.directory, ctx.slug)
     if conv is None:
-        raise FileNotFoundError("aucune conversation pour ce chantier : démarre-en une")
+        raise FileNotFoundError("aucune conversation pour ce document : démarre-en une")
     if conv.reparer:
         raise ConversationError(conv.reparer)
     if conv.rev != rev:
@@ -668,7 +668,7 @@ def _changer_mode(ctx: Contexte, rev: int, mode: str) -> dict[str, Any]:
 def _stockee(ctx: Contexte, rev: int) -> Conversation:
     conv = store.read(ctx.directory, ctx.slug)
     if conv is None:
-        raise FileNotFoundError("aucune conversation pour ce chantier")
+        raise FileNotFoundError("aucune conversation pour ce document")
     if conv.reparer:
         raise ConversationError(conv.reparer)
     if conv.rev != rev:

@@ -27,7 +27,7 @@ from grimoire.core.chantiers import MAX_SLUG
 from grimoire.tools import atelier_model
 from grimoire.tools import workspace_atelier_guide as guide
 
-__all__ = ["GESTES", "POSTURES", "act", "brief", "clean_title", "entretien_view", "question_of", "resolve_context", "split_reply"]
+__all__ = ["GESTES", "POSTURES", "SAID", "act", "brief", "clean_title", "entretien_view", "question_of", "resolve_context", "split_reply"]
 
 POSTURES: tuple[str, ...] = ("explorer", "sceptique", "simplificateur")
 MAX_ANSWER_CHARS = 4000
@@ -64,6 +64,13 @@ GESTES: dict[str, str] = {
         "Ta dernière question, sur l'angle {angle}, est sans objet pour ce chantier. Écarte cet angle avec la raison "
         "« sans objet » (grimoire cadrage interview answer {angle} --skip), puis pose la question suivante."
     ),
+}
+#: Ce que le fil montre à la place d'une consigne : les mots du bouton. La personne n'a pas écrit la consigne.
+SAID: dict[str, str] = {
+    "demarrer": "Démarre le cadrage.",
+    "reprendre": "Reprends le cadrage là où il en est.",
+    "ne-sais-pas": "Je ne sais pas.",
+    "sans-objet": "C'est sans objet ici.",
 }
 #: Les gestes dont la consigne nomme l'angle affiché à l'écran : il doit être l'un des angles encore ouverts du chantier.
 ANGLE_GESTES = ("ne-sais-pas", "sans-objet")
@@ -172,7 +179,7 @@ def act(root: Path, slug: str, body: dict[str, Any]) -> dict[str, Any]:
     slug = _slug(slug)
     context = resolve_context(root, {"slug": slug, "phase": body.get("phase")})
     if context is None:
-        raise FileNotFoundError(f"chantier inconnu : {slug!r}")
+        raise FileNotFoundError(f"document inconnu : {slug!r}")
     geste = body.get("geste")
     if not isinstance(geste, str):
         raise ValueError(f"geste requis : {', '.join(geste_ids())}")
@@ -194,6 +201,7 @@ def act(root: Path, slug: str, body: dict[str, Any]) -> dict[str, Any]:
         return atelier_model.run(root, slug, geste, str(body.get("block_id", "")), choice if isinstance(choice, str) else "")
     if not agent_status(root)["available"]:
         raise ValueError(f"aucun agent disponible dans ton outil : {agent_status(root)['reason'] or 'mode kanban'}")
+    shown = SAID.get(geste, "")
     if geste in ANGLE_GESTES:
         angle = body.get("angle")
         view = entretien_view(root, slug)
@@ -207,7 +215,8 @@ def act(root: Path, slug: str, body: dict[str, Any]) -> dict[str, Any]:
         text = GESTES[geste]
     elif geste.startswith(_CHALLENGE_PREFIX) and geste[len(_CHALLENGE_PREFIX) :] in POSTURES:
         block = _known_block(root, slug, body.get("block_id"))
-        text = _CHALLENGE.format(block=block, posture=geste[len(_CHALLENGE_PREFIX) :])
+        posture = geste[len(_CHALLENGE_PREFIX) :]
+        text, shown = _CHALLENGE.format(block=block, posture=posture), f"Challenge ce bloc ({posture})."
     elif geste == _ANSWER:
         answer = body.get("text")
         if not isinstance(answer, str) or not answer.strip():
@@ -217,7 +226,9 @@ def act(root: Path, slug: str, body: dict[str, Any]) -> dict[str, Any]:
         text = answer
     else:
         raise ValueError(f"geste inconnu : {geste!r} — {', '.join(geste_ids())}")
-    result = _conversation(root).send(text, None, None, dictation=recognized.dictated, context={**context, "geste": geste})
+    result = _conversation(root).send(
+        text, None, None, dictation=recognized.dictated, context={**context, "geste": geste}, shown=shown
+    )
     transcriptions.consume(recognized.keys)
     return result
 
@@ -275,7 +286,7 @@ def entretien_view(root: Path, slug: str) -> dict[str, Any]:
     slug = _slug(slug)
     context = resolve_context(root, {"slug": slug})
     if context is None:
-        raise FileNotFoundError(f"chantier inconnu : {slug!r}")
+        raise FileNotFoundError(f"document inconnu : {slug!r}")
     row = next((r for r in interview_states(root) if r.get("chantier") == slug), None)
     started = row is not None
     out: dict[str, Any] = {
