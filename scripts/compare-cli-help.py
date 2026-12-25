@@ -32,14 +32,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 # Every top-level command name, in no particular order — hidden aliases
-# (`dbg`, `wf`, `serve`) included, since their own `--help` must also be
+# (`wf`, `serve`) included, since their own `--help` must also be
 # unaffected even though they don't appear in the top-level listing.
 TOP_LEVEL_COMMANDS = [
     "version", "init", "doctor", "status", "add", "remove", "agent-miss",
     "validate", "lint", "update", "up", "context-pack", "migrate", "upgrade",
     "serve", "diff", "schema", "check", "merge", "setup", "env", "history",
     "repair",
-    "memory", "hooks", "cadrage", "debugger", "dbg", "registry", "workflows",
+    "memory", "hooks", "cadrage", "registry", "workflows",
     "wf", "standard", "ext", "blueprint", "flow", "cockpit", "task",
     "stigmergy", "features", "host", "providers", "proposals", "web",
     "config", "completion", "self", "plugins",

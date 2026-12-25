@@ -237,7 +237,9 @@ grimoire migrate [PATH] --restore 20260826T193210Z
 
 Chaque fichier de l'ancien emplacement est classé par son contenu : s'il
 correspond à quelque chose que le kit a livré un jour (catalogue d'empreintes
-embarqué), il est régénéré dans `_grimoire/kit/` ; sinon il est considéré comme
+embarqué), il est régénéré dans `_grimoire/kit/` si le kit le livre encore ;
+s'il ne le livre plus, il est retiré et l'instantané en garde une copie
+(`_grimoire-output/.migrations/`). Sinon il est considéré comme
 étant celui du projet et déplacé dans `_grimoire/overrides/`. Un contenu non
 reconnu n'est jamais supprimé.
 
