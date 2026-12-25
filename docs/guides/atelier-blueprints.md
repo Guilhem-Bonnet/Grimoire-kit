@@ -50,7 +50,7 @@ ses gates.
 | `patterns.html` | Catalogue des 78 patterns (familles, contrats échangés, fiches) |
 | `extensions.html` | Marketplace : extensions publiées, recherche, filtres par famille, blueprints publiés |
 | `blueprints.html` | Éditeur de flows (Studio) : composer, connecter, valider, simuler, compiler |
-| `memory.html` · `kanban.html` · `observability.html` | Suivi : mémoire, tableau gouverné, télémétrie — **du projet servi, ou rien** |
+| `memory.html` · `kanban.html` · `observability.html` | Observer : mémoire, tableau gouverné, télémétrie — **du projet servi, ou rien** |
 
 Les pages partagées avec le site publié — accueil, portefeuille — gardent leur
 habillage vitrine, mais l'atelier sait qu'il est servi en local : ni lien vers
@@ -59,11 +59,13 @@ la démo publique, ni invitation à installer ce qui tourne déjà. Le passage v
 
 ### Changer de projet
 
-Le bouton de projet, en haut de l'écran, choisit le projet affiché parmi ceux
-connus de la machine, ou « Tous les projets ». Pas de second processus à
-lancer. Pour en ajouter ou en retirer, ouvre **Projets**, puis « Ajouter ou
-retirer » : on y écrit le chemin d'un dossier, ou on scanne une racine. Le
-scan propose, il n'ajoute rien sans ton clic.
+Le bouton de projet, en haut de la barre latérale, ouvre le sélecteur : les
+projets connus de la machine, une navigation dossier par dossier (ou un chemin
+collé), et un scan borné d'une racine qui propose sans enrôler. Choisir un
+projet re-route le serveur en cours — pas de second processus à lancer.
+
+Dans la vue de travail, le projet se choisit en haut de l'écran ; on en ajoute
+ou on en retire dans **Projets**, puis « Ajouter ou retirer ».
 
 Le registre est celui de `grimoire cockpit` (`~/.grimoire/cockpit/registry.json`) :
 un projet ouvert dans l'atelier apparaît dans le portefeuille, et

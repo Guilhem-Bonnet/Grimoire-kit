@@ -184,15 +184,15 @@ déjà résident (issue #450).
 
 ### Projets de la machine
 
-Le bouton de projet, en haut de l'écran, choisit le projet affiché : un seul,
-ou « Tous les projets ». La liste vient du registre partagé avec
-`grimoire cockpit`. Pour la modifier, ouvre **Projets**, puis « Ajouter ou
-retirer » :
+Dans la vue de travail, le bouton de projet, en haut de l'écran, choisit le
+projet affiché : un seul, ou « Tous les projets ». La liste vient du registre
+partagé avec `grimoire cockpit`. Elle se modifie dans **Projets**, puis
+« Ajouter ou retirer » :
 
 | Bouton | Ce qu'il fait |
 | --- | --- |
-| Ajouter un projet existant… | Ajoute le dossier dont tu écris le chemin. |
-| Scanner un dossier… | Parcourt une racine (profondeur 4 par défaut). Le scan **propose** : rien n'est ajouté sans ton clic. |
+| Ajouter un projet existant… | Ajoute le dossier dont le chemin est écrit. |
+| Scanner un dossier… | Parcourt une racine (profondeur 4 par défaut). Le scan **propose** : rien n'est ajouté sans un clic. |
 | Purger les entrées mortes… | Retire les projets dont le dossier a disparu. |
 
 Le projet servi est ajouté au registre à l'ouverture, s'il porte un marqueur
