@@ -92,21 +92,13 @@ def bundled_blueprint_path() -> Path:
         f"ni {_BLUEPRINT_RELPATH.as_posix()} du dépôt) — installation grimoire-kit incomplète"
     )
 
-#: Project-relative paths a backup captures — the exact list the 2026-09-11
-#: migration tarball used, minus nothing: every one of them either carries
-#: project identity (``project-context.yaml``, ``.mcp.json``) or an
-#: agent/host surface ``up``/``host sync`` are about to rewrite.
+#: Project-relative paths a backup captures: project identity and every host
+#: surface ``up``/``host sync`` may rewrite (``grimoire update --undo`` restores from it).
 BACKUP_PATHS: tuple[str, ...] = (
-    "_grimoire",
-    ".claude",
-    ".github/agents",
-    ".github/prompts",
-    ".github/instructions",
-    "GEMINI.md",
-    "AGENTS.md",
-    "CLAUDE.md",
-    ".mcp.json",
-    "project-context.yaml",
+    "_grimoire", ".claude", ".mcp.json", "project-context.yaml", "AGENTS.md", "CLAUDE.md", "GEMINI.md",
+    ".github/agents", ".github/prompts", ".github/instructions", ".github/hooks", ".github/copilot-instructions.md",
+    ".agents", ".codex", ".cursor", ".gemini", ".kimi-code", ".opencode", ".vscode", ".zed",
+    ".cursorrules", ".rules", "opencode.json", ".gitignore",
 )
 
 #: Files a real ``up`` is expected to touch inside ``_grimoire/_memory/`` —
@@ -233,6 +225,8 @@ def _backup_digest(target: Path, paths: tuple[str, ...]) -> str:
         files = [base] if base.is_file() else (p for p in base.rglob("*") if p.is_file())
         for f in files:
             arcname = f"{rel}/{f.relative_to(base).as_posix()}" if base.is_dir() else rel
+            if "node_modules" in arcname.split("/"):  # des paquets : ni relevés ni copiés
+                continue
             entries[arcname] = _sha256(f)
 
     # Sorted by name — matching `_tarball_digest`'s own `sorted(..., key=name)`
@@ -321,7 +315,7 @@ def backup_project(target: Path, paths: tuple[str, ...] = BACKUP_PATHS) -> Backu
             path = target / rel
             if not path.exists():
                 continue
-            tar.add(path, arcname=rel)
+            tar.add(path, arcname=rel, filter=lambda m: None if "node_modules" in m.name.split("/") else m)
     with tarfile.open(tarball, "r:gz") as check:
         entries = len(check.getnames())
     memory_files = write_memory_manifest(target, manifest)

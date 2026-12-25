@@ -260,7 +260,7 @@ grimoire expertise list --detected
 grimoire expertise add rust aws
 
 # Mettre à jour le kit d'un projet déjà enrôlé
-grimoire upgrade-flow run --dry-run
+grimoire update
 ```
 
 ### Workflow typique M1

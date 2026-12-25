@@ -57,16 +57,16 @@ class _NoNetwork:
 def test_stable_never_takes_a_prerelease_that_pypi_reports_as_its_version() -> None:
     """PyPI rend ``info.version`` pré-version faute de stable : le canal stable ne l'installe pas."""
     result, calls = _invoke(FakeRelease(version="99.0.0rc1"))
-    assert "Updated" not in result.output
+    assert "outil mis à jour" not in result.output
     assert not calls, calls
-    assert result.exit_code == 1 and "latest version" in result.output
+    assert result.exit_code == 1 and "dernière version" in result.output
 
 
 def test_stable_ignores_the_github_prereleases_and_does_not_even_ask_for_them() -> None:
     net = FakeGithub(stable="3.62.0")
     result, calls = _invoke(net, installed="3.60.0")
     assert result.exit_code == 0, result.output
-    assert "Updated to 3.62.0" in result.output
+    assert "→ 3.62.0 : outil mis à jour" in result.output
     assert FakeGithub.API not in net.requested
     # Le nom du paquet seul : le dossier temporaire tiré au hasard peut contenir « rc ».
     wheels = [Path(arg).name for arg in calls[-1] if arg.endswith(".whl")]
@@ -80,7 +80,7 @@ def test_preview_installs_the_newer_github_prerelease_with_only_the_release_sums
     net = FakeGithub(stable="3.62.0", tag="v3.64.0-rc1")
     result, calls = _invoke(net, "--channel", "preview", installed="3.62.0")
     assert result.exit_code == 0, result.output
-    assert "Updated to 3.64.0rc1" in result.output
+    assert "→ 3.64.0rc1 : outil mis à jour" in result.output
     assert "trust_level: release-only" in result.output
     assert net.rc_url in net.requested
     assert calls[-1][-1].endswith(net.rc_name)
@@ -91,7 +91,7 @@ def test_preview_prefers_the_stable_release_once_it_is_newer_than_the_prerelease
     net = FakeGithub(stable="3.65.0", tag="v3.64.0-rc1")
     result, calls = _invoke(net, "--channel", "preview", installed="3.62.0")
     assert result.exit_code == 0, result.output
-    assert "Updated to 3.65.0" in result.output and "trust_level: verified" in result.output
+    assert "→ 3.65.0 : outil mis à jour" in result.output and "fichier vérifié" in result.output
     assert not any("rc1" in part for part in calls[-1])
 
 
@@ -99,13 +99,13 @@ def test_preview_refuses_a_prerelease_whose_release_has_no_sums() -> None:
     net = FakeGithub(pre_sums=None)
     result, calls = _invoke(net, "--channel", "preview", installed="3.62.0")
     assert result.exit_code == 1
-    assert "SHA256SUMS" in result.output and "Nothing was installed" in result.output
+    assert "SHA256SUMS" in result.output and "Rien n'a été installé" in result.output
     assert not calls
 
 
 def test_preview_refuses_a_tampered_prerelease_wheel() -> None:
     result, calls = _invoke(FakeGithub(pre_served=b"tampered"), "--channel", "preview", installed="3.62.0")
-    assert result.exit_code == 1 and "Nothing was installed" in result.output
+    assert result.exit_code == 1 and "Rien n'a été installé" in result.output
     assert not calls
 
 
@@ -113,18 +113,18 @@ def test_preview_ignores_a_draft_and_a_release_not_marked_prerelease() -> None:
     for kw in ({"draft": True}, {"prerelease": False}):
         net = FakeGithub(stable="3.62.0", **kw)
         result, _ = _invoke(net, "--channel", "preview", installed="3.62.0")
-        assert "Already up to date" in result.output, (kw, result.output)
+        assert ": à jour." in result.output, (kw, result.output)
 
 
 def test_preview_ignores_an_asset_hosted_outside_the_kit_repository() -> None:
     net = FakeGithub(stable="3.62.0", asset_url="https://evil.example/x/grimoire_kit-3.64.0rc1-py3-none-any.whl")
     result, calls = _invoke(net, "--channel", "preview", installed="3.62.0")
-    assert "Already up to date" in result.output and not calls
+    assert ": à jour." in result.output and not calls
 
 
 def test_an_unknown_channel_is_a_refusal() -> None:
     result, calls = _invoke(FakeRelease(), "--channel", "nightly")
-    assert result.exit_code == 1 and "Unknown channel" in result.output
+    assert result.exit_code == 1 and "Canal inconnu" in result.output
     assert not calls
 
 
@@ -212,7 +212,7 @@ def test_a_bundle_installs_with_every_socket_closed(tmp_path: Path) -> None:
          patch.object(socket, "socket", no_socket), patch.object(socket, "create_connection", no_socket):
         result, calls = _invoke(_NoNetwork(), "--from", str(bundle), installed="3.0.0")
     assert result.exit_code == 0, result.output
-    assert "Updated to 99.0.0" in result.output
+    assert "→ 99.0.0 : outil mis à jour" in result.output
     assert "trust_level: bundle" in result.output
     cmd = calls[-1]
     assert "--no-index" in cmd and "--only-binary" in cmd
@@ -300,7 +300,7 @@ def test_a_bundle_wheel_altered_after_the_sums_were_written_is_refused(tmp_path:
     (bundle / "grimoire_kit-99.0.0-py3-none-any.whl").write_bytes(b"tampered")
     result, calls = _invoke(_NoNetwork(), "--from", str(bundle))
     assert result.exit_code == 1
-    assert "SHA256SUMS" in result.output and "Nothing was installed" in result.output
+    assert "SHA256SUMS" in result.output and "Rien n'a été installé" in result.output
     assert not calls
 
 
@@ -327,7 +327,7 @@ def test_a_bundle_with_two_kit_wheels_is_ambiguous(tmp_path: Path) -> None:
 
 def test_a_bundle_that_is_not_newer_changes_nothing(tmp_path: Path) -> None:
     result, calls = _invoke(_NoNetwork(), "--from", str(_bundle(tmp_path / "b", version="3.0.0")), installed="3.0.0")
-    assert result.exit_code == 0 and "Already up to date" in result.output
+    assert result.exit_code == 0 and ": à jour." in result.output
     assert not calls
 
 
@@ -359,4 +359,4 @@ def test_a_failed_offline_install_does_not_suggest_a_command_that_reopens_the_ne
          patch("subprocess.run", return_value=MagicMock(returncode=1)):
         result = runner.invoke(app, ["self", "update", "--from", str(bundle)])
     assert result.exit_code == 1
-    assert "Update failed" in result.output and "Try manually" not in result.output
+    assert "a échoué" in result.output and "À la main" not in result.output

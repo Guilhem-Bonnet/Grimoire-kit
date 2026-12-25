@@ -75,7 +75,7 @@ On commence petit et on n'active que ce dont le projet a besoin. La mise à jour
 sauvegarde et un aperçu ; ce qui demande ton arbitrage t'est proposé au lieu d'être appliqué.
 
 ```bash
-grimoire upgrade-flow run    # mise à jour guidée, avec sauvegarde préalable
+grimoire update    # l'outil et le projet ; --undo pour revenir en arrière
 ```
 
 ## Sous le capot

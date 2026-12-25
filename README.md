@@ -74,7 +74,7 @@ Start small and enable only what the project needs. Updating goes through a back
 preview; anything that needs your call is proposed instead of applied.
 
 ```bash
-grimoire upgrade-flow run    # guided update, backup first
+grimoire update    # tool and project; --undo to go back
 ```
 
 ## Under the hood

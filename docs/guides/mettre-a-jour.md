@@ -2,7 +2,26 @@
 audience: utilisateur
 ---
 
-# Mettre à jour un projet (`grimoire upgrade-flow`)
+# Mettre à jour un projet
+
+Une seule commande, dans le dossier du projet :
+
+```bash
+grimoire update
+```
+
+Elle met à jour l'outil (fichier vérifié), puis le projet. Une sauvegarde est faite avant tout changement.
+
+Pour revenir en arrière :
+
+```bash
+grimoire update --undo
+```
+
+`--undo` montre ce qui revient et ce qui part, puis demande. Ta mémoire, tes preuves, tes personnalisations et ton
+cahier des charges ne bougent pas. Un fichier que tu as modifié depuis la mise à jour reste tel quel et il est nommé.
+
+## Le détail : `grimoire upgrade-flow`
 
 Issue [#490](https://github.com/Guilhem-Bonnet/Grimoire-kit/issues/490). `grimoire up` régénère le tier
 kit et synchronise les surfaces hôtes — une étape d'une vraie mise à niveau, pas toute la mise à niveau.
@@ -45,8 +64,9 @@ projet : un second lancement s'arrête sans rien toucher.
 
 ## Les nœuds, dans l'ordre
 
-1. **backup** (V0, mécanique) — tarball de `_grimoire/`, `.claude/`, `.github/{agents,prompts,
-   instructions}`, `GEMINI.md`, `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `project-context.yaml` sous
+1. **backup** (V0, mécanique) — tarball de `_grimoire/`, `project-context.yaml`, `.gitignore` et des
+   fichiers de chaque hôte (`.claude/`, `.github/{agents,prompts,instructions,hooks}`, `.codex/`, `.cursor/`,
+   `.vscode/`, `.gemini/`, `.mcp.json`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`…) sous
    `_archive/<date>-pre-<version>/`, plus un manifeste SHA-256 de `_grimoire/_memory/`. Idempotent : un
    second passage le même jour ne réécrit rien.
 2. **preview** (V0) — `up --dry-run` + `host sync --dry-run`, diff écrit dans

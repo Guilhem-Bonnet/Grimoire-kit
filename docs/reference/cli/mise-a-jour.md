@@ -9,7 +9,8 @@ audience: référence
 | Commande | Description |
 | --- | --- |
 | `grimoire context-pack` | Écrire un context-pack durable (contrat catalogue) pour le dépôt |
-| `grimoire update` | Mettre à jour grimoire-kit — alias de `grimoire self update` ; la wheel est vérifiée avant installation (`--channel stable\|preview`, `--check`, `--offline`, `--from <bundle>`) |
+| `grimoire update` | Mettre à jour l'outil, puis le projet du dossier courant (`--no-project`, `--undo`, `--yes`, et les options de `self update` ci-dessous) |
+| `grimoire self update` | Mettre à jour l'outil seul ; la wheel est vérifiée avant installation |
 | `grimoire self bundle <dossier>` | Construire le bundle hors ligne que `self update --from` installe (wheel, dépendances, `SHA256SUMS`, `PROVENANCE.json`) |
 | `grimoire verify-install` | Vérifier l'installation de grimoire-kit (`--online` : contre la wheel et le `SHA256SUMS` publiés) |
 | `grimoire debugger status` | État de la réalité et du débogage des agents |
@@ -20,12 +21,30 @@ audience: référence
 
 L'alias court `grimoire dbg` existe pour `debugger`.
 
+### `grimoire update` : l'outil et le projet
+
+L'outil d'abord, comme `self update`. Ensuite, si le dossier courant est dans un projet installé (`_grimoire/`) resté
+sur une version plus ancienne, le nouvel exécutable lance `upgrade-flow run`. Un projet déjà à jour n'est pas touché.
+Sans réseau, le projet est tout de même mis au niveau de l'outil installé ; la commande le dit et sort avec le code 1.
+
+| Option de `grimoire update` | Effet |
+| --- | --- |
+| `--no-project` | L'outil seul. |
+| `--check --json` | Ajoute `project` : `null` hors projet, sinon `{"path", "version", "up_to_date"}`. Rien n'est écrit. |
+| `--undo` | Remet le projet dans l'état d'avant sa dernière mise à jour, après un aperçu et une question. |
+| `--yes`, `-y` | Avec `--undo` : répond oui. Sur un projet sous contrôle (`_grimoire/standard/`), seule une personne peut annuler. |
+
+`--undo` s'appuie sur la sauvegarde de `_archive/` faite par la mise à jour. Il en fait d'abord une nouvelle. Il ne
+touche ni à `_grimoire/_memory/`, `_grimoire/cadrage/`, `_grimoire/overrides/`, `_grimoire/standard/`,
+`_grimoire-output/`, `_grimoire-runtime-output/`, ni à un fichier modifié depuis la mise à jour.
+Une mise à jour faite par une version antérieure à cette commande n'est pas annulable ainsi.
+
 ### Confiance dans l'installation (`trust_level`)
 
 `grimoire self update` ne laisse plus le gestionnaire (uv, pipx, pip) retélécharger « la dernière version » : il
 télécharge la wheel, la confronte à l'empreinte annoncée par PyPI **et** au `SHA256SUMS` de la release GitHub,
 puis installe ce fichier. Un écart, un fichier absent de la liste ou une liste injoignable refuse l'installation
-(« Nothing was installed »). Seule exception, affichée : une version antérieure à la première qui publie
+(« Rien n'a été installé »). Seule exception, affichée : une version antérieure à la première qui publie
 `SHA256SUMS` s'installe avec `trust_level: pypi-only`.
 
 Sous `uv tool`, les `--with` et le `--python` de l'installation d'origine (lus dans `uv-receipt.toml`) sont rejoués ;

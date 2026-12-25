@@ -102,15 +102,21 @@ def _apply(plan: UninstallPlan, *, with_data: bool) -> Path | None:
     return archive
 
 
-def _agreed(root: Path, *, yes: bool) -> bool:
+def _agreed(
+    root: Path,
+    *,
+    yes: bool,
+    question: str = "\nRetirer Grimoire de ce projet ?",
+    gesture: str = "en retirer Grimoire",
+    relaunch: str = "retirer",
+) -> bool:
     """Le oui de la personne, demandé une seule fois."""
-    question = "\nRetirer Grimoire de ce projet ?"
     if (root / "_grimoire" / "standard").is_dir():
         # Projet gouverné : un agent ne retire pas lui-même ses garde-fous, même avec ``--yes``.
         origin = cmd_task._comment_origin(question)
         if origin == ORIGIN_AGENT:
             console.print(
-                "\nRien n'a été touché. Ce projet est sous contrôle : seule une personne peut en retirer Grimoire. "
+                f"\nRien n'a été touché. Ce projet est sous contrôle : seule une personne peut {gesture}. "
                 "Lance cette commande toi-même, dans un terminal."
             )
             raise typer.Exit(1 if yes else 0)
@@ -118,7 +124,7 @@ def _agreed(root: Path, *, yes: bool) -> bool:
     if yes:
         return True
     if not sys.stdin.isatty():
-        console.print("\nRien n'a été touché. Relance avec --yes pour retirer.")
+        console.print(f"\nRien n'a été touché. Relance avec --yes pour {relaunch}.")
         raise typer.Exit
     answer: str = typer.prompt(f"{question} [o/N]", default="n", show_default=False)
     return answer.strip().lower() in ("o", "oui", "y", "yes")

@@ -1482,7 +1482,7 @@ class TestSelfUpdate:
     def test_self_update_offline(self, _mock_online: MagicMock) -> None:
         result = runner.invoke(app, ["self", "update"])
         assert result.exit_code == 1
-        assert "No internet" in result.output
+        assert "Pas de connexion" in result.output
 
     @patch("grimoire.cli.app.is_online", return_value=True)
     def test_self_update_already_up_to_date(self, _mock_online: MagicMock) -> None:
@@ -1496,7 +1496,7 @@ class TestSelfUpdate:
         with patch("urllib.request.urlopen", return_value=fake_resp):
             result = runner.invoke(app, ["self", "update"])
         assert result.exit_code == 0
-        assert "Already up to date" in result.output
+        assert ": à jour." in result.output
 
     @patch("grimoire.cli.app.is_online", return_value=True)
     def test_self_update_performs_pip_upgrade(self, _mock_online: MagicMock) -> None:
@@ -1512,7 +1512,7 @@ class TestSelfUpdate:
             result = runner.invoke(app, ["self", "update"])
 
         assert result.exit_code == 0
-        assert "Updated to 99.0.0" in result.output
+        assert "→ 99.0.0 : outil mis à jour" in result.output
         # Verify pip upgrade was called
         call_args = mock_run.call_args[0][0]
         assert call_args[1:4] == ["-m", "pip", "install"]
@@ -1545,7 +1545,7 @@ class TestSelfUpdate:
             result = runner.invoke(app, ["self", "update"])
 
         assert result.exit_code == 0
-        assert "Updated to 99.0.0" in result.output
+        assert "→ 99.0.0 : outil mis à jour" in result.output
         upgrade_cmd = mock_run.call_args[0][0]
         assert upgrade_cmd[:3] == ["/usr/bin/pipx", "install", "--force"]
         assert upgrade_cmd[-1].startswith("grimoire-kit @ file://")
@@ -1577,7 +1577,7 @@ class TestSelfUpdate:
             result = runner.invoke(app, ["self", "update"])
 
         assert result.exit_code == 0
-        assert "Updated to 99.0.0" in result.output
+        assert "→ 99.0.0 : outil mis à jour" in result.output
         upgrade_cmd = mock_run.call_args[0][0]
         assert upgrade_cmd[:4] == ["/usr/bin/uv", "tool", "install", "--force"]
         assert upgrade_cmd[-1].startswith("grimoire-kit @ file://")

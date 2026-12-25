@@ -49,7 +49,7 @@ def test_verified_wheel_is_installed_from_the_verified_file() -> None:
     net = FakeRelease()
     result, mock_run, seen = _update(net)
     assert result.exit_code == 0, result.output
-    assert "trust_level: verified" in result.output
+    assert "fichier vérifié" in result.output
     assert mock_run.call_count == 1
     cmd = seen["cmd"]
     assert cmd[1:4] == ["-m", "pip", "install"]
@@ -67,8 +67,8 @@ def test_a_wheel_altered_after_publication_is_refused_before_any_install() -> No
     net = FakeRelease(served_wheel=b"tampered")
     result, mock_run, _ = _update(net)
     assert result.exit_code == 1
-    assert "Update refused" in result.output and "PyPI" in result.output
-    assert "Nothing was installed" in result.output
+    assert "Mise à jour refusée" in result.output and "PyPI" in result.output
+    assert "Rien n'a été installé" in result.output
     assert mock_run.call_count == 0
 
 
@@ -206,8 +206,8 @@ def test_uv_refuses_an_install_it_cannot_reproduce_instead_of_dropping_it(tmp_pa
     tools = _uv_state(tmp_path, _UV_RECEIPT.replace("entrypoints = []", 'constraints = [{ name = "x", specifier = ">=1" }]\nentrypoints = []'))
     result, calls = _managed_update("uv", tools)
     assert result.exit_code == 1
-    assert "Update refused" in result.output and "constraints" in result.output
-    assert "Nothing was installed" in result.output
+    assert "Mise à jour refusée" in result.output and "constraints" in result.output
+    assert "Rien n'a été installé" in result.output
     assert not any("install" in c for c in calls), calls
 
 
@@ -230,7 +230,7 @@ def test_uv_receipt_is_released_from_the_temporary_wheel_after_the_install(tmp_p
     assert result.exit_code == 0, result.output
     requirements = tomllib.loads(receipt_file.read_text(encoding="utf-8"))["tool"]["requirements"]
     assert requirements == [{"name": "grimoire-kit", "extras": ["mcp"]}, {"name": "iniconfig"}]
-    assert "still remembers" not in result.output
+    assert "retient encore" not in result.output
 
 
 def test_a_receipt_that_cannot_be_released_says_the_command_that_repairs_it(tmp_path: Path) -> None:
@@ -248,7 +248,7 @@ def test_a_receipt_that_cannot_be_released_says_the_command_that_repairs_it(tmp_
     # la même chaîne apparaît deux fois : aucune réécriture à l'aveugle
     result, _ = _managed_update("uv", tools, on_install=uv_writes_a_shape_we_do_not_know)
     assert result.exit_code == 0, result.output
-    assert "still remembers a temporary file" in result.output
+    assert "retient encore un fichier temporaire" in result.output
     assert "uv tool install --force --python=3.12 --with=iniconfig 'grimoire-kit[mcp]'" in " ".join(result.output.split())
 
 

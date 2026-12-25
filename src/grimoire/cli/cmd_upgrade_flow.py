@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import io
 import json
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -667,6 +668,7 @@ def upgrade_flow_run(
     Une mise à jour restée ouverte est reprise au lieu d'en créer une autre.
     `--dry-run` s'arrête plus tôt, juste après `preview`, et ferme son aperçu.
     """
+    from grimoire.cli.update_undo import mark_update, seal_update
     from grimoire.core.fsio import locked
     from grimoire.flows.engine import FlowEngine, log_repairs
     from grimoire.flows.executor import InteractiveNodeExecutor
@@ -822,6 +824,9 @@ def upgrade_flow_run(
         # dupliquer sa capture : la même clé, la même forme, que le chemin de
         # refus d'`apply` ci-dessus.
         node_outputs[node_id] = detail
+        tarball = detail.get("tarball") if node_id == "backup" and not dry_run else None
+        if tarball and (mark := mark_update(root, Path(tarball))):
+            ctx.call_on_close(partial(seal_update, root, mark))  # même en échec : `--undo` en a besoin
         if replay:
             done.append(replay.pop(0))
             continue
