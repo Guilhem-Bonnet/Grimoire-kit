@@ -383,7 +383,7 @@ n'a rien écrit ni dit ; la page le dit. Le serveur est décrit dans la section 
 |---|---|
 | `thread.js` | les événements du serveur deviennent un état ; aucun DOM |
 | `phrases.js` | les mots de l'assistant : ce qu'il fait, ce qu'il demande, ce que ça a coûté ; aucun DOM |
-| `session.js` | une conversation par projet, la même à chaque visite ; le flux n'est ouvert que s'il sert ; hors de la page, une demande qui attend ne garde que celui de la dernière affichée ; un message écrit pendant une réponse part à sa fin, ou revient dans le champ si elle est arrêtée |
+| `session.js` | une conversation par projet, la même à chaque visite ; le flux n'est ouvert que s'il sert ; hors de la page, une demande qui attend garde celui de la dernière quittée, sans jamais en ouvrir ; un message écrit pendant une réponse part à sa fin, ou revient dans le champ si elle est arrêtée |
 | `mascot.js` | la goutte et son humeur, déduite de l'état ; ses mouvements sont dans `assistant.css` |
 | `about.js` | « On parle de : … » : le chantier ouvert dans l'Atelier, qui part avec le message tant qu'on ne l'enlève pas |
 | `call.js` | l'appel : ce que le fil apprend au mode conversation, et tout ce qui se dit à voix haute, une seule voix à la fois |

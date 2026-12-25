@@ -1,7 +1,7 @@
 // La conversation vue de la page : une par projet, la même à chaque visite. Le flux du serveur n'est ouvert que s'il sert :
-// la page est là, une réponse est en cours, une demande attend la personne ou un message attend son tour. Quitter la page ne
-// coupe donc pas une réponse, et rien de ce que la personne a écrit ne se perd : un message qui n'est pas parti redevient
-// son brouillon.
+// la page est là, une réponse est en cours ou un message attend son tour ; une demande qui attend le garde ouvert. Quitter la
+// page ne coupe donc pas une réponse, et rien de ce que la personne a écrit ne se perd : un message qui n'est pas parti
+// redevient son brouillon.
 
 import { api } from '../api.js';
 import { apply, createThread, isWaiting, lastExchange } from './thread.js';
@@ -23,8 +23,8 @@ function createNotes(project) {
   };
 }
 
-/** Le `follow` de la conversation affichée en dernier : hors de la page, elle seule garde un flux pour une demande qui attend. */
-let latest = () => {};
+/** Le `follow` de la conversation quittée en dernier : elle seule garde son flux pour une demande qui attend. */
+let left = null;
 
 /** Des textes l'un sous l'autre ; un texte absent ne laisse pas de ligne vide. */
 const stacked = (...texts) => texts.filter(Boolean).join('\n');
@@ -121,12 +121,16 @@ export function createSession({
 
   // ── Le flux ────────────────────────────────────────────────────────────────
 
-  /** Ouvre ou ferme le flux selon le besoin : le navigateur n'en accorde que six par serveur, tous onglets compris. */
+  /**
+   * Ouvre ou ferme le flux selon le besoin : le navigateur n'en accorde que six par serveur, tous onglets compris. Hors de la
+   * page, une demande qui attend garde le flux ouvert, pour se taire si elle est tranchée ailleurs. Elle n'en ouvre jamais :
+   * pour le serveur, c'est une visite, et il ne redirait pas ce que le pilote a décidé entre-temps.
+   */
   function follow() {
-    const watched = latest === follow && isWaiting(state.thread); // une demande tranchée ailleurs se voit ainsi
-    const needed = Boolean(state.queued) || ((onScreen || answering || sending || watched) && isVisible());
+    const needed = Boolean(state.queued) || ((onScreen || answering || sending) && isVisible());
+    const kept = left === follow && isWaiting(state.thread) && !state.lost && isVisible();
     if (needed && !stream) connect();
-    if (!needed) disconnect();
+    if (!needed && !kept) disconnect();
     changed();
   }
 
@@ -137,7 +141,7 @@ export function createSession({
     stream.addEventListener('error', () => {
       state.lost = true;
       if (stream && stream.readyState === CLOSED) retry = later(() => { disconnect(); follow(); });
-      changed();
+      follow();
     });
   }
 
@@ -250,19 +254,20 @@ export function createSession({
     },
     /** La page l'a dit : pourquoi le dernier message est revenu. */
     told: () => setUnsent(''),
-    /** La page de cette conversation s'affiche. */
+    /** La page de cette conversation s'affiche. Le flux qu'une demande gardait, ici ou dans une autre, se ferme d'abord. */
     enter() {
+      const before = left;
+      left = null;
+      before?.();
       onScreen = true;
       state.unseen = '';
       if (!stream) state.lost = false;
-      const before = latest;
-      latest = follow;
-      before(); // celle d'avant rend le flux qu'elle ne gardait que pour sa demande
       follow();
     },
     /** La page est quittée : le flux ne reste ouvert que le temps de la réponse en cours, ou d'une demande qui attend. */
     leave() {
       onScreen = false;
+      left = follow;
       follow();
     },
     follow,

@@ -114,13 +114,26 @@ def _open(browser: Browser, url: str) -> tuple[Page, BrowserContext]:
     return page, context
 
 
-def test_l_ouverture_de_la_page_dit_ce_que_le_pilote_a_decide(browser: Browser, pilot_url: str) -> None:
+def test_chaque_visite_de_la_page_dit_ce_que_le_pilote_a_decide(
+    browser: Browser, pilot_url: str, pilot_project: tuple[Path, dict[str, str]]
+) -> None:
+    from grimoire.missions.autopilot import DECIDED_EVENT
+    from grimoire.missions.service import TaskService
+
     page, context = _open(browser, pilot_url)
     try:
         news = page.locator(".as-news")
         expect(news).to_contain_text("En ton absence, le pilote automatique a pris une décision.", timeout=15_000)
         expect(news.locator("a")).to_have_attribute("href", "#journal")
         expect(page.locator("#autopilot-switch")).to_be_visible()  # un mandat existe : le pilote reste en haut
+        expect(page.locator(".as-ask")).to_be_visible()  # une question attend : son flux reste ouvert hors de la page
+        page.evaluate("() => window.GrimoireWorkspace.goto('a-traiter')")
+        expect(page.locator("#assistant-signal")).to_have_text("t’attend")
+        ledger, task = TaskService(pilot_project[0]).ledger, TaskService(pilot_project[0]).list_tasks()[0].id
+        for option in ("voie B", "voie C"):
+            ledger.append_event(DECIDED_EVENT, task, "task", "orch", {"task_id": task, "question": "Et ensuite ?", "option": option})
+        page.evaluate("() => window.GrimoireWorkspace.goto('assistant')")
+        expect(news).to_contain_text("a pris 2 décisions.", timeout=15_000)
     finally:
         context.close()
 

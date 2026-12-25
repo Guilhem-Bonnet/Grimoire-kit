@@ -304,6 +304,29 @@ test('une question par projet visité n’épuise pas les connexions : seule la 
   assert.equal(signalOf(session.state), 'waiting');
 });
 
+test('hors de la page, une demande qui attend n’ouvre jamais de flux : le serveur croirait à une visite', () => {
+  live().push({ type: 'question', ...TARGET, text: 'Bleu ?', seq: 1 });
+  session.leave();
+  visible = false;
+  session.follow();
+  visible = true;
+  session.follow();
+  assert.deepEqual([streams.length, live().closed], [1, true]);
+  session.enter();
+  session.leave();
+  live().readyState = 0; // coupé : le navigateur le rouvrirait de lui-même
+  live().handlers.error();
+  assert.deepEqual([streams.length, live().closed], [2, true]);
+});
+
+test('de retour sur la page, le flux gardé pour une demande se rouvre : le serveur redit ce que le pilote a décidé', () => {
+  const [stream] = streams;
+  stream.push({ type: 'question', ...TARGET, text: 'Bleu ?', seq: 1 });
+  session.leave();
+  session.enter();
+  assert.deepEqual([stream.closed, streams.length, live().closed], [true, 2, false]);
+});
+
 test('un onglet masqué ne garde aucune connexion ; revenu, il retrouve la fin de la réponse', () => {
   startTurn();
   visible = false;
