@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from grimoire.core.safe_sources import Refused, read_source_text, safe_text, source_dir_issue
 from grimoire.hosts.collect import parse_frontmatter
@@ -28,7 +28,7 @@ _NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _LINK_RE = re.compile(r"\]\(([^)\s]+)\)")
 _FENCE_RE = re.compile(r"^(`{3,}|~{3,})[^\n]*\n.*?^\1", re.MULTILINE | re.DOTALL)
 _INLINE_CODE_RE = re.compile(r"`[^`\n]*`")
-_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]+:")  # deux caractères au moins : « C: » est un disque
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +81,7 @@ def _reference_violations(body: str) -> list[SkillViolation]:
     """Liens locaux du corps : relatifs, sans sortir du dossier du skill."""
     found: list[SkillViolation] = []
     for target in _local_targets(body):
-        if target.startswith("/"):
+        if PureWindowsPath(target).anchor:  # « /x », « \x » ou « C:\x », quel que soit le système
             found.append(
                 SkillViolation(
                     "references.relative", target, f"références : chemin absolu « {target} » (relatif requis)"
@@ -115,7 +115,7 @@ def _chain_violations(skill_file: Path, body: str, project_root: Path | None = N
         ]
     found: list[SkillViolation] = []
     for target in _local_targets(body):
-        if target.startswith("/") or ".." in target.split("/"):
+        if PureWindowsPath(target).anchor or ".." in target.split("/"):
             continue
         referenced = skill_dir / target
         if referenced.suffix != ".md" or not os.path.lexists(referenced):

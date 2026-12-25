@@ -899,6 +899,7 @@ def _gated_engine(root: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     home = root / "home"
     home.mkdir(exist_ok=True)
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))  # Path.home() sous Windows
     return FlowEngine(
         kernel_root=root / "_grimoire-runtime-output" / "runtime",
         flows_root=root / "_grimoire-runtime-output" / "flows",

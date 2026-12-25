@@ -255,6 +255,11 @@ def _digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
+def _lf(text: str) -> str:
+    """*text* en fins de ligne LF, comme le lit ``Path.read_text``."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _unstamped(text: str) -> str:
     return _STAMP.sub(MANAGED_MARKER, text, count=1)
 
@@ -318,8 +323,9 @@ def _is_legacy_whole_file(text: str) -> bool:
     return MANAGED_MARKER in first
 
 
-def _file_ownership(text: str, emitted: EmittedFile) -> str | None:
-    """``None`` quand le kit peut réécrire le fichier, sinon la cause du conflit."""
+def _file_ownership(raw: str, emitted: EmittedFile) -> str | None:
+    """``None`` quand le kit peut réécrire le fichier, sinon la cause du conflit ; *raw* garde ses fins de ligne."""
+    text = _lf(raw)
     head = text[:4096]
     if emitted.managed:
         if MANAGED_MARKER not in head:
@@ -327,7 +333,8 @@ def _file_ownership(text: str, emitted: EmittedFile) -> str | None:
         found = _STAMP.search(text)
         if found is None:
             return None  # version précédente : reconnu par le marqueur seul
-        return None if _digest(_unstamped(text)) == found.group(1) else CONFLICT_EDITED
+        # Tel quel aussi : le kit a signé des fichiers en CRLF quand ses sources l'étaient (checkout Windows).
+        return None if found.group(1) in (_digest(_unstamped(text)), _digest(_unstamped(raw))) else CONFLICT_EDITED
     if not emitted.owned_if_contains or any(marker in head for marker in emitted.owned_if_contains):
         return None
     return CONFLICT_FOREIGN
@@ -362,7 +369,7 @@ def _is_legacy_seed(text: str, emitted: EmittedFile) -> bool:
 def _kit_owns(path: Path, emitted: EmittedFile) -> bool:
     """Le kit a-t-il écrit, sans que personne y touche, le fichier déjà en place ?"""
     try:
-        text = path.read_text(encoding="utf-8")
+        text = _read(path, {}, raw=True) or ""
     except (OSError, ValueError):
         return False
     if not emitted.block:
@@ -438,7 +445,7 @@ def _decide_files(
             result.preserved.append(label)
             continue
         try:
-            current = _read(dest, overlay, raw=emitted.block)
+            current = _read(dest, overlay, raw=True)
         except (OSError, ValueError):
             result.skip(label, CONFLICT_UNREADABLE)
             continue
@@ -446,7 +453,7 @@ def _decide_files(
             new, verdict = _decide_block(current, emitted, force)
         else:
             new, verdict = stamp(emitted.content), "written"
-            if current == new:
+            if current is not None and _lf(current) == new:
                 verdict = "unchanged"
             elif current is not None and not force:
                 cause = _file_ownership(current, emitted)

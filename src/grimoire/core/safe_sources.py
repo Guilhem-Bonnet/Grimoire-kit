@@ -232,7 +232,7 @@ def read_source_text(
     budget: SourceBudget | None = None,
     frontmatter: bool = True,
 ) -> str:
-    """Le texte UTF-8 du fichier régulier *path* ; :class:`Refused` (la raison) sinon.
+    """Le texte UTF-8 du fichier régulier *path*, fins de ligne en LF ; :class:`Refused` (la raison) sinon.
 
     ``lstat`` d'abord (ni lien, ni tube, ni périphérique, ni dossier), taille bornée avant la
     lecture, ouverture sans suivre de lien ni bloquer, lecture bornée à ``max_bytes + 1`` octets.
@@ -265,6 +265,8 @@ def read_source_text(
         text = data.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise Refused(f"{what} qui n'est pas de l'UTF-8") from exc
+    # Comme ``read_text`` : une source en CRLF (checkout Windows) donnerait des fichiers hôtes jugés « modifiés ».
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     if frontmatter:
         issue = frontmatter_issue(text)
         if issue is not None:

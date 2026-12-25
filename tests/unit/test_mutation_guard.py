@@ -393,7 +393,7 @@ def _armed_suggestion(host: Host) -> tuple[str, Path, str]:
     wa.set_atelier(host.root, True)
     new_chantier(host.root, "Un")
     phase = host.root / "_grimoire" / "cadrage" / "un" / "02-brainstorm.md"
-    phase.write_text(phase.read_text(encoding="utf-8") + "\n- Une piste\n", encoding="utf-8")
+    phase.write_text(phase.read_text(encoding="utf-8") + "\n- Une piste\n", encoding="utf-8", newline="\n")
     block = next(b for p in wa.document(host.root, "un")["phases"] for b in p["blocks"] if b["text"] == "- Une piste")
     made = sugg.deposit(host.root, "un", {"block_id": block["id"], "texte": "- Une piste, par l'agent"})["suggestion"]
     return str(made["id"]), phase, f"/api/workspace/atelier/chantiers/un/suggestions/{made['id']}"
@@ -570,11 +570,11 @@ def _armed_restore(host: Host) -> tuple[Path, str, str, str]:
     made = new_chantier(host.root, "Trois")
     brief = host.root / "_grimoire" / "cadrage" / made.slug / "01-brief.md"
     git("init", "-q", "-b", "main")
-    brief.write_text("# Brief\n\nPremière version.\n", encoding="utf-8")
+    brief.write_text("# Brief\n\nPremière version.\n", encoding="utf-8", newline="\n")
     git("add", "--", str(brief.relative_to(host.root)))
     git("commit", "-q", "-m", "v1")
     first = git("rev-parse", "HEAD")
-    brief.write_text("# Brief\n\nSeconde version.\n", encoding="utf-8")
+    brief.write_text("# Brief\n\nSeconde version.\n", encoding="utf-8", newline="\n")
     fp = atelier_blocs.fingerprint(brief.read_text(encoding="utf-8"))
     return brief, f"/api/workspace/atelier/chantiers/{made.slug}/restore", fp, first
 

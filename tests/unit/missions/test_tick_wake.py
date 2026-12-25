@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -136,7 +137,7 @@ def test_lanceur_par_defaut_sans_shell_et_borne(projet: Path, monkeypatch: pytes
     assert seen[0]["timeout"] == 2 and seen[0]["check"] is False
 
 
-@pytest.mark.parametrize("kind", ["relatif", "absent", "non_executable", "dossier"])
+@pytest.mark.parametrize("kind", ["relatif", "absent", pytest.param("non_executable", marks=pytest.mark.skipif(os.name != "posix", reason="pas de droit d'exécution sous Windows")), "dossier"])
 def test_binaire_refuse_s_il_n_est_pas_absolu_ordinaire_et_executable(projet: Path, monkeypatch: pytest.MonkeyPatch, kind: str) -> None:
     bad = {"relatif": "systemctl", "absent": str(projet.parent / "rien"), "dossier": str(projet.parent)}.get(kind)
     if kind == "non_executable":
@@ -370,6 +371,7 @@ def test_note_tick_ne_leve_jamais(projet: Path, monkeypatch: pytest.MonkeyPatch)
     assert tick_wake.note_tick(projet, now=1.0) is None
 
 
+@pytest.mark.skipif(os.name != "posix", reason="pas de tube nommé (mkfifo) sous Windows")
 def test_verrou_fifo_pas_de_reveil_et_pas_de_blocage(projet: Path) -> None:
     """P5 : un fichier non ordinaire à la place du verrou ne fige pas le geste."""
     import os

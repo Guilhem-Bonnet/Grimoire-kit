@@ -484,7 +484,7 @@ def test_safety_no_audio_file_left_after_transcription(stt_project: Path, mode: 
     assert list(scratch.iterdir()) == []  # rien dans le dossier temporaire du système
     path, mode_bits = FailingSTT.seen[0]
     assert path.parent == stt_project / INCOMING_RELPATH and path.name.startswith("grimoire-stt-")
-    assert mode_bits == 0o600
+    assert mode_bits == (0o600 if os.name == "posix" else 0o666)  # Windows n'a pas ces droits
     assert not [p for p in stt_project.rglob("*") if p.suffix == ".wav"]
     assert (stt_project / INCOMING_RELPATH / ".gitignore").read_text(encoding="utf-8").splitlines()[-1] == "*"
 
@@ -549,7 +549,8 @@ def test_safety_purge_never_follows_symlinks(stt_project: Path, tmp_path: Path) 
     link = folder / "grimoire-stt-lien.wav"
     link.symlink_to(outside)
     old = time.time() - 3 * 86_400
-    os.utime(link, (old, old), follow_symlinks=False)
+    if os.utime in os.supports_follow_symlinks:  # sinon le lien garde sa date, il reste un lien
+        os.utime(link, (old, old), follow_symlinks=False)
     assert purge(stt_project, 60) == 0
     assert outside.exists() and link.is_symlink()
 
