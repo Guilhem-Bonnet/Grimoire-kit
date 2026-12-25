@@ -42,7 +42,6 @@ _ALIASES: dict[str, str] = {
     "c": "config",
     "r": "registry",
     "m": "memory",
-    "dbg": "debugger",
     "st": "status",
     "ck": "check",
     "wf": "workflows",
@@ -108,7 +107,7 @@ app = typer.Typer(
         "\n"
         "[dim]Aliases:[/dim]  "
         "[cyan]i[/cyan]=init  [cyan]d[/cyan]=doctor  [cyan]s[/cyan]=status  "
-        "[cyan]v[/cyan]=validate  [cyan]l[/cyan]=lint  [cyan]m[/cyan]=memory  [cyan]dbg[/cyan]=debugger  "
+        "[cyan]v[/cyan]=validate  [cyan]l[/cyan]=lint  [cyan]m[/cyan]=memory  "
         "[cyan]ck[/cyan]=check\n"
         "\n"
         "[dim]For more help:[/dim]\n"
@@ -1279,8 +1278,6 @@ LazyTyperGroup.configure(
         "cadrage": LazyGroupSpec("grimoire.cli.cmd_cadrage", "cadrage_app", rich_help_panel="Project"),
         "phase": LazyGroupSpec("grimoire.cli.cmd_phase", "phase_app", rich_help_panel="Project"),
         "ceremony": LazyGroupSpec("grimoire.cli.cmd_ceremony", "ceremony_app", rich_help_panel="Project"),
-        "debugger": LazyGroupSpec("grimoire.cli.cmd_debugger", "debugger_app", rich_help_panel="Data"),
-        "dbg": LazyGroupSpec("grimoire.cli.cmd_debugger", "debugger_app", hidden=True),
         "workflows": LazyGroupSpec("grimoire.cli.cmd_workflows", "workflows_app", rich_help_panel="Project"),
         "wf": LazyGroupSpec("grimoire.cli.cmd_workflows", "workflows_app", hidden=True),
         "standard": LazyGroupSpec("grimoire.cli.cmd_standard", "standard_app", rich_help_panel="Project"),
@@ -1301,7 +1298,7 @@ LazyTyperGroup.configure(
         "orchestrate": LazyGroupSpec("grimoire.cli.cmd_orchestrate", "orchestrate_app", rich_help_panel="Project"),
         "needs": LazyGroupSpec("grimoire.cli.cmd_needs", "needs_app", rich_help_panel="Project"),
         "evidence": LazyGroupSpec("grimoire.cli.cmd_evidence", "evidence_app", rich_help_panel="Project"),
-        "gates": LazyGroupSpec("grimoire.cli.cmd_gates", "gates_app", rich_help_panel="Utilities"),
+        "gates": LazyGroupSpec("grimoire.cli.cmd_gates", "gates_app", hidden=True),
         "policies": LazyGroupSpec("grimoire.cli.cmd_policies", "policies_app", rich_help_panel="Project"),
         "proposals": LazyGroupSpec("grimoire.cli.cmd_proposals", "proposals_app", rich_help_panel="Agents"),
         "upgrade-flow": LazyGroupSpec("grimoire.cli.cmd_upgrade_flow", "upgrade_flow_app", rich_help_panel="Project"),
@@ -1334,7 +1331,7 @@ LazyTyperGroup.configure(
         "validate", "lint", "update", "up", "context-pack", "digest", "migrate", "uninstall", "upgrade", "verify-install",
         "serve", "diff", "schema", "check", "merge", "setup", "env", "history",
         "repair",
-        "memory", "hooks", "cadrage", "phase", "debugger", "dbg", "registry", "workflows",
+        "memory", "hooks", "cadrage", "phase", "registry", "workflows",
         "wf", "standard", "ext", "blueprint", "flow", "cockpit", "task", "mission",
         "stigmergy", "features", "host", "providers", "dispatch", "route", "queue", "orchestrate", "needs", "evidence", "gates", "proposals", "upgrade-flow", "agent", "expertise", "web",
         "autonomy", "mcp", "onboard", "team", "chat",
@@ -2140,7 +2137,7 @@ def self_diagnose(ctx: typer.Context) -> None:
 # ── grimoire plugins ──────────────────────────────────────────────────────────────
 
 plugins_app = typer.Typer(help="Discover installed plugins.")
-app.add_typer(plugins_app, name="plugins", rich_help_panel="Utilities")
+app.add_typer(plugins_app, name="plugins", hidden=True)
 
 
 @plugins_app.command("list")

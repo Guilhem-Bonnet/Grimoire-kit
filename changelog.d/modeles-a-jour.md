@@ -1,2 +1,0 @@
-- fix(providers): les coûts et les tailles de contexte des modèles actuels (Claude 5.6, GPT-6, Gemini 4, Grok) sont connus ; un modèle non listé s'affiche « inconnu », jamais au prix d'un autre
-- fix(providers): `standard init`, le registre, l'Atelier et le cockpit proposent des modèles actuels, et `grimoire providers status` te prévient quand la table a plus de 120 jours

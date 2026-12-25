@@ -108,18 +108,3 @@ def test_the_guard_actually_catches_a_dead_path(tmp_path: Path) -> None:
     )
     dead = _dead_references(tmp_path)
     assert any("_grimoire/kit/nowhere.md" in entry for entry in dead)
-
-
-def test_agent_base_protocol_references_are_installed(tmp_path: Path) -> None:
-    """The socle tells every agent to load its siblings — they must be there."""
-    _install(tmp_path, ("minimal",))
-    framework = tmp_path / "_grimoire" / "kit" / "framework"
-    base = (framework / "agent-base.md").read_text(encoding="utf-8")
-
-    referenced = {
-        Path(match).name
-        for match in re.findall(r"_grimoire/kit/framework/([a-z0-9-]+\.md)", base)
-    }
-    assert referenced, "agent-base.md ne renvoie plus vers aucun protocole"
-    missing = sorted(name for name in referenced if not (framework / name).is_file())
-    assert not missing, f"protocoles cités par le socle et non livrés : {missing}"

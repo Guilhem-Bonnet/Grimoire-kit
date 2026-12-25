@@ -322,7 +322,7 @@ def compile_gate_section(node: dict[str, Any]) -> list[str]:
         if params.get("maxUsd") is not None:
             caps.append(f"{params['maxUsd']} $")
         lines.append(
-            f"- Enforcement de budget (token-budget) : plafond {' / '.join(caps)} "
+            f"- Plafond de budget : {' / '.join(caps)} "
             f"sur scope `{params.get('scope')}` — source /api/cost-model"
         )
     elif mode == "evidence":

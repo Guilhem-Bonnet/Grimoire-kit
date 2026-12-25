@@ -34,6 +34,8 @@ Le mode `concurrent-cpu` utilise `ThreadPoolExecutor` pour paralléliser des tra
 | `message-bus.py` | Seul `InProcessBus` (queue mémoire) est implémenté ; Redis/NATS sont des stubs |
 | Party Mode | Un seul LLM simule plusieurs personas — c'est le pattern IDE correct |
 
+`agent-worker.py` et `message-bus.py` ont été retirés depuis : plus rien ne les lançait.
+
 <img src="../../assets/divider.svg" width="100%" alt="">
 
 ## Raison

@@ -67,7 +67,6 @@ def build_kit(root: Path) -> Path:
     # (`gate_environment`) : son paquet délègue ses sous-modules au vrai, sinon les gardes
     # qui importent la CLI n'auraient rien à lire.
     _write(root, "src/grimoire/__init__.py", f"__path__.append({str(REPO / 'src' / 'grimoire')!r})\n")
-    _write(root, "src/grimoire/core/scaffold.py", "_PROTOCOL_DOCS: ClassVar[tuple[str, ...]] = ()\n")
     _write(root, "CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - 2026-01-01\n\n- **Départ.** Rien.\n")
     _write(root, ".github/workflows/ci.yml", f"jobs:\n  a:\n    steps:\n      - uses: actions/checkout@{SHA}  # v7\n")
     _write(root, "tests/unit/test_a.py", "def test_a() -> None:\n    pass\n")

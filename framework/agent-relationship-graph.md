@@ -12,8 +12,7 @@
 > **Principe** : Un graphe dynamique capture les relations (collaboration, validation, conflit)
 > entre agents et enrichit le routage. Le graphe évolue à chaque interaction.
 >
-> **Implémentation** : S'appuie sur `agent-worker.py` (KNOWN_AGENTS), `agent-caller.py`
-> (CALL_HISTORY), `swarm-consensus.py` (AGENT_WEIGHTS), et ELSS (BM-59) pour les événements.
+> **Implémentation** : S'appuie sur ELSS (BM-59) pour les événements.
 
 <img src="../docs/assets/divider.svg" width="100%" alt="">
 
@@ -278,9 +277,6 @@ Pour un nouveau projet, le graphe est initialisé depuis les sources statiques :
 bootstrap:
   sources:
     - agent-manifest.csv: "capabilities statiques"
-    - agent-worker.py/KNOWN_AGENTS: "suggested_model_tier, capabilities"
-    - agent-caller.py/KNOWN_AGENTS: "suggested_model_tier"
-    - swarm-consensus.py/AGENT_WEIGHTS: "poids d'expertise par domaine"
     - team-manifest.yaml: "compositions d'équipes prédéfinies"
   
   process:
@@ -324,9 +320,6 @@ L'utilisateur ou l'orchestrateur peut interroger le graphe :
 ## <img src="../docs/assets/icons/doc.svg" width="28" height="28" alt=""> Référence Croisée
 
 - Agent Manifest : `_grimoire/kit/agent-manifest.csv` — source statique des capabilities
-- Agent Worker : [framework/tools/agent-worker.py](tools/agent-worker.py) — KNOWN_AGENTS
-- Agent Caller : [framework/tools/agent-caller.py](tools/agent-caller.py) — CALL_HISTORY
-- Swarm Consensus : [framework/tools/swarm-consensus.py](tools/swarm-consensus.py) — AGENT_WEIGHTS
 - Event Log : [framework/event-log-shared-state.md](event-log-shared-state.md) (BM-59)
 - Cross-Validation : [framework/cross-validation-trust.md](cross-validation-trust.md) (BM-52)
 - Orchestrator Gateway : [framework/orchestrator-gateway.md](orchestrator-gateway.md) (BM-53)

@@ -7,6 +7,47 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [3.138.0] - 2026-12-25
+
+- feat(cockpit): le cockpit s'ouvre sur « Assistant », une conversation de face avec une mascotte qui montre ce que fait l'assistant ; une réponse courte s'affiche en grand, une longue se lit en colonne, et rien ne démarre tant que tu n'as rien écrit (#1518)
+- feat(cockpit): le modèle et l'effort se changent en un clic dans la conversation, et chaque réponse dit sa durée, ses jetons et qui paie, y compris quand elle dépasse l'abonnement (#1518)
+- feat(cockpit): un message écrit pendant une réponse part à sa fin, ou revient dans le champ si tu l'arrêtes ; quitter la page ne coupe pas la réponse et l'onglet dit quand elle est prête (#1518)
+- feat(cockpit): avec plusieurs projets, chacun garde sa conversation ; la page nomme celui à qui tu parles et signale les autres (#1518)
+- feat(cockpit): un accord ne part plus par accident : un double clic ne compte qu'une fois, une longue commande se lit jusqu'au bout avant de pouvoir l'accepter, et remplacer un fichier montre ce qui disparaît (#1518)
+- feat(chat): le chat du cockpit parle directement à Claude Code (`claude`), sans adaptateur à installer ; le serveur sait changer de modèle et d'effort en cours de conversation et publie le coût du tour et l'état du quota (la page qui les montre suit) (#1518)
+- feat(chat): rouvrir la page montre la conversation gardée sur le poste, hors du projet, sans lancer d'agent ; au repos depuis dix minutes, l'agent s'arrête et le message suivant reprend la session, ou dit qu'il l'a oubliée (#1518)
+- feat(chat): premier message dans un dossier inconnu de Claude Code : le chat demande s'il est de confiance avant d'appliquer ses réglages (commandes automatiques, permissions, serveurs MCP) ; ouvrir la page n'en applique aucun (#1518)
+- fix(chat): une demande de permission montre la commande exacte et tous ses paramètres, « Toujours » nomme ce qu'il accorde, et la touche Entrée n'accorde plus rien par accident (#1518)
+- fix(chat): Stop arrête aussi un message envoyé pendant que l'agent démarre, et une nouvelle conversation ne reçoit plus la fin du tour précédent (#1518)
+- fix(chat): une clé `ANTHROPIC_API_KEY` présente dans l'environnement ne fait plus payer à l'usage une personne connectée avec son abonnement (#1518)
+- fix(chat): un agent qui meurt au démarrage donne sa cause, et il est relancé au message suivant ; un message envoyé dès la fin d'un tour n'est plus refusé (#1518)
+- fix(chat): un agent ACP qui ne rappelle que le numéro d'une action déjà annoncée la montre quand même en entier ; si rien ne dit ce qu'il fera, la demande ne peut qu'être refusée (#1518)
+- feat(hosts): par défaut, les agents proposent de lancer des sous-agents en parallèle et attendent ton oui (avant, ils le faisaient seuls) ; `agents.delegation: auto` ou `jamais` dans `project-context.yaml` change ça (#1522)
+- feat(missions): les agents doivent dire qu'une demande est impossible plutôt que de contourner un test, et signaler ce qu'ils ont laissé de côté (#1522)
+- feat(agents): moins cher et plus léger : `stack-engineer` passe sur le modèle intermédiaire et le concierge n'embarque plus tout le mode d'emploi de la revue de mise à jour (#1522)
+- feat(cli): `grimoire start` installe Grimoire dans le projet s'il n'y est pas (sans démarrer de service), démarre le cockpit en arrière-plan et l'ouvre sur ce projet (#1525)
+- feat(cli): `grimoire --help` commence par `start` et parle avec des mots simples (#1525)
+- fix(upgrade): la mise à jour se termine seule quand il n'y a rien à retirer ; sinon elle liste ce qui serait supprimé et comment décider (#1520)
+- fix(upgrade): relancer une mise à jour reprend celle qui attend au lieu d'en empiler une nouvelle (#1520)
+- fix(mcp): après `pip install grimoire-kit`, le serveur MCP déclaré par `grimoire init` démarre sans extra ; sur Mac Intel, ajoute `grimoire-kit[mcp]` (#1523)
+- fix(doctor): `doctor` et `up` disent si le serveur `grimoire` démarre, comment le réparer, ou qu'ils ne l'ont pas vérifié ; les fichiers créés par `init` ne sont plus « non reconnus » (#1523)
+- fix(cli): les conseils d'installation gardent leurs crochets à l'écran (`grimoire-kit[voice]`) (#1523)
+- fix(providers): les coûts et les tailles de contexte des modèles actuels (Claude 5.6, GPT-6, Gemini 4, Grok) sont connus ; un modèle non listé s'affiche « inconnu », jamais au prix d'un autre (#1521)
+- fix(providers): `standard init`, le registre, l'Atelier et le cockpit proposent des modèles actuels, et `grimoire providers status` te prévient quand la table a plus de 120 jours (#1521)
+- fix(hooks): les refus courants de Grimoire sont en français, disent pourquoi et comment continuer, y compris quand le seul fait de citer un fichier ou une commande a pu les déclencher (les décisions ne changent pas) (#1526)
+- fix(hooks): le refus de clôture cite la phrase de dérogation à la session qui tient la tâche, et présente les gestes possibles en liste (#1526)
+- fix(cockpit): la clé de contrôle est expliquée en une phrase, la commande pour la retrouver est repliée sous « Où la trouver ? » (#1526)
+- feat(cli): `grimoire uninstall` retire Grimoire d'un projet : aperçu d'abord, puis oui ou non ; tes fichiers, ta mémoire et tes tâches restent (#1524)
+- feat(cli): tout ce qui part est d'abord copié dans `_archive/`, et le message final dit comment retirer l'outil (#1524)
+- fix(hooks): les scripts livrés (`commit-msg`, `pre-commit-cc`, `pre-push`, `post-checkout`, `cc-verify`, `grimoire.sh`, `grimoire-init.sh`) ne lisent plus une réponse à travers `… | grep -q` : sous `pipefail`, ce tube pouvait rendre un échec au hasard et faire rater une détection (#1516)
+- fix(cli): `grimoire up`, `doctor` et la mise à jour n'échouent plus chez quelqu'un qui avait déjà son propre `CLAUDE.md`, `GEMINI.md` ou `AGENTS.md` ; le fichier reste tel quel et `up` le nomme (#1528)
+- fix(hosts): un `AGENTS.md` ou un `GEMINI.md` posé par une ancienne version du kit et jamais modifié est mis à jour, au lieu d'être pris pour un fichier étranger (#1528)
+- fix(memory): la mémoire vectorielle locale est rangée dans `_grimoire/_memory/qdrant_data`, une par projet et hors de Git ; elle ne dépend plus du dossier d'où part la commande. Celle qui est déjà à la racine du projet y reste, et une mémoire restée dans un autre dossier est signalée (#1528)
+- fix(init): un agent n'apparaît plus deux fois dans les instructions Copilot d'un projet Python ou Node (#1528)
+- fix(hosts): sous Windows, `grimoire up` et `grimoire doctor` ne disent plus « modifiés à la main » les fichiers que le kit a écrits lui-même, même ceux d'une version précédente ; les sources en fins de ligne CRLF sont lues en LF sur tous les systèmes. (#1519)
+- fix(windows): tu peux autoriser un modèle en direct, et les sorties en UTF-8 des assistants sont lues sans erreur. (#1519)
+- fix(skills): un lien vers `C:\…` ou `\…` est signalé comme chemin absolu au lieu d'être pris pour une adresse web, sur tous les systèmes. (#1519)
+
 ## [3.137.0] - 2026-11-28
 
 - feat(cadrage): le document à la fin de la conversation de l'Atelier, côté serveur : la mascotte propose une rédaction d'une rubrique à partir des seuls éléments confirmés (chaque phrase cite ses fondements, le gardien refuse toute phrase sans fondement, tout identifiant inconnu ou non confirmé, toute rubrique hors cadre ; sans modèle, la liste fidèle des éléments) ; la proposition n'écrit rien, l'humain l'accepte sur le texte exact, l'écarte ou demande d'y revenir ; l'acceptation ne remplace que les lignes que la conversation possède (trace de l'entretien), jamais une ligne de l'humain, et refuse si le document a changé ; chaque passage écrit dit de quels éléments et tours il vient (`GET …/conversation/redaction`) (#1477) (#1504)

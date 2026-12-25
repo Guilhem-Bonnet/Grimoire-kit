@@ -38,8 +38,6 @@ ignore = [
 
 [lint.per-file-ignores]
 "tests/**" = ["S101", "S106", "S108", "S311", "FURB122", "ERA001"]
-"framework/tools/message-bus.py" = ["F401"]  # nats import-for-availability check
-"framework/tools/token-budget.py" = ["F401"]  # tiktoken import-for-availability
 "framework/tools/web-browser.py" = ["F401"]  # playwright import-for-availability
 "framework/tools/**" = [
     "S603", "S607",

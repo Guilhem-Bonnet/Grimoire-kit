@@ -1,0 +1,1 @@
+- perf(cockpit): le journal des traces est lu et gardé une seule fois, au lieu de deux. Mesuré sur un journal de 116 Mo (117 000 traces) : la mémoire gardée passe d'environ 485 Mo à 103 Mo, et le pic de 724 Mo à 121 Mo. Une ligne aux octets invalides est maintenant sautée au lieu de faire échouer la lecture.

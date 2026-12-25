@@ -16,7 +16,7 @@ Distributed as `grimoire-kit` on PyPI. CLI entrypoint: `grimoire`.
   - `registry/` — AgentRegistry, LocalRegistry
   - `tools/` — HarmonyCheck, MemoryLint, Stigmergy
 - `tests/unit/` — pytest test suite (640+ tests)
-- `framework/tools/` — standalone Python tools (distill.py, context-summarizer.py, etc.)
+- `framework/tools/` — standalone Python tools (failure-museum.py, tool-resolver.py, etc.)
 - `archetypes/` — project archetypes (minimal, web-app, infra-ops, creative-studio, fix-loop)
 - `docs/` — MkDocs documentation
 - `pyproject.toml` — package configuration and dependencies
