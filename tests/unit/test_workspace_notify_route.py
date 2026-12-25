@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from rich.console import Console
 
 from grimoire.cli.doctor_notify import apply_notify_check
 from grimoire.core.standard_generation import STANDARD_PROFILE_FILE
@@ -110,16 +109,16 @@ def test_sans_jeton_d_ecriture_c_est_refuse(atelier: tuple[int, Path]) -> None:
 def test_doctor_signale_une_commande_illisible(real_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(NOTIFY_ENV, "notify-send 'ouvert")
     results: list[dict[str, Any]] = []
-    apply_notify_check(results, real_project, fmt="json", console=Console(quiet=True))
+    apply_notify_check(results, real_project)
     (entry,) = results
     assert entry["name"] == "notify_command" and entry["passed"] is False and entry["level"] == "warn"
     assert "illisible" in entry["detail"]
 
     monkeypatch.setenv(NOTIFY_ENV, "notify-send {title}")
     results.clear()
-    apply_notify_check(results, real_project, fmt="json", console=Console(quiet=True))
+    apply_notify_check(results, real_project)
     assert results[0]["passed"] is True
     monkeypatch.delenv(NOTIFY_ENV)
     results.clear()
-    apply_notify_check(results, real_project, fmt="json", console=Console(quiet=True))
+    apply_notify_check(results, real_project)
     assert results == [] or results[0]["passed"] is True

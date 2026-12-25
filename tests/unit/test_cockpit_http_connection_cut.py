@@ -20,6 +20,8 @@ Deux preuves, sans Windows :
 
 from __future__ import annotations
 
+import contextlib
+import http.client
 import json
 import select
 import socket
@@ -98,6 +100,78 @@ def test_le_cockpit_lit_le_corps_avant_de_refuser(cockpit_port: int, path: str, 
     assert not early, "le cockpit a répondu avant d'avoir lu le corps (RST sous Windows, #857)"
     assert response.startswith(expected), response[:80]
     assert b"\r\nConnection: close\r\n" in response
+
+
+@pytest.mark.no_session_token
+@pytest.mark.parametrize(
+    ("token", "body", "status"),
+    [("", b'{"action": "rm"}', 403), ("", b" " * (9 << 20), 403), ("ok", b'{"action"', 400), ("ok", b"[" * 4096, 400)],
+    ids=["refus-de-la-garde", "refus-de-la-garde-9-Mio", "corps-illisible", "corps-illisible-long"],
+)
+def test_la_requete_qui_suit_un_refus_est_servie(cockpit_port: int, token: str, body: bytes, status: int) -> None:
+    """Un corps refusé est vidé une seule fois : une seconde lecture mangerait la requête suivante."""
+    conn = http.client.HTTPConnection("127.0.0.1", cockpit_port, timeout=10)
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers[request_guard.SESSION_HEADER] = request_guard.session_token()
+    try:
+        conn.request("POST", "/api/memory", body=body, headers=headers)
+        refused = conn.getresponse()
+        assert (refused.status, refused.getheader("Connection")) == (status, None), refused.read()
+        refused.read()
+        kept = conn.sock
+        conn.request("GET", "/api/projects")
+        after = conn.getresponse()
+        assert after.status == 200 and json.loads(after.read()) is not None
+        assert conn.sock is kept, "la connexion devait rester la même"
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("header", ["", " -1", " abc", " 0\r\nContent-Length: 9"], ids=["vide", "negatif", "illisible", "double"])
+def test_une_longueur_annoncee_fausse_refuse_l_ecriture(cockpit_port: int, header: str) -> None:
+    """Une longueur vide valait « pas de corps » : la route s'exécutait sans ce que la personne envoyait."""
+    head = (
+        f"POST /api/memory HTTP/1.1\r\nHost: 127.0.0.1:{cockpit_port}\r\nContent-Type: application/json\r\n"
+        f"{request_guard.SESSION_HEADER}: {request_guard.session_token()}\r\nContent-Length:{header}\r\n\r\n"
+    )
+    received = b""
+    with socket.create_connection(("127.0.0.1", cockpit_port), timeout=5) as sock:
+        sock.sendall(head.encode("ascii"))
+        while chunk := sock.recv(65536):
+            received += chunk
+    assert received.startswith(b"HTTP/1.1 400") and b'"bad json"' in received, received[:300]
+
+
+@pytest.mark.parametrize(
+    "header",
+    ["Content-Length: {size}", "Content-Length: -1", "Content-Length: abc", "Transfer-Encoding: chunked", "Content-Length:",
+     "Content-Length: 0\r\nContent-Length: {size}"],
+    ids=["trop-long", "negatif", "illisible", "en-morceaux", "vide", "double"],
+)
+@pytest.mark.parametrize(
+    "line", ["POST /api/memory", "PUT /api/blueprints/demo?project=nulle-part", "GET /page.txt", "HEAD /page.txt"],
+    ids=["post", "put", "get", "head"],
+)
+def test_un_corps_non_lu_n_est_jamais_pris_pour_une_requete(
+    cockpit_port: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, header: str, line: str
+) -> None:
+    """Le reste d'un corps pas lu en entier ne doit pas être servi : la connexion se ferme après la réponse."""
+    (tmp_path / "page.txt").write_text("une page", encoding="utf-8")
+    monkeypatch.setattr(cmd_cockpit, "MAX_BODY_BYTES", 8)
+    monkeypatch.setattr(cmd_cockpit, "discard_body", lambda *_a: None)
+    body = b" " * 8 + b"GET /api/projects HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n" * 3
+    head = (
+        f"{line} HTTP/1.1\r\nHost: 127.0.0.1:{cockpit_port}\r\nContent-Type: application/json\r\n"
+        f"{request_guard.SESSION_HEADER}: {request_guard.session_token()}\r\n{header.format(size=len(body))}\r\n\r\n"
+    )
+    received = b""
+    with socket.create_connection(("127.0.0.1", cockpit_port), timeout=5) as sock, contextlib.suppress(ConnectionError):
+        sock.sendall(head.encode("ascii") + body)
+        while chunk := sock.recv(65536):
+            received += chunk
+    # Zéro est admis : fermer sur des octets non lus vaut un RST, et Windows jette alors la réponse déjà reçue.
+    assert received.count(b"HTTP/1.1 ") <= 1, received[:600]
 
 
 # ── 2. Client des tests : retente sur une coupure franche, rien d'autre ─────

@@ -755,13 +755,16 @@ def test_moa_requirement_pending_review_empty_without_moa_and_skips_cancelled(tm
 def test_moa_requirement_doctor_check_prints(tmp_path: Path) -> None:
     from rich.console import Console
 
+    from grimoire.cli.cmd_doctor import render
     from grimoire.cli.doctor_moa_moe import apply_moa_moe_check
 
     root = _project(tmp_path)
     results: list[dict[str, Any]] = []
     console = Console(record=True, width=200)
-    apply_moa_moe_check(results, root, fmt="text", console=console)
-    apply_moa_moe_check(results, tmp_path / "absent", fmt="text", console=console)
+    apply_moa_moe_check(results, root)
+    apply_moa_moe_check(results, tmp_path / "absent")
+    for result in results:
+        render(result, console)
     assert [r["name"] for r in results] == ["moa_moe", "moa_journey"]
     assert [r["level"] for r in results] == ["ok", "ok"]
     assert "gate d'exigence : block" in console.export_text()

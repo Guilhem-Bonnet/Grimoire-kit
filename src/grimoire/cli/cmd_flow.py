@@ -29,6 +29,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from grimoire.cli._shared import output_format as _fmt
 from grimoire.core.exceptions import GrimoireRuntimeError
 from grimoire.core.standard_generation import TRACES_DIR
 from grimoire.costs import format_usd
@@ -101,10 +102,6 @@ def _check_max_tier(ctx: typer.Context, max_tier: str | None) -> None:
             ctx,
             GrimoireRuntimeError(f"--max-tier inconnu : {max_tier!r} (attendu : {', '.join(SUPPORTED_MODEL_TIERS)})"),
         )
-
-
-def _fmt(ctx: typer.Context) -> str:
-    return str((ctx.obj or {}).get("output", "text"))
 
 
 def _engine(project_root: Path) -> FlowEngine:

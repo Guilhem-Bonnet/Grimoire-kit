@@ -38,7 +38,6 @@ __all__ = [
     "SAMPLE_RATE",
     "VoiceUnavailableError",
     "ceiling_body_bytes",
-    "declared_length",
     "discard_body",
     "project_vocabulary",
     "reset_engines",
@@ -58,14 +57,6 @@ _VOCAB_MAX = 24
 
 class VoiceUnavailableError(FileNotFoundError):
     """Le vocal n'est pas disponible ici : la raison tient en une phrase, la route répond 404."""
-
-
-def declared_length(headers: Any) -> int:
-    """``Content-Length`` déclaré ; 0 s'il est absent ou illisible (la lecture du corps le refusera)."""
-    try:
-        return int(headers.get("Content-Length") or 0)
-    except (TypeError, ValueError):
-        return 0
 
 
 def discard_body(rfile: Any, declared: int, *, limit: int = 64 * 1024 * 1024) -> None:

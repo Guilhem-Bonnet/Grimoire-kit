@@ -8,11 +8,11 @@ import json
 import os
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from grimoire.core import file_memo
+from grimoire.core.clock import now_iso as _now_iso
 from grimoire.core.exceptions import GrimoireRuntimeError
 from grimoire.core.fsio import atomic_write, locked
 from grimoire.runtime.schemas import (
@@ -92,10 +92,6 @@ _WF_TRANSITIONS: dict[WorkflowStatus, frozenset[WorkflowStatus]] = {
 # refuse further tool calls without raising and without re-attempting an
 # invalid transition once one of these is reached.
 _STOPPED_STATUSES = frozenset({WorkflowStatus.ABORTED, WorkflowStatus.REFUSED})
-
-
-def _now_iso() -> str:
-    return datetime.now(tz=UTC).isoformat()
 
 
 # Borne haute d'un slug de wfi_id — généreuse (un recipe_id/blueprint_id

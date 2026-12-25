@@ -170,9 +170,6 @@ def _doctor_config(backend: str) -> SimpleNamespace:
 def _doctor_results(monkeypatch: pytest.MonkeyPatch, backend: str) -> list[dict[str, object]]:
     """Exécute les contrôles mémoire de ``doctor`` avec chromadb « installé » et une sonde fausse."""
     import importlib.util
-    import io
-
-    from rich.console import Console
 
     from grimoire.cli import doctor_memory
 
@@ -189,7 +186,7 @@ def _doctor_results(monkeypatch: pytest.MonkeyPatch, backend: str) -> list[dict[
     )
     monkeypatch.setattr(doctor_memory, "_memory_stack_check", lambda *args, **kwargs: None)
     results: list[dict[str, object]] = []
-    doctor_memory.apply_memory_checks(_doctor_config(backend), results, fmt="json", console=Console(file=io.StringIO()))
+    doctor_memory.apply_memory_checks(_doctor_config(backend), results)
     return results
 
 
@@ -283,8 +280,6 @@ def test_un_cache_qu_on_ne_peut_ecrire_ne_fait_pas_echouer_la_sonde(tmp_path: Pa
 def test_doctor_signale_une_pile_memoire_non_demarree(monkeypatch: pytest.MonkeyPatch) -> None:
     from types import SimpleNamespace
 
-    from rich.console import Console
-
     from grimoire.cli import doctor_memory
 
     monkeypatch.setattr("grimoire.tools.memory_setup.unreached_configured_services", lambda _m: ["qdrant"])
@@ -292,7 +287,7 @@ def test_doctor_signale_une_pile_memoire_non_demarree(monkeypatch: pytest.Monkey
     cfg = SimpleNamespace(memory=SimpleNamespace(layer_profile="complet", backend="local"))
     results: list[dict[str, object]] = []
 
-    doctor_memory.apply_memory_checks(cfg, results, fmt="text", console=Console(quiet=True))  # type: ignore[arg-type]
+    doctor_memory.apply_memory_checks(cfg, results)  # type: ignore[arg-type]
 
     assert results[0]["name"] == "memory_stack_started"
     assert results[0]["level"] == "warn"
@@ -303,8 +298,6 @@ def test_doctor_signale_une_pile_memoire_non_demarree(monkeypatch: pytest.Monkey
 def test_doctor_rend_le_verdict_en_mode_texte(monkeypatch: pytest.MonkeyPatch, ok: bool, attendu: bool) -> None:
     from types import SimpleNamespace
 
-    from rich.console import Console
-
     from grimoire.cli import doctor_memory
 
     monkeypatch.setattr("grimoire.tools.memory_setup.unreached_configured_services", lambda _m: [])
@@ -313,15 +306,13 @@ def test_doctor_rend_le_verdict_en_mode_texte(monkeypatch: pytest.MonkeyPatch, o
     cfg = SimpleNamespace(memory=SimpleNamespace(layer_profile="p", backend="mempalace"))
     results: list[dict[str, object]] = []
 
-    doctor_memory.apply_memory_checks(cfg, results, fmt="text", console=Console(quiet=True))  # type: ignore[arg-type]
+    doctor_memory.apply_memory_checks(cfg, results)  # type: ignore[arg-type]
 
     assert results[0]["passed"] is attendu
 
 
 def test_doctor_se_tait_sans_chromadb(monkeypatch: pytest.MonkeyPatch) -> None:
     from types import SimpleNamespace
-
-    from rich.console import Console
 
     from grimoire.cli import doctor_memory
 
@@ -330,6 +321,6 @@ def test_doctor_se_tait_sans_chromadb(monkeypatch: pytest.MonkeyPatch) -> None:
     cfg = SimpleNamespace(memory=SimpleNamespace(layer_profile="p", backend="local"))
     results: list[dict[str, object]] = []
 
-    doctor_memory.apply_memory_checks(cfg, results, fmt="text", console=Console(quiet=True))  # type: ignore[arg-type]
+    doctor_memory.apply_memory_checks(cfg, results)  # type: ignore[arg-type]
 
     assert results == []

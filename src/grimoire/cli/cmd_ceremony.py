@@ -16,16 +16,14 @@ from typing import Annotated, Any
 
 import typer
 
+from grimoire.cli._shared import wants_json as _as_json
+
 ceremony_app = typer.Typer(
     help="Route de cérémonie déterministe (suggest).",
     no_args_is_help=True,
 )
 
 _DEFAULT_LEDGER = Path("_grimoire-runtime-output/ledger")
-
-
-def _as_json(ctx: typer.Context, flag: bool) -> bool:
-    return flag or str((ctx.obj or {}).get("output", "text") or "text") == "json"
 
 
 def _test_runner(root: Path) -> str | None:

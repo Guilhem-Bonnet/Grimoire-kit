@@ -28,7 +28,8 @@ AUDIO = %(audio)r
 assert all(importlib.util.find_spec(m) is not None for m in AUDIO), "paquets factices introuvables"
 
 import grimoire
-import grimoire.cli.app  # l'arbre de commandes complet, doctor compris
+import grimoire.cli.app  # l'arbre de commandes complet
+import grimoire.cli.cmd_doctor  # chargé à la demande : importé ici pour rester couvert
 from grimoire.cli.cmd_cockpit import _CockpitHandler
 
 serve = Path(%(serve)r)
@@ -49,7 +50,7 @@ from grimoire.voice.engines import VoiceEngines
 from grimoire.voice.settings import settings_from_mapping
 
 results = []
-apply_voice_check({"interaction": {"mode": "voice"}, "voice": {"allow_download": True}}, results, fmt="json", console=Console(quiet=True))
+apply_voice_check({"interaction": {"mode": "voice"}, "voice": {"allow_download": True}}, results)
 VoiceEngines.from_settings(settings_from_mapping({"interaction": {"mode": "voice"}}))
 
 print(json.dumps({

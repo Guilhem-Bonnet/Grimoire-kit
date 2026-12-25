@@ -28,7 +28,6 @@ import logging
 import os
 import uuid
 from dataclasses import replace
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -56,6 +55,7 @@ if TYPE_CHECKING:
 
     from grimoire.flows.attestation import CheckpointJournal
     from grimoire.flows.autonomy import GrantJournal
+from grimoire.core.clock import now_iso as _now_iso
 
 __all__ = [
     "FlowEngine",
@@ -184,10 +184,6 @@ def _is_flow_terminal(status: WorkflowStatus) -> bool:
 def _flow_question_id(run_id: str, node_id: str) -> str:
     """L'identifiant stable de la question qu'un checkpoint pose à l'humain sur la tâche liée (K6)."""
     return f"q-flow-{run_id}-{node_id}"
-
-
-def _now_iso() -> str:
-    return datetime.now(tz=UTC).isoformat()
 
 
 def check_output_against_contract(contract: NodeContract, output: dict[str, Any]) -> list[str]:

@@ -67,8 +67,9 @@ correspondant ; `?legacy=1` sur l'ancienne URL l'ouvre sans redirection. Voir
 
 `serve` et `start` ne calculent aucune donnée avant d'ouvrir : la vue de travail
 lit le registre et les projets en direct, et un projet ajouté pendant que le
-cockpit tourne apparaît sans rien relancer. Seules les anciennes pages lisent la
-couche de données, produite à la demande par `grimoire cockpit refresh` (ou
+cockpit tourne apparaît sans rien relancer. La couche de données
+n'est lue que par les anciennes pages, `web/game-ui.html` et `web/demo.html` ;
+elle est produite à la demande par `grimoire cockpit refresh` (ou
 `serve --refresh`). Sans elle, ou tant qu'elle n'a pas été régénérée, elles sont
 vides ou montrent la dernière mesure.
 

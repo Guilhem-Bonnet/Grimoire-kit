@@ -25,6 +25,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from grimoire.cli._shared import output_format as _get_fmt
 from grimoire.providers.audit import audit_providers
 from grimoire.providers.capabilities import (
     MODEL_CAPABILITIES,
@@ -68,11 +69,6 @@ _LEDGER_ROOT_OPTION = typer.Option("--ledger-root", help="Racine du Mission Ledg
 #: Un autre libellé est accepté (repli 5 min) mais on préfère le signaler ici
 #: plutôt que laisser un fournisseur silencieusement mal calibré.
 _KNOWN_REASONS = ("rate_limit", "timeout", "overloaded")
-
-
-def _get_fmt(ctx: typer.Context) -> str:
-    """Format hérité du ``-o/--output`` global, si l'appelant ne force pas ``--json``."""
-    return str((ctx.obj or {}).get("output", "text") or "text")
 
 
 def _state_label(provider_id: str, state: dict[str, ProviderRuntimeState], *, now: datetime) -> str:

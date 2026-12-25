@@ -249,6 +249,10 @@ def test_running_cockpit_gets_the_project_and_keeps_its_port(machine: Machine, p
 
     assert machine.refreshed == 0, "le cockpit lit le registre en direct : rien à recalculer"
 
+    project_registry.save_registry([])  # installé, mais plus inscrit
+    assert _start(str(project)).exit_code == 0
+    assert [p["path"] for p in project_registry.load_registry()] == [str(project)]
+
 
 def test_la_ligne_s_affiche_avant_d_attendre_le_cockpit(
     machine: Machine, project: Path, monkeypatch: pytest.MonkeyPatch
