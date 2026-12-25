@@ -51,7 +51,8 @@ import stat as stat_mod
 import threading
 from collections import OrderedDict, deque
 from collections.abc import Mapping
-from dataclasses import dataclass, field, replace
+from copy import copy
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -953,7 +954,7 @@ def read_day_journal(path: Path, day: str) -> DayJournal:
             _FILES.pop(key, None)  # lecture interrompue : l'état partiel ne sert plus
             return DayJournal({}, False, True, "")
         journal = DayJournal(
-            {bucket: replace(used) for bucket, used in state.days.get(day, {}).items()},
+            {bucket: copy(used) for bucket, used in state.days.get(day, {}).items()},
             bool(state.days.get("")),
             state.refused or (state.bad_lines > 0 and state.parsed_lines == 0),
             state.last_at,
