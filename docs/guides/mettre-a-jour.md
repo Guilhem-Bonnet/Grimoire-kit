@@ -135,8 +135,7 @@ projet : un second lancement s'arrête sans rien toucher.
    journal note `nothing_to_remove` (« rien à retirer »), ce qui n'est ni un `approve` ni une décision
    humaine. Sinon : tout retrait réel de mémoire ou
    d'override — au-delà d'un déplacement vers `_archive/` — doit être décidé nommément par un humain.
-   Ce nœud n'exécute rien lui-même ; sa seule présence dans le blueprint est le refus tracé que
-   l'issue #490 demande.
+   Ce nœud n'exécute rien lui-même : il porte la décision que l'issue #490 demande.
 
 ## Ce qui est proposé, et jamais appliqué
 

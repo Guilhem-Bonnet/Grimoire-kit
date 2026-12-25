@@ -307,7 +307,7 @@ def close_if_nothing_to_remove(
     modifié ou node sans plan : rien n'est franchi ni présenté.
     """
     from grimoire.core.standard_state import current_session
-    from grimoire.flows.attestation import UNATTESTED, Attestation
+    from grimoire.flows.attestation import UNATTESTED, Attestation, _listing
 
     meta = engine._load_meta(run_id)
     wfi = engine._kernel.get_instance(run_id)
@@ -334,11 +334,11 @@ def close_if_nothing_to_remove(
     session_id = current_session(None)[0]
     challenge = journal.open_challenge(current_id, session_id) or {}
     # Ce qui a été listé plus tôt et n'est plus là reste nommé au journal.
-    gone = sorted({i for e in journal.entries() if e.get("node_id") == current_id for i in (e.get("plan") or {}).get("items") or []})
+    gone = {i for e in journal.entries() if e.get("node_id") == current_id for i in (e.get("plan") or {}).get("items") or []}
     journal.record_decision(
         current_id,
         NOTHING_TO_REMOVE,
-        "rien à retirer" + (f" (plus présents : {', '.join(gone)})" if gone else ""),
+        "rien à retirer" + (f" (plus présents : {_listing(gone)})" if gone else ""),
         Attestation(UNATTESTED, NOTHING_TO_REMOVE, str(challenge.get("challenge_id", "")), session_id),
     )
     resume_accept(

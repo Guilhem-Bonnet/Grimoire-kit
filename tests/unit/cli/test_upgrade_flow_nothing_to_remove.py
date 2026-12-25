@@ -267,8 +267,10 @@ def test_what_cannot_be_read_keeps_the_update_waiting(
 def test_a_hold_stops_a_waiting_update_before_anything_runs(
     tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch, removals: list[str]
 ) -> None:
+    _removals(monkeypatch, ["orphan:a.md"])
+    _run(tmp_path)  # arrêtée au checkpoint : la relance rejouerait les nodes franchis
     _removals(monkeypatch, removals)
-    _left_open(tmp_path)
+    played.clear()
     monkeypatch.setattr(FlowEngine, "_hold_in_force", lambda self, wfi: "pause hold en vigueur")
 
     result = CliRunner().invoke(app, ["upgrade-flow", "run", "--project-root", str(tmp_path)])
@@ -316,3 +318,15 @@ def test_the_end_says_when_proposals_are_waiting(
 
     assert "Mise à jour terminée." in output
     assert "grimoire proposals list" in output
+
+
+def test_what_was_listed_then_vanished_stays_named_in_the_journal(
+    tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _removals(monkeypatch, ["orphan:a.md"])
+    run_id = _run_json(tmp_path)["run_id"]
+    _removals(monkeypatch, [])
+
+    _run(tmp_path)
+
+    assert _decisions(tmp_path, run_id)[-1]["reason"] == "rien à retirer (plus présents : orphan:a.md)"

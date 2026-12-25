@@ -743,7 +743,8 @@ def upgrade_flow_run(
             if held := engine.hold_reason(resumed):
                 raise GrimoireRuntimeError(f"{held} : `grimoire orchestrate resume`, puis relance")
             view = engine.status(resumed)
-            assert view.contract is not None
+            if view.contract is None:  # pause posée entre les deux lectures
+                raise GrimoireRuntimeError(f"mise à jour {resumed} en pause : `grimoire orchestrate resume`, puis relance")
             run_id, contract, replay = resumed, view.contract, list(view.completed_nodes)
     except GrimoireRuntimeError as exc:
         _fail(ctx, str(exc), json_flag=json_flag)
