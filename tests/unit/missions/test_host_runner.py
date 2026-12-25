@@ -551,6 +551,13 @@ def test_sondes_sans_processus(tmp_path: Path) -> None:
     assert GeminiWorkerHost().version(lambda *_a: ExecResult(1, "", "absent"), tmp_path) == ""
 
 
+def _is_this_python(exe: str) -> bool:
+    """Le chemin exact ; sur macOS, le Python « framework » s'exécute sous le nom « Python », pas sous sys.executable."""
+    if sys.platform == "darwin":
+        return Path(exe).name.lower().startswith("python")
+    return exe == os.path.realpath(sys.executable)
+
+
 @POSIX_ONLY
 def test_l_identite_d_un_processus_est_son_heure_de_demarrage_et_son_executable(tmp_path: Path) -> None:
     proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
@@ -558,7 +565,7 @@ def test_l_identite_d_un_processus_est_son_heure_de_demarrage_et_son_executable(
         identity = process_identity(proc.pid)
         assert identity and identity == process_identity(proc.pid)  # stable tant que le processus vit
         started, _, exe = identity.partition("|")
-        assert started and Path(exe).name == Path(os.path.realpath(sys.executable)).name
+        assert started and _is_this_python(exe)
         host = GeminiWorkerHost()
         assert host.state({"pid": str(proc.pid), "pid_identity": identity}) == "busy"
         # Même pid, autre heure de démarrage (pid recyclé) ou autre exécutable : mort.
@@ -639,7 +646,7 @@ def test_un_gemini_en_shebang_env_reste_vivant(tmp_path: Path, gemini_env_bin: P
     assert host.state({"pid": str(started.pid), "pid_identity": noted, "log": str(log)}) == "busy"
     settled = host.settled_identity(started.pid, noted)
     assert settled.partition("|")[0] == noted.partition("|")[0]
-    assert settled.partition("|")[2] == os.path.realpath(sys.executable)
+    assert _is_this_python(settled.partition("|")[2])
     assert host.state({"pid": str(started.pid), "pid_identity": settled, "log": str(log)}) == "busy"
     assert host.stop(str(started.pid))
     assert host.state({"pid": str(started.pid), "pid_identity": noted, "log": str(log)}) == "ended"
@@ -794,7 +801,7 @@ def test_le_worker_gemini_en_shebang_env_part_et_garde_l_interpreteur(
     service = TaskService(projet)
     payload = launched_sessions(service)[tid]
     # Le ledger garde l'identité relevée à l'init : l'interpréteur, plus ``env``.
-    assert payload["pid_identity"].partition("|")[2] == os.path.realpath(sys.executable)
+    assert _is_this_python(payload["pid_identity"].partition("|")[2])
     host = host_for(gemini_env_bin, spawned)
     assert renew_live_workers(service, exec_, gemini=host) == (tid,)
     assert release_ended_workers(service, exec_, gemini=host) == ()

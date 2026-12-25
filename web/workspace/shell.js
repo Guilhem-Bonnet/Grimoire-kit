@@ -1,4 +1,4 @@
-// La coque : ce qui tient les cinq espaces ensemble (P31).
+// La coque : ce qui tient les six espaces ensemble (P31).
 //
 // Possède la barre d'application, la portée, le rail, les trois états de
 // panneau, le dock, la palette, les raccourcis, le thème et la densité. Ne
@@ -57,6 +57,7 @@
 import { api, boot, host, rememberProject } from './api.js';
 import glossary, { FOURTH_SPACE } from './glossary.js';
 import { agoText, createLive, refreshSince } from './live.js';
+import { elsewhere, watchSessions } from './assistant/session.js';
 import { createChat } from './chat.js';
 import { createNotify } from './notify.js';
 import { createAutopilot } from './autopilot.js';
@@ -69,14 +70,17 @@ import { getAtelierOutline } from './atelier-context.js';
 let markFirstSpaceMounted;
 const firstSpaceMounted = new Promise((resolve) => { markFirstSpaceMounted = resolve; });
 
-// ── Les cinq espaces, dans l'ordre de la barre, et leurs rubriques ──────────
+// ── Les six espaces, dans l'ordre de la barre, et leurs rubriques ───────────
 //
-// Un espace suit une intention (trier, travailler, maintenir, se souvenir,
+// Un espace suit une intention (parler, trier, travailler, maintenir, se souvenir,
 // configurer), plus une source de données : ses rubriques montent les modules
 // d'avant. `module: null` = rendu par la coque. Le nom du 4e espace vient de
 // glossary.js, jamais d'ici.
 
 const SPACES = [
+  // L'accueil : parler avec son projet.
+  { id: 'assistant', label: 'Assistant', icon: 'i-space-assistant',
+    sections: [{ id: 'assistant', module: 'assistant', label: 'Assistant' }] },
   { id: 'a-traiter', label: 'À traiter', icon: 'i-space-a-traiter', term: 'a-traiter',
     sections: [{ id: 'a-traiter', module: 'a-traiter', label: 'À traiter',
       skeleton: (p) => (p.view === 'revue' ? 'table' : 'inbox') }] },
@@ -2088,7 +2092,7 @@ let controller = null;
 // laisse « 2 » sans effet, plutôt que de rejouer l'action d'un espace quitté.
 //
 // P06 : le bouton suit ce registre. Sans action enregistrée il est masqué (il
-// promettait la bibliothèque sur les cinq espaces et ne faisait rien sur
+// promettait la bibliothèque sur tous les espaces et ne faisait rien sur
 // quatre) ; enregistré mais hors de propos ici (`ctx.rail.reason(id, phrase)`),
 // il reste visible, désactivé, et dit pourquoi.
 let railActions = {};
@@ -2162,11 +2166,30 @@ function buildSpaces() {
       count.hidden = true;
       button.append(count);
     }
+    if (space.id === 'assistant') {
+      const signal = badge('', 'acc');
+      signal.id = 'assistant-signal';
+      signal.hidden = true;
+      button.append(signal);
+    }
     nav.append(button);
   });
   bindTablist(nav, { activate: 'manual' });
   bindTablist($('section-tabs'), { activate: 'manual' });
 }
+
+/** Ce que l'assistant fait pendant qu'on est sur une autre page, écrit sur son onglet. */
+const ASSISTANT_SIGNAL = { answering: 'répond', waiting: 't’attend', done: 'a répondu', stopped: 's’est arrêté' };
+
+function markAssistant() {
+  const [urgent] = elsewhere();
+  const signal = current === 'assistant' || !urgent ? '' : ASSISTANT_SIGNAL[urgent.signal];
+  $('assistant-signal').textContent = signal;
+  $('assistant-signal').hidden = !signal;
+  $('tab-space-assistant').setAttribute('aria-label', signal ? `Assistant, ${signal}` : 'Assistant');
+}
+
+watchSessions(markAssistant);
 
 /** Les rubriques de l'espace courant ; masquées quand il n'en a qu'une. */
 /** Le compte d'une rubrique (« Agents 3 ») : lu une fois par portée, jamais
@@ -3155,7 +3178,7 @@ async function runCommand(argv) {
 // décrit que ce que `bindShortcuts` et les espaces câblent réellement.
 const SHORTCUTS = [
   ['⌘K', 'Ouvrir la palette, depuis tous les espaces'],
-  ['⌘1 à ⌘5', "Aller à l'espace 1 à 5"],
+  ['⌘1 à ⌘6', "Aller à l'espace 1 à 6"],
   ['N', 'Une idée ? : proposer des tâches depuis une phrase (espace Travail)'],
   ['J / K', 'Ligne suivante / précédente, dans toutes les listes'],
   ['Entrée', "Lancer l'action principale de la ligne tenue"],
@@ -3207,7 +3230,7 @@ function bindShortcuts() {
     if (meta && event.key.toLowerCase() === 'k') { event.preventDefault(); openPalette(); return; }
     if (meta && event.shiftKey && event.key.toLowerCase() === 'f') { event.preventDefault(); toggleFocus(); return; }
     if (meta && event.shiftKey && event.key.toLowerCase() === 'l') { event.preventDefault(); toggleAtelier(); return; }
-    if (meta && /^[1-6]$/.test(event.key) && SPACES[Number(event.key) - 1]) { event.preventDefault(); goto(SPACES[Number(event.key) - 1].id); return; }
+    if (meta && /^[1-7]$/.test(event.key) && SPACES[Number(event.key) - 1]) { event.preventDefault(); goto(SPACES[Number(event.key) - 1].id); return; }
 
     if (!$('palette').open && event.key === 'Escape' && isNarrow() && leaveDrawer()) {
       event.preventDefault();
@@ -3349,7 +3372,7 @@ async function main() {
     // chargement est vu au sondage suivant au lieu d'être perdu.
     await live.start();
     startAutopilot();
-    // « À traiter » est l'accueil (⌘1) ; un lien profond ouvre son écran.
+    // « Assistant » est l'accueil (⌘1) ; un lien profond ouvre son écran.
     const { target, params } = parseHash(location.hash || '#' + SPACES[0].id);
     await goto(target, params, { fromUrl: true });
     window.addEventListener('hashchange', followLocation);
@@ -3366,7 +3389,7 @@ async function main() {
     panelState, setPanel,
     live: { state: live.state, openDecisions },
     get scope() { return { all: scope.all, project: scope.project, name: scope.name }; },
-    /** L'espace (un des cinq), la rubrique, et le module qu'elle monte. */
+    /** L'espace (un des six), la rubrique, et le module qu'elle monte. */
     get space() { return SECTIONS.get(current)?.space.id ?? null; },
     get section() { return current; },
     get module() { return SECTIONS.get(current)?.module ?? null; },

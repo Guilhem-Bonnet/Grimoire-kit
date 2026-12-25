@@ -180,7 +180,7 @@ def _set_theme(page: Page, theme: str) -> None:
 def page(browser: Browser, p11_url: str) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="light")
     opened = context.new_page()
-    opened.goto(f"{p11_url}/workspace/index.html", wait_until="domcontentloaded")
+    opened.goto(f"{p11_url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     opened.wait_for_selector("body[data-ready='1']", timeout=30_000)
     _set_theme(opened, "light")
     try:

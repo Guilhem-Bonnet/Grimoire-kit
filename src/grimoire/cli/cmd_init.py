@@ -506,7 +506,7 @@ def _choose_memory_profile(
         if unmet:
             reason = ", ".join(unmet)
             console.print(f"    [dim]{key}) {profile.label:<10} {profile.summary}[/dim]")
-            console.print(f"       [dim]indisponible ici — manque : {reason}[/dim]")
+            console.print(f"       [dim]indisponible ici — manque : {escape(reason)}[/dim]")
             continue
         choices.append(key)
         if profile.id == recommended_id:

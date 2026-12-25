@@ -117,8 +117,9 @@ def test_safety_record_ceiling_fits_the_http_body_cap() -> None:
 # ── permission : jamais par la voix ───────────────────────────────────────────
 
 
-def _request(key: str = "7") -> PermissionRequest:
+def _request(key: str = "7", **call: Any) -> PermissionRequest:
     return PermissionRequest(
+        tool_call=call,
         request_id=key,
         session_id="s",
         tool_call_id="tc-1",
@@ -257,14 +258,9 @@ def voice_project(tmp_path: Path, isolated_registry: dict) -> Iterator[Path]:
 
 def test_safety_permission_is_announced_by_template_in_voice_mode(voice_project: Path) -> None:
     conv = workspace_chat.Conversation(voice_project)
-    conv._raw_permissions["9"] = {
-        "toolCallId": "tc",
-        "kind": "edit",
-        "title": INJECTED,
-        "locations": [{"path": "a/b.py"}],
-    }
+    request = _request("9", kind="edit", title=INJECTED, locations=[{"path": "a/b.py"}])
     outbox_service.record_reply(voice_project, "Réponse précédente, pas encore écoutée.")
-    agent = threading.Thread(target=conv._ask, args=(_request("9"),), daemon=True)
+    agent = threading.Thread(target=conv._ask, args=(request,), daemon=True)
     agent.start()
     deadline = time.monotonic() + 5
     while not any(e["type"] == "voice_message" for e in conv._log) and time.monotonic() < deadline:
@@ -484,7 +480,7 @@ def test_safety_no_audio_file_left_after_transcription(stt_project: Path, mode: 
     assert list(scratch.iterdir()) == []  # rien dans le dossier temporaire du système
     path, mode_bits = FailingSTT.seen[0]
     assert path.parent == stt_project / INCOMING_RELPATH and path.name.startswith("grimoire-stt-")
-    assert mode_bits == 0o600
+    assert mode_bits == (0o600 if os.name == "posix" else 0o666)  # Windows n'a pas ces droits
     assert not [p for p in stt_project.rglob("*") if p.suffix == ".wav"]
     assert (stt_project / INCOMING_RELPATH / ".gitignore").read_text(encoding="utf-8").splitlines()[-1] == "*"
 
@@ -549,7 +545,8 @@ def test_safety_purge_never_follows_symlinks(stt_project: Path, tmp_path: Path) 
     link = folder / "grimoire-stt-lien.wav"
     link.symlink_to(outside)
     old = time.time() - 3 * 86_400
-    os.utime(link, (old, old), follow_symlinks=False)
+    if os.utime in os.supports_follow_symlinks:  # sinon le lien garde sa date, il reste un lien
+        os.utime(link, (old, old), follow_symlinks=False)
     assert purge(stt_project, 60) == 0
     assert outside.exists() and link.is_symlink()
 

@@ -19,9 +19,10 @@ Deux règles, parce que cette action écrit dans le dépôt de quelqu'un :
   évite qu'un ``typer.Exit`` remonte dans le serveur et le tue.
 
 Une confirmation (``dry_run=False``) lance le flow complet sous
-``--executor interactive`` (mécanique, jamais un fournisseur) : il s'arrête
-toujours, non décidé, au nœud `destructive` — cette commande ne soumet
-jamais de décision de checkpoint à la place de qui que ce soit. Les nœuds de
+``--executor interactive`` (mécanique, jamais un fournisseur) : s'il y a
+quelque chose à retirer, il s'arrête, non décidé, au nœud `destructive`, sinon
+il se termine seul. Cette commande ne soumet jamais de décision de checkpoint
+à la place de qui que ce soit. Les nœuds de
 jugement (overrides, memory, needs-hosts) n'écrivent jamais qu'une
 proposition ; la réponse porte le compte des propositions en attente, pour
 que l'UI puisse renvoyer vers Piloter plutôt que prétendre avoir décidé à sa
@@ -130,7 +131,7 @@ def _derive_state(
     - ``upgraded-checkpoint-pending`` — le flow s'est arrêté, non décidé, au
       nœud `destructive` ;
     - ``completed`` — le flow est allé à son terme (`stopped_at` vide :
-      le checkpoint avait déjà été décidé par ailleurs, `engine.resume`
+      rien à retirer, ou checkpoint déjà décidé par ailleurs, `engine.resume`
       reprend un run existant jusqu'au bout).
     """
     if raw_state:
@@ -254,6 +255,8 @@ def _run_upgrade_flow(root: Path, *, dry_run: bool) -> dict[str, Any]:
             or (_stopped_at_node(stopped_at) if not ok and stopped_at != "destructive" else None),
         ),
         "backupPath": payload.get("backup_path"),
+        "removals": payload.get("removals") or [],
+        "removalsError": payload.get("removals_error"),
         "repairsProposed": payload.get("repairs_proposed") or 0,
         # Le compte rendu brut tient en quelques lignes ; on borne quand
         # même, une UI n'a pas à recevoir un journal entier.

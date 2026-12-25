@@ -233,6 +233,33 @@ class EmitResult:
 #: première synchronisation le migre sans conflit.
 _STAMP = re.compile(re.escape(MANAGED_MARKER) + r" sha256=([0-9a-f]{16})")
 
+#: Empreinte d'un fichier que le kit écrit dans le projet hors ``host sync`` : sans ``grimoire:managed``,
+#: il n'est jamais traité comme émis, mais ``doctor`` le reconnaît tant que personne n'y a touché.
+_SEED_STAMP = re.compile(r"\n<!-- grimoire:seed sha256=([0-9a-f]{16}) -->\n\Z")
+
+
+def seed_stamp(content: str) -> str:
+    """*content* suivi de son empreinte de graine."""
+    return f"{content}\n<!-- grimoire:seed sha256={_digest(content)} -->\n"
+
+
+def restamp_seed(before: str, after: str) -> str:
+    """*after* avec une empreinte refaite si *before* en portait une intacte ; un fichier retouché reste tel quel."""
+    if not (_SEED_STAMP.search(before) and written_by_kit(before)):
+        return after
+    return seed_stamp(_SEED_STAMP.sub("", after))
+
+
+def written_by_kit(text: str) -> bool:
+    """*text* porte une empreinte du kit qui correspond toujours à son contenu."""
+    if seed := _SEED_STAMP.search(text):
+        return _digest(text[: seed.start()]) == seed.group(1)
+    if block := _BLOCK.fullmatch(text):
+        return _block_body_digest(block.group(2)) == block.group(1)
+    found = _STAMP.search(text)
+    return found is not None and _digest(_unstamped(text)) == found.group(1)
+
+
 #: Bloc géré d'un fichier que l'utilisateur partage avec le kit (``AGENTS.md``,
 #: ``GEMINI.md``) : tout ce qui est hors des bornes lui appartient.
 BLOCK_BEGIN = "<!-- grimoire:begin sha256={digest} -->"
@@ -253,6 +280,11 @@ CONFLICT_UNREADABLE = "unreadable"  # illisible ou JSON inexploitable : préserv
 
 def _digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _lf(text: str) -> str:
+    """*text* en fins de ligne LF, comme le lit ``Path.read_text``."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _unstamped(text: str) -> str:
@@ -318,8 +350,9 @@ def _is_legacy_whole_file(text: str) -> bool:
     return MANAGED_MARKER in first
 
 
-def _file_ownership(text: str, emitted: EmittedFile) -> str | None:
-    """``None`` quand le kit peut réécrire le fichier, sinon la cause du conflit."""
+def _file_ownership(raw: str, emitted: EmittedFile) -> str | None:
+    """``None`` quand le kit peut réécrire le fichier, sinon la cause du conflit ; *raw* garde ses fins de ligne."""
+    text = _lf(raw)
     head = text[:4096]
     if emitted.managed:
         if MANAGED_MARKER not in head:
@@ -327,7 +360,8 @@ def _file_ownership(text: str, emitted: EmittedFile) -> str | None:
         found = _STAMP.search(text)
         if found is None:
             return None  # version précédente : reconnu par le marqueur seul
-        return None if _digest(_unstamped(text)) == found.group(1) else CONFLICT_EDITED
+        # Tel quel aussi : le kit a signé des fichiers en CRLF quand ses sources l'étaient (checkout Windows).
+        return None if found.group(1) in (_digest(_unstamped(text)), _digest(_unstamped(raw))) else CONFLICT_EDITED
     if not emitted.owned_if_contains or any(marker in head for marker in emitted.owned_if_contains):
         return None
     return CONFLICT_FOREIGN
@@ -362,7 +396,7 @@ def _is_legacy_seed(text: str, emitted: EmittedFile) -> bool:
 def _kit_owns(path: Path, emitted: EmittedFile) -> bool:
     """Le kit a-t-il écrit, sans que personne y touche, le fichier déjà en place ?"""
     try:
-        text = path.read_text(encoding="utf-8")
+        text = _read(path, {}, raw=True) or ""
     except (OSError, ValueError):
         return False
     if not emitted.block:
@@ -438,7 +472,7 @@ def _decide_files(
             result.preserved.append(label)
             continue
         try:
-            current = _read(dest, overlay, raw=emitted.block)
+            current = _read(dest, overlay, raw=True)
         except (OSError, ValueError):
             result.skip(label, CONFLICT_UNREADABLE)
             continue
@@ -446,7 +480,7 @@ def _decide_files(
             new, verdict = _decide_block(current, emitted, force)
         else:
             new, verdict = stamp(emitted.content), "written"
-            if current == new:
+            if current is not None and _lf(current) == new:
                 verdict = "unchanged"
             elif current is not None and not force:
                 cause = _file_ownership(current, emitted)

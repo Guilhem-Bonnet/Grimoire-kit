@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from rich.console import Console
+from rich.markup import escape
 
 _TAGS = {"ok": "[green]OK[/green]", "warn": "[yellow]WARN[/yellow]", "info": "[dim]○[/dim]"}
 
@@ -96,4 +97,4 @@ def _emit(entries: list[dict[str, Any]], results: list[dict[str, Any]], fmt: str
     for entry in entries:
         results.append(entry)
         if fmt != "json":
-            console.print(f"  {_TAGS[entry['level']]}  {entry['detail']}")
+            console.print(f"  {_TAGS[entry['level']]}  {escape(entry['detail'])}")

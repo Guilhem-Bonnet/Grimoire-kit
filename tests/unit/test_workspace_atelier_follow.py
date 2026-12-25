@@ -30,11 +30,11 @@ FOLDER = "_grimoire/cadrage/un"
 
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
-    (tmp_path / "project-context.yaml").write_text(CONTEXT, encoding="utf-8")
+    (tmp_path / "project-context.yaml").write_text(CONTEXT, encoding="utf-8", newline="\n")
     workspace_post(tmp_path, f"{P}features", {"atelier": True})
     workspace_post(tmp_path, f"{P}atelier/chantiers", {"titre": "Un"})
     path = tmp_path / FOLDER / BRAINSTORM
-    path.write_text(path.read_text(encoding="utf-8") + f"\n\n{PARA}\n\n{NEXT}\n", encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8") + f"\n\n{PARA}\n\n{NEXT}\n", encoding="utf-8", newline="\n")
     return tmp_path
 
 
@@ -72,7 +72,7 @@ def _edit(root: Path, block: dict[str, Any], text: str) -> int:
 
 
 def _rewrite(root: Path, old: str, new: str) -> None:
-    _file(root).write_text(_file(root).read_text(encoding="utf-8").replace(old, new, 1), encoding="utf-8")
+    _file(root).write_text(_file(root).read_text(encoding="utf-8").replace(old, new, 1), encoding="utf-8", newline="\n")
 
 
 def test_a_thread_follows_its_block_edited_through_the_route(project: Path) -> None:

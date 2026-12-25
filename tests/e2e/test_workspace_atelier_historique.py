@@ -93,7 +93,7 @@ def project_off(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
 
 
 def _open(
-    browser: Browser, url: str, hash_: str = "", viewport: tuple[int, int] = (1440, 900), *, scheme: str = "light"
+    browser: Browser, url: str, hash_: str = "#a-traiter", viewport: tuple[int, int] = (1440, 900), *, scheme: str = "light"
 ) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]}, reduced_motion="reduce", color_scheme=scheme)  # type: ignore[arg-type]
     page = context.new_page()

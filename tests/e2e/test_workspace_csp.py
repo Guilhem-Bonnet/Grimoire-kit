@@ -177,7 +177,7 @@ def watched(browser: Browser, url: str) -> Iterator[_Watched]:
         context.close()
 
 
-def _open(watched: _Watched, url: str, hash_: str = "") -> Page:
+def _open(watched: _Watched, url: str, hash_: str = "#a-traiter") -> Page:
     page = watched.page
     response = page.goto(f"{url}/workspace/index.html{hash_}", wait_until="domcontentloaded")
     assert response is not None
@@ -215,7 +215,7 @@ def test_le_theme_initial_est_pose_par_le_script_externe(browser: Browser, url: 
     page = context.new_page()
     try:
         page.add_init_script("localStorage.setItem('grimoire.workspace.theme', 'light')")
-        page.goto(f"{url}/workspace/index.html", wait_until="domcontentloaded")
+        page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
         assert page.evaluate("document.documentElement.dataset.theme") == "light"
         assert page.evaluate("window.__csp") == []
     finally:
@@ -409,7 +409,7 @@ def test_boite_vocale_avec_question_et_lecture_sans_violation(
     try:
         page.route(re.compile(r"/api/workspace/voice/outbox/play"), play)
         page.route(re.compile(r"/api/workspace/voice/outbox(\?.*)?$"), outbox)
-        page.goto(f"{pilot_url}/workspace/index.html", wait_until="domcontentloaded")
+        page.goto(f"{pilot_url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=APPEAR_MS)
         page.evaluate("() => window.GrimoireWorkspace.setAtelier(true)")
         page.wait_for_function("() => document.documentElement.dataset.atelier === 'on'")

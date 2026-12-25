@@ -82,7 +82,7 @@ def _agent_text(name: str, body: str = "Tu lis et tu édites.", extra: str = "")
 def _put(directory: Path, filename: str, text: str) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / filename
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
     return path
 
 
@@ -292,6 +292,7 @@ class TestSkills:
         assert [s.slug for s in collect_skills(project, excluded=excluded)] == ["sain"]
         assert [e.reason for e in excluded] == ["fichier illisible (TypeError)"]
 
+    @pytest.mark.skipif(os.name != "posix", reason="Windows refuse ces caractères dans un nom de fichier")
     def test_un_nom_de_fichier_hostile_est_assaini(self, project: Path) -> None:
         _put(_skills_dir(project), "sain.md", SAIN)
         directory = _skills_dir(project)
@@ -306,6 +307,7 @@ class TestSkills:
 
 
 class TestCommandes:
+    @pytest.mark.skipif(os.name != "posix", reason="pas de tube nommé (mkfifo) sous Windows")
     def test_un_fichier_du_paquet_illisible_n_exclut_que_lui(self, project: Path, kit: Path, temoin: Path) -> None:
         commands = kit / "hosts" / "commands"
         _put(commands, "bonne.md", "---\ndescription: Bonne\n---\nCorps\n")
@@ -447,7 +449,7 @@ class TestAgents:
         (project / "docs" / "lien.md").symlink_to(temoin)
         (project / "ld").symlink_to(temoin.parent, target_is_directory=True)
         declared = {
-            "absolu": str(temoin),
+            "absolu": temoin.as_posix(),  # « \\ » casserait la chaîne YAML
             "sortant": "../dehors/temoin.md",
             "lien": "docs/lien.md",
             "lien-dossier": "ld/temoin.md",
@@ -704,6 +706,7 @@ def _bombe(niveaux: int) -> str:
 
 
 class TestFrontMatterBorne:
+    @pytest.mark.skipif(os.name != "posix", reason="le module resource (mémoire consommée) est propre à POSIX")
     @pytest.mark.parametrize("niveaux", [7, 9])
     @pytest.mark.parametrize("backend", ["python", "auto"])
     def test_une_bombe_d_alias_est_exclue_vite(
@@ -990,6 +993,7 @@ class TestVueDesAgentsRobuste:
             wa.agents_view(project)
         assert "refusé à la collecte" not in str(err.value)
 
+    @pytest.mark.skipif(os.name != "posix", reason="Windows refuse ces caractères dans un nom de fichier")
     def test_le_nom_d_un_skill_refuse_est_neutralise(self, project: Path) -> None:
         from grimoire.tools import workspace_api as wa
 

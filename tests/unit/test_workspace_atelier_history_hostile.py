@@ -46,6 +46,7 @@ class Trap:
 def _own_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "home").mkdir()
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))  # Path.home() sous Windows
     for key in [k for k in os.environ if k.startswith("GIT_")]:
         monkeypatch.delenv(key)
 
@@ -75,21 +76,21 @@ def build(tmp_path: Path, *, signed: bool = False) -> tuple[Path, str, Path, Tra
     slug = new_chantier(root, "Piege").slug
     brief = next((root / "_grimoire" / "cadrage" / slug).glob("01-*.md"))
     git(root, "init", "-q", "-b", "main")
-    brief.write_text("# B\nun\n", encoding="utf-8")
+    brief.write_text("# B\nun\n", encoding="utf-8", newline="\n")
     git(root, "add", "--", str(brief.relative_to(root)))
     git(root, "commit", "-q", "-m", "c1")
-    brief.write_text("# B\nun\ndeux\n", encoding="utf-8")
+    brief.write_text("# B\nun\ndeux\n", encoding="utf-8", newline="\n")
     git(root, "add", "--", str(brief.relative_to(root)))
     git(root, "commit", "-q", "-m", "c2")
     if signed:  # un commit portant un en-tête de signature factice
         parent = git(root, "rev-parse", "HEAD")
-        brief.write_text("# B\nun\ndeux\ntrois\n", encoding="utf-8")
+        brief.write_text("# B\nun\ndeux\ntrois\n", encoding="utf-8", newline="\n")
         git(root, "add", "--", str(brief.relative_to(root)))
         tree = git(root, "write-tree")
         raw = (f"tree {tree}\nparent {parent}\nauthor A <a@x> 1700000000 +0000\ncommitter A <a@x> 1700000000 +0000\n"
                "gpgsig -----BEGIN PGP SIGNATURE-----\n \n AAAA\n -----END PGP SIGNATURE-----\n\nc3 signe\n")
         git(root, "update-ref", "refs/heads/main", git(root, "hash-object", "-t", "commit", "-w", "--stdin", stdin=raw))
-    brief.write_text(brief.read_text(encoding="utf-8") + "non commité\n", encoding="utf-8")
+    brief.write_text(brief.read_text(encoding="utf-8") + "non commité\n", encoding="utf-8", newline="\n")
     return root, slug, brief, Trap(tmp_path)
 
 
@@ -135,7 +136,7 @@ def test_compare_and_restore_never_run_a_declared_program(tmp_path: Path) -> Non
     hooks.mkdir()
     for name in ("post-checkout", "post-index-change", "reference-transaction", "pre-commit", "post-merge", "fsmonitor-watchman"):
         shutil.copy(trap.prog(f"hook-{name}"), hooks / name)
-    (root / ".gitattributes").write_text("*.md diff=evil filter=evil text eol=crlf\n", encoding="utf-8")
+    (root / ".gitattributes").write_text("*.md diff=evil filter=evil text eol=crlf\n", encoding="utf-8", newline="\n")
     config(root, core__hooksPath=str(hooks), core__pager=trap.prog("pager"), core__fsmonitor=trap.prog("fsmonitor"),
            core__sshCommand=trap.prog("ssh"), diff__external=trap.prog("extdiff"), diff__evil__textconv=trap.prog("textconv"),
            diff__evil__command=trap.prog("diffcmd"), filter__evil__clean=trap.prog("clean"), filter__evil__smudge=trap.prog("smudge"),
@@ -213,7 +214,7 @@ def test_missing_blob_is_reported_not_invented(tmp_path: Path) -> None:
 
 def test_textconv_via_attributes_never_runs(tmp_path: Path) -> None:
     root, slug, _brief, trap = build(tmp_path)
-    (root / ".gitattributes").write_text("*.md diff=evil filter=evil\n", encoding="utf-8")
+    (root / ".gitattributes").write_text("*.md diff=evil filter=evil\n", encoding="utf-8", newline="\n")
     config(root, diff__evil__textconv=trap.prog("textconv"), diff__evil__command=trap.prog("diffcmd"), filter__evil__clean=trap.prog("clean"), filter__evil__smudge=trap.prog("smudge"))
     subprocess.run(["git", "diff", "HEAD~1", "HEAD"], cwd=root, capture_output=True, env=_env(), check=False)
     assert trap.written()  # contrôle positif : un programme déclaré par les attributs a bien été lancé par git brut

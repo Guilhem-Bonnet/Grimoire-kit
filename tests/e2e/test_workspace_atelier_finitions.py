@@ -93,7 +93,7 @@ def _rewrite(root: Path, slug: str, old: str, new: str, name: str = BRAINSTORM) 
     path.write_text(path.read_text(encoding="utf-8").replace(old, new, 1), encoding="utf-8")
 
 
-def _open(browser: Browser, url: str, hash_: str = "", viewport: tuple[int, int] = (1440, 900)) -> Iterator[Page]:
+def _open(browser: Browser, url: str, hash_: str = "#a-traiter", viewport: tuple[int, int] = (1440, 900)) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]}, reduced_motion="reduce")
     page = context.new_page()
     page.goto(f"{url}/workspace/index.html{hash_}", wait_until="domcontentloaded")

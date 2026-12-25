@@ -1,0 +1,5 @@
+- feat(cockpit): le cockpit s'ouvre sur « Assistant », une conversation de face avec une mascotte qui montre ce que fait l'assistant ; une réponse courte s'affiche en grand, une longue se lit en colonne, et rien ne démarre tant que tu n'as rien écrit
+- feat(cockpit): le modèle et l'effort se changent en un clic dans la conversation, et chaque réponse dit sa durée, ses jetons et qui paie, y compris quand elle dépasse l'abonnement
+- feat(cockpit): un message écrit pendant une réponse part à sa fin, ou revient dans le champ si tu l'arrêtes ; quitter la page ne coupe pas la réponse et l'onglet dit quand elle est prête
+- feat(cockpit): avec plusieurs projets, chacun garde sa conversation ; la page nomme celui à qui tu parles et signale les autres
+- feat(cockpit): un accord ne part plus par accident : un double clic ne compte qu'une fois, une longue commande se lit jusqu'au bout avant de pouvoir l'accepter, et remplacer un fichier montre ce qui disparaît

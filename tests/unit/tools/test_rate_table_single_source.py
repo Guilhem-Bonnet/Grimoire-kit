@@ -160,7 +160,7 @@ const graphOf = (model) => ({ nodes: [agent(model)], edges: [] });
 const specOf = () => null;
 const usd = (model) => BP2Cost.totals(graphOf(model)).usd;
 const out = { offline: { rate: BP2Team.rateOf('opus'), usd: usd('opus') } };
-BP2Team.setAnthropicRates(JSON.parse(payloadJson));
+BP2Team.setModelRates(JSON.parse(payloadJson));
 out.online = {
   opus: BP2Team.rateOf('opus'), sonnet: BP2Team.rateOf('sonnet'), haiku: BP2Team.rateOf('haiku'),
   other: BP2Team.rateOf('gpt-4.1'), unknown: BP2Team.rateOf('nope'),
@@ -202,5 +202,5 @@ class TestCostViewReadsThePythonTable:
     def test_other_providers_and_unknown_models_are_unchanged(
         self, view: dict[str, dict[str, object]]
     ) -> None:
-        assert view["online"]["other"] == {"in": 2, "out": 8}
+        assert view["online"]["other"] == cm.MODEL_RATES["gpt-4-1"]
         assert view["online"]["unknown"] is None

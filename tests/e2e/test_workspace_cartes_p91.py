@@ -176,7 +176,7 @@ def _open(browser: Browser, url: str, *, scheme: str = "light", width: int = 144
         viewport={"width": width, "height": 900}, reduced_motion="reduce", color_scheme=scheme
     )  # type: ignore[arg-type]
     page = context.new_page()
-    page.goto(f"{url}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     page.evaluate("(id) => window.GrimoireWorkspace.goto(id)", "travail")
     page.wait_for_function("() => window.GrimoireWorkspace.module === 'executer'")

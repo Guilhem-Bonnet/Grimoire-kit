@@ -7,6 +7,7 @@ tous les skills que le kit livre passent le même contrôle.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from pathlib import Path
 
@@ -225,6 +226,13 @@ class TestFileEntry:
         rules = [v.rule for v in validate_skill_file(skill)]
         assert sorted(rules) == ["references.escape", "references.relative", "references.relative"]
 
+    @pytest.mark.parametrize("target", ["C:/dehors.md", "C:\\dehors.md"])
+    def test_a_windows_absolute_reference_is_not_taken_for_a_url(self, tmp_path: Path, target: str) -> None:
+        skill = tmp_path / "bon-skill" / "SKILL.md"
+        skill.parent.mkdir()
+        skill.write_text(_skill(body=f"Voir [a]({target}).\n"), encoding="utf-8")
+        assert [v.rule for v in validate_skill_file(skill)] == ["references.relative"]
+
     def test_skill_file_by_link_is_not_read(self, tmp_path: Path) -> None:
         outside = tmp_path / "dehors.md"
         outside.write_text("---\nname: SECRET-NOM\ndescription: d\n---\ncorps\n", encoding="utf-8")
@@ -235,6 +243,7 @@ class TestFileEntry:
         assert [v.rule for v in violations] == ["file.unreadable"]
         assert "SECRET-NOM" not in str(violations[0])
 
+    @pytest.mark.skipif(os.name != "posix", reason="pas de tube nommé (mkfifo) sous Windows")
     def test_skill_file_too_big_or_not_regular_is_not_read(self, tmp_path: Path) -> None:
         import os
 

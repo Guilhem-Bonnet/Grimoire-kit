@@ -46,6 +46,7 @@ from grimoire.missions.routing_policy import (
 )
 from grimoire.providers.registry import SUPPORTED_MODEL_TIERS
 from grimoire.tools.cost_model import rate_for
+from grimoire.tools.model_catalog import family_aliases
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -333,7 +334,8 @@ def unit_cost_per_mtok(model: str) -> float | None:
 
     Indépendant du budget restant : c'est un prix catalogue, pas une dépense.
     """
-    rate = rate_for(model)
+    # ``standard init`` écrit les alias (``sonnet``) : ils ont le prix de leur dernière version.
+    rate = rate_for(family_aliases().get(model, model))
     return None if rate is None else float(rate["in"]) + float(rate["out"])
 
 

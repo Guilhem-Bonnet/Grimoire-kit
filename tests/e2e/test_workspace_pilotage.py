@@ -130,7 +130,7 @@ def clean(served_pilotage: dict[str, object]) -> Iterator[dict[str, Path]]:
 def page_alpha(browser: Browser, served_pilotage: dict[str, object]) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
-    page.goto(f"{served_pilotage['url']}/workspace/index.html?project=projet-alpha", wait_until="domcontentloaded")
+    page.goto(f"{served_pilotage['url']}/workspace/index.html?project=projet-alpha#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     try:
         yield page

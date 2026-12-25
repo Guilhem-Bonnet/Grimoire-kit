@@ -154,7 +154,7 @@ def _open(
         # Navigateur sans `EventSource` : la coque se replie sur le sondage (P10).
         context.add_init_script("delete window.EventSource;")
     page = context.new_page()
-    page.goto(f"{url}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     return page, context
 

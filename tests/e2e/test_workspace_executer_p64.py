@@ -198,7 +198,7 @@ def _open(browser: Browser, url: str, viewport: dict[str, int] | None = None):  
         viewport=viewport or {"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="light"
     )
     page = context.new_page()
-    page.goto(f"{url}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     # Thème clair explicite (la préférence mémorisée vaut « sombre » par défaut) : les captures se comparent à l'artboard.
     page.evaluate("() => document.querySelector('[data-theme-pref=\"light\"]').click()")

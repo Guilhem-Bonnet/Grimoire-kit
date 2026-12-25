@@ -1282,6 +1282,7 @@ wheels = [
 name = "grimoire-kit"
 source = { editable = "." }
 dependencies = [
+    { name = "mcp", marker = "(platform_machine != 'x86' and platform_machine != 'x86_64') or (platform_machine == 'x86_64' and sys_platform != 'darwin')" },
     { name = "rich" },
     { name = "ruamel-yaml" },
     { name = "typer" },
@@ -1368,6 +1369,7 @@ requires-dist = [
     { name = "fastembed", marker = "extra == 'weaviate'", specifier = ">=0.8" },
     { name = "faster-whisper", marker = "extra == 'voice'", specifier = ">=1.1" },
     { name = "hypothesis", marker = "extra == 'dev'", specifier = ">=6.100" },
+    { name = "mcp", marker = "(platform_machine != 'x86' and platform_machine != 'x86_64') or (platform_machine == 'x86_64' and sys_platform != 'darwin')", specifier = ">=2.0,<3" },
     { name = "mcp", marker = "extra == 'all'", specifier = ">=2.0,<3" },
     { name = "mcp", marker = "extra == 'dev'", specifier = ">=2.0,<3" },
     { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2.0,<3" },

@@ -1,0 +1,2 @@
+- feat(cli): `grimoire uninstall` retire Grimoire d'un projet : aperçu d'abord, puis oui ou non ; tes fichiers, ta mémoire et tes tâches restent
+- feat(cli): tout ce qui part est d'abord copié dans `_archive/`, et le message final dit comment retirer l'outil

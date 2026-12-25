@@ -57,7 +57,7 @@ def test_stt_moteur_absent_est_liste_sans_erreur(tmp_path: Path, capsys: pytest.
         stt_engines=[_stt("fw-ok", text="bonjour monde"), _stt("fw-absent", module=ABSENT)],
     )
     assert rc == 0
-    rows = {r["engine"]: r for r in json.loads(out.read_text())["results"]}
+    rows = {r["engine"]: r for r in json.loads(out.read_text(encoding="utf-8"))["results"]}
     assert rows["fw-absent"]["status"] == "non installé"
     assert rows["fw-ok"]["status"] == "ok"
     assert rows["fw-ok"]["wer"] == pytest.approx(1 / 3)
@@ -106,12 +106,12 @@ def test_tts_huit_phrases_wav_anonymises_et_correspondance(tmp_path: Path, capsy
     wavs = sorted(out.glob("*.wav"))
     assert len(wavs) == 16
     assert all(re.fullmatch(r"\d{3}-[0-9a-f]{6}\.wav", w.name) for w in wavs)
-    mapping = json.loads((out / "_correspondance.json").read_text())
+    mapping = json.loads((out / "_correspondance.json").read_text(encoding="utf-8"))
     assert {m["file"] for m in mapping} == {w.name for w in wavs}
     assert {m["engine"] for m in mapping} == {"a", "b"}
     with wave.open(str(wavs[0])) as fh:
         assert fh.getframerate() == 16000
-    rows = {r["engine"]: r for r in json.loads((tmp_path / "r.json").read_text())["results"]}
+    rows = {r["engine"]: r for r in json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))["results"]}
     assert rows["c"]["status"] == "non installé"
     assert rows["a"]["first_audio_s"] == pytest.approx(0.05)
     assert rows["b"]["first_audio_s"] > 0
