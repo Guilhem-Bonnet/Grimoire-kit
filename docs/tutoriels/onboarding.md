@@ -15,12 +15,20 @@ audience: utilisateur
 
 ## <img src="../assets/icons/bolt.svg" width="28" height="28" alt=""> J1 — Premier Jour (10 min)
 
-### 1. Installation et setup en une commande
+### 1. Installation et setup en deux commandes
 
 ```bash
 # Chemin recommandé (SDK, aucun clone nécessaire)
-pipx install grimoire-kit
+uv tool install grimoire-kit   # ou : pipx install grimoire-kit
 cd votre-projet
+grimoire start
+```
+
+`grimoire start` installe Grimoire dans le projet s'il n'y est pas (après une
+question) et ouvre le tableau de bord. Pour choisir le nom, l'identité et le
+standard gouverné, la commande complète reste `grimoire up` :
+
+```bash
 grimoire up . --name "Mon Projet" --user "Votre Nom"
 ```
 
