@@ -1374,6 +1374,10 @@
    "version": "3.33.0",
    "path": "framework/hosts/skills/grimoire-memory.md"
   },
+  "56fecee4fe014bc0312bf60fb966ccc2da81c46f5b120197504a3596588e23bb": {
+   "version": "3.137.0",
+   "path": "framework/hooks/post-checkout.sh"
+  },
   "578514448ab27b0da084ba100c3985c817942f2949534f30a995162b8794e363": {
    "version": "3.36.0",
    "path": "framework/tools/agent-test.py"
@@ -1566,6 +1570,10 @@
    "version": "3.32.0",
    "path": "framework/tools/doc-drift-detector.py"
   },
+  "62f6130ecf24efea98eac4c42cde5bca35a862842250e154b5109fb5140efcff": {
+   "version": "3.137.0",
+   "path": "framework/cc-verify.sh"
+  },
   "63225fb581e53502ce07ac198f0b326da3c099a523a62f645840344928a7f09a": {
    "version": "3.35.0",
    "path": "framework/memory/dependency-graph.tpl.md"
@@ -1749,6 +1757,10 @@
   "6c4398db5bb47d63297d8306f49c6a6215124d852266f3671b7bca0b0d2bc3d8": {
    "version": "3.36.0",
    "path": "framework/tools/agent-worker.py"
+  },
+  "6c474d2d7a39255ff794b1e034893dd78ae1c6bd064763314fa94138fd9f5226": {
+   "version": "3.137.0",
+   "path": "framework/hooks/pre-commit-cc.sh"
   },
   "6c9556c90e148fcf095b8a93305bf816c67f6aef921d55cfc1ea108b282519e6": {
    "version": "3.24.0",
@@ -2473,6 +2485,10 @@
   "99386527095ed3885ae7d0c82431cea956c78d5dd88eedaf30e8393e304d8d43": {
    "version": "3.21.1",
    "path": "framework/tools/background-tasks.py"
+  },
+  "998ea23217332b491cf170d1ae4828d98766d72251b7819b5f75563e11db2b2d": {
+   "version": "3.137.0",
+   "path": "framework/glossary.yaml"
   },
   "99a838c361641c004920d975c1147af020317b76bb30d02d4e5202e37bb440d4": {
    "version": "3.21.0",
@@ -3526,6 +3542,10 @@
    "version": "3.25.0",
    "path": "framework/agentic-standard/needs-catalog.yaml"
   },
+  "cdf4434b0baec43425e487e4f336878cecdd5fbef8a5d21a01dd0df68c75e4d0": {
+   "version": "3.137.0",
+   "path": "framework/hooks/commit-msg.sh"
+  },
   "ce388b70ef2f85562e8da4dd74d187236cfe91daa2cf549365bceb4eb6e587ad": {
    "version": "3.42.0",
    "path": "archetypes/infra-ops/skills/infra-k8s-gitops.md"
@@ -4373,6 +4393,10 @@
   "fcb1381d6f6eb2df4db8da385879c19619314fbbc98fc7e4a22ee3872ccb4b83": {
    "version": "3.4.2",
    "path": "framework/memory/k8s-qdrant.tpl.yaml"
+  },
+  "fcc5bde9e5fa5d178d3a24cb9a8995d9f405a150a6f6afff684cb31f83087911": {
+   "version": "3.137.0",
+   "path": "framework/hooks/pre-push.sh"
   },
   "fceae5f2648b79ab2ce022b97ec9448275c1c7b100543b6d321b3ce285ffab31": {
    "version": "3.19.0",

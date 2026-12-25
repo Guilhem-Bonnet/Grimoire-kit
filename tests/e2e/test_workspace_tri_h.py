@@ -120,6 +120,7 @@ def test_p58_le_point_d_interrogation_affiche_l_aide_puis_echap_la_ferme(browser
     with _page(browser, served, color_scheme="dark", reduced_motion="reduce") as page:
         for section in SPACE_ROUTES:
             _goto(page, section)
+            page.evaluate("() => document.activeElement.blur()")  # « Assistant » s'ouvre dans son champ : « ? » s'y écrirait
             page.keyboard.press("Shift+?")
             assert page.locator("#shortcuts").is_visible(), section
             keys = page.locator("#shortcuts-list dt").all_inner_texts()
