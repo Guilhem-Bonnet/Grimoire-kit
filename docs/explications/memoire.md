@@ -476,6 +476,11 @@ déclassent, rien n'est supprimé. Une décision remplacée
 `--include-superseded`. Pour qu'un fait écrit à la main porte une source :
 `grimoire memory remember … --source task:T-42` (ou un chemin de fichier).
 
+Un nouveau fait ne remplace rien de lui-même. À l'écriture (`memory remember` et
+l'outil MCP `grimoire_memory_store`), au plus deux souvenirs proches sont nommés
+(clé `similar`) — au moins trois mots utiles communs et un tiers des mots utiles.
+À vous de dire s'il les remplace ou les complète.
+
 ### Corriger la mémoire sans la perdre
 
 Trois gestes, en CLI et en MCP, qui passent tous par `MemoryManager` et

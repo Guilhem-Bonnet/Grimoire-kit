@@ -19,6 +19,7 @@ de tokenizer.
 
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any, TypedDict
@@ -38,8 +39,12 @@ __all__ = [
     "has_supersession_mark",
     "is_retracted",
     "is_superseded",
+    "resembles",
     "retraction_of",
     "search_live",
+    "similar_memories",
+    "similar_notice",
+    "similar_payload",
     "supersession_state",
 ]
 
@@ -59,6 +64,16 @@ INCLUDE_ALL: _IncludeAll = {"include_superseded": True, "include_retracted": Tru
 ESTIMATE_BASIS = "chars/4"
 _MAX_REFETCH_ROUNDS = 4
 
+#: « Proche » : au moins :data:`SIMILAR_MIN_WORDS` mots utiles communs, et cette
+#: part des mots utiles des deux textes (Jaccard). Réglé sur les paires du test.
+SIMILAR_OVERLAP = 1 / 3
+SIMILAR_MIN_WORDS = 3
+_SIMILAR_CANDIDATES = 20
+_SIMILAR_MAX = 2
+_SIMILAR_CLIP = 120
+
+
+logger = logging.getLogger(__name__)
 
 RecallFn = Callable[[str], "MemoryEntry | None"]
 
@@ -277,3 +292,63 @@ def _bench(mgr: MemoryManager, queries: list[str], limit: int, include_supersede
         "recall_tokens_p95": _nearest_rank(per_query_tokens, 0.95),
         "tokens_basis": ESTIMATE_BASIS,
     }
+
+
+def resembles(first: str, second: str) -> bool:
+    """Vrai quand deux textes parlent assez de la même chose pour qu'on pose la question."""
+    from grimoire.tools.memory_lint import shared_keywords, similarity
+
+    return len(shared_keywords(first, second)) >= SIMILAR_MIN_WORDS and similarity(first, second) >= SIMILAR_OVERLAP
+
+
+def similar_memories(mgr: MemoryManager, written: MemoryEntry) -> list[dict[str, str]]:
+    """Au plus deux souvenirs vivants proches de *written* : ``[{id, text}]``.
+
+    Ni lui-même (ni sa copie exacte du même auteur), ni une projection, ni le
+    souvenir d'un autre projet. La recherche n'est pas une lecture servie : elle
+    ne s'écrit pas au journal. Elle ne fait jamais échouer l'écriture.
+    """
+    journal_before, mgr.journal_reads = mgr.journal_reads, False
+    try:
+        project = written.metadata.get("project_name")
+        close: list[dict[str, str]] = []
+        for entry in mgr.hybrid_search(written.text, limit=_SIMILAR_CANDIDATES):
+            meta = entry.metadata or {}
+            if (
+                entry.id == written.id
+                or (entry.user_id, entry.text) == (written.user_id, written.text)
+                or meta.get("source_kind") == "projection"
+                or meta.get("projection_group")
+                or meta.get("project_name", project) != project
+                or not resembles(written.text, entry.text)
+            ):
+                continue
+            flat = " ".join(entry.text.split())
+            clipped = flat if len(flat) <= _SIMILAR_CLIP else flat[: _SIMILAR_CLIP - 1].rstrip() + "…"
+            close.append({"id": entry.id, "text": clipped})
+            if len(close) == _SIMILAR_MAX:
+                break
+        return close
+    except Exception:  # l'écriture est faite : au pire, on ne signale rien
+        logger.debug("recherche de souvenirs proches ignorée", exc_info=True)
+        return []
+    finally:
+        mgr.journal_reads = journal_before
+
+
+def similar_notice(similar: list[dict[str, str]], new_id: str) -> list[str]:
+    """Les phrases de ``memory remember``, une par souvenir proche."""
+    return [
+        f"Proche d'un souvenir déjà là : « {item['text']} ». "
+        f"S'il est remplacé : grimoire memory supersede {item['id']} {new_id}"
+        for item in similar
+    ]
+
+
+def similar_payload(mgr: MemoryManager, written: MemoryEntry) -> dict[str, Any]:
+    """Les clés ajoutées à la réponse de ``grimoire_memory_store`` — aucune s'il n'y a rien de proche."""
+    similar = similar_memories(mgr, written)
+    if not similar:
+        return {}
+    hint = f"Souvenir proche déjà là : s'il est remplacé, grimoire_memory_supersede(old_id=similar[].id, new_id={written.id!r})."
+    return {"similar": similar, "similar_hint": hint}

@@ -862,6 +862,7 @@ def memory_remember(
     (deterministic UUID5 on project + agent + text).
     """
     from grimoire.core.exceptions import GrimoireMemoryError
+    from grimoire.memory.supersession import similar_memories, similar_notice
 
     mgr = _load_manager()
     tag_tuple = tuple(t.strip() for t in tags.split(",") if t.strip())
@@ -871,10 +872,13 @@ def memory_remember(
         console.print(f"[red]{escape(str(exc))}[/red]")
         raise typer.Exit(1) from None
 
+    similar = similar_memories(mgr, entry)
     if _get_fmt(ctx) == "json":
-        typer.echo(json.dumps(_entry_payload(entry), indent=2, default=str))
+        typer.echo(json.dumps({**_entry_payload(entry), "similar": similar}, indent=2, default=str))
         return
     console.print(f"[green]OK[/green] remembered \\[{type_}] as {entry.id[:12]}… (agent: {agent})")
+    for line in similar_notice(similar, entry.id):
+        console.print(line, markup=False, highlight=False, soft_wrap=True)
 
 
 @memory_app.command("recall")
