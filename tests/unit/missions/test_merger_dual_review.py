@@ -273,6 +273,7 @@ def test_les_deux_listes_couvrent_exactement_les_chemins_reserves_de_main() -> N
         "src/grimoire/tools/__init__.py", "src/grimoire/tools/forge_http.py", "src/grimoire/tools/human_gesture.py",
         "src/grimoire/tools/page_security.py", "src/grimoire/tools/request_guard.py",
         "src/grimoire/tools/workspace_accept_merged.py", "src/grimoire/tools/workspace_depenses.py",
+        "src/grimoire/tools/workspace_fleet_live.py",
         "src/grimoire/tools/workspace_pilotage.py", "src/grimoire/tools/workspace_providers_write.py",
         "src/grimoire/tools/workspace_routes.py",
         "src/grimoire/tools/workspace_work.py", "src/grimoire/tools/workspace_write_guard.py",
@@ -373,9 +374,9 @@ def test_le_registre_de_fournisseurs_va_a_l_humain_en_dual_review_et_suit_main_e
     assert review_models(host, tid) == ["opus"]
 
 
-#: Les neuf modules du mécanisme : ceux dont les imports de premier rang doivent rester à l'humain.
+#: Les modules du mécanisme : ceux dont les imports de premier rang doivent rester à l'humain.
 MECHANISM = ("dual_review", "review_seal", "mandate", "merger", "reviewer", "launcher", "autopilot", "breaker",
-             "orchestrator_policy")
+             "orchestrator_policy", "launch_gate")
 #: Modules de ``src/grimoire/`` que le mécanisme importe et qu'on laisse hors de ``HUMAN_ONLY_PATHS`` parce qu'ils sont
 #: manifestement inertes — chemin → raison. Vide : aujourd'hui tout ce que le mécanisme importe reste à l'humain.
 INERT_IMPORTS: dict[str, str] = {}
