@@ -440,6 +440,22 @@ def test_allowed_launches_say_whether_anything_starts_by_itself(
     assert said in _view(root, project="*")["launches"]["sentence"]
 
 
+def test_a_timer_whose_tool_cannot_be_counted_says_why_nothing_starts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _project(tmp_path, "alpha")
+    _register(root)
+    monkeypatch.setattr(workspace_depenses.workspace_pilotage, "_timer_view", lambda _root: {"installed": True})
+    standard = root / "_grimoire" / "standard"
+    standard.mkdir(parents=True, exist_ok=True)
+    worker = "enabled: true, permission_mode: acceptEdits, host: gemini"
+    (standard / "orchestration-policy.yaml").write_text(f"orchestrator:\n  roles:\n    worker: {{{worker}}}\n", encoding="utf-8")
+    assert "peut lancer des agents" in _view(root)["launches"]["sentence"]
+    (standard / "capacity.yaml").write_text("quota:\n  tokens_per_day: 1000\n", encoding="utf-8")
+    for project in ("", "*"):
+        assert "ne sait pas compter les jetons de gemini" in _view(root, project=project)["launches"]["sentence"]
+
+
 def test_running_counts_live_kit_and_claimed_sessions(tmp_path: Path) -> None:
     root = _project(tmp_path, "alpha")
     _journal(root, "live", _line("m1", "2026-12-25T11:59:00Z"))

@@ -104,6 +104,7 @@ from grimoire.missions.launcher import (
     session_env,
     tier_model,
 )
+from grimoire.missions.liveness import probe_status
 from grimoire.missions.manual_review import MANUAL_KEY, claim_sessions, manual_reviews, manual_tasks
 from grimoire.missions.review_receipt import CRITERION_MET, NOT_READY, READY, check_receipt, read_receipt
 from grimoire.missions.schemas import TaskState
@@ -759,16 +760,16 @@ class ReviewStage:
         return self._judge_silent(task, launch, review)  # pas de reçu : le relecteur travaille-t-il encore ?
 
     def _reviewer_stopped(self, review: LedgerEvent) -> bool:
-        """Le relecteur a fini son tour (``idle``) ou n'est plus listé : plus rien ne viendra écrire de reçu.
+        """Le relecteur a fini, attend une personne, ou n'est plus listé : plus rien ne viendra écrire de reçu.
 
-        Lecture de ``claude agents`` en échec : ``False`` (échec fermé, le délai de :data:`REVIEW_TIMEOUT` reste la garde).
+        ``claude agents`` illisible, ou un état inconnu : ``False`` (échec fermé, le délai de :data:`REVIEW_TIMEOUT`
+        reste la garde). Selon sa version, l'hôte dit ``status: busy`` ou ``state: working``.
         """
         short = str(review.payload.get("session") or "")
         agents = _read_agents(self._exec, Path(str(review.payload.get("cwd") or ".")), self._claude)
         if not short or agents is None:
             return False
-        mine = [a for a in agents if str(a.get("id") or "") == short]
-        return not mine or all(a.get("status") != "busy" for a in mine)
+        return all(probe_status(a) in ("idle", "waiting", "ended") for a in agents if str(a.get("id") or "") == short)
 
     def _judge_silent(self, task: MissionTask, launch: dict[str, Any], review: LedgerEvent) -> ReviewOutcome | None:
         """Un relecteur arrêté sans reçu (typiquement : CI en cours à sa lecture, il rend la main sans verdict) n'attend

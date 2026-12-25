@@ -403,8 +403,12 @@ def test_une_tache_bloquee_apres_son_verdict_ne_garde_pas_la_place_du_relecteur(
     assert len(host.of("claude", "--bg", "--resume")) == 1  # le retour au worker de A part à la levée
 
 
-def test_un_relecteur_arrete_sans_recu_ne_garde_pas_la_place(tmp_path: Path) -> None:
-    """Une seule place, A retenue par une personne et son relecteur éteint : B est relue quand même."""
+@pytest.mark.parametrize(
+    ("vu", "libre"),
+    [({"status": "idle"}, True), ({"state": "done"}, True), ({"state": "working"}, False), ({"state": "mot-nouveau"}, False)],
+)
+def test_un_relecteur_arrete_sans_recu_ne_garde_pas_la_place(tmp_path: Path, vu: dict[str, str], libre: bool) -> None:
+    """Une seule place, A retenue par une personne : B est relue si le relecteur de A est éteint, pas s'il travaille."""
     root, host = tm.make_projet(tmp_path), FakeHost()
     policy = root / tm.POLICY
     reviewer = "    reviewer:\n      enabled: true\n"
@@ -418,13 +422,28 @@ def test_un_relecteur_arrete_sans_recu_ne_garde_pas_la_place(tmp_path: Path) -> 
     host.checks[f"task/{a}"] = [{"name": "Tests", "bucket": "fail"}]
     for agent in host.bg:
         if str(agent["name"]).startswith("grimoire-review-"):
-            agent["status"] = "idle"
+            agent.pop("status")
+            agent.update(vu)
     host.pr_numbers[f"task/{a}"] = 7
     b, _ = tm.launch_and_work(root, host, edit=("src/app/autre.py", "ok\n"))
     host.pr_numbers[f"task/{b}"] = 8
     run_tick(root, apply=True, exec_=host, now=datetime.now(UTC) + timedelta(minutes=10))
-    assert any(f"grimoire-review-{b}" in argv for argv in host.of("claude", "--bg"))
+    assert any(f"grimoire-review-{b}" in argv for argv in host.of("claude", "--bg")) is libre
     assert TaskService(root).require(a).status is TaskState.NEEDS_VERIFICATION
+
+
+def test_un_relecteur_au_travail_n_est_pas_arrete_faute_de_recu(tmp_path: Path) -> None:
+    root, host = tm.make_projet(tmp_path), FakeHost()
+    host.repo = tm.REPO
+    tid, _ = tm.launch_and_work(root, host)
+    tm.tick(root, host)
+    [relecteur] = [agent for agent in host.bg if str(agent["name"]).startswith("grimoire-review-")]
+    relecteur.pop("status")
+    relecteur["state"] = "working"
+    report = tm.tick(root, host)
+    assert not [o for o in report.reviews if o.action == "silent"]
+    assert ["claude", "stop", relecteur["id"]] not in host.of("claude", "stop")
+    assert TaskService(root).require(tid).status is TaskState.NEEDS_VERIFICATION
 
 
 def test_le_retour_du_merger_attend(tmp_path: Path) -> None:
@@ -545,8 +564,7 @@ def test_digest_retenu_rend_le_repli_et_le_dit(tmp_path: Path) -> None:
     assert "lancements bloqués" in str(result.fallback_reason) and not marker.exists()
 
 
-def test_un_node_de_flow_retenu_attend_sans_etre_bloque(tmp_path: Path) -> None:
-    write_pause(tmp_path, mode=DRAIN, scope=SCOPE_GLOBAL, actor="t", origin="human")
+def _un_node(tmp_path: Path) -> Path:
     contrat = {"id": "out", "direction": "out", "contract": "c1"}
     blueprint = tmp_path / "flow.blueprint.json"
     blueprint.write_text(
@@ -555,7 +573,12 @@ def test_un_node_de_flow_retenu_attend_sans_etre_bloque(tmp_path: Path) -> None:
                                 "acceptance": ["la suite de tests passe"]}], "edges": []}),
         encoding="utf-8",
     )
-    result = CliRunner().invoke(app, ["-o", "json", "flow", "run", str(blueprint), "--executor", "dispatch",
+    return blueprint
+
+
+def test_un_node_de_flow_retenu_attend_sans_etre_bloque(tmp_path: Path) -> None:
+    write_pause(tmp_path, mode=DRAIN, scope=SCOPE_GLOBAL, actor="t", origin="human")
+    result = CliRunner().invoke(app, ["-o", "json", "flow", "run", str(_un_node(tmp_path)), "--executor", "dispatch",
                                       "--project-root", str(tmp_path)])
     payload = json.loads(result.output)
     assert payload["status"] == "waiting_host" and "lancements bloqués" in payload["host_reason"], result.output
@@ -594,20 +617,29 @@ def lance(root: Path) -> tuple[Path, str]:
 
 
 @pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="droits POSIX, sans super-utilisateur")
-@pytest.mark.parametrize("quoi", ["projet", "session", "sous-agents"])
+@pytest.mark.parametrize("quoi", ["projet", "session", "sous-agents", "lien"])
 def test_un_dossier_de_journaux_ferme_rend_ses_sessions_illisibles(tmp_path: Path, quoi: str) -> None:
     root = make_repo(tmp_path)
     cwd, session = lance(root)
     path = journal(cwd, session, 10, sub="1")
-    closed = {"projet": path.parents[2], "session": path.parents[1], "sous-agents": path.parent}[quoi]
+    closed = {"projet": path.parents[2], "session": path.parents[1]}.get(quoi, path.parent)
     capacity(root, "quota:\n  tokens_per_day: 1000\n")
     mode = closed.stat().st_mode
-    closed.chmod(0)
+    if quoi == "lien":
+        closed = path.parent.rename(tmp_path / "ailleurs")
+        path.parent.symlink_to(closed)
+    else:
+        closed.chmod(0)
     try:
         assert launch_gate.day_use(root, datetime.now(UTC)).status == "unknown"
         assert "inconnue" in launch_gate.launch_refusal(root)
-        # Rien n'y est entré depuis : trois jours plus tard, cette session ne ferme plus la journée.
-        assert launch_gate.launch_refusal(root, now=datetime.now(UTC) + timedelta(days=3)) == ""
+        # Trois jours plus tard, rien n'y est entré ; mais un journal déjà là peut grossir sans que rien ne se voie.
+        plus_tard = datetime.now(UTC) + timedelta(days=3)
+        assert "inconnue" in launch_gate.launch_refusal(root, now=plus_tard)
+        # Sa tâche n'est plus en cours : cette vieille session ne ferme plus la journée.
+        (tid,) = launched_sessions(TaskService(root))
+        TaskService(root).transition(tid, TaskState.BLOCKED, "t", "mise de côté")
+        assert launch_gate.launch_refusal(root, now=plus_tard) == ""
     finally:
         closed.chmod(mode)
 
@@ -730,6 +762,12 @@ def test_une_reponse_en_flux_porte_son_compte_sur_sa_derniere_ligne() -> None:
     flux = "\n".join([json.dumps({"type": "assistant", "texte": "x" * 900}), CLAUDE_JSON]) + "\n"
     assert call_tokens("hosted", None, "consigne", flux).payload() == {"tokens": 1200}
     assert call_tokens("hosted", None, "consigne", flux + "fin").estimated  # la dernière ligne n'est pas un bilan
+    texte = call_tokens("hosted", None, "consigne", "x" * 3000 + "\n" + CLAUDE_JSON)
+    assert texte.estimated and texte.total > 1000  # un texte qui finit par une ligne JSON n'est pas un flux
+    nul = json.dumps({"usage": {"input_tokens": 0, "output_tokens": 0}})
+    assert call_tokens("hosted", "error", "consigne", nul).total == 0
+    coupe = call_tokens("hosted", "error", "consigne", json.dumps({"type": "assistant", "texte": "x" * 900}) + "\n" + nul)
+    assert coupe.estimated and coupe.total > 300  # du texte est revenu : un bilan nul ne dit pas qu'il était gratuit
 
 
 @pytest.mark.parametrize("modele", ["faux-5-2", "faux-5.2"])
@@ -806,7 +844,8 @@ def test_le_worker_d_un_hote_sans_journal_est_refuse_avant_de_partir(tmp_path: P
     tid = tr.ready(TaskService(root))
     capacity(root, "quota:\n  tokens_per_day: 1000\n")
     report = tr.tick(root, host)
-    assert "ne sait pas compter les jetons de gemini" in str(report.to_dict())
+    [dit] = [line for line in report.attention if "ne sait pas compter les jetons de gemini" in line]
+    assert dit.startswith("1 tâche en attente") and "pas encore commencées" in dit
     assert TaskService(root).require(tid).status is TaskState.READY and transitions(root, tid) == 1
 
 
@@ -1031,15 +1070,7 @@ def test_un_frein_pose_en_cours_de_cascade_rend_le_node_a_l_hote(tmp_path: Path,
         raise launch_gate.LaunchHeldError("lancements bloqués : test")
 
     monkeypatch.setattr(de, "run_dispatch", retenu)
-    contrat = {"id": "out", "direction": "out", "contract": "c1"}
-    blueprint = tmp_path / "flow.blueprint.json"
-    blueprint.write_text(
-        json.dumps({"blueprintVersion": 1, "id": "retenu", "name": "Retenu",
-                    "nodes": [{"id": "a", "kind": "pattern", "ref": "ORC-01", "pins": [contrat],
-                                "acceptance": ["la suite de tests passe"]}], "edges": []}),
-        encoding="utf-8",
-    )
-    result = CliRunner().invoke(app, ["-o", "json", "flow", "run", str(blueprint), "--executor", "dispatch",
+    result = CliRunner().invoke(app, ["-o", "json", "flow", "run", str(_un_node(tmp_path)), "--executor", "dispatch",
                                       "--project-root", str(tmp_path)])
     assert json.loads(result.output)["host_reason"] == "lancements bloqués : test", result.output
 
@@ -1084,22 +1115,57 @@ def test_un_flow_repris_laisse_la_tache_a_qui_l_a_prise_entre_temps(tmp_path: Pa
     service.transition(tid, TaskState.READY, "claire", "je la prends")
     service.claim(tid, "claire")
     result = CliRunner().invoke(app, ["-o", "json", "flow", "resume", first["run_id"], *base])
-    assert "claire l'a prise entre-temps" in json.loads(result.output)["host_reason"], result.output
+    raison = json.loads(result.output)["host_reason"]
+    assert "claire l'a prise entre-temps" in raison and f"grimoire task move {tid} --to blocked" in raison, result.output
     assert len(payes(tmp_path, tid)) == 1 and TaskService(tmp_path).require(tid).claim.actor_id == "claire"
 
 
-def test_la_note_d_une_cascade_retenue_ne_vaut_que_jusqu_a_l_appel_suivant(tmp_path: Path) -> None:
+def test_une_cascade_reprise_puis_tuee_garde_ce_qu_elle_a_paye_depuis(tmp_path: Path) -> None:
     from grimoire.costs import Cost
     from grimoire.flows.dispatch_executor import _HELD_EVENT, _HeldCascade
 
     service = TaskService(tmp_path)
-    assert _HeldCascade.read(service, "t") == _HeldCascade()
-    note = _HeldCascade(("cheap", "mid"), "strong", Cost.exact(0.25) + Cost.unpriced())
+    paye = {"tier": "cheap", "verdict": "red", "cost_usd": 0.5}
+    service.ledger.append_event("task.dispatched", "t", "task", "a", paye)
+    assert _HeldCascade.read(service, "t") == _HeldCascade()  # jamais retenue : rien à reprendre
+    note = _HeldCascade(("cheap",), "mid", Cost.exact(0.25) + Cost.unpriced())
     service.ledger.append_event(_HELD_EVENT, "t", "task", "a", note.to_dict())
-    lue = _HeldCascade.read(service, "t")
-    assert (lue.tiers, lue.next_tier, lue.cost.usd, lue.cost.unpriced_calls) == (("cheap", "mid"), "strong", 0.25, 1)
-    service.ledger.append_event("task.dispatched", "t", "task", "a", {"tier": "strong"})
-    assert _HeldCascade.read(service, "t") == _HeldCascade()
+    assert _HeldCascade.read(service, "t") == note
+    service.ledger.append_event("task.dispatched", "t", "task", "a", {**paye, "tier": "mid"})
+    lue = _HeldCascade.read(service, "t")  # tuée au palier fort : elle y repart, sans repayer les deux autres
+    assert (lue.tiers, lue.next_tier, lue.cost.usd, lue.cost.unpriced_calls) == (("cheap", "mid"), "strong", 0.75, 1)
+
+
+def test_une_cascade_reprise_et_finie_ne_laisse_rien_a_la_suivante(tmp_path: Path) -> None:
+    from grimoire.flows.dispatch_executor import _HeldCascade
+
+    first, tid, base = flow_retenu(tmp_path)
+    lift(tmp_path)
+    CliRunner().invoke(app, ["-o", "json", "flow", "resume", first["run_id"], *base])
+    assert len(payes(tmp_path, tid)) == 2 and _HeldCascade.read(TaskService(tmp_path), tid) == _HeldCascade()
+
+
+@pytest.mark.parametrize("geste", ["annulée", "reprise par claire"])
+def test_une_tache_touchee_pendant_l_appel_paye_reste_comme_la_personne_l_a_mise(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, geste: str
+) -> None:
+    from grimoire.flows import dispatch_executor as de
+
+    def retenu(service: TaskService, tid: str, **_: Any) -> None:
+        if geste == "annulée":
+            service.transition(tid, TaskState.CANCELLED, "claire", "plus besoin")
+        else:
+            service.transition(tid, TaskState.BLOCKED, "claire", "je regarde")
+            service.transition(tid, TaskState.READY, "claire", "je la prends")
+            service.claim(tid, "claire")
+        raise launch_gate.LaunchHeldError("lancements bloqués : test")
+
+    monkeypatch.setattr(de, "run_dispatch", retenu)
+    result = CliRunner().invoke(app, ["-o", "json", "flow", "run", str(_un_node(tmp_path)), "--executor", "dispatch",
+                                      "--project-root", str(tmp_path)])
+    assert json.loads(result.output)["host_reason"] == "lancements bloqués : test", result.output
+    (task,) = TaskService(tmp_path).ledger.list_tasks()
+    assert task.status is (TaskState.CANCELLED if geste == "annulée" else TaskState.CLAIMED)
 
 
 def test_la_recolte_ne_sonde_pas_un_projet_retenu_et_l_etat_du_frein_reste_non_verifie(

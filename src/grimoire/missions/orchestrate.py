@@ -317,6 +317,11 @@ def _one_pass(
     _consumption_stage(service, mode, attention)
     plan = service.queue_plan(now=now, pause=state)
     _usage_rules_stage(service, plan, mode, now, attention)
+    from grimoire.missions.launch_gate import uncounted_tool
+
+    uncounted = uncounted_tool(service.home_root)  # écartées de la file : sans ce mot, rien ne le dirait
+    if held := sum(1 for _tid, why in plan.excluded if uncounted and why == uncounted):
+        attention.append(f"{held} tâche{'s' if held > 1 else ''} en attente : {uncounted}")
     try:
         from grimoire.missions.quota_usage import note_deferral
 

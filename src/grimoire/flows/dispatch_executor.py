@@ -32,7 +32,7 @@ from __future__ import annotations
 import json
 import shlex
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -160,7 +160,7 @@ def _acceptance_checks(
     return tuple(cmds), tuple(expect_exits), tuple(expect_stdout), tuple(timeouts)
 
 
-#: Une cascade retenue après avoir payé : ce que sa reprise doit savoir (:class:`_HeldCascade`).
+#: Une cascade retenue après avoir payé : ce que sa reprise doit savoir (:class:`_HeldCascade`). Vide : soldée.
 _HELD_EVENT = "task.dispatch_held"
 
 
@@ -174,24 +174,29 @@ class _HeldCascade:
 
     @classmethod
     def read(cls, service: TaskService, task_id: str) -> _HeldCascade:
-        """La note de la dernière retenue ; vide dès qu'un appel est reparti depuis, ou sans retenue."""
-        for event in reversed(service.ledger.events_for(task_id)):
-            if event.event_type == "task.dispatched":
-                break
+        """La dernière note, et ce qui a été payé depuis (une reprise tuée en route) ; vide sans retenue, ou soldée."""
+        noted: Mapping[str, Any] = {}
+        since: list[Mapping[str, Any]] = []
+        for event in service.ledger.events_for(task_id):
             if event.event_type == _HELD_EVENT:
-                noted, tier = event.payload, event.payload.get("next_tier")
-                tiers = tuple(str(t) for t in noted.get("tiers") or ())
-                cost = Cost.from_parts(noted.get("cost_usd"), int(noted.get("unpriced_calls") or 0)) if tiers else Cost.none()
-                return cls(tiers, tier if tier in SUPPORTED_MODEL_TIERS else None, cost)
-        return cls()
+                noted, since = event.payload, []
+            elif event.event_type == "task.dispatched":
+                since.append(event.payload)
+        tiers, tier = tuple(str(t) for t in noted.get("tiers") or ()), noted.get("next_tier")
+        if not tiers:
+            return cls()
+        cost = Cost.from_parts(noted.get("cost_usd"), int(noted.get("unpriced_calls") or 0))
+        return cls(tiers, tier if tier in SUPPORTED_MODEL_TIERS else None, cost).then(since)
 
-    def then(self, paid: tuple[Any, ...]) -> _HeldCascade:
+    def then(self, paid: Sequence[Mapping[str, Any]]) -> _HeldCascade:
         """La même note, augmentée des tentatives *paid* : la reprise repart au-dessus du dernier palier refusé."""
-        red = [SUPPORTED_MODEL_TIERS.index(a.tier) + 1 for a in paid if a.verdict == "red"]
+        tiers = [str(a.get("tier")) for a in paid]
+        red = [SUPPORTED_MODEL_TIERS.index(t) + 1 for t, a in zip(tiers, paid, strict=True)
+               if a.get("verdict") == "red" and t in SUPPORTED_MODEL_TIERS]
         above = SUPPORTED_MODEL_TIERS[max(red) :][:1] if red else ()
         return _HeldCascade(
-            (*self.tiers, *(a.tier for a in paid)), above[0] if above else self.next_tier,
-            self.cost + Cost.total(a.cost for a in paid),
+            (*self.tiers, *tiers), above[0] if above else self.next_tier,
+            self.cost + Cost.total(Cost.coerce(a.get("cost_usd")) for a in paid),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -209,7 +214,9 @@ def _ensure_running(service: TaskService, task: MissionTask, *, actor: str) -> M
     """
     holder = task.claim.actor_id if task.claim is not None else actor
     if holder != actor and task.status in (TaskState.CLAIMED, TaskState.RUNNING, TaskState.NEEDS_VERIFICATION):
-        raise GrimoireMissionError(f"{holder} l'a prise entre-temps")
+        raise GrimoireMissionError(
+            f"{holder} l'a prise entre-temps. Pour la rendre au flow : `grimoire task move {task.id} --to blocked`"
+        )
     path = _TO_RUNNING_PATH.get(task.status, ())
     current = task
     for target in path:
@@ -590,7 +597,8 @@ class DispatchExecutor:
             has_structured_acceptance=contract.has_structured_acceptance,
             verifiability_warning=contract.verifiability_warning,
         )
-        if earlier.tiers:  # le bilan d'un node repris compte aussi ce qu'il avait payé avant d'être retenu
+        if earlier.tiers:  # le bilan d'un node repris compte aussi ce qu'il avait payé avant d'être retenu ; note soldée
+            self._service.ledger.append_event(_HELD_EVENT, task_id, "task", self._actor, _HeldCascade().to_dict())
             cost = earlier.cost + report.cost
             tiers = (*earlier.tiers, *(a.tier for a in report.attempts))
             outcome = replace(outcome, attempts=len(tiers), escalations=_escalations(tiers), cost_usd=cost.usd,
@@ -615,11 +623,17 @@ class DispatchExecutor:
         return result
 
     def _give_back(self, task_id: str, held: LaunchHeldError, earlier: _HeldCascade) -> None:
-        """La cascade retenue rend la tâche (sans elle, son bail perdu devient une question), et note où reprendre."""
+        """La cascade retenue note où reprendre, et rend la tâche (sinon son bail perdu devient une question).
+
+        Une tâche qu'une personne a annulée ou reprise pendant l'appel reste comme elle l'a mise.
+        """
         ledger = self._service.ledger
         if held.paid:
-            ledger.append_event(_HELD_EVENT, task_id, "task", self._actor, earlier.then(held.paid).to_dict())
-        ledger.transition_task(task_id, TaskState.BLOCKED, actor_id=self._actor, reason=f"cascade retenue : {held}")
+            note = earlier.then([a.to_dict() for a in held.paid])
+            ledger.append_event(_HELD_EVENT, task_id, "task", self._actor, note.to_dict())
+        task = self._service.require(task_id)
+        if task.status is TaskState.RUNNING and task.claim is not None and task.claim.actor_id == self._actor:
+            ledger.transition_task(task_id, TaskState.BLOCKED, actor_id=self._actor, reason=f"cascade retenue : {held}")
 
     def _held(self, node_id: str, task_id: str, reason: str) -> NodeExecutionResult:
         """Node retenu (pause, limite) : il revient à l'hôte avec la raison, et ``flow resume`` le rejoue."""

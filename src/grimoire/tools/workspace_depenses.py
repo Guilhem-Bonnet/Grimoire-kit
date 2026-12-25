@@ -229,12 +229,11 @@ def _blocked(by: str, sentence: str, *, mode: str = "", author: str = "") -> dic
 
 def _allowed(*roots: Path) -> dict[str, Any]:
     """Rien ne bloque : la phrase dit si quelque chose peut partir seul, comme la page Projets (minuterie posée ou non)."""
-    timed = any(workspace_pilotage._timer_view(root)["installed"] for root in roots)
-    sentence = (
-        "Grimoire peut lancer des agents tout seul."
-        if timed
-        else "Rien ne se lance tout seul pour l'instant : Grimoire attend tes demandes."
-    )
+    held = [launch_gate.uncounted_tool(root) for root in roots if workspace_pilotage._timer_view(root)["installed"]]
+    if not held:
+        sentence = "Rien ne se lance tout seul pour l'instant : Grimoire attend tes demandes."
+    else:  # une minuterie dont l'outil est retenu partout ne lance rien : la page dit pourquoi
+        sentence = held[0] if all(held) else "Grimoire peut lancer des agents tout seul."
     return {"allowed": True, "blocked_by": "", "sentence": sentence, "mode": "", "author": ""}
 
 

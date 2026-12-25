@@ -48,11 +48,15 @@ def _count(value: object) -> int | None:
 
 
 def _answer(stdout: str) -> Any:
-    """La réponse JSON : toute la sortie, sinon sa dernière ligne (un événement par ligne, le bilan à la fin)."""
+    """La réponse JSON : toute la sortie, sinon la dernière ligne d'un flux (un événement par ligne, le bilan à la fin).
+
+    Un texte qui se termine par une ligne JSON n'est pas un flux : sa première ligne n'est pas un événement.
+    """
     try:
         return json.loads(stdout)
     except ValueError:
-        return json.loads(stdout.rstrip().rsplit("\n", 1)[-1])
+        lines = stdout.strip().split("\n")
+        return json.loads(lines[-1]) if isinstance(json.loads(lines[0]), dict) else None
 
 
 def declared_tokens(stdout: str) -> CallTokens | None:
@@ -97,7 +101,8 @@ def call_tokens(provider_type: str, failure_kind: str | None, prompt: str, stdou
     """Ce qu'un appel a coûté en jetons. Un fournisseur local ne compte pas."""
     if provider_type == "local":
         return CallTokens(0, 0)
-    if (declared := declared_tokens(stdout)) is not None:  # avant le motif d'échec : un appel raté peut avoir coûté
+    declared = declared_tokens(stdout)  # avant le motif d'échec : un appel raté peut avoir coûté
+    if declared is not None and (declared.total or "\n" not in stdout.strip()):  # un flux coupé peut porter un bilan nul
         return declared
     if failure_kind in _NOTHING_GENERATED:
         return CallTokens(0, 0)

@@ -94,8 +94,8 @@ def p71_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
     service.claim(held, "agent-a", host="host-claude-code-cli")
     pret(FIRST_TITLE, "high")
     pret(SECOND_TITLE, "low")
-    # Un dispatch du jour sans chiffre de tokens : la consommation est inconnue.
-    service.ledger.append_event("task.dispatched", held, "task", "test", {})
+    # Une session du jour sans chiffre de tokens : la consommation est inconnue.
+    service.ledger.append_event("quota.consumed", held, "task", "test", {"session": "muette", "status": "unknown"})
     # La capacité s'écrit APRÈS le claim : avec `limit_global: 1`, la garde de
     # claim aurait sinon refusé le seed lui-même.
     capacity_file = root / "_grimoire" / "standard" / "capacity.yaml"
