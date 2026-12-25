@@ -118,8 +118,8 @@ function modelCard(model, usedToday, onAddLocal, localEntry) {
   }
   if (model.install_hint && model.reason === 'non-installé') card.append(toType(formula(model.install_hint)));
   if (!model.configured) {
-    const add = el('button', 'btn', 'Ajouter au registre', { type: 'button', 'data-role': 'add-local' });
-    add.setAttribute('aria-label', `Ajouter ${model.label} au registre du projet`);
+    const add = el('button', 'btn', 'Inscrire dans le projet, sans l’autoriser', { type: 'button', 'data-role': 'add-local' });
+    add.setAttribute('aria-label', `Inscrire ${model.label} dans le projet, sans l’autoriser`);
     add.addEventListener('click', () => onAddLocal(model));
     card.append(add);
     if (localEntry && !localEntry.genuine) {

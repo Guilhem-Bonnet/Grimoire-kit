@@ -188,7 +188,7 @@ def test_la_page_liste_les_modeles_detectes_avec_leur_etat_et_l_encart_vide(mode
 
     extra = _model(page, "ollama:mistral:7b")
     expect(extra).to_contain_text("Détecté, non configuré")
-    expect(extra.get_by_role("button", name="Ajouter mistral:7b au registre du projet")).to_be_visible()
+    expect(extra.get_by_role("button", name="Inscrire mistral:7b dans le projet, sans l’autoriser")).to_be_visible()
     for usage in ("conversation", "brainstorm", "redaction", "autres"):
         expect(_usage(page, usage)).to_be_visible()
         expect(_usage(page, usage).locator("[data-role='decision']")).to_contain_text("sans modèle")
@@ -272,14 +272,14 @@ def test_retirer_le_dernier_modele_remet_l_encart_sans_modele(models_page: Page,
 def test_ajouter_un_modele_detecte_passe_par_la_cle_de_controle(models_page: Page) -> None:
     page = models_page
     extra = _model(page, "ollama:mistral:7b")
-    extra.get_by_role("button", name="Ajouter mistral:7b au registre du projet").click()
+    extra.get_by_role("button", name="Inscrire mistral:7b dans le projet, sans l’autoriser").click()
     dialog = page.locator("dialog.pi-dialog")
     expect(dialog).to_contain_text("rien ne sort de la machine")
     dialog.locator("input[type='password']").fill(_key())
     dialog.get_by_role("button", name="Ajouter").click()
     expect(page.locator("dialog.pi-dialog")).to_have_count(0)
     expect(_model(page, "ollama:mistral:7b")).not_to_contain_text("Détecté, non configuré")
-    expect(_model(page, "ollama:mistral:7b").get_by_role("button", name="Ajouter mistral:7b au registre du projet")).to_have_count(0)
+    expect(_model(page, "ollama:mistral:7b").get_by_role("button", name="Inscrire mistral:7b dans le projet, sans l’autoriser")).to_have_count(0)
     # Remis dans le registre pour que les autres tests retrouvent « détecté, non configuré » : la page se relit.
 
 

@@ -127,6 +127,12 @@ def test_projets_les_taches_menent_a_travail(page: Page, cockpit_taches: str) ->
     page.wait_for_function("() => window.GrimoireWorkspace.space === 'travail'")
 
 
+def test_projets_tout_arreter_se_montre_quand_quelque_chose_tourne(page: Page, cockpit_captures: str) -> None:
+    _open(page, cockpit_captures, "#flotte")
+    expect(page.locator("#canvas [data-gesture='hold']")).to_be_visible()
+    expect(page.locator("#canvas [data-gesture='trip']")).to_be_hidden()
+
+
 # ── Mémoire ──────────────────────────────────────────────────────────────────
 
 
@@ -187,6 +193,12 @@ def test_modeles_simples_autoriser_autorise_vraiment(page: Page, served_models: 
     expect(page.get_by_role("button", name="Retirer mistral:7b")).to_be_visible()
     stored = ds.read_settings(root).allowed
     assert all([a.key for a in stored[usage]] == ["ollama:mistral:7b"] for usage in ds.USAGES)
+
+
+def test_modeles_changer_ouvre_le_choix_de_l_assistant(page: Page, served_models: tuple[str, Path]) -> None:  # noqa: F811
+    _open(page, served_models[0], "#configuration")
+    page.locator("[data-role='assistant']").get_by_role("button", name="Changer").click()
+    expect(page.get_by_role("dialog", name="Qui répond ?")).to_be_visible()
 
 
 def test_modeles_avec_les_details_le_registre_est_la(expert: Page, served_models: tuple[str, Path]) -> None:  # noqa: F811
