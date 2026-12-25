@@ -27,7 +27,15 @@ import json
 import pytest
 from playwright.sync_api import Page, Route
 
+from .details_techniques import avec_details_techniques
+
 pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais e2e ignoré")
+
+
+@pytest.fixture
+def workspace(workspace: Page) -> Page:
+    return avec_details_techniques(workspace)
+
 
 
 def _goto(page: Page, space: str) -> None:

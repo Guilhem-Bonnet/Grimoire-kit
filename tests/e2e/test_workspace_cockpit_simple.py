@@ -100,7 +100,9 @@ def test_six_entrees_en_mots_courants_et_les_rubriques(page: Page, cockpit: str)
     page.locator("#tab-space-flotte").click()
     expect(page.locator("#section-tabs [role='tab']")).to_have_text(["Vue d'ensemble", "En direct", "Ajouter ou retirer"])
     page.locator("#tab-space-savoir").click()
+    page.get_by_role("button", name="Avancé").click()
     expect(page.locator("#section-tabs [role='tab']")).to_have_text(["Recherche", "Santé", "Rappel", "Carte 3D", "Journal"])
+    page.get_by_role("button", name="Avancé").click()
 
 
 def test_reglages_arrive_sur_modeles_et_avance_replie_se_souvient(page: Page, cockpit: str) -> None:

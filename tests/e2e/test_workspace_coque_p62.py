@@ -32,6 +32,7 @@ import pytest
 from playwright.sync_api import Page
 
 from .conftest import open_atelier
+from .details_techniques import avec_details_techniques
 
 SPACES = ("assistant", "a-traiter", "travail", "flotte", "savoir", "configuration")
 ATELIER = ("#rail", "#panel-evidence", "#dock")
@@ -61,6 +62,8 @@ def test_chaque_espace_n_affiche_que_la_barre_le_contenu_et_le_detail(
     cockpit_workspace: Page, space: str
 ) -> None:
     page = cockpit_workspace
+    if space == "flotte":  # son panneau de détail ne porte que des détails techniques
+        avec_details_techniques(page)
     _goto(page, space)
 
     assert page.evaluate("document.documentElement.dataset.atelier") == "off"

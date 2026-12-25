@@ -35,6 +35,7 @@ pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais
 from playwright.sync_api import Browser, Page
 
 from ._axe import axe_path, violations
+from .details_techniques import avec_details_techniques, ouvrir_filtres
 
 _SOURCE = (
     "def charger(chemin: str) -> dict:\n"
@@ -137,6 +138,7 @@ def served() -> Iterator[dict[str, Any]]:
 def _open(browser: Browser, srv: dict[str, Any], *, scheme: str = "light", width: int = 1440, height: int = 900) -> Page:
     context = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce", color_scheme=scheme, bypass_csp=True)  # axe-core est injecté en ligne par le harnais (CSP de la page : test_workspace_csp.py)
     page = context.new_page()
+    avec_details_techniques(page)
     page.goto(f"{srv['base']}/workspace/index.html?project={srv['slug']}#savoir/memoire", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     page.wait_for_function("() => window.GrimoireWorkspace.module === 'memoire'")
@@ -170,6 +172,7 @@ def test_projections_masquees(browser: Browser, served: dict[str, Any]) -> None:
         assert page.locator("#inspector-body .kn-detail").get_attribute("data-entry"), "la première décision est ouverte"
         more = page.locator(".kn-proj-more")
         assert more.inner_text() == "+2 projections"
+        ouvrir_filtres(page)
         assert not page.get_by_label("Code (projection)").is_checked()
         page.get_by_label("Code (projection)").check()
         page.wait_for_selector(".kn-res[data-type='code']", timeout=30_000)

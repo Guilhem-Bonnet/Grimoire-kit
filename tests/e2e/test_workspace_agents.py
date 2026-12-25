@@ -19,10 +19,18 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page
 
+from .details_techniques import avec_details_techniques
+
 pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais e2e ignoré")
 
 AGENT = "security-auditor"
 SKILL = "grimoire-agent-dispatch"
+
+
+@pytest.fixture
+def workspace(workspace: Page) -> Page:
+    return avec_details_techniques(workspace)
+
 
 
 def _goto(page: Page, space: str) -> None:

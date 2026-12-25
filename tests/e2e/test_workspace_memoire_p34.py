@@ -41,6 +41,8 @@ pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais
 
 from playwright.sync_api import Browser, Page
 
+from .details_techniques import avec_details_techniques
+
 _SEED = r"""
 import json, sys
 from pathlib import Path
@@ -148,6 +150,7 @@ def _journal(srv: dict[str, Any], entry_id: str) -> list[dict[str, Any]]:
 def page_p34(browser: Browser, served_p34: dict[str, Any]) -> Iterator[tuple[Page, dict[str, Any]]]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="light")
     page = context.new_page()
+    avec_details_techniques(page)
     dialogs: list[str] = []
     page.on("dialog", lambda d: (dialogs.append(d.message), d.dismiss()))
     try:
@@ -435,6 +438,7 @@ def test_p42_captures_de_relecture(browser: Browser, served_p34: dict[str, Any])
         _seed(served_p34, [{"key": "a", "text": f"{title} : la limite est de 10 mots", "tags": [word]}])
         context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme=theme)
         page = context.new_page()
+        avec_details_techniques(page)
         try:
             _open_entry(page, served_p34, word, title)
             page.evaluate(f"() => document.querySelector(`#st-theme [data-theme-pref='{theme}']`)?.click()")

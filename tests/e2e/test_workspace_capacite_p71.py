@@ -29,6 +29,8 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Browser, Page
 
+from .details_techniques import avec_details_techniques
+
 HELD_TITLE = "P71 : tâche déjà en cours de travail"
 FIRST_TITLE = "P71 : refonte du panneau de capacité"
 SECOND_TITLE = "P71 : nettoyage des captures du cockpit"
@@ -132,6 +134,7 @@ def p71_url(p71_project: Path, tmp_path_factory: pytest.TempPathFactory) -> Iter
 def capacite(browser: Browser, p71_url: str) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
+    avec_details_techniques(page)
     errors: list[str] = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.goto(f"{p71_url}/workspace/index.html#flotte", wait_until="domcontentloaded")

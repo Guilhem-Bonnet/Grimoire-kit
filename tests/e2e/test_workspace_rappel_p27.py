@@ -34,6 +34,8 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Browser, Page
 
+from .details_techniques import ouvrir_avance
+
 APPEAR_MS = 30_000
 TASK_TITLE = "Mettre à jour le Qdrant partagé du poste"
 QUIET_TITLE = "Relire la charte des icônes du cockpit"
@@ -319,7 +321,8 @@ def _open_rappel(page: Page, srv: dict[str, str], suffix: str = "") -> None:
 def test_savoir_rappel_rend_le_recu_et_le_rejoue(rappel: tuple[Page, dict[str, str]]) -> None:
     page, srv = rappel
     _open_rappel(page, srv)
-    tabs = [t.strip() for t in page.locator("#section-tabs .tab").all_inner_texts()]
+    ouvrir_avance(page)
+    tabs = [t.strip() for t in page.locator("#section-tabs [role='tab']").all_inner_texts()]
     assert "Rappel" in tabs and tabs.index("Rappel") == tabs.index("Santé") + 1
 
     head = page.locator("[data-role='receipt-head']")

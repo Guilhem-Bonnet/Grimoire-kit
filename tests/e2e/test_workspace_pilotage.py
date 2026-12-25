@@ -27,6 +27,7 @@ from grimoire.missions.breaker import read_breaker, trip
 from grimoire.missions.pause import DRAIN, SCOPE_GLOBAL, global_pause_path, project_pause_path, read_flag, write_pause
 
 from .conftest import open_scope_all
+from .details_techniques import avec_details_techniques
 
 SIZES = {"1440x900": (1440, 900), "1024x768": (1024, 768)}
 PANEL = "[data-panel='pilotage']"
@@ -130,6 +131,7 @@ def clean(served_pilotage: dict[str, object]) -> Iterator[dict[str, Path]]:
 def page_alpha(browser: Browser, served_pilotage: dict[str, object]) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
+    avec_details_techniques(page)
     page.goto(f"{served_pilotage['url']}/workspace/index.html?project=projet-alpha#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     try:

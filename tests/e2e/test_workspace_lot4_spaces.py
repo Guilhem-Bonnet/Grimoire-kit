@@ -16,6 +16,7 @@ import pytest
 from playwright.sync_api import Browser, Page, expect
 
 from .conftest import open_scope_all
+from .details_techniques import avec_details_techniques
 
 
 def _goto(page: Page, space: str) -> None:
@@ -31,6 +32,7 @@ def _goto(page: Page, space: str) -> None:
 def test_piloter_atelier_rend_ci_status_inconnue_en_gris(workspace: Page) -> None:
     """`ci_status` vaut toujours `"unknown"` aujourd'hui : la fiche doit le dire
     en mot, avec un point gris — jamais une couleur inventée ni `undefined`."""
+    avec_details_techniques(workspace)  # l'état de la CI est un détail technique
     _goto(workspace, "piloter")
     workspace.wait_for_selector(".pl-sheet")
     canvas_text = workspace.locator("#canvas").inner_text()
@@ -319,6 +321,7 @@ def test_choisir_un_projet_dans_la_flotte_change_la_portee_et_ouvre_sa_fiche(
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     page = context.new_page()
+    avec_details_techniques(page)
     try:
         page.goto(f"{served}/workspace/index.html?scope=all#flotte", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)

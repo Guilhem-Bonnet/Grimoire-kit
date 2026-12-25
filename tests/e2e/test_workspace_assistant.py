@@ -136,7 +136,7 @@ def _command(page: Page) -> Locator:
 
 def test_l_accueil_est_une_question_et_rien_ne_tourne(page: Page, cockpit: Cockpit) -> None:
     expect(page.get_by_role("heading", name="Salut. Qu’est-ce que tu voudrais faire ?")).to_be_visible()
-    expect(page.locator(".as-foot")).to_have_text("Rien ne tourne. Je ne démarre que quand tu m’écris.")
+    expect(page.locator(".as-foot")).to_have_text("Je ne démarre que quand tu m’écris.")
     expect(page.locator(".as-input")).to_be_focused()
     assert page.locator(".mascot").bounding_box()["width"] > 200, "la mascotte est l'interlocuteur : elle se voit"
     page.wait_for_timeout(2900)

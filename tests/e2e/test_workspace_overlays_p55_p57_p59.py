@@ -42,6 +42,7 @@ import pytest
 from playwright.sync_api import Browser, Page
 
 from .conftest import _alive, _free_port, _wait_ready
+from .details_techniques import avec_details_techniques
 
 READY_UNDO = "Brancher le banc du lot B"
 READY_EXPIRE = "Relire la maquette du lot B"
@@ -649,6 +650,7 @@ def test_p59_le_detail_passe_sous_la_liste_quand_la_place_manque(browser: Browse
     try:
         context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
         shot = context.new_page()
+        avec_details_techniques(shot)
         _travail(shot, served_lotb)
         _select_task(shot, served_lotb, READY_SHOTS)
         shot.locator("#panel-inspector").wait_for(state="visible")
