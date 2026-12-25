@@ -757,7 +757,7 @@ dispatch:
   models:
     opencode:
       deepseek:
-        cheap: deepseek-v4-flash
+        cheap: deepseek-flash
 ```
 
 - **Commande** : `opencode run --format json --title grimoire-<id> --model <fournisseur>/<modèle> -- "<consigne>"`,

@@ -11,7 +11,7 @@ Défauts visés sur la base 5b4d8edc :
 from __future__ import annotations
 
 import math
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -38,11 +38,33 @@ class TestVersionedRateCard:
         assert cm.rate_for("claude-haiku-4-5-20251001") == cm.rate_for("claude-haiku-4-5")
         assert _in_out(cm.rate_for("claude-sonnet-4.6")) == (3.0, 15.0)
 
-    def test_each_row_carries_the_five_published_rates(self) -> None:
+    def test_each_row_carries_the_published_rates(self) -> None:
+        base = {"in", "out", "cache_read"}
         for key, row in cm.MODEL_RATES.items():
-            assert set(row) == {"in", "out", "cache_read", "cache_write_5m", "cache_write_1h"}, key
+            assert set(row) in (base, base | {"cache_write_5m", "cache_write_1h"}), key
 
-    def test_the_new_versions_are_priced_from_the_2026_11_12_card(self) -> None:
+    def test_current_models_are_priced(self) -> None:
+        assert _in_out(cm.rate_for("claude-opus-5-6")) == (4.0, 20.0)
+        assert _in_out(cm.rate_for("claude-sonnet-5-6")) == (2.0, 10.0)
+        assert _in_out(cm.rate_for("gpt-6.2-sol")) == (2.0, 10.0)
+        assert _in_out(cm.rate_for("grok-4.7")) == (2.0, 6.0)
+        # Tarif selon l'heure (DeepSeek) : pas de chiffre unique, donc inconnu.
+        assert cm.rate_for("deepseek-flash") is None
+
+    def test_long_prompts_move_to_the_long_tier(self) -> None:
+        assert _in_out(cm.rate_for_call("gpt-6.2-sol", 272_000)) == (2.0, 10.0)
+        assert _in_out(cm.rate_for_call("gpt-6.2-sol", 272_001)) == (4.0, 15.0)
+        assert _in_out(cm.rate_for_call("grok-4.7", 200_000)) == (4.0, 12.0)
+
+    def test_a_cache_write_without_a_published_rate_stays_unknown(self) -> None:
+        row = cm.rate_for("gpt-6.2-sol")
+        assert row is not None
+        assert cm.rates_cost_usd(
+            row, input_tokens=1, output_tokens=1, cache_creation_tokens=10,
+            cache_write_5m_tokens=10, cache_write_1h_tokens=0,
+        ) is None
+
+    def test_the_fable_and_haiku_rows(self) -> None:
         assert cm.MODEL_RATES["fable-5-2"] == {
             "in": 8.0,
             "out": 40.0,
@@ -98,16 +120,15 @@ class TestRateRowValidation:
 
 class TestDatingAndSource:
     def test_card_is_dated_and_sourced(self) -> None:
-        assert date(2026, 11, 12) == cm.RATE_CARD_AS_OF
+        assert date(2026, 12, 24) == cm.RATE_CARD_AS_OF
         assert cm.RATE_CARD_SOURCE.startswith("https://")
 
-    def test_warning_only_beyond_90_days(self) -> None:
-        assert cm.rate_card_age_warning(date(2026, 11, 12)) is None
-        assert cm.rate_card_age_warning(date(2027, 2, 10)) is None
-        assert cm.rate_card_age_warning(date(2027, 2, 11)) is not None  # 91 jours
+    def test_warning_only_beyond_120_days(self) -> None:
+        assert cm.rate_card_age_warning(cm.RATE_CARD_AS_OF + timedelta(days=120)) is None
+        assert cm.rate_card_age_warning(cm.RATE_CARD_AS_OF + timedelta(days=121)) is not None
 
     def test_payload_exposes_the_per_version_table_for_the_web(self) -> None:
         payload = cm.cost_model()
         assert payload["modelRates"] == cm.MODEL_RATES
         assert set(payload["modelAliases"]) == {"opus", "sonnet", "haiku"}
-        assert payload["modelRateCard"]["asOf"] == "2026-11-12"
+        assert payload["modelRateCard"]["asOf"] == "2026-12-24"
