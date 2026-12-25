@@ -520,8 +520,8 @@ def _store(home: Path, wanted: int | str) -> int | str:
     refusal = "capacity.yaml illisible ou inattendu : il n'est pas réécrit, répare-le puis recommence"
     path.parent.mkdir(parents=True, exist_ok=True)
     with ledger_file_lock(path):
-        if path.is_symlink() or (path.exists() and not path.is_file()):
-            raise CapacityConflictError("capacity.yaml est un lien ou n'est pas un fichier : il n'est pas réécrit")
+        if path.resolve() != home.resolve() / admission.CAPACITY_FILE or (path.exists() and not path.is_file()):
+            raise CapacityConflictError("capacity.yaml passe par un lien ou n'est pas un fichier : il n'est pas réécrit")
         capacity = admission.load_capacity(home)
         if capacity.error_for("quota"):
             raise CapacityConflictError(refusal)

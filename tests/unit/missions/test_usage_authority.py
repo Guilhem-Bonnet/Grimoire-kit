@@ -82,8 +82,10 @@ def test_the_ceiling_is_written_only_after_the_human_key() -> None:
     source = (SRC / "tools" / _CEILING_WRITER).read_text(encoding="utf-8")
     gesture = source[source.index("def set_limit(") :]
     assert gesture.index("require_human_key(") < gesture.index("_store(")
-    assert source.count("_store(") == 2, "la définition et l'appel de set_limit, rien d'autre"
+    assert len(re.findall(r"\b_store\b", source)) == 2, "la définition et l'appel de set_limit, sous aucun autre nom"
     assert source.count("atomic_write(") == 1
+    users = [p.relative_to(SRC).as_posix() for p in _files("**/*.py") if "workspace_depenses" in p.read_text(encoding="utf-8")]
+    assert users == ["missions/dual_review.py", "tools/workspace_routes.py"]
 
 
 def test_the_kit_entry_point_is_called_only_by_the_atelier_client_never_by_an_agent_surface() -> None:

@@ -580,6 +580,12 @@ def test_without_the_key_nothing_is_written(duo: tuple[int, Path, Path]) -> None
         assert status == 403
     assert not (alpha / CAPACITY_FILE).exists()
 
+    assert _post(port, "alpha", 100)[0] == 200
+    before = (alpha / CAPACITY_FILE).read_bytes()
+    body = {"project": "alpha", "tokens_per_day": "unlimited"}  # aucune clé, et un réglage déjà là
+    status, _body = _cockpit_http.post(port, f"{LIMITE}?project=alpha", body)
+    assert (status, (alpha / CAPACITY_FILE).read_bytes()) == (403, before)
+
 
 def test_an_unconfirmed_project_and_a_dictation_are_refused(duo: tuple[int, Path, Path]) -> None:
     port, alpha, beta = duo
@@ -634,6 +640,17 @@ def test_a_linked_capacity_is_not_replaced(duo: tuple[int, Path, Path], tmp_path
     status, _ = _post(port, "alpha", 1000)
 
     assert status == 400 and (alpha / CAPACITY_FILE).is_symlink()
+
+
+def test_a_linked_folder_never_changes_the_limit_of_another_project(duo: tuple[int, Path, Path]) -> None:
+    port, alpha, beta = duo
+    (beta / CAPACITY_FILE).write_text("quota:\n  tokens_per_day: 5000\n", encoding="utf-8")
+    (alpha / CAPACITY_FILE).parent.rmdir()
+    (alpha / CAPACITY_FILE).parent.symlink_to((beta / CAPACITY_FILE).parent)
+
+    status, _ = _post(port, "alpha", 900)
+
+    assert (status, load_capacity(beta).tokens_per_day) == (400, 5000)
 
 
 def test_raising_the_limit_needs_a_readable_journal_lowering_does_not(

@@ -627,9 +627,10 @@ Aujourd'hui (2026-11-26 UTC) : 0 tokens, 0.0000 USD, 0 session(s) — plafond 20
 usage_rules[3] (casse) ignorée : scope doit valoir task | project | day, pas 'nope'
 ```
 
-**Qui peut changer quoi** : le plafond, les règles et le journal de consommation sont hors de portée des agents. Aucun
-outil MCP, aucune route ni commande de la console du cockpit n'écrit `capacity.yaml` ni `quota.consumed` (un test le
-prouve) ; la fiche Capacité du cockpit affiche la consommation du jour et les règles, en lecture seule.
+**Qui peut changer quoi** : aucun outil MCP ni aucune commande de la console du cockpit n'écrit `capacity.yaml` ni
+`quota.consumed`. Dans le cockpit, la limite par jour se règle sur **Configuration › Dépenses** : la page demande la clé
+de contrôle et n'écrit que `quota.tokens_per_day`. La fiche Capacité affiche la consommation du jour et les règles, en
+lecture seule.
 
 **Appels de modèle du kit** : un appel que le kit facture lui-même (le modèle optionnel de l'Atelier,
 [atelier-modele.md](../atelier-modele.md)) inscrit sa consommation connue par `quota_usage.record_kit_call` (origine
