@@ -729,7 +729,7 @@ def test_checking_a_real_project_writes_nothing(tmp_path: Path, monkeypatch: pyt
 def test_a_resumed_update_forgets_what_it_deleted_and_keeps_what_was_mine(tmp_path: Path) -> None:
     root = _project(tmp_path / "p")
     for name in ("parti", "a-moi"):
-        (root / f"_grimoire/kit/{name}").write_text("un\n", encoding="utf-8")
+        (root / f"_grimoire/kit/{name}").write_bytes(b"un\n")
     mark = tmp_path / "marque.json"
     mark.write_text("{}", encoding="utf-8")
     update_undo.seal_update(root, mark)

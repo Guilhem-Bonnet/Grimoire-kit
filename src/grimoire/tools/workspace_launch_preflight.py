@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import json
 import os
-import shlex
 import subprocess
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -30,6 +29,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from grimoire.core.command_line import join_command
 from grimoire.core.exceptions import GrimoireMissionError
 from grimoire.core.standard_generation import normalize_task_id
 from grimoire.missions import launcher
@@ -321,7 +321,7 @@ def _commande(read: PolicyRead, tid: str, model: str) -> dict[str, Any]:
     if read.policy.worker.permission_mode:
         argv += ["--permission-mode", read.policy.worker.permission_mode]
     argv.append(launcher.WorkerLauncher._prompt(tid))  # le même prompt que le lanceur, jamais recopié
-    return {"argv": argv, "texte": shlex.join(argv), "raison": ""}
+    return {"argv": argv, "texte": join_command(*argv), "raison": ""}
 
 
 # ── Entrée ───────────────────────────────────────────────────────────────────

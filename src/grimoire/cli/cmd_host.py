@@ -868,8 +868,7 @@ def host_handoff(
     prochaine étape) est celle que le hook PreCompact écrit ; une session neuve ouverte sur
     la même tâche la reçoit au démarrage, dans les 24 h.
     """
-    import shlex
-
+    from grimoire.core.command_line import join_command
     from grimoire.core.standard_state import current_session_id, is_standard_enrolled, resolve_active_task
     from grimoire.hosts.decisions.resume_capsule import capsule_path, latest_memory_session, write_capsule
     from grimoire.hosts.events import HookEvent
@@ -897,4 +896,4 @@ def host_handoff(
     typer.echo(f"Capsule écrite : {dest} ({dest.stat().st_size} octets)")
     prompt = f"Reprise de la tâche {task_id} : lis {rel} (état de reprise) puis continue sans refaire ce qui est fait."
     typer.echo("Pour repartir dans une session neuve :")
-    typer.echo(f"claude {shlex.quote(prompt)}")
+    typer.echo(join_command("claude", prompt))

@@ -1,11 +1,16 @@
-"""Découper une ligne de commande comme le shell du système, sous Linux, macOS et Windows."""
+"""Lire et écrire une ligne de commande comme le shell du système, sous Linux, macOS et Windows."""
 
 from __future__ import annotations
 
 import os
+import re
 import shlex
+import subprocess
 
-__all__ = ["split_command"]
+__all__ = ["join_command", "split_command"]
+
+#: Sous Windows, un argument fait de ces seuls caractères se passe de guillemets, dans ``cmd.exe`` comme dans PowerShell.
+_WINDOWS_PLAIN = re.compile(r"[\w.:\\/~=+-]+")
 
 
 def split_command(text: str, *, posix: bool | None = None) -> tuple[str, ...]:
@@ -19,3 +24,17 @@ def split_command(text: str, *, posix: bool | None = None) -> tuple[str, ...]:
     if not posix:
         parts = [p[1:-1] if len(p) >= 2 and p[0] == p[-1] == '"' else p for p in parts]
     return tuple(parts)
+
+
+def join_command(*parts: str, posix: bool | None = None) -> str:
+    """Une ligne de commande à coller dans le terminal du système : ``cmd.exe`` ne connaît pas les apostrophes de ``shlex``."""
+    posix = os.name != "nt" if posix is None else posix
+    return shlex.join(parts) if posix else " ".join(map(_windows_argument, parts))
+
+
+def _windows_argument(part: str) -> str:
+    quoted = subprocess.list2cmdline([part])
+    if quoted.startswith('"') or _WINDOWS_PLAIN.fullmatch(part):
+        return quoted
+    tail = quoted[len(quoted.rstrip("\\")):]  # doublé : un antislash final avalerait le guillemet qui ferme
+    return f'"{quoted}{tail}"'

@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import os
 import platform
-import shlex
 import shutil
 import subprocess
 import sys
@@ -20,6 +19,7 @@ from urllib.parse import urlparse
 
 from grimoire.cli.env_checks import EnvCheck
 from grimoire.cli.updater import extras_install_hint
+from grimoire.core.command_line import join_command
 from grimoire.core.safe_sources import Exclusion, describe_exclusions, exclusion_lines
 
 
@@ -162,7 +162,7 @@ def _boot(target: Path, check: EnvCheck) -> EnvCheck:
         return EnvCheck(
             check.name, passed=True, level="warn",
             detail=".mcp.json : serveur 'grimoire' trouvé, démarrage non vérifié",
-            remedy=f"si tu fais confiance à ce projet, essaie : {shlex.join([str(asked), *args, '--help'])}",
+            remedy=f"si tu fais confiance à ce projet, essaie : {join_command(str(asked), *args, '--help')}",
         )
     try:
         done = subprocess.run(

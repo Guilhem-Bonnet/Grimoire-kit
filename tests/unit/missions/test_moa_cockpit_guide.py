@@ -17,6 +17,7 @@ from typer.testing import CliRunner
 from grimoire.cli.app import app
 from grimoire.cli.doctor_moa_moe import apply_moa_moe_check, journey_verdict
 from grimoire.core.cadrage import CADRAGE_DIR
+from grimoire.core.command_line import join_command
 from grimoire.core.standard_state import AGENT_MARKER_ENVS, HOST_SESSION_ENVS, SESSION_ENV
 from grimoire.missions import moa_acceptance as moa
 from grimoire.missions import requirement_gate as rg
@@ -150,7 +151,7 @@ def test_moa_guide_attention_flags_missing_follow_up_with_exact_command(
     (suite,) = [i for i in read.items if i["ref"].get("stage") == "suite"]
     assert suite["kind"] == wa.REQUIREMENT_RECETTE and suite["ref"]["requirements"] == ["REQ-001"]
     (command,) = suite["ref"]["commands"]
-    assert command.startswith("grimoire task add 'Recette non conforme REQ-001 : rien ne marche'")
+    assert command.startswith(join_command("grimoire", "task", "add", "Recette non conforme REQ-001 : rien ne marche"))
     assert "--requirement REQ-001" in command
     assert not [i for i in read.items if i["ref"].get("stage") == "recette"]
 
