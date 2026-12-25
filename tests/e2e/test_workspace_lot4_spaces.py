@@ -15,6 +15,9 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Browser, Page, expect
 
+from grimoire.missions.schemas import TaskState
+from grimoire.missions.service import TaskService
+
 from .conftest import open_scope_all
 from .details_techniques import avec_details_techniques
 
@@ -198,7 +201,9 @@ def test_executer_propose_trois_vues_et_le_board_par_defaut(
     workspace.wait_for_selector(".ex-col")
     # Quatre colonnes de travail ; les annulées n'ont la leur, repliée (P07), que s'il y en a.
     assert workspace.locator(".ex-col:not(.ex-col-folded)").count() == 4, "Board 4 : quatre colonnes par défaut"
-    assert workspace.locator(".ex-col.ex-col-folded").count() == 0, "aucune tâche annulée : pas de colonne vide"
+    # (le projet est partagé : un autre test a pu en annuler une).
+    cancelled = any(task.status is TaskState.CANCELLED for task in TaskService(project_with_task[0]).list_tasks())
+    assert workspace.locator(".ex-col.ex-col-folded").count() == int(cancelled), "aucune tâche annulée : pas de colonne vide"
 
     views.filter(has_text="Liste").click()
     workspace.wait_for_selector(".ex-list-wrap")

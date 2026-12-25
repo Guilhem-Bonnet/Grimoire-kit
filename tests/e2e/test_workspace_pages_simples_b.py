@@ -18,12 +18,27 @@ from playwright.sync_api import Browser, Page, expect
 from grimoire.missions.service import TaskService
 from grimoire.providers import direct_use_settings as ds
 
+from .test_workspace_assistant import FAKE_CLAUDE
 from .test_workspace_cockpit_simple import _serve
 from .test_workspace_modeles_autorises import _key, served_models  # noqa: F401  (fixture)
 
 pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais e2e ignoré")
 
 SETTING = "grimoire.workspace.technical-details"
+CAPTURES = os.environ.get("GRIMOIRE_E2E_CAPTURES")
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _claude_installe(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """Un faux ``claude`` dans le ``PATH`` : sans assistant installé, la page Assistant dit autre chose."""
+    programs = tmp_path_factory.mktemp("programmes")
+    claude = programs / "claude"
+    claude.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_CLAUDE}" "$@"\n', encoding="utf-8")
+    claude.chmod(0o755)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("PATH", str(programs), prepend=os.pathsep)
+        patch.setenv("FAKE_CLAUDE_LOG", str(programs / "claude.jsonl"))
+        yield
 
 
 @pytest.fixture(scope="module")
@@ -242,27 +257,26 @@ def test_assistant_sans_chiffre_si_la_lecture_echoue(page: Page, cockpit: str) -
 # ── Captures ─────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("scheme", "width"), [("light", 1440), ("dark", 1440), ("light", 390)])
-@pytest.mark.parametrize("technical", [False, True])
-def test_captures(browser: Browser, cockpit_captures: str, served_models: tuple[str, Path], scheme: str, width: int, technical: bool) -> None:  # noqa: F811
-    target = os.environ.get("GRIMOIRE_E2E_CAPTURES")
-    if not target:
-        pytest.skip("captures non demandées")
-    out = Path(target)
-    out.mkdir(parents=True, exist_ok=True)
-    name = f"{'tel' if width < 500 else {'light': 'clair', 'dark': 'sombre'}[scheme]}-{'details' if technical else 'simple'}"
-    context = _tab(browser, technical, width, scheme)
-    try:
-        tab = context.new_page()
-        for label, url, hash_, ready in (
-            ("projets", cockpit_captures, "#flotte", ".pl-etat"),
-            ("memoire", cockpit_captures, "#savoir", ".kn-res, .kn-card .empty"),
-            ("modeles", served_models[0], "#configuration", "[data-role='locals'] .ma-row"),
-            ("assistant", cockpit_captures, "#assistant", ".as-foot span"),
-        ):
-            _open(tab, url, hash_)
-            tab.wait_for_selector(ready, timeout=30_000)
-            tab.wait_for_timeout(900)
-            tab.screenshot(path=str(out / f"{name}-{label}.png"))
-    finally:
-        context.close()
+if CAPTURES:  # un outil de relecture, pas un test : sans la variable, rien à jouer (un saut serait un échec en CI)
+
+    @pytest.mark.parametrize(("scheme", "width"), [("light", 1440), ("dark", 1440), ("light", 390)])
+    @pytest.mark.parametrize("technical", [False, True])
+    def test_captures(browser: Browser, cockpit_captures: str, served_models: tuple[str, Path], scheme: str, width: int, technical: bool) -> None:
+        out = Path(CAPTURES)
+        out.mkdir(parents=True, exist_ok=True)
+        name = f"{'tel' if width < 500 else {'light': 'clair', 'dark': 'sombre'}[scheme]}-{'details' if technical else 'simple'}"
+        context = _tab(browser, technical, width, scheme)
+        try:
+            tab = context.new_page()
+            for label, url, hash_, ready in (
+                ("projets", cockpit_captures, "#flotte", ".pl-etat"),
+                ("memoire", cockpit_captures, "#savoir", ".kn-res, .kn-card .empty"),
+                ("modeles", served_models[0], "#configuration", "[data-role='locals'] .ma-row"),
+                ("assistant", cockpit_captures, "#assistant", ".as-foot span"),
+            ):
+                _open(tab, url, hash_)
+                tab.wait_for_selector(ready, timeout=30_000)
+                tab.wait_for_timeout(900)
+                tab.screenshot(path=str(out / f"{name}-{label}.png"))
+        finally:
+            context.close()
