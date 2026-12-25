@@ -386,7 +386,7 @@ export function spaceHead(title, sub, ...actions) {
 export function keyHelp() {
   return mk('div', { class: 'cf-note' },
     mk('p', { text: 'La clé de contrôle prouve que la demande vient d’une personne, pas d’un agent ; '
-      + 'elle est demandée avant chaque geste réservé à une personne, comme autoriser, dépenser, arrêter ou relancer.' }),
+      + 'elle est demandée avant les gestes qui engagent, comme autoriser un modèle, dépenser, arrêter ou relancer.' }),
     mk('details', null,
       mk('summary', { text: 'Où la trouver ?' }),
       mk('code', { text: 'cat ~/.grimoire/control/cockpit-key' })));

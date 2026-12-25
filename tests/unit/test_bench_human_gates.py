@@ -386,7 +386,8 @@ KIT_ASK_REASONS = {
     "warn-maison": "[Grimoire policy] Ecriture sensible a confirmer (profil standard).",
     "warn-par-defaut": "[Grimoire policy] action sensible (profil governed).",
     "destructif-strict": (
-        "[Grimoire policy] Confirmation demandée : la commande efface ou réécrit sans retour possible (profil strict)."
+        "[Grimoire policy] Confirmation demandée : la commande efface ou réécrit, le plus souvent sans retour possible "
+        "(profil strict)."
     ),
     "hook-en-erreur": (
         "[Grimoire] hook tool-policy en erreur \u2014 KeyError: 'x'. "
@@ -404,14 +405,14 @@ KIT_ASK_REASONS = {
 #: Des refus que le kit émet et qu'aucun humain ne lève : l'agent change de commande, ou s'arrête.
 KIT_DENY_REASONS = {
     "secret": (
-        "[Grimoire policy] Read refus\u00e9 \u2014 .env. Pourquoi : ce fichier contient des secrets, qu'un agent ne "
-        "lit pas (profil de risque standard). Pour continuer : la personne l'ouvre elle-m\u00eame ; travaille \u00e0 "
-        "partir d'un exemple sans secret."
+        "[Grimoire policy] Read refusé — .env. Pourquoi : ce nom de fichier est réservé aux secrets, un agent ne "
+        "l'ouvre pas (profil de risque standard). Pour continuer : dis à la personne ce que tu veux faire, sans lui "
+        "demander ce que contient ce fichier."
     ),
     "authority": (
-        "[Grimoire authority] Write refus\u00e9 \u2014 journal des tours humains. Le journal des tours humains "
-        "et les challenges de checkpoint ne s'\u00e9crivent que par le hook de l'h\u00f4te : c'est la preuve "
-        "qu'un humain a d\u00e9cid\u00e9."
+        "[Grimoire authority] Write refusé — écriture du journal. Pourquoi : Le journal des tours humains et les "
+        "checkpoints prouvent qu'un humain a décidé : seul Grimoire les écrit. Pour continuer : n'écris pas ce "
+        "fichier, Grimoire s'en charge."
     ),
     "bail": (
         "[Grimoire lease] Bash refus\u00e9 \u2014 epoch p\u00e9rim\u00e9e. Cette session ne tient plus la t\u00e2che T-1 : "

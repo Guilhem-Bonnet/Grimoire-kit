@@ -76,19 +76,19 @@ _DESTRUCTIVE_AT_STRICT = PolicyRule(
 #: recopié dans le port Rust. Un motif absent (règle maison, budget) est rendu tel quel.
 _MOTIFS = {
     "Destructive mutation requires strict risk profile": (
-        "la commande efface ou réécrit sans retour possible",
+        "la commande efface ou réécrit, le plus souvent sans retour possible",
         "passe par une commande réversible, ou demande à la personne de la lancer elle-même dans son terminal.",
     ),
     "Destructive mutation requires explicit confirmation": (
-        "la commande efface ou réécrit sans retour possible",
+        "la commande efface ou réécrit, le plus souvent sans retour possible",
         "",
     ),
     "Secret access must be explicitly authorised via host capability manifest": (
         "ce nom de fichier est réservé aux secrets, un agent ne l'ouvre pas",
-        "demande à la personne ce qu'il te faut, par exemple les noms des variables sans leur valeur.",
+        "dis à la personne ce que tu veux faire, sans lui demander ce que contient ce fichier.",
     ),
 }
-_SUITE_PAR_DEFAUT = "demande une autorisation à la personne."
+_SUITE_PAR_DEFAUT = "demande à la personne : elle peut lancer cette action elle-même, ou changer la règle."
 
 #: Noms anglais des commandes destructives (:mod:`.tool_facts`) -> ce qu'on affiche.
 _ACTIONS = {
@@ -122,6 +122,15 @@ _ACTIONS = {
     "file delete (File.delete)": "suppression de fichiers (File.delete)",
     "file delete (unlink/rmdir)": "suppression de fichiers (unlink/rmdir)",
 }
+
+
+def _suite_de_session(reason: str) -> str:
+    """Ce qui lève une limite de session ; le motif du moteur cite déjà la commande ou le délai."""
+    if reason.startswith("Refroidissement"):
+        return "attends la fin de ce délai."
+    if reason.startswith(("Budget", "Fenêtre")):
+        return "dis-le à la personne ; avec son accord, remets les compteurs à zéro ou relève la limite."
+    return _SUITE_PAR_DEFAUT
 
 
 def _action(reason: str) -> str:
@@ -413,7 +422,7 @@ def _authority_guard(hook: HookInput, facts: ToolFacts) -> Decision | None:
                 "La zone de contrôle ~/.grimoire/control/ porte les preuves d'autorité : seul le kit y écrit."
                 if vector.code == "control-zone"
                 else "Le journal des tours humains et les checkpoints prouvent qu'un humain a décidé : "
-                "seul le hook de l'hôte les écrit."
+                "seul Grimoire les écrit."
             )
         )
         return Decision(
@@ -685,13 +694,16 @@ def _evaluate_tool_policy(hook: HookInput) -> Decision:
     if verdict_kind is VerdictKind.BLOCK:
         what = _action(facts.destructive_reason) or facts.secret_target or "cette action"
         motif, suite = _MOTIFS.get(reason, (reason or "règle de sécurité du standard", _SUITE_PAR_DEFAUT))
-        if reason.startswith("Secret access") and facts.destructive_reason and facts.secret_target:
-            what += f" sur {facts.secret_target}"
+        secret = reason.startswith("Secret access")
+        if secret and facts.destructive_reason and facts.secret_target:
+            what += f", et la commande nomme {facts.secret_target}"
         if facts.command and reason.startswith(("Secret access", "Destructive mutation")):
-            motif += ". La garde lit le texte de la commande, une simple citation peut suffire"
-        # Un budget ou un délai de session ne se débloque pas avec une autre commande.
+            motif += ". La garde lit le texte de la commande : une simple citation peut suffire à déclencher ce refus"
+        if secret and "git commit" in facts.command:
+            suite = f"si le message ne fait que citer ce nom, passe-le par un fichier (`git commit -F`) ; sinon, {suite}"
+        # Une limite de session ne se lève ni par une autre commande, ni par un « oui » dans la conversation.
         if session_rule:
-            suite = ""
+            suite = _suite_de_session(reason)
         reason_text = (
             f"[Grimoire policy] {hook.tool_name or 'action'} refusé — {what}. "
             f"Pourquoi : {motif} (profil de risque {risk}). "

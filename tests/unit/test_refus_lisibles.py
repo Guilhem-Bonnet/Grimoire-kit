@@ -11,7 +11,7 @@ from grimoire.bridges.schemas import HostId
 from grimoire.core.agentic_standard import setup_standard_profile
 from grimoire.core.standard_task_scaffold import scaffold_task_artifacts
 from grimoire.evidence import EvidenceItem, EvidenceKind, EvidenceProfile, EvidenceService
-from grimoire.hosts.decisions import Outcome, run_decision, tool_policy
+from grimoire.hosts.decisions import Outcome, evidence_gate, run_decision, tool_policy
 from grimoire.hosts.decisions._shared import HookInput
 from grimoire.hosts.events import HookEvent
 from grimoire.hosts.runtime import run_hook
@@ -77,7 +77,7 @@ def test_les_decisions_ne_changent_pas(tmp_path: Path, column: int, profile: str
     ("tool", "value", "attendu"),
     [
         ("Bash", "rm -rf build", ("suppression forcée", "sans retour possible", "Pour continuer", "réversible")),
-        ("Bash", "cat .env", ("réservé aux secrets", ".env", "Pour continuer", "citation peut suffire")),
+        ("Bash", "cat .env", ("réservé aux secrets", ".env", "Pour continuer", "citation peut suffire à déclencher ce refus")),
         ("Bash", "echo ~/.grimoire/control/x", ("Pour continuer", "outil de lecture ou d'édition")),
         ("Bash", "grimoire-hook --event UserPromptSubmit", ("Pour continuer", "outil de lecture ou d'édition")),
         ("Bash", "echo " + "a" * 70_000, ("Pour continuer",)),
@@ -108,7 +108,7 @@ _REGLE = """rules:
 """
 
 
-@pytest.mark.parametrize("motif", ["", " ~", " 12", " [a, b]"], ids=("vide", "nul", "nombre", "liste"))
+@pytest.mark.parametrize("motif", ["", ' ""', " 12", " [a, b]"], ids=("absent", "vide", "nombre", "liste"))
 @pytest.mark.parametrize(("verdict", "attendu"), [("block", Outcome.DENY), ("warn", Outcome.ASK)])
 @pytest.mark.parametrize(("tool", "value"), [("Bash", "touch a.py"), ("Write", "src/app.py")])
 def test_une_regle_maison_sans_motif_lisible_garde_sa_decision(
@@ -121,30 +121,67 @@ def test_une_regle_maison_sans_motif_lisible_garde_sa_decision(
     decision = _pre(root, tool, value)
     assert decision.outcome is attendu
     assert "erreur" not in decision.reason.lower() and "Error" not in decision.reason
+    assert "None" not in decision.reason
 
 
-def test_un_fichier_d_exemple_refuse_n_est_pas_conseille(tmp_path: Path) -> None:
-    reason = _pre(_project(tmp_path / "p", "governed"), "Read", ".env.example").reason
-    assert "réservé aux secrets" in reason and ".env.example" in reason
+@pytest.mark.parametrize("fichier", [".env", ".env.example", "certs/serveur.pem"])
+def test_le_refus_d_un_secret_ne_pousse_pas_a_en_demander_le_contenu(tmp_path: Path, fichier: str) -> None:
+    reason = _pre(_project(tmp_path / "p", "governed"), "Read", fichier).reason
+    assert "réservé aux secrets" in reason
+    assert "sans lui demander ce que contient ce fichier" in reason
     assert "exemple sans secret" not in reason
 
 
-def test_un_refus_de_secret_nomme_le_fichier(tmp_path: Path) -> None:
-    assert "sur .env" in _pre(_project(tmp_path / "p", "production"), "Bash", "rm -f .env").reason
+@pytest.mark.parametrize("commande", ["rm -f .env", "rm -rf build && cat .env"], ids=("meme-fichier", "autre-fichier"))
+def test_une_suppression_et_un_secret_sont_deux_faits(tmp_path: Path, commande: str) -> None:
+    reason = _pre(_project(tmp_path / "p", "production"), "Bash", commande).reason
+    assert "suppression forcée ou récursive, et la commande nomme .env." in reason
 
 
-def test_un_budget_atteint_ne_conseille_pas_une_autre_commande(tmp_path: Path) -> None:
+def test_un_message_de_commit_refuse_dit_comment_le_passer(tmp_path: Path) -> None:
+    root = _project(tmp_path / "p", "governed")
+    refus = _pre(root, "Bash", 'git commit -m "docs: ignore .env"')
+    assert refus.outcome is Outcome.DENY
+    assert "`git commit -F`" in refus.reason
+    # Le conseil tient : la même action, message dans un fichier, passe.
+    assert _pre(root, "Bash", "git commit -F message.txt").outcome is Outcome.ALLOW
+
+
+_LIMITE = """rules:
+  - id: limite
+    action_kinds: []
+    mutation_classes: []
+    risk_profiles: []
+    verdict_on_match: block
+    reason_template: "limite"
+{limite}
+"""
+
+
+@pytest.mark.parametrize(
+    ("limite", "attendu"),
+    [
+        ("    per_session:\n      max_writes: 1", "remets les compteurs à zéro ou relève la limite"),
+        ('    cooldown_after:\n      pattern: "Write"\n      count: 1\n      minutes: 5', "attends la fin de ce délai"),
+    ],
+    ids=("budget", "delai"),
+)
+def test_une_limite_de_session_dit_ce_qui_la_leve(tmp_path: Path, limite: str, attendu: str) -> None:
     root = _project(tmp_path / "p", "starter")
-    (root / "_grimoire/standard/policies.yaml").write_text(
-        'rules:\n  - id: budget\n    action_kinds: []\n    mutation_classes: []\n'
-        '    risk_profiles: []\n    verdict_on_match: block\n    reason_template: "budget"\n'
-        "    per_session:\n      max_writes: 1\n",
-        encoding="utf-8",
-    )
+    (root / "_grimoire/standard/policies.yaml").write_text(_LIMITE.format(limite=limite), encoding="utf-8")
     _pre(root, "Write", "a.py")
     decision = _pre(root, "Write", "b.py")
     assert decision.outcome is Outcome.DENY
+    assert attendu in decision.reason
     assert "réversible" not in decision.reason
+
+
+def test_chaque_commande_destructive_a_son_nom_en_francais() -> None:
+    from grimoire.hosts.decisions import tool_facts
+
+    noms = {label for _, label in tool_facts._DESTRUCTIVE_PATTERNS}
+    noms |= {label for *_, label in tool_facts._INTERPRETED_DESTRUCTIVE}
+    assert noms - set(tool_policy._ACTIONS) == set()
 
 
 @pytest.mark.parametrize(
@@ -173,7 +210,9 @@ def _held_task(root: Path) -> tuple[TaskService, str]:
     return service, tid
 
 
-def test_la_derogation_est_citee_a_la_session_qui_tient_la_tache(tmp_path: Path) -> None:
+def test_la_derogation_est_citee_a_la_session_qui_tient_la_tache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     root = _project(tmp_path / "p", "governed")
     registry = root / "_grimoire/standard/llm-provider-registry.yaml"
     registry.write_text(registry.read_text(encoding="utf-8").replace("enabled: false", "enabled: true", 1), encoding="utf-8")
@@ -185,6 +224,15 @@ def test_la_derogation_est_citee_a_la_session_qui_tient_la_tache(tmp_path: Path)
     decision = _stop(root, SESSION)
     assert decision.outcome is Outcome.BLOCK
     assert f"Override Gate {tid}: <raison>" in decision.reason
+
+    # Sans personne devant l'écran, ou sans hôte nommé, la phrase serait refusée : on ne la propose pas.
+    sans_hote = HookInput(event=HookEvent.STOP, project_root=root, session_id=SESSION)
+    assert evidence_gate._override_hint(sans_hote, tid) == ""
+    monkeypatch.setenv("GRIMOIRE_UNATTENDED", " 1 ")
+    seule = _stop(root, SESSION)
+    assert seule.outcome is Outcome.BLOCK
+    assert "Override Gate" not in seule.reason
+    monkeypatch.delenv("GRIMOIRE_UNATTENDED")
 
     # Rendue pour vérification : plus de claim, la phrase serait refusée, on ne la propose pas.
     evidence = EvidenceService(root / "_grimoire-runtime-output" / "evidence")
