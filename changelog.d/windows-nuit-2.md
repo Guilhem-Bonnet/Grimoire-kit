@@ -1,0 +1,2 @@
+- fix(atelier): sous Windows, le délai d'un moteur `https` compte aussi le chargement des certificats du système, et ne le dépasse plus d'autant
+- fix(orchestrateur): un worker Gemini CLI très bref n'est plus abandonné « identité non résolue » quand sa session finit au moment où Grimoire la lit

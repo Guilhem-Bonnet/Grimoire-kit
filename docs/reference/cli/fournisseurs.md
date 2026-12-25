@@ -27,7 +27,8 @@ appeler maintenant, pour quel palier de coût (`cheap`/`mid`/`strong`) ?
 par usage (`conversation`, `brainstorm`, `redaction`, `autres`) et la décision de maintenant. Par défaut aucun modèle n'est
 autorisé : Grimoire fonctionne sans modèle. Les autorisations (ordre de préférence, plafond de jetons par jour) vivent
 dans la zone de contrôle de l'humain, un fichier par projet, jamais dans le dépôt ; elles se posent dans le cockpit, sous
-la clé de contrôle. Le repli automatique ne va jamais vers un modèle plus coûteux (`gratuit-local` < `abonnement` <
+la clé de contrôle. Sous Linux et macOS le fichier est réservé à son propriétaire (droits `0600`, dossier `0700`) ;
+Windows n'a pas ces droits POSIX : le fichier y relève de ceux du profil utilisateur, sans contrôle de Grimoire. Le repli automatique ne va jamais vers un modèle plus coûteux (`gratuit-local` < `abonnement` <
 `payant`) ni plus exposé (`rien` < `texte`) que le modèle courant : il le propose. La clé d'API d'un fournisseur se pose au
 terminal (`grimoire providers set-key <fournisseur> <VARIABLE>`), jamais dans la page.
 

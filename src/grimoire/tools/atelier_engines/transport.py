@@ -201,10 +201,11 @@ class _Https(http.client.HTTPSConnection):
     """``https`` : certificat et nom d'hôte vérifiés (contexte par défaut), mêmes bornes que :class:`_Http`."""
 
     def __init__(self, host: str, port: int | None, timeout: float, gardes: list[threading.Timer]) -> None:
+        echeance = time.monotonic() + timeout  # avant le contexte : charger les certificats (lent sous Windows) compte
         ctx = _contexte_tls()
         self._contexte = ctx
         super().__init__(host, port, timeout=timeout, context=ctx)
-        self._echeance = time.monotonic() + timeout
+        self._echeance = echeance
         self._gardes = gardes
 
     def connect(self) -> None:

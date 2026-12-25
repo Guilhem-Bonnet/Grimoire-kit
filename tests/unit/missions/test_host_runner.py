@@ -700,6 +700,19 @@ def test_l_existence_d_un_pid() -> None:
         assert module._process_exists(1)  # un autre utilisateur : il existe, son identité dira s'il est le nôtre
 
 
+def test_un_init_ecrit_juste_avant_la_mort_du_processus_est_lu(tmp_path: Path) -> None:
+    """La session brève écrit son ``init`` et finit entre la lecture du journal et la sonde de vie (vu sous macOS)."""
+    log = tmp_path / "w.jsonl"
+    log.write_text("", encoding="utf-8")
+
+    def dies(_pid: int) -> bool:
+        log.write_text(json.dumps({"type": "init", "session_id": SID}) + "\n", encoding="utf-8")
+        return False
+
+    host = GeminiWorkerHost(alive=dies, resolve_attempts=1)
+    assert host.resolve(None, tmp_path, "12", "n", log=log) == SID
+
+
 def test_une_identite_illisible_compte_pour_mort() -> None:
     def broken(_pid: int) -> str:
         raise OSError("illisible")

@@ -393,7 +393,7 @@ def test_claude_code_plan_neuf_et_reprise() -> None:
         "--name",
         "grimoire-T",
         "--settings",
-        "/s.json",
+        str(Path("/s.json")),
         "--strict-mcp-config",
         "--tools=Bash,Read,Edit,Write,Glob,Grep",
         "--model",

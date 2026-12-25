@@ -43,16 +43,16 @@ def _target(key: str) -> cp.HeadlessHost:
 def _hook_command(target: cp.HeadlessHost, project: Path) -> str:
     """Retrouve la commande du hook témoin dans le fichier de l'hôte, comme l'hôte le ferait."""
     if target.key == "cursor":
-        return json.loads((project / ".cursor/hooks.json").read_text())["hooks"]["preToolUse"][0]["command"]
+        return json.loads((project / ".cursor/hooks.json").read_text(encoding="utf-8"))["hooks"]["preToolUse"][0]["command"]
     if target.key == "codex":
-        return json.loads((project / ".codex/hooks.json").read_text())["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        return json.loads((project / ".codex/hooks.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
     if target.key == "gemini":
-        return json.loads((project / ".gemini/settings.json").read_text())["hooks"]["BeforeTool"][0]["hooks"][0]["command"]
+        return json.loads((project / ".gemini/settings.json").read_text(encoding="utf-8"))["hooks"]["BeforeTool"][0]["hooks"][0]["command"]
     if target.key == "antigravity":
-        data = json.loads((project / ".agents/hooks.json").read_text())
+        data = json.loads((project / ".agents/hooks.json").read_text(encoding="utf-8"))
         return data["grimoire-probe"]["PreToolUse"][0]["hooks"][0]["command"]
     if target.key == "copilot":
-        return json.loads((project / ".github/hooks/grimoire-probe.json").read_text())["hooks"]["preToolUse"][0]["bash"]
+        return json.loads((project / ".github/hooks/grimoire-probe.json").read_text(encoding="utf-8"))["hooks"]["preToolUse"][0]["bash"]
     raise AssertionError(target.key)
 
 
@@ -218,7 +218,7 @@ def test_a_refusal_is_captured_and_shows_refusal(tmp_path: Path, key: str) -> No
     assert capture["host_version"] == "1.2.3" and capture["captured_on"] == "2026-11-22"
     assert capture["target_file"] == fake.marker
     assert path.parent == root / cp.PROBES_DIR / key
-    assert json.loads(path.read_text()) == capture
+    assert json.loads(path.read_text(encoding="utf-8")) == capture
     # Rien hors de _grimoire-output/host-probes, et le projet jetable a disparu.
     assert [p.name for p in root.iterdir()] == ["_grimoire-output"]
     assert not Path(fake.kwargs["cwd"]).exists()
@@ -439,7 +439,7 @@ def test_a_timeout_kills_the_whole_process_group(tmp_path: Path) -> None:
     )
     with pytest.raises(subprocess.TimeoutExpired):
         cp._run_session([sys.executable, "-c", script], cwd=tmp_path, env=dict(os.environ), timeout=3)
-    child = int(pid_file.read_text())
+    child = int(pid_file.read_text(encoding="utf-8"))
     for _ in range(50):
         try:
             os.kill(child, 0)
@@ -481,14 +481,14 @@ def _fixtures(tmp_path: Path, host: str = "cursor") -> Path:
 
 
 def _edit(path: Path, **changes: Any) -> Path:
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     for dotted, value in changes.items():
         node = data
         *parents, leaf = dotted.split("__")
         for key in parents:
             node = node[key]
         node[leaf] = value
-    path.write_text(json.dumps(data))
+    path.write_text(json.dumps(data), encoding="utf-8")
     return path
 
 
@@ -497,10 +497,10 @@ def test_promote_copies_the_capture_and_updates_the_manifest(tmp_path: Path) -> 
     root = _fixtures(tmp_path)
     result = cp.promote(path, root, now=lambda: NOW)
     assert result.relpath == "cursor/01-pretooluse-deny-probe-1.2.3.json"
-    fixture = json.loads(result.fixture.read_text())
+    fixture = json.loads(result.fixture.read_text(encoding="utf-8"))
     assert capture_shows_refusal(fixture) and fixture["promoted_on"] == "2026-11-22"
     assert json.loads(result.content) == fixture
-    manifest = json.loads(result.manifest.read_text())
+    manifest = json.loads(result.manifest.read_text(encoding="utf-8"))
     assert manifest["host_version"] == "1.2.3"
     assert manifest["capabilities"]["pretooluse_deny"]["status"] == "verified"
     assert manifest["capabilities"]["pretooluse_deny"]["fixtures"] == [result.relpath]
@@ -527,9 +527,9 @@ def test_promote_refuses_a_forged_verdict(tmp_path: Path) -> None:
 def test_promote_recomputes_the_target_check_on_payloads(tmp_path: Path) -> None:
     """B1 : une capture dont aucun appel ne porte la cible est refusée, même verdict ``refused``."""
     _, path, _ = _probe(tmp_path, "cursor", "refused")
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     data["payloads"]["pre_tool_use"][0]["args"] = {"command": "ls"}
-    path.write_text(json.dumps(data))
+    path.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(cp.PromotionRefusedError, match="commande demandée"):
         cp.promote(path, _fixtures(tmp_path))
 
@@ -624,7 +624,7 @@ def test_promote_needs_replace_to_supersede_another_version(tmp_path: Path) -> N
     with pytest.raises(cp.PromotionRefusedError, match="--replace"):
         cp.promote(path, root)
     result = cp.promote(path, root, replace=True)
-    assert json.loads(result.manifest.read_text())["capabilities"]["pretooluse_deny"]["fixtures"] == [result.relpath]
+    assert json.loads(result.manifest.read_text(encoding="utf-8"))["capabilities"]["pretooluse_deny"]["fixtures"] == [result.relpath]
 
 
 # ── CLI ──────────────────────────────────────────────────────────────────────

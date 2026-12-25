@@ -34,6 +34,12 @@ EXIG_1 = "# Exigences\n\n- REQ-001 [Must] : dicter\n"
 EXIG_2 = "# Exigences\n\n- REQ-001 [Must] : dicter\n- REQ-002 [Should] : repli\n"
 
 
+def _drop_object(root: Path, blob: str) -> None:
+    path = root / ".git" / "objects" / blob[:2] / blob[2:]
+    path.chmod(0o644)  # git écrit ses objets en lecture seule : Windows refuse alors de les supprimer
+    path.unlink()
+
+
 def git(root: Path, *args: str) -> str:
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update({
@@ -255,7 +261,7 @@ def test_compare_budget_exhausted_is_reported(repo: Repo, monkeypatch: pytest.Mo
 def test_compare_unreadable_object_is_noted(repo: Repo) -> None:
     rel = repo.rel(repo.brief)
     blob = git(repo.root, "rev-parse", f"{repo.shas[0]}:{rel}")
-    (repo.root / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+    _drop_object(repo.root, blob)
     out = repo.compare(repo.shas[0], repo.shas[1])
     brief = next(p for p in out["phases"] if p["id"] == "brief")
     assert brief["rows"] == [] and "indisponible" in brief["note"] and out["truncated"] is True
@@ -432,7 +438,7 @@ def test_restore_refuses_an_oversized_or_unreadable_version(repo: Repo, monkeypa
     monkeypatch.setattr(rg, "_confirm_human_turn", lambda *_: True)
     rel = repo.rel(repo.brief)
     blob = git(repo.root, "rev-parse", f"{repo.shas[0]}:{rel}")
-    (repo.root / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+    _drop_object(repo.root, blob)
     code, out = repo.restore(phase="brief", expected=fp, version=repo.shas[0])
     assert code == 400 and "indisponible" in out["error"]
     assert repo.fp(repo.brief) == fp
