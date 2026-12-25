@@ -46,7 +46,7 @@ Copilot, parce que c'est la même décision.
 | `grimoire host sync --host all` | Génère les surfaces (ajouter `--dry-run` pour voir sans écrire) |
 | `grimoire host status` | Écart entre ce que le projet déclare et ce que l'hôte exécute |
 | `grimoire host matrix` | Matrice règle × hôte calculée depuis ce que chaque émetteur écrit ; sort en 1 si une règle n'est ni appliquée ni déclarée dégradée |
-| `grimoire host probe` | Vérifie sur le disque que les fichiers et hooks émis sont présents et à jour, sans rien écrire ; sort en 1 si un fichier manque, est périmé ou édité à la main (hors fichier déclaré `hosts.preserve`, rendu `user-owned`), ou si les hooks sont coupés par `disableAllHooks` |
+| `grimoire host probe` | Vérifie sur le disque que les fichiers et hooks émis sont présents et à jour, sans rien écrire ; sort en 1 si un fichier manque, est périmé ou édité à la main (hors fichier à vous, rendu `user-owned`), ou si les hooks sont coupés par `disableAllHooks` |
 | `grimoire host probe --capabilities [--run]` | Détecte les hôtes installés (binaire, version) ; avec `--run`, lance une session minimale par hôte avec un hook témoin qui refuse, et écrit la capture dans `_grimoire-output/host-probes/` (voir [Sonder les capacités](#sonder-les-capacites-dun-hote-a-lexecution)) |
 | `grimoire host probe --promote <capture>` | Verse une capture vérifiée sous `tests/fixtures/hosts/` (geste humain, clone du kit) |
 | `grimoire host run <slug>` | Corps d'une commande, pour un hôte sans commandes natives |
@@ -837,6 +837,12 @@ Le contexte déclaré (`context:` dans la fiche) n'est plus un ordre de lecture 
 la définition le présente « à consulter au besoin », avec la taille de chaque
 document, pour que le sous-agent juge ce qui sert à sa tâche.
 
+### Sous-agents en parallèle : `agents.delegation`
+
+Dans `project-context.yaml`, sous le bloc `agents:` existant, ajoute `delegation: demander` (défaut :
+proposer et attendre le oui), `auto` (lancer sans demander) ou `jamais`. Plusieurs agents coûtent plusieurs contextes.
+Après un changement, relance `grimoire host sync`.
+
 ### Un fichier hôte qui est à vous : `hosts.preserve`
 
 Le kit n'écrase jamais un fichier de chemin géré qu'il n'a pas écrit (un
@@ -844,6 +850,11 @@ Le kit n'écrase jamais un fichier de chemin géré qu'il n'a pas écrit (un
 ou virgule finale) ni un fichier du kit que vous avez modifié. Un tel fichier n'est
 pas synchronisé : `grimoire up` (étape `host_sync`), `grimoire doctor` et
 `grimoire upgrade-flow apply` échouent, à chaque passage, et nomment les deux issues.
+
+Exception : un `CLAUDE.md`, un `GEMINI.md` ou un `AGENTS.md` que vous aviez avant
+le kit. Il reste tel quel, sans rien déclarer, et ces commandes réussissent ;
+`grimoire up` et `grimoire host sync` le nomment. `grimoire host sync --force` y
+ajoute le bloc du kit, à la fin, sans toucher à votre texte.
 
 - **Garder le fichier** (non destructif, durable) : le déclarer dans
   `project-context.yaml`.
@@ -931,7 +942,9 @@ fichiers d'instructions que l'hôte charge sans qu'on le lui demande —
 tout `.md`/`.mdc` sous `.claude/`, `.cursor/`, `.codex/`, `.gemini/`,
 `.windsurf/` (400 fichiers et 256 Ko par fichier au plus) — et les classe par
 provenance : `kit-owned` (digest au catalogue des fichiers livrés,
-`registry/kit-file-hashes.json`, embarqué dans la wheel), `project-owned`
+`registry/kit-file-hashes.json`, embarqué dans la wheel), `stamped`
+(hors catalogue mais empreinte intacte : rendu pour ce projet, non vérifiable
+puisque l'empreinte se recalcule), `project-owned`
 (suivi par git et propre, donc relu par un humain à un commit),
 `unrecognised` (non suivi, modifié depuis le dernier commit, ou dépôt sans
 git). Seul ce dernier cas passe par des motifs déterministes — annulation

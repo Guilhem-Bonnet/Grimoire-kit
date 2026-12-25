@@ -244,6 +244,7 @@ class TestToolVersionMemo:
             os.utime(path, (old, old))
         return binary
 
+    @pytest.mark.skipif(os.name != "posix", reason="le faux binaire est un script sh")
     def test_un_seul_lancement_tant_que_rien_ne_bouge(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         self._venv(tmp_path, "3.1.0")
         runs: list[Path] = []
@@ -255,6 +256,7 @@ class TestToolVersionMemo:
         assert versions == ["3.1.0"] * 3
         assert len(runs) == 1
 
+    @pytest.mark.skipif(os.name != "posix", reason="le faux binaire est un script sh")
     def test_une_mise_a_jour_du_binaire_est_vue(self, tmp_path: Path) -> None:
         self._venv(tmp_path, "3.1.0")
         assert project_health.project_tool_version(tmp_path)["version"] == "3.1.0"

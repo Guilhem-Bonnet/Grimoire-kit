@@ -59,6 +59,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     ):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("HOME", str(tmp_path / "home-dir"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home-dir"))  # Path.home() sous Windows
     root = tmp_path / "projet"
     root.mkdir()
     _governed(root)

@@ -41,7 +41,14 @@ from grimoire.cli.doctor_hooks import (
     check_hook_path,
 )
 from grimoire.cli.doctor_instructions import check_instruction_files
-from grimoire.cli.doctor_mcp import check_mcp_processes, check_mcp_skills, check_mcp_spec_http, check_project_sources
+from grimoire.cli.doctor_mcp import (
+    check_grimoire_boot,
+    check_mcp_processes,
+    check_mcp_skills,
+    check_mcp_spec_http,
+    check_project_sources,
+    launcher_name,
+)
 from grimoire.cli.env_checks import EnvCheck
 from grimoire.cli.up_report import render_report
 from grimoire.core import layout
@@ -367,15 +374,6 @@ def _looks_like_path(value: str) -> bool:
 _PACKAGE_LAUNCHERS = frozenset({"npx", "bunx", "uvx", "pipx", "docker", "podman"})
 
 
-def _launcher_name(command: str) -> str:
-    """Base executable name for *command*, lowercased and without extension."""
-    name = Path(command).name.lower()
-    for suffix in (".exe", ".cmd", ".bat"):
-        if name.endswith(suffix):
-            return name[: -len(suffix)]
-    return name
-
-
 def _resolve_ref(target: Path, value: str) -> bool:
     """True when *value* resolves to an existing file/dir (absolute or project-relative)."""
     p = Path(value).expanduser()
@@ -431,7 +429,7 @@ def check_mcp_json(target: Path) -> list[EnvCheck]:
             continue
         broken: list[str] = []
         command = str(spec.get("command", "")).strip()
-        launcher = _launcher_name(command) if command else ""
+        launcher = launcher_name(command) if command else ""
         is_package_launcher = launcher in _PACKAGE_LAUNCHERS
         if command:
             # Ce que voit l'hôte qui lance le serveur : PATH sans le venv actif (#760).
@@ -510,7 +508,7 @@ def run_env_checks(target: Path) -> list[EnvCheck]:
         *[chk for chk in optional_memory if chk is not None],
         check_ollama(),
         check_embedding_model(target),
-        *check_mcp_json(target),
+        *check_grimoire_boot(target, check_mcp_json(target)),
         check_mcp_processes(),
         check_mcp_skills(target),
         *check_project_sources(target),
@@ -1388,6 +1386,8 @@ def run_up_pipeline(
 
     # 5. Short doctor summary.
     checks = _step_doctor_summary(state, target, dry_run=dry_run, blocked=blocked)
+    if not (dry_run or state.failed):
+        (target / layout.INSTALLING).unlink(missing_ok=True)  # complète, si elle s'était arrêtée en route
     return state, checks, project_name
 
 

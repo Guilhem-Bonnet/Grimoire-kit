@@ -118,7 +118,7 @@ def i4_url(i4_project: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterat
 def _open(browser: Browser, url: str, width: int, height: int, scheme: str = "light") -> tuple[BrowserContext, Page]:
     context = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce", color_scheme=scheme)  # type: ignore[arg-type]
     page = context.new_page()
-    page.goto(f"{url}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     page.evaluate("(id) => window.GrimoireWorkspace.goto(id)", "travail")
     page.wait_for_function("() => window.GrimoireWorkspace.module === 'executer'")

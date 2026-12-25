@@ -69,6 +69,7 @@ def _hermetique(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Non
     vide.mkdir()
     monkeypatch.setenv("PATH", str(vide))
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))  # Path.home() sous Windows
     for nom in ("GEMINI_API_KEY", "GOOGLE_GEMINI_API_KEY", "GOOGLE_API_KEY"):
         monkeypatch.delenv(nom, raising=False)  # l'environnement n'est JAMAIS lu : seul le magasin du kit porte la clé
     monkeypatch.setattr("shutil.which", lambda _n, *a, **k: None)

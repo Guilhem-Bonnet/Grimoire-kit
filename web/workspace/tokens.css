@@ -88,6 +88,15 @@
   --mascotte-night-2: #0a0c2c;
   --mascotte-night-3: #05061a;
 
+  /* La goutte d'encre de la page « Assistant » : son corps, ses yeux, ses joues, et la lueur derrière elle. */
+  --m-body: #6f88ff;
+  --m-eye: #fffdf8;
+  --m-pupil: #111a5e;
+  --m-cheek: #ff9c88;
+  --m-spark: #ffc857;
+  --m-shadow: rgba(0, 0, 0, 0.45);
+  --m-glow: rgba(142, 162, 255, 0.13);
+
   /* ── Encre ────────────────────────────────────────────────────────────── */
   /* --ink2 reste la couleur des chips (fond --e2) et des infobulles
      épinglables (fond --e3) : la seconde passe remonte les deux, donc
@@ -217,6 +226,8 @@
   /* ── Typographie ──────────────────────────────────────────────────────── */
   --font: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "Geist Mono", ui-monospace, "SF Mono", "Cascadia Mono", monospace;
+  /* La voix de l'assistant : ce qu'il dit se distingue de ce que l'interface écrit. */
+  --voice: "Iowan Old Style", "Palatino Linotype", Palatino, "Source Serif 4", Charter, "Noto Serif", Georgia, serif;
   /* Plancher : 13 px en sombre, 12 px en clair (redéfini plus bas). */
   --t-min: 13px;
   --t-s: 13px;
@@ -300,6 +311,13 @@
     --line: #e3e6eb;
     --scrim: rgba(23, 25, 28, 0.4);
     --scrim-soft: rgba(20, 24, 32, 0.24);
+    --m-body: #3a55d9;
+    --m-eye: #fffdf8;
+    --m-pupil: #111a5e;
+    --m-cheek: #ff9c88;
+    --m-spark: #f2a516;
+    --m-shadow: rgba(20, 24, 60, 0.16);
+    --m-glow: rgba(52, 81, 209, 0.1);
     --ink: #14171d;
     --ink2: #4a515c;
     --ink3: #606874;
@@ -366,6 +384,13 @@
   --line: #e3e6eb;
   --scrim: rgba(23, 25, 28, 0.4);
   --scrim-soft: rgba(20, 24, 32, 0.24);
+  --m-body: #3a55d9;
+  --m-eye: #fffdf8;
+  --m-pupil: #111a5e;
+  --m-cheek: #ff9c88;
+  --m-spark: #f2a516;
+  --m-shadow: rgba(20, 24, 60, 0.16);
+  --m-glow: rgba(52, 81, 209, 0.1);
   --ink: #14171d;
   --ink2: #4a515c;
   --ink3: #606874;

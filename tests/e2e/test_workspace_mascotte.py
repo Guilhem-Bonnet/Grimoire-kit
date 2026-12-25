@@ -167,7 +167,7 @@ def _open(
         route.fulfill(status=200, headers={"Content-Type": "text/event-stream"}, body=body)
 
     page.route("**/api/workspace/chat/stream*", serve_stream)
-    page.goto(f"{url}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=READY_MS)
     page.evaluate("() => window.GrimoireWorkspace.setAtelier(true)")
     page.wait_for_function("() => document.documentElement.dataset.atelier === 'on'")

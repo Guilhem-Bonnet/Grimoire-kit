@@ -15,16 +15,15 @@ mais la première heure n'en demande que cinq :
 
 | Commande | À quoi elle sert |
 |----------|------------------|
-| `grimoire init` | Créer ou enrôler un projet — détection de stack, agents déployés |
-| `grimoire up` | Tout enchaîner en une commande — init, identité, standard, doctor |
-| `grimoire doctor` | Diagnostiquer la santé du projet — config, structure, agents |
-| `grimoire flow run` | Lancer et suivre un flow gouverné — le reçu de preuve d'une tâche |
-| `grimoire cockpit` | Ouvrir le tableau de bord — projets, activité, mises à jour |
+| `grimoire start` | Installer Grimoire dans le dossier s'il n'y est pas, et l'ouvrir |
+| `grimoire task` | Ajouter une tâche, la suivre, la terminer |
+| `grimoire doctor` | Vérifier que tout marche, et dire quoi réparer |
+| `grimoire update` | Mettre à jour Grimoire |
+| `grimoire cockpit` | Ouvrir ou arrêter le tableau de bord |
 
 `grimoire --help` les affiche par défaut ; `grimoire --help --all` (ou
-`grimoire COMMAND --help`) donne accès à tout le reste — mémoire, standard,
-dispatch, hôtes, propositions, blueprints, tâches, outils… — sans qu'aucune
-commande ne soit renommée ni retirée. Référence complète :
+`grimoire COMMAND --help`) donne accès à tout le reste : mémoire, contrôle des
+preuves, assistants, outils… Référence complète :
 [`docs/reference/cli/`](../reference/cli/index.md).
 
 ## Prérequis
@@ -43,12 +42,11 @@ pipx install grimoire-kit
 python3 -m venv .venv && source .venv/bin/activate
 pip install grimoire-kit
 
-# Avec le support MCP (Model Context Protocol)
-pip install grimoire-kit[mcp]
-
-# Toutes les extensions (MCP + Qdrant + Ollama)
+# Toutes les extensions (le serveur MCP est déjà dans l'installation simple)
 pip install grimoire-kit[all]
 ```
+
+Sur Mac Intel, le serveur MCP n'est pas compris : ajoute-le avec `pip install "grimoire-kit[mcp]"` (il faut Rust et OpenSSL sur la machine). Sur Windows, prends un Python 64 bits : en 32 bits, l'installation demande ces mêmes outils.
 
 > **Note** : Sur Ubuntu/Debian, `pip install` en dehors d'un venv est bloqué (PEP 668).
 > Utilisez `pipx` ou un venv.
@@ -61,7 +59,19 @@ grimoire --version
 
 ## Créer un projet
 
-### En une commande (recommandé)
+### Le plus simple
+
+Dans le dossier de votre projet :
+
+```bash
+grimoire start
+```
+
+La commande installe Grimoire s'il n'y est pas (après une question) et ouvre le
+tableau de bord sur le projet. Les sections suivantes servent à régler
+l'installation.
+
+### Avec ses réglages
 
 `grimoire up` enchaîne tout le parcours : init (mode express), propagation de
 l'identité, standard agentique gouverné, puis diagnostic de santé. La commande
@@ -331,7 +341,7 @@ for agent in project.status().agents:
 
 ## Serveur MCP
 
-Si vous avez installé `grimoire-kit[mcp]` :
+Il est livré avec l'installation simple :
 
 ```bash
 grimoire-mcp

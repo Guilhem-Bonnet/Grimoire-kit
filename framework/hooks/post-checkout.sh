@@ -34,7 +34,7 @@ CURRENT_BRANCH="$(git symbolic-ref --short HEAD 2>/dev/null || echo "detached")"
 
 # Détecter si c'est une session-branch Grimoire (format: grimoire/<date>/<name>)
 IS_Grimoire_BRANCH=false
-if echo "$CURRENT_BRANCH" | grep -qE '^grimoire/[0-9]{8}/'; then
+if grep -qE '^grimoire/[0-9]{8}/' <<<"$CURRENT_BRANCH"; then
     IS_Grimoire_BRANCH=true
 fi
 
@@ -88,7 +88,7 @@ fi
 SHARED_CTX="$GIT_ROOT/_grimoire/_memory/shared-context.md"
 if [[ -f "$SHARED_CTX" ]]; then
     # Vérifier si shared-context a des modifications non-commises sur cette branche
-    if git diff --name-only 2>/dev/null | grep -q "_grimoire/_memory/shared-context.md"; then
+    if grep -q "_grimoire/_memory/shared-context.md" <<<"$(git diff --name-only 2>/dev/null)"; then
         echo "   ⚠️  shared-context.md a des modifications locales non-stagées"
     fi
 else

@@ -341,7 +341,7 @@ def _agent_file(agent: AgentSpec, surface: ProjectSurface) -> EmittedFile:
 4. {GROUNDING_RULE}
 """
     instructions = (
-        f"{instructions}\n{_dispatch_policy_section()}"
+        f"{instructions}\n{_dispatch_policy_section(surface.delegation)}"
         if agent.entry_point
         else f"{instructions}5. {UNCERTAINTIES_BLOCK_RULE}\n"
     )

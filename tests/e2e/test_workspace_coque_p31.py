@@ -1,4 +1,4 @@
-"""La coque à cinq espaces, sa portée unique et ses liens profonds (P31).
+"""La coque à six espaces, sa portée unique et ses liens profonds (P31).
 
 Le cockpit sert un projet au nom accentué, « Référence agentique », dont le
 registre tire le slug mutilé ``r-f-rence-agentique`` (le cas réel de la revue
@@ -9,7 +9,7 @@ entrée morte (dossier disparu) reste en lecture seule.
 
 Ce que chaque test prouve :
 
-- cinq espaces, dans l'ordre, le 4e nommé par ``glossary.js`` ;
+- six espaces, dans l'ordre, le 4e nommé par ``glossary.js`` ;
 - un lien profond (portée, espace, élément) rouvre le même écran sur la même
   sélection, et l'URL suit la navigation ;
 - la lecture seule ne s'annonce que pour une cible irrésoluble, avec le geste
@@ -184,12 +184,13 @@ def _query(page: Page) -> dict[str, list[str]]:
     return parse_qs(urlparse(page.url).query)
 
 
-# ── Cinq espaces, le 4e nommé à un seul endroit ────────────────────────────
+# ── Six espaces, la mémoire nommée à un seul endroit ────────────────────────────
 
 
-def test_cinq_espaces_dans_l_ordre_et_le_4e_nomme_par_glossary_js(page: Page, served_coque: dict[str, str]) -> None:
+def test_six_espaces_dans_l_ordre_et_la_memoire_nommee_par_glossary_js(page: Page, served_coque: dict[str, str]) -> None:
     _open(page, served_coque)
     assert page.evaluate("() => window.GrimoireWorkspace.spaces") == [
+        "assistant",
         "a-traiter",
         "travail",
         "flotte",
@@ -198,9 +199,9 @@ def test_cinq_espaces_dans_l_ordre_et_le_4e_nomme_par_glossary_js(page: Page, se
     ]
     fourth = page.evaluate("async () => (await import('./glossary.js')).FOURTH_SPACE.label")
     labels = page.locator("#spaces [role='tab']").all_inner_texts()
-    assert [label.strip() for label in labels] == ["À traiter", "Travail", "Flotte", fourth, "Configuration"]
-    # « À traiter » est l'accueil.
-    assert page.evaluate("() => window.GrimoireWorkspace.space") == "a-traiter"
+    assert [label.strip() for label in labels] == ["Assistant", "À traiter", "Travail", "Flotte", fourth, "Configuration"]
+    # « Assistant » est l'accueil.
+    assert page.evaluate("() => window.GrimoireWorkspace.space") == "assistant"
 
 
 # ── Lien profond : portée, espace, élément ─────────────────────────────────

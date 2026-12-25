@@ -31,6 +31,7 @@ from grimoire.core.stack_skills import detected_stack_skill_slugs
 from grimoire.core.standard_generation import GITIGNORE_MARKER, GITIGNORE_SECTION
 from grimoire.data import framework_path
 from grimoire.hosts.detection import detect_enabled_hosts
+from grimoire.hosts.emitters.base import seed_stamp
 from grimoire.memory import profiles as memory_profiles
 from grimoire.tools.untrusted import UNTRUSTED_OUTPUT_ENTRYPOINTS
 from grimoire.workflows import registry as workflow_registry
@@ -947,12 +948,9 @@ class ProjectScaffolder:
         planned = False
         for agent_name in self._resolved.stack_agents:
             md = stack_agents_dir / f"{agent_name}.md"
-            if md.is_file():
-                p.copies.append(FileCopy(
-                    src=md,
-                    dst=agents_dst / md.name,
-                    label=f"stack/{agent_name}",
-                ))
+            dst = agents_dst / md.name
+            if md.is_file() and all(fc.dst != dst for fc in p.copies):  # l'archétype `stack` installé le livre déjà
+                p.copies.append(FileCopy(src=md, dst=dst, label=f"stack/{agent_name}"))
                 planned = True
         # Only the skills this project's own detection warrants (issue #616,
         # see `_detected_stack_skill_slugs`) — not the whole directory: the
@@ -1328,7 +1326,7 @@ class ProjectScaffolder:
             content = content.replace("{{language}}", v["language"])
             p.templates.append(TemplateRender(
                 dst=dst,
-                content=content,
+                content=seed_stamp(content),
                 label=f".github/instructions/{instr_file.name}",
             ))
 
@@ -1356,7 +1354,7 @@ class ProjectScaffolder:
         # here; that is the price of the file being the project's.
         p.templates.append(TemplateRender(
             dst=copilot_file,
-            content=Template(_COPILOT_INSTRUCTIONS_TPL).safe_substitute(v),
+            content=seed_stamp(Template(_COPILOT_INSTRUCTIONS_TPL).safe_substitute(v)),
             label=".github/copilot-instructions.md",
             tier=TIER_SEED,
         ))

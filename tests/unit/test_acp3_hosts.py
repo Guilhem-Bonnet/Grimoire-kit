@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import stat
 import sys
 import time
@@ -92,6 +93,8 @@ def test_the_chat_reads_the_projects_chosen_host(project: Path, monkeypatch: pyt
     assert workspace_chat.agent_command(project) == ("gemini", "--acp")
     acp_hosts.set_chosen_alias(project, "claude")
     assert workspace_chat.agent_command(project) == ("claude-agent-acp",)
+    _installed(monkeypatch, "claude", "claude-agent-acp")  # Claude Code lui-même passe avant son adaptateur
+    assert workspace_chat.agent_command(project) == ("claude",)
 
 
 def test_without_a_setting_the_detected_host_is_the_default(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -194,6 +197,7 @@ def test_doctor_marks_a_preview_host(fake_path: Path, tmp_path: Path) -> None:
     assert "preview" in check.detail
 
 
+@pytest.mark.skipif(os.name != "posix", reason="le faux binaire est un script à shebang")
 def test_doctor_neither_probes_nor_warns_for_a_host_the_project_does_not_use(
     fake_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

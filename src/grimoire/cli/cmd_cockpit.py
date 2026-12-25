@@ -1364,14 +1364,15 @@ def start(
     cmd = [sys.executable, "-m", "grimoire", "cockpit", "serve", "--port", str(port), "--no-open", "--no-refresh"]
     pid = _spawn_detached(cmd)
     url = f"http://127.0.0.1:{port}/workspace/index.html"
-    for _ in range(24):
+    write_state({"pid": pid, "port": port, "url": url})  # avant d'attendre : un Ctrl+C ne laisse pas un cockpit inconnu de `stop`
+    for _ in range(80):  # 20 s : le premier lancement d'une machine lente compile tout
         if _port_alive(port):
             break
         time.sleep(0.25)
     else:
-        alt = _suggest_free_port(port) if _port_alive(port) else None
-        hint = f" — essaie [b]--port {alt}[/b]" if alt else ""
-        console.print(f"[red]✗[/red] Le cockpit n'a pas démarré à temps (port {port} déjà utilisé{hint} ?).")
+        _terminate(pid)
+        _clear_state()
+        console.print(f"[red]✗[/red] Le cockpit n'a pas démarré à temps (port {port} déjà utilisé ?).")
         raise typer.Exit(1)
 
     # Adoption du projet courant une fois le démon vivant seulement : elle écrit
@@ -1380,7 +1381,6 @@ def start(
     cwd_notice = _select_cwd_project()
     if cwd_notice:
         console.print(cwd_notice)
-    write_state({"pid": pid, "port": port, "url": url})
     console.print(f"[bold green]Cockpit démarré[/bold green] → [link]{url}[/link]")
     console.print("[dim]Arrêt : [b]grimoire cockpit stop[/b] · état : [b]grimoire cockpit status[/b][/dim]")
     if open_browser:

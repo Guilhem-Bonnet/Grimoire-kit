@@ -14,7 +14,7 @@ from collections.abc import Iterator
 import pytest
 from playwright.sync_api import Browser, Page
 
-SPACES = ["a-traiter", "travail", "flotte", "savoir", "configuration"]
+SPACES = ["assistant", "a-traiter", "travail", "flotte", "savoir", "configuration"]
 PHONE = {"width": 390, "height": 844}
 DESKTOP = {"width": 1440, "height": 900}
 HIT = 44
@@ -68,7 +68,7 @@ _HEIGHTS_JS = """
 def _open(browser: Browser, served: str, viewport: dict[str, int], **kw: object) -> tuple[Page, object]:
     context = browser.new_context(viewport=viewport, reduced_motion="reduce", **kw)  # type: ignore[arg-type]
     page = context.new_page()
-    page.goto(f"{served}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{served}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     return page, context
 

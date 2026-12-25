@@ -84,7 +84,7 @@ entries:
   - id: dock
     nom: Dock
     définition: >-
-      La bande basse commune aux cinq espaces : Console, Traces, Timeline,
+      La bande basse commune à tous les espaces : Console, Traces, Timeline,
       Problèmes.
     raccourci: "5"
     termes: [console, trace, timeline, probleme]

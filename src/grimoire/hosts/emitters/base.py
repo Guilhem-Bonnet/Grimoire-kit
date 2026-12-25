@@ -20,6 +20,7 @@ writes are all-or-nothing: a failure part-way restores the tree.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import re
@@ -198,7 +199,7 @@ class EmitResult:
     #: depuis son émission), ``foreign`` (jamais écrit par le kit) ou ``unreadable``.
     conflicts: dict[str, str] = field(default_factory=dict)
     removed: list[str] = field(default_factory=list)
-    #: Fichiers que le projet a déclarés siens (``hosts.preserve``) : jamais écrits, jamais en conflit.
+    #: Fichiers à la personne (``hosts.preserve``, ou :func:`written_before_the_kit`) : jamais écrits, jamais en conflit.
     preserved: list[str] = field(default_factory=list)
     degradations: list[Degradation] = field(default_factory=list)
     dry_run: bool = False
@@ -233,6 +234,33 @@ class EmitResult:
 #: première synchronisation le migre sans conflit.
 _STAMP = re.compile(re.escape(MANAGED_MARKER) + r" sha256=([0-9a-f]{16})")
 
+#: Empreinte d'un fichier que le kit écrit dans le projet hors ``host sync`` : sans ``grimoire:managed``,
+#: il n'est jamais traité comme émis, mais ``doctor`` le reconnaît tant que personne n'y a touché.
+_SEED_STAMP = re.compile(r"\n<!-- grimoire:seed sha256=([0-9a-f]{16}) -->\n\Z")
+
+
+def seed_stamp(content: str) -> str:
+    """*content* suivi de son empreinte de graine."""
+    return f"{content}\n<!-- grimoire:seed sha256={_digest(content)} -->\n"
+
+
+def restamp_seed(before: str, after: str) -> str:
+    """*after* avec une empreinte refaite si *before* en portait une intacte ; un fichier retouché reste tel quel."""
+    if not (_SEED_STAMP.search(before) and written_by_kit(before)):
+        return after
+    return seed_stamp(_SEED_STAMP.sub("", after))
+
+
+def written_by_kit(text: str) -> bool:
+    """*text* porte une empreinte du kit qui correspond toujours à son contenu."""
+    if seed := _SEED_STAMP.search(text):
+        return _digest(text[: seed.start()]) == seed.group(1)
+    if block := _BLOCK.fullmatch(text):
+        return _block_body_digest(block.group(2)) == block.group(1)
+    found = _STAMP.search(text)
+    return found is not None and _digest(_unstamped(text)) == found.group(1)
+
+
 #: Bloc géré d'un fichier que l'utilisateur partage avec le kit (``AGENTS.md``,
 #: ``GEMINI.md``) : tout ce qui est hors des bornes lui appartient.
 BLOCK_BEGIN = "<!-- grimoire:begin sha256={digest} -->"
@@ -245,6 +273,19 @@ _BLOCK = re.compile(
 #: Toute ligne qui ouvre un bloc, qu'il soit bien formé ou non : un ``BEGIN`` sans ``END`` exact est un bloc abîmé.
 _BEGIN_LINE = re.compile(r"^<!-- grimoire:begin\b", re.MULTILINE)
 
+#: Le pointeur que les versions 3.9 à 3.33 écrivaient en entier, sans marqueur. Celui de ``CLAUDE.md`` est décrit
+#: par son émetteur (``legacy_pattern``).
+_OLD_POINTER = "Ce projet utilise **Grimoire Kit**"
+_CANONICAL = "[`.github/copilot-instructions.md`](.github/copilot-instructions.md)."
+_OLD_POINTERS = {
+    "AGENTS.md": "# .+ — Agent instructions\n\n" + re.escape(
+        f"{_OLD_POINTER}. Source de vérité des instructions agent : {_CANONICAL}\n\n"
+        "Tout assistant (Codex, Claude, Gemini, Copilot, Cursor) suit ce fichier : agents, workflows, mémoire "
+        "et standard agentique gouverné y sont décrits."
+    ),
+    "GEMINI.md": "# .+ — Gemini CLI\n\n" + re.escape(f"{_OLD_POINTER}. Instructions agent canoniques : {_CANONICAL}"),
+}
+
 #: Causes d'un conflit, telles que ``host status`` les expose.
 CONFLICT_EDITED = "edited"  # fichier du kit modifié depuis son émission
 CONFLICT_FOREIGN = "foreign"  # fichier que le kit n'a jamais écrit
@@ -253,6 +294,11 @@ CONFLICT_UNREADABLE = "unreadable"  # illisible ou JSON inexploitable : préserv
 
 def _digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _lf(text: str) -> str:
+    """*text* en fins de ligne LF, comme le lit ``Path.read_text``."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _unstamped(text: str) -> str:
@@ -318,8 +364,9 @@ def _is_legacy_whole_file(text: str) -> bool:
     return MANAGED_MARKER in first
 
 
-def _file_ownership(text: str, emitted: EmittedFile) -> str | None:
-    """``None`` quand le kit peut réécrire le fichier, sinon la cause du conflit."""
+def _file_ownership(raw: str, emitted: EmittedFile) -> str | None:
+    """``None`` quand le kit peut réécrire le fichier, sinon la cause du conflit ; *raw* garde ses fins de ligne."""
+    text = _lf(raw)
     head = text[:4096]
     if emitted.managed:
         if MANAGED_MARKER not in head:
@@ -327,7 +374,8 @@ def _file_ownership(text: str, emitted: EmittedFile) -> str | None:
         found = _STAMP.search(text)
         if found is None:
             return None  # version précédente : reconnu par le marqueur seul
-        return None if _digest(_unstamped(text)) == found.group(1) else CONFLICT_EDITED
+        # Tel quel aussi : le kit a signé des fichiers en CRLF quand ses sources l'étaient (checkout Windows).
+        return None if found.group(1) in (_digest(_unstamped(text)), _digest(_unstamped(raw))) else CONFLICT_EDITED
     if not emitted.owned_if_contains or any(marker in head for marker in emitted.owned_if_contains):
         return None
     return CONFLICT_FOREIGN
@@ -345,6 +393,32 @@ def _block_ownership(text: str, emitted: EmittedFile) -> str | None:
     return CONFLICT_FOREIGN
 
 
+def _is_blank(path: Path, text: str) -> bool:
+    """Un fichier vide n'a rien à préserver ; à travers un lien, il peut servir à autre chose que ce projet."""
+    return not text.strip() and not path.is_symlink()
+
+
+def written_before_the_kit(plan: EmitPlan, root: Path) -> frozenset[str]:
+    """Fichiers d'instructions partagés (``CLAUDE.md``, ``GEMINI.md``, ``AGENTS.md``) que la personne avait déjà.
+
+    Ils sont à elle comme s'ils figuraient dans ``hosts.preserve`` : le kit n'y écrit rien et les nomme, sans
+    échouer. Seul ``force`` y ajoute son bloc. Un marqueur ou une phrase du kit dans le texte dit l'inverse :
+    c'est un ancien fichier du kit complété à la main, donc un conflit à trancher.
+    """
+    theirs: set[str] = set()
+    for emitted in plan.files:
+        if not emitted.block:
+            continue
+        with contextlib.suppress(OSError, ValueError):
+            path = root / emitted.relpath
+            text = _read(_target(path), {}, raw=True)
+            if text is None or _is_blank(path, text) or MANAGED_MARKER in text or _OLD_POINTER in text:
+                continue
+            if _block_ownership(text, emitted) == CONFLICT_FOREIGN:
+                theirs.add(emitted.relpath.as_posix())
+    return frozenset(theirs)
+
+
 def _is_legacy_seed(text: str, emitted: EmittedFile) -> bool:
     """Le fichier est-il *exactement* un rendu qu'une version antérieure du kit a écrit en entier ?
 
@@ -353,16 +427,17 @@ def _is_legacy_seed(text: str, emitted: EmittedFile) -> bool:
     correspond plus et reste à lui. C'est ce qui distingue une migration d'un
     écrasement.
     """
-    if not emitted.legacy_pattern:
+    pattern = emitted.legacy_pattern or _OLD_POINTERS.get(emitted.relpath.as_posix(), "")
+    if not pattern:
         return False
-    normalized = text.replace("\r\n", "\n").rstrip("\n")
-    return re.fullmatch(emitted.legacy_pattern, normalized) is not None
+    normalized = text.replace("\r\n", "\n").removeprefix("\ufeff").rstrip("\n")
+    return re.fullmatch(pattern, normalized) is not None
 
 
 def _kit_owns(path: Path, emitted: EmittedFile) -> bool:
     """Le kit a-t-il écrit, sans que personne y touche, le fichier déjà en place ?"""
     try:
-        text = path.read_text(encoding="utf-8")
+        text = _read(path, {}, raw=True) or ""
     except (OSError, ValueError):
         return False
     if not emitted.block:
@@ -438,15 +513,17 @@ def _decide_files(
             result.preserved.append(label)
             continue
         try:
-            current = _read(dest, overlay, raw=emitted.block)
+            current = _read(dest, overlay, raw=True)
         except (OSError, ValueError):
             result.skip(label, CONFLICT_UNREADABLE)
             continue
         if emitted.block:
+            if current is not None and _is_blank(root / emitted.relpath, current):
+                current = None
             new, verdict = _decide_block(current, emitted, force)
         else:
             new, verdict = stamp(emitted.content), "written"
-            if current == new:
+            if current is not None and _lf(current) == new:
                 verdict = "unchanged"
             elif current is not None and not force:
                 cause = _file_ownership(current, emitted)
@@ -654,7 +731,7 @@ def apply_plans(
     results: list[EmitResult] = []
     for plan in plans:
         result = EmitResult(host_id=plan.host_id, degradations=list(plan.degradations), dry_run=dry_run)
-        _decide_files(plan, root, result, overlay, writes, force, kept)
+        _decide_files(plan, root, result, overlay, writes, force, kept if force else kept | written_before_the_kit(plan, root))
         _decide_merges(plan, root, result, overlay, writes, kept)
         _decide_text_merges(plan, root, result, overlay, writes, kept)
         for path in _stale_files(plan, root):
@@ -844,17 +921,25 @@ def map_verbs(verbs: tuple[ToolVerb, ...], table: dict[ToolVerb, tuple[str, ...]
     return tuple(names)
 
 
-def parallel_brainstorm_section(per_angle_clause: str) -> str:
+def parallel_brainstorm_section(per_angle_clause: str, delegation: str) -> str:
     """Sous-section « Quand déléguer en parallèle » (#687), commune aux émetteurs.
 
     Le texte vit ici, une seule fois : Claude Code l'injecte aussi à chaque
     ``SessionStart`` (injecté à chaque session, donc court). *per_angle_clause*
     est la seule partie propre à l'hôte — comment l'angle est calibré —, pour que
-    la variante Copilot ne nomme aucun modèle.
+    la variante Copilot ne nomme aucun modèle. *delegation* est le réglage
+    ``agents.delegation`` du projet : plusieurs agents coûtent plusieurs contextes.
     """
-    return f"""### Quand déléguer en parallèle (brainstorm)
-
-Sans qu'on te le demande, lance 2 à 4 sous-agents indépendants dans UN SEUL message quand la demande :
+    title = "### Quand déléguer en parallèle (brainstorm)\n\n"
+    if delegation == "jamais":
+        return f"{title}Ne lance pas de sous-agents en parallèle, sauf si l'utilisateur le demande.\n"
+    if delegation != "auto":
+        return f"""{title}Question ouverte, choix coûteux à défaire ou recherche à plusieurs axes indépendants : propose
+en une ligne de lancer des sous-agents, avec leur nombre (4 au plus), et attends le oui. Sinon, ne lance rien en parallèle.
+Après le oui : tous dans un seul message, un brief autonome par angle, {per_angle_clause}, bloc
+grimoire-uncertainties exigé ; dans ta synthèse, montre les désaccords.
+"""
+    return f"""{title}Sans qu'on te le demande, lance 2 à 4 sous-agents indépendants dans UN SEUL message quand la demande :
 - est ouverte (« qu'est-ce que tu proposes », « comment aborder », « quelles options ») ;
 - porte un arbitrage d'architecture, ou un choix coûteux à défaire ;
 - couvre plusieurs axes indépendants, ou une recherche sur plusieurs sources.

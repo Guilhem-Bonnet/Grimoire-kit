@@ -7,11 +7,19 @@ serveurs stdio tournent sur le poste.
 
 from __future__ import annotations
 
+import json
+import os
+import platform
+import shlex
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 from grimoire.cli.env_checks import EnvCheck
+from grimoire.cli.updater import extras_install_hint
 from grimoire.core.safe_sources import Exclusion, describe_exclusions, exclusion_lines
 
 
@@ -112,6 +120,116 @@ def check_project_sources(target: Path) -> list[EnvCheck]:
         return []
     detail = f"{header} {', '.join(lines)}"
     return [EnvCheck("project_sources", passed=True, level="warn", detail=detail)]
+
+
+def launcher_name(command: str) -> str:
+    """Base executable name for *command*, lowercased and without extension."""
+    name = Path(command).name.lower()
+    for suffix in (".exe", ".cmd", ".bat"):
+        if name.endswith(suffix):
+            return name[: -len(suffix)]
+    return name
+
+
+#: Secondes laissées au serveur pour répondre à ``--help``. Au-delà, rien n'est prouvé : on avertit.
+BOOT_TIMEOUT = 10.0
+
+
+def check_grimoire_boot(target: Path, checks: list[EnvCheck]) -> list[EnvCheck]:
+    """Démarre le serveur ``grimoire`` déclaré : une commande qui existe peut planter à l'import."""
+    return [_boot(target, c) if c.name == "mcp_grimoire" and c.level == "ok" else c for c in checks]
+
+
+def mcp_sdk_is_bundled() -> bool:
+    """Faux sur Mac Intel et Windows lui-même en 32 bits : le SDK n'y est pas livré d'office (voir ``pyproject.toml``)."""
+    machine = platform.machine()
+    return not (machine == "x86" or (sys.platform == "darwin" and machine == "x86_64"))
+
+
+def _boot(target: Path, check: EnvCheck) -> EnvCheck:
+    from grimoire.hosts.hook_launcher import expand_project_dir, path_without_active_venv
+
+    spec = json.loads((target / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]["grimoire"]
+    command = expand_project_dir(str(spec.get("command", "")).strip(), target)
+    if not command:  # entrée http : déjà jugée sur sa réponse
+        return check
+    path = Path(command).expanduser()
+    found = None if path.name != command else shutil.which(command, path=path_without_active_venv())
+    asked = target / (found or path)
+    server = next((own for own in _installed_servers(target) if asked.exists() and own.samefile(asked)), None)
+    if server is None:
+        args = [expand_project_dir(str(a), target) for a in spec.get("args") or []]
+        return EnvCheck(
+            check.name, passed=True, level="warn",
+            detail=".mcp.json : serveur 'grimoire' trouvé, démarrage non vérifié",
+            remedy=f"si tu fais confiance à ce projet, essaie : {shlex.join([str(asked), *args, '--help'])}",
+        )
+    try:
+        done = subprocess.run(
+            [str(server), "--help"],
+            cwd=target, stdin=subprocess.DEVNULL, capture_output=True,
+            text=True, encoding="utf-8", errors="replace", timeout=BOOT_TIMEOUT, check=False,
+        )
+    except subprocess.TimeoutExpired:
+        detail = f".mcp.json : le serveur 'grimoire' n'a pas répondu en {BOOT_TIMEOUT:g} s, démarrage non vérifié"
+        return EnvCheck(check.name, passed=True, level="warn", detail=detail, remedy=f"essaie à la main : {server} --help")
+    except OSError as exc:
+        cause = str(exc)
+    else:
+        if done.returncode == 0:
+            return EnvCheck(check.name, passed=True, level="ok", detail=f".mcp.json : le serveur 'grimoire' démarre ({server})")
+        lines = done.stderr.strip().splitlines()
+        cause = lines[-1] if lines else f"code de sortie {done.returncode}"
+    if "MCP SDK not installed" in cause and not mcp_sdk_is_bundled():
+        remedy = f"{extras_install_hint(['mcp'])} (il faut Rust et OpenSSL sur cette machine)"
+    else:
+        remedy = _repair(server.resolve())
+    return EnvCheck(
+        check.name, passed=False, level="fail", optional=False,
+        detail=f".mcp.json : le serveur 'grimoire' ne démarre pas : {cause}",
+        remedy=remedy,
+    )
+
+
+def _installed_servers(target: Path) -> list[Path]:
+    """Les serveurs du kit que la personne a installés : à côté du Python qui exécute doctor, et dans son PATH.
+
+    ``.mcp.json`` vient du dépôt : il ne choisit pas ce que doctor lance, il désigne l'un de ceux-là ou rien n'est lancé.
+    """
+    from grimoire.hosts.hook_launcher import MCP_SCRIPT, path_without_active_venv, script_next_to
+
+    beside = script_next_to(sys.executable, MCP_SCRIPT)
+    on_path = shutil.which(MCP_SCRIPT, path=path_without_active_venv())
+    # Un PATH qui passe par le projet ne dit pas que la personne a installé ce fichier. ``samefile`` : un disque peut ignorer la casse.
+    if on_path and any(parent.samefile(target) for parent in Path(on_path).resolve().parents):
+        on_path = None
+    return [Path(own) for own in (beside, on_path) if own]
+
+
+def _repair(script: Path) -> str:
+    """La commande qui réinstalle le kit là où vit *script*, sans perdre ses extras."""
+    if "/uv/tools/" in script.as_posix():
+        return "uv tool upgrade --reinstall grimoire-kit"
+    if "/pipx/venvs/" in script.as_posix():
+        return "pipx reinstall grimoire-kit"
+    python = _python_of(script)
+    try:
+        has_pip = subprocess.run([python, "-P", "-c", "import pip"], capture_output=True, timeout=BOOT_TIMEOUT, check=False).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        has_pip = False
+    quoted = f'"{python}"' if " " in python else python
+    pip = f"{quoted} -m pip install" if has_pip else f"uv pip install --python {quoted}"
+    return f"{pip} --upgrade grimoire-kit"
+
+
+def _python_of(script: Path) -> str:
+    """L'interpréteur écrit en première ligne de *script* ; à défaut (``.exe`` de Windows), celui d'à côté."""
+    with script.open("rb") as handle:
+        first = handle.readline(1000).decode("utf-8", errors="replace").strip()
+    written = first.removeprefix("#!").strip()
+    if first.startswith("#!") and "python" in Path(written).name and Path(written).is_file():
+        return written
+    return str(script.with_name("python.exe" if os.name == "nt" else "python"))
 
 
 def check_mcp_processes() -> EnvCheck:

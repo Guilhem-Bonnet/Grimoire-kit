@@ -416,7 +416,7 @@ EOF
             [[ ! -d "$src_dir" ]] && error "Branche '$branch_name' non trouvée"
             mkdir -p "$dst_dir"
             info "Merge de '${branch_name}' → main..."
-            cp -r "${src_dir}/." "${dst_dir}/"
+            cp -R "${src_dir}/." "${dst_dir}/"
             # Mettre à jour le statut
             [[ -f "${src_dir}/branch.json" ]] && \
                 sed -i 's/"status": "active"/"status": "merged"/' "${src_dir}/branch.json"
@@ -1793,7 +1793,7 @@ cmd_doctor() {
             echo -e "  ${GREEN}✓${NC}  grimoire.mcp.server importable"
         else
             echo -e "  ${YELLOW}⚠${NC}  grimoire.mcp.server non importable"
-            echo -e "       Installez : pip install grimoire-kit[mcp]"
+            echo -e "       Installez : pip install grimoire-kit"
             warnings=$((warnings + 1))
         fi
     fi
@@ -2233,9 +2233,9 @@ cmd_reset() {
             cp "$SCRIPT_DIR/framework/memory/maintenance.py" "$grimoire_dir/_memory/maintenance.py"
             cp "$SCRIPT_DIR/framework/memory/mem0-bridge.py" "$grimoire_dir/_memory/mem0-bridge.py"
             cp "$SCRIPT_DIR/framework/memory/session-save.py" "$grimoire_dir/_memory/session-save.py"
-            cp -r "$SCRIPT_DIR/framework/memory/backends/"* "$grimoire_dir/_memory/backends/" 2>/dev/null || true
-            cp -r "$SCRIPT_DIR/framework/prompt-templates/"* "$grimoire_dir/_config/custom/prompt-templates/" 2>/dev/null || true
-            cp -r "$SCRIPT_DIR/framework/workflows/"* "$grimoire_dir/_config/custom/workflows/" 2>/dev/null || true
+            cp -R "$SCRIPT_DIR/framework/memory/backends/"* "$grimoire_dir/_memory/backends/" 2>/dev/null || true
+            cp -R "$SCRIPT_DIR/framework/prompt-templates/"* "$grimoire_dir/_config/custom/prompt-templates/" 2>/dev/null || true
+            cp -R "$SCRIPT_DIR/framework/workflows/"* "$grimoire_dir/_config/custom/workflows/" 2>/dev/null || true
 
             # Meta agents
             cp "$SCRIPT_DIR/archetypes/meta/agents/"*.md "$grimoire_dir/_config/custom/agents/" 2>/dev/null || true
@@ -2652,6 +2652,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 # ─── Détection automatique du stack ─────────────────────────────────────────
+# Vrai si `find` rend au moins un résultat (sans tube : `grep -q` peut fermer trop tôt sous pipefail).
+found() { [[ -n "$(find "$@" -print -quit 2>/dev/null)" ]]; }
+
 detect_stack() {
     local dir="${1:-$(pwd)}"
     local detected=()
@@ -2660,18 +2663,16 @@ detect_stack() {
     [[ -f "$dir/go.mod" ]] && detected+=("go")
 
     # Terraform (racine ou sous-dossiers profonds, hors .terraform/)
-    if find "$dir" -maxdepth 7 -name '*.tf' \
+    if found "$dir" -maxdepth 7 -name '*.tf' \
          -not -path '*/.terraform/*' \
-         -not -path '*/node_modules/*' \
-         -print -quit 2>/dev/null | grep -q .; then
+         -not -path '*/node_modules/*'; then
         detected+=("terraform")
     fi
 
     # Frontend (React/Vue/Next/Vite) — chercher package.json jusqu'à depth 3
-    if find "$dir" -maxdepth 3 -name 'package.json' \
+    if found "$dir" -maxdepth 3 -name 'package.json' \
          -not -path '*/node_modules/*' \
-         -exec grep -qE '"(react|vue|next|vite)"' {} \; \
-         -print -quit 2>/dev/null | grep -q .; then
+         -exec grep -qE '"(react|vue|next|vite)"' {} \;; then
         detected+=("frontend")
     # Node sans framework frontend
     elif [[ -f "$dir/package.json" ]] && \
@@ -2681,32 +2682,31 @@ detect_stack() {
 
     # Ansible
     if [[ -d "$dir/ansible" ]] || \
-       find "$dir" -maxdepth 3 -name 'playbook*.yml' -print -quit 2>/dev/null | grep -q . || \
-       find "$dir" -maxdepth 3 -name 'site.yml' -print -quit 2>/dev/null | grep -q . || \
-       find "$dir" -maxdepth 3 -name 'ansible.cfg' -print -quit 2>/dev/null | grep -q .; then
+       found "$dir" -maxdepth 3 -name 'playbook*.yml' || \
+       found "$dir" -maxdepth 3 -name 'site.yml' || \
+       found "$dir" -maxdepth 3 -name 'ansible.cfg'; then
         detected+=("ansible")
     fi
 
     # Kubernetes (manifests avec kind: Deployment/StatefulSet/Service)
     if [[ -d "$dir/k8s" ]] || [[ -d "$dir/kubernetes" ]] || \
-       find "$dir" -maxdepth 4 -name '*.yaml' \
+       found "$dir" -maxdepth 4 -name '*.yaml' \
          -not -path '*/node_modules/*' \
          -not -path '*/.terraform/*' \
-         -exec grep -qlE '^kind: (Deployment|StatefulSet|DaemonSet|Service|Ingress)' {} \; \
-         -print -quit 2>/dev/null | grep -q .; then
+         -exec grep -qlE '^kind: (Deployment|StatefulSet|DaemonSet|Service|Ingress)' {} \;; then
         detected+=("k8s")
     fi
 
     # Python
     if [[ -f "$dir/requirements.txt" ]] || [[ -f "$dir/pyproject.toml" ]] || \
-       find "$dir" -maxdepth 2 -name 'requirements*.txt' -print -quit 2>/dev/null | grep -q .; then
+       found "$dir" -maxdepth 2 -name 'requirements*.txt'; then
         detected+=("python")
     fi
 
     # Docker
     if [[ -f "$dir/Dockerfile" ]] || \
-       find "$dir" -maxdepth 3 -name 'docker-compose*.yml' -print -quit 2>/dev/null | grep -q . || \
-       find "$dir" -maxdepth 3 -name 'Dockerfile*' -print -quit 2>/dev/null | grep -q .; then
+       found "$dir" -maxdepth 3 -name 'docker-compose*.yml' || \
+       found "$dir" -maxdepth 3 -name 'Dockerfile*'; then
         detected+=("docker")
     fi
 
@@ -2716,10 +2716,10 @@ detect_stack() {
 auto_select_archetype() {
     local stacks="$1"
     # infra-ops si terraform ou k8s ou ansible
-    if echo "$stacks" | grep -qE '(terraform|k8s|ansible)'; then
+    if grep -qE '(terraform|k8s|ansible)' <<<"$stacks"; then
         echo "infra-ops"
     # web-app si frontend + (go|node|python)
-    elif echo "$stacks" | grep -qE 'frontend' && echo "$stacks" | grep -qE '(go|node|python)'; then
+    elif grep -qE 'frontend' <<<"$stacks" && grep -qE '(go|node|python)' <<<"$stacks"; then
         echo "web-app"
     else
         echo "minimal"
@@ -3209,7 +3209,7 @@ setup_mcp_wizard() {
         echo -e "  ${GREEN}✓${NC}  grimoire.mcp.server disponible (${detect_py})"
     else
         echo -e "  ${YELLOW}⚠${NC}  grimoire.mcp.server non trouvé"
-        echo -e "       Configurez maintenant — activez après : pip install grimoire-kit[mcp]"
+        echo -e "       Configurez maintenant — activez après : pip install grimoire-kit"
     fi
     echo ""
 
@@ -3389,7 +3389,7 @@ cp "$SCRIPT_DIR/framework/memory/session-save.py" "$GRIMOIRE_DIR/_memory/session
 
 # Backend memory — copier les backends/
 mkdir -p "$GRIMOIRE_DIR/_memory/backends"
-cp -r "$SCRIPT_DIR/framework/memory/backends/"* "$GRIMOIRE_DIR/_memory/backends/"
+cp -R "$SCRIPT_DIR/framework/memory/backends/"* "$GRIMOIRE_DIR/_memory/backends/"
 
 # Choisir le bon requirements selon le backend
 case "$MEMORY_BACKEND" in
@@ -3403,10 +3403,10 @@ cp "${REQS_SRC:-$SCRIPT_DIR/framework/memory/requirements/requirements-minimal.t
 cp "$SCRIPT_DIR/framework/memory/requirements.txt" "$GRIMOIRE_DIR/_memory/requirements-full.txt"
 
 # Prompt templates
-cp -r "$SCRIPT_DIR/framework/prompt-templates/"* "$GRIMOIRE_DIR/_config/custom/prompt-templates/" 2>/dev/null || true
+cp -R "$SCRIPT_DIR/framework/prompt-templates/"* "$GRIMOIRE_DIR/_config/custom/prompt-templates/" 2>/dev/null || true
 
 # Workflows
-cp -r "$SCRIPT_DIR/framework/workflows/"* "$GRIMOIRE_DIR/_config/custom/workflows/" 2>/dev/null || true
+cp -R "$SCRIPT_DIR/framework/workflows/"* "$GRIMOIRE_DIR/_config/custom/workflows/" 2>/dev/null || true
 # Ajuster les chemins relatifs pour la profondeur de destination (4 niveaux)
 for _wf in "$GRIMOIRE_DIR/_config/custom/workflows/"*.md; do
     [[ -f "$_wf" ]] || continue

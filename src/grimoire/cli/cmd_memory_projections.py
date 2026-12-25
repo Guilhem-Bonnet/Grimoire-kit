@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import typer
+from rich.markup import escape
 
 from grimoire.cli.cmd_memory import (
     _get_fmt,
@@ -95,10 +96,10 @@ def _load_codegraph_backend(cfg: Any) -> Any:
             database=cfg.memory.neo4j_database,
         )
     except ImportError as exc:
-        console.print(f"[red]Neo4j graph unavailable:[/red] {exc}")
+        console.print(f"[red]Neo4j graph unavailable:[/red] {escape(str(exc))}")
         raise typer.Exit(2) from None
     except Exception as exc:
-        console.print(f"[red]Neo4j graph unavailable:[/red] {exc}")
+        console.print(f"[red]Neo4j graph unavailable:[/red] {escape(str(exc))}")
         raise typer.Exit(1) from None
 
 
@@ -181,7 +182,7 @@ def memory_graph_backfill_project(
     try:
         prefixes = resolve_code_prefixes(root, paths.split(","))
     except BackfillRefusalError as exc:
-        console.print(f"[red]Refus :[/red] {exc}")
+        console.print(f"[red]Refus :[/red] {escape(str(exc))}")
         raise typer.Exit(2) from None
     graph = _load_neo4j_graph(cfg, ensure_schema=apply)
     collections = list(collection) or [

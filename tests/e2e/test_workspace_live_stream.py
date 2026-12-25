@@ -111,7 +111,7 @@ def page(browser: Browser, stream_url: str) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     opened = context.new_page()
     throttle_cpu(opened)
-    opened.goto(f"{stream_url}/workspace/index.html", wait_until="domcontentloaded")
+    opened.goto(f"{stream_url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     opened.wait_for_selector("body[data-ready='1']", timeout=30_000)
     try:
         yield opened

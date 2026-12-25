@@ -15,7 +15,7 @@ from playwright.sync_api import Browser, Page
 
 from .test_workspace_shell import _CONTRAST_JS, SPACES
 
-SPACE_ROUTES = ["a-traiter", "travail", "flotte", "memoire", "preferences"]
+SPACE_ROUTES = ["assistant", "a-traiter", "travail", "flotte", "memoire", "preferences"]
 
 
 @contextmanager
@@ -27,7 +27,7 @@ def _page(browser: Browser, served: str, init_script: str | None = None, **conte
         if init_script:
             ctx.add_init_script(init_script)
         page = ctx.new_page()
-        page.goto(f"{served}/workspace/index.html", wait_until="domcontentloaded")
+        page.goto(f"{served}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
         yield page
     finally:
@@ -72,7 +72,7 @@ def test_p67_un_choix_memorise_ne_clignote_pas_au_premier_paint(
         ctx.add_init_script(_THEME_LOG)
         page = ctx.new_page()
         page.route("**/api/status*", lambda route: (time.sleep(0.6), route.continue_()))
-        page.goto(f"{served}/workspace/index.html", wait_until="commit")
+        page.goto(f"{served}/workspace/index.html#a-traiter", wait_until="commit")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
         log = page.evaluate("() => window.__themes")
         assert page.evaluate("() => window.GrimoireWorkspace.theme") == pref
@@ -120,6 +120,7 @@ def test_p58_le_point_d_interrogation_affiche_l_aide_puis_echap_la_ferme(browser
     with _page(browser, served, color_scheme="dark", reduced_motion="reduce") as page:
         for section in SPACE_ROUTES:
             _goto(page, section)
+            page.evaluate("() => document.activeElement.blur()")  # « Assistant » s'ouvre dans son champ : « ? » s'y écrirait
             page.keyboard.press("Shift+?")
             assert page.locator("#shortcuts").is_visible(), section
             keys = page.locator("#shortcuts-list dt").all_inner_texts()
@@ -399,4 +400,4 @@ def test_p61_en_contraste_eleve_tout_texte_rendu_tient_7_pour_1(browser: Browser
                 if node["ratio"] < 7.0:
                     offenders.append(f"{section}: {node['tag']}.{node['cls']} « {node['text']} » {node['ratio']:.2f}:1")
         assert not offenders, "\n  ".join(offenders[:25])
-        assert len(SPACES) == 5
+        assert len(SPACES) == len(SPACE_ROUTES)

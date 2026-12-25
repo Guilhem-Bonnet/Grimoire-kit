@@ -20,10 +20,14 @@ contrôle des preuves.
 [English](README.md)
 
 ```bash
-uv tool install grimoire-kit                   # ou : pipx install grimoire-kit
-grimoire init . -y                             # équipe le dépôt courant ; démarre la pile mémoire complète si Docker répond
-grimoire standard init . --profile governed    # rend le contrôle des preuves bloquant
+uv tool install grimoire-kit   # ou : pipx install grimoire-kit
+grimoire start                 # dans le dossier de ton projet
 ```
+
+- `uv tool install grimoire-kit` installe la commande `grimoire` sur ta machine.
+- `grimoire start` prépare ton projet s'il le faut (il demande d'abord) et ouvre le tableau de bord dessus.
+
+Tous les autres réglages sont dans le [manuel](https://guilhem-bonnet.github.io/Grimoire-kit/docs/).
 
 ## Les cinq outils
 

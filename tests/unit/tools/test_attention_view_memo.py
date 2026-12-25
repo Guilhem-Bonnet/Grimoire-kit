@@ -59,6 +59,7 @@ class TestViewDerived:
             assert file_memo.view_derived(path, "k", _counter(path, calls)) == "ALPHA"
         assert len(calls) == 2
 
+    @pytest.mark.skipif(os.name != "posix", reason="cache de la vue désactivé sous Windows (st_ctime n'y dit pas un changement)")
     def test_dans_le_scope_un_fichier_immobile_n_est_lu_qu_une_fois(self, tmp_path: Path, _ancien: None) -> None:
         path = tmp_path / "a.txt"
         path.write_text("alpha")
@@ -122,6 +123,7 @@ class TestViewDerived:
             boom["on"] = False
             assert file_memo.view_derived(path, "k", compute) == "ok"
 
+    @pytest.mark.skipif(os.name != "posix", reason="cache de la vue désactivé sous Windows (st_ctime n'y dit pas un changement)")
     def test_la_memoire_est_bornee(self, tmp_path: Path, _ancien: None, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(file_memo, "_VIEW_MAX_ENTRIES", 1)
         first, second = tmp_path / "a.txt", tmp_path / "b.txt"
@@ -445,6 +447,7 @@ class TestGateReadsRealEvidence:
             for item in section["items"]
         ]
 
+    @pytest.mark.skipif(os.name != "posix", reason="cache de la vue désactivé sous Windows (st_ctime n'y dit pas un changement)")
     def test_equivalence_a_froid_a_chaud_et_apres_chaque_ecriture(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _ancien: None
     ) -> None:

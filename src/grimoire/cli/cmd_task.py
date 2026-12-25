@@ -311,6 +311,7 @@ def task_show(
         payload["verifiability"] = verifiabilite
         payload["recommended_model"] = advice["recommended_model"]
         payload["model_tier"] = advice["model_tier"]
+        payload["agents_advice"] = advice["agents_advice"]
         payload["last_dispatch"] = last_dispatch
         payload["last_launch"] = last_launch.payload if last_launch is not None else None
         payload["usage"] = usage
@@ -326,6 +327,7 @@ def task_show(
     out.print(f"  accepte : {', '.join(task.acceptance) or '—'}")
     out.print(f"  vérifiabilité : {verifiabilite['class']} — {verifiabilite['explanation']}")
     out.print(f"  modèle recommandé : {model_hint(advice)} [dim](palier : {advice['model_tier']})[/dim]")
+    out.print(f"  agents : {advice['agents_advice']}")
     for risque in task.accepted_risks:
         out.print(
             f"  [yellow]risque accepté[/yellow] : {escape(str(risque.get('reason', '')))} "
@@ -616,7 +618,9 @@ def task_prioritize(
     _steer(ctx, project_root, ledger_root, task_id, lambda s: s.prioritize(task_id, to, actor, reason))
 
 
-def _comment_origin() -> str:
+def _comment_origin(
+    question: str = "Cette note sera enregistrée au nom d'un humain. Est-ce bien toi qui la donnes ?",
+) -> str:
     """Le canal de ``task comment`` : l'origine humaine exige un signal positif.
 
     ``agent`` : une session d'hôte (identifiant de session ou variable de terminal
@@ -626,7 +630,8 @@ def _comment_origin() -> str:
     d'agent qui n'exporte rien (Copilot) en est indiscernable. L'humain confirme
     alors à l'écran que la note est de lui ; sans réponse positive l'origine est
     ``unverified`` (le ledger refuse alors une consigne). L'option ``--actor``
-    n'y change rien (issue #706).
+    n'y change rien (issue #706). *question* : ce qu'un geste autre qu'une note
+    demande à l'écran.
     """
     import os
     import sys
@@ -643,7 +648,7 @@ def _comment_origin() -> str:
     if not interactive:
         return ORIGIN_AGENT
     try:
-        sys.stderr.write("Cette note sera enregistrée au nom d'un humain. Est-ce bien toi qui la donnes ? [o/N] ")
+        sys.stderr.write(f"{question} [o/N] ")
         sys.stderr.flush()
         answer = sys.stdin.readline().strip().lower()
     except (OSError, ValueError):

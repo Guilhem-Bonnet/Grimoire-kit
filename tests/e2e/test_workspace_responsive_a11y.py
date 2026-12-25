@@ -19,7 +19,7 @@ from playwright.sync_api import Browser, Page
 
 from .conftest import open_atelier, open_tree_space
 
-SPACES = ["a-traiter", "travail", "flotte", "savoir", "configuration"]
+SPACES = ["assistant", "a-traiter", "travail", "flotte", "savoir", "configuration"]
 
 PHONE = {"width": 390, "height": 844}
 
@@ -99,7 +99,7 @@ def phone(browser: Browser, served: str) -> Iterator[Page]:
     """La coque à 390 px de large, prête."""
     context = browser.new_context(viewport=PHONE, reduced_motion="reduce")
     page = context.new_page()
-    page.goto(f"{served}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{served}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     try:
         yield page
@@ -215,7 +215,7 @@ def test_un_tiroir_se_ferme_d_un_appui_tactile_hors_de_lui_et_rend_le_focus(brow
     context = browser.new_context(viewport=PHONE, reduced_motion="reduce", has_touch=True)
     try:
         page = context.new_page()
-        page.goto(f"{served}/workspace/index.html", wait_until="domcontentloaded")
+        page.goto(f"{served}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
         _open_inspector_with_keyboard(page)
         page.touchscreen.tap(10, 300)
@@ -247,10 +247,10 @@ def test_les_espaces_forment_un_tablist_navigable_aux_fleches(workspace: Page) -
     l'activation reste manuelle (Entrée) car monter un espace coûte des requêtes."""
     assert workspace.locator('#spaces[role="tablist"]').count() == 1
     tabs = workspace.locator('#spaces [role="tab"]')
-    assert tabs.count() == 5
+    assert tabs.count() == len(SPACES)
 
     focusable = workspace.evaluate("() => [...document.querySelectorAll('#spaces [role=\"tab\"]')].map((t) => t.tabIndex)")
-    assert focusable.count(0) == 1 and focusable.count(-1) == 4, focusable
+    assert focusable.count(0) == 1 and focusable.count(-1) == len(SPACES) - 1, focusable
     selected = workspace.evaluate("() => document.querySelector('#spaces [aria-selected=\"true\"]').dataset.space")
     assert workspace.evaluate("() => document.querySelector('#spaces [tabindex=\"0\"]').dataset.space") == selected
 
@@ -467,7 +467,7 @@ def test_api_injoignable_propose_de_reessayer(browser: Browser, served: str) -> 
     page = context.new_page()
     try:
         page.route("**/api/**", lambda route: route.abort())
-        page.goto(f"{served}/workspace/index.html", wait_until="domcontentloaded")
+        page.goto(f"{served}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
         retry = page.locator("#canvas .empty").get_by_role("button", name="Réessayer")
         retry.wait_for(state="visible")

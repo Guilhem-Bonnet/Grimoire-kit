@@ -240,7 +240,7 @@ def test_a_hand_written_entrypoint_is_never_replaced_and_force_appends_the_block
     assert emitter is not None
 
     result = apply_plan(emitter.plan(build_surface(project), project), project)
-    assert result.conflicts["AGENTS.md"] == "foreign"
+    assert result.preserved == ["AGENTS.md"] and "AGENTS.md" not in result.conflicts
     assert path.read_text(encoding="utf-8") == "# Mon AGENTS.md\n\nContenu à moi.\n"
 
     apply_plan(emitter.plan(build_surface(project), project), project, force=True)

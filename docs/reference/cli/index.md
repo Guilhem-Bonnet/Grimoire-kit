@@ -21,6 +21,7 @@ Toutes les commandes disponibles via `grimoire [commande]`, rangées par outil, 
 | [La mémoire du projet](memoire.md) | `grimoire memory` |
 | [Le contrôle des preuves](preuve.md) | `grimoire standard`, les gardes du dépôt, les hooks git |
 | [La mise à jour](mise-a-jour.md) | `grimoire self update`, canaux et bundle hors ligne |
+| [Retirer Grimoire](retrait.md) | `grimoire uninstall` : aperçu, archive, puis retrait |
 | [Les flows](flows.md) | blueprints, flows, workflows, besoins d'exécution |
 | [Fournisseurs, routeur, file, pause et tick](fournisseurs.md) | le routage des modèles et l'exécution différée |
 | [Textes longs : résumé par le fournisseur le moins cher](digest.md) | `grimoire digest` : résumer journaux et transcripts, erreurs citées mot pour mot |

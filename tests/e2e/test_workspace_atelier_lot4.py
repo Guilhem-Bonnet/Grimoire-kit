@@ -92,7 +92,7 @@ def _validate(root: Path, slug: str, *reqs: str) -> None:
 
 
 def _open(
-    browser: Browser, url: str, hash_: str = "", viewport: tuple[int, int] = (1440, 900), *, clipboard: bool = False
+    browser: Browser, url: str, hash_: str = "#a-traiter", viewport: tuple[int, int] = (1440, 900), *, clipboard: bool = False
 ) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]}, reduced_motion="reduce")
     if clipboard:

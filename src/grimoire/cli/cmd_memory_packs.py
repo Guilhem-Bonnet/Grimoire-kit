@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 
 import typer
+from rich.markup import escape
 
 from grimoire.cli.cmd_memory import _get_fmt, _load_config_context, console
 from grimoire.cli.cmd_memory_rules import rules_app
@@ -34,7 +35,7 @@ def _packs_or_exit() -> tuple[StackPack, ...]:
     try:
         return load_packs()
     except StackPackError as exc:
-        console.print(f"[red]{exc}[/red]")
+        console.print(f"[red]{escape(str(exc))}[/red]")
         raise typer.Exit(1) from None
 
 

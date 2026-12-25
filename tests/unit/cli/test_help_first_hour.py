@@ -27,7 +27,7 @@ def test_first_hour_commands_are_exactly_five() -> None:
     """Drift guard: the condensed panel never grows past five entries."""
     assert len(_FIRST_HOUR_COMMANDS) <= 5
     names = [name for name, _ in _FIRST_HOUR_COMMANDS]
-    assert names == ["init", "up", "doctor", "flow", "cockpit"]
+    assert names == ["start", "task", "doctor", "update", "cockpit"]
 
 
 def test_default_help_lists_the_five_first_hour_commands() -> None:

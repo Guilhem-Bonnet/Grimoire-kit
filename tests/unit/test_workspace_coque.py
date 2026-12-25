@@ -1,4 +1,4 @@
-"""La coque à cinq espaces (P31) — ce qui se vérifie sans navigateur.
+"""La coque à six espaces (P31) — ce qui se vérifie sans navigateur.
 
 Le nom du 4e espace (« Savoir » ou « Historique », décision D2 encore ouverte)
 ne s'écrit qu'à un seul endroit, ``web/workspace/glossary.js`` : le trancher ne
@@ -36,12 +36,12 @@ def test_le_libelle_du_4e_espace_n_est_ecrit_que_dans_glossary_js() -> None:
     assert offenders == [], f"« {label} » écrit hors de glossary.js : {offenders}"
 
 
-def test_la_coque_declare_cinq_espaces_dont_le_4e_vient_de_glossary_js() -> None:
+def test_la_coque_declare_six_espaces_dont_la_memoire_vient_de_glossary_js() -> None:
     shell = (WORKSPACE / "shell.js").read_text(encoding="utf-8")
     table = shell[shell.index("const SPACES = [") :]
     table = table[: table.index("\n];")]
     ids = re.findall(r"^  \{ id: ([^,]+),", table, re.MULTILINE)
-    assert ids == ["'a-traiter'", "'travail'", "'flotte'", "FOURTH_SPACE.id", "'configuration'"]
+    assert ids == ["'assistant'", "'a-traiter'", "'travail'", "'flotte'", "FOURTH_SPACE.id", "'configuration'"]
     assert "label: FOURTH_SPACE.label" in table
     assert "import glossary, { FOURTH_SPACE } from './glossary.js';" in shell
 

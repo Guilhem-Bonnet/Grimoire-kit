@@ -109,7 +109,7 @@ def pilot_url(pilot_project: tuple[Path, dict[str, str]], tmp_path_factory: pyte
 def _open(browser: Browser, url: str) -> tuple[Page, object]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
-    page.goto(f"{url}/workspace/index.html", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     page.evaluate("() => window.GrimoireWorkspace.setAtelier(true)")
     page.wait_for_function("() => document.documentElement.dataset.atelier === 'on'")

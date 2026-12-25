@@ -51,6 +51,7 @@ def _own_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))  # Path.home() sous Windows
     monkeypatch.setattr(rg, "_confirm_human_turn", lambda *_: True)
     monkeypatch.setattr(rg, "_agent_signal", lambda: "")  # le test joue la MOA humaine : le geste de validation ne voit pas l'agent
     r._UNDO.clear()
@@ -93,13 +94,13 @@ def repo(tmp_path: Path) -> Repo:
     out = Repo(root, slug, [])
     git(root, "init", "-q", "-b", "main")
     shutil.rmtree(root / ".git" / "hooks", ignore_errors=True)
-    out.brief.write_text(BRIEF_1, encoding="utf-8")
-    out.exig.write_text(EXIG_1, encoding="utf-8")
+    out.brief.write_text(BRIEF_1, encoding="utf-8", newline="\n")
+    out.exig.write_text(EXIG_1, encoding="utf-8", newline="\n")
     out.commit("feat: premier jet", out.brief, out.exig)
-    out.brief.write_text(BRIEF_2, encoding="utf-8")
-    out.exig.write_text(EXIG_2, encoding="utf-8")
+    out.brief.write_text(BRIEF_2, encoding="utf-8", newline="\n")
+    out.exig.write_text(EXIG_2, encoding="utf-8", newline="\n")
     out.commit("feat: deuxième jet", out.brief, out.exig)
-    out.brief.write_text(BRIEF_3, encoding="utf-8")  # non commité
+    out.brief.write_text(BRIEF_3, encoding="utf-8", newline="\n")  # non commité
     return out
 
 
@@ -152,7 +153,7 @@ def test_compare_accepts_abbreviated_ids(repo: Repo) -> None:
 def test_compare_refuses_forged_foreign_and_injected_ids(repo: Repo) -> None:
     other = new_chantier(repo.root, "Autre chantier")
     note = repo.root / "_grimoire" / "cadrage" / other.slug / "01-brief.md"
-    note.write_text("# Brief\n\nautre\n", encoding="utf-8")
+    note.write_text("# Brief\n\nautre\n", encoding="utf-8", newline="\n")
     foreign = repo.commit("chore: autre", note)
     for bad in ("--output=/tmp/x", "-p", "HEAD", "HEAD~1", "main", "ffffffff", "g" * 12, "../x", "1234", "0" * 40, foreign):
         with pytest.raises((ValueError, FileNotFoundError)):
@@ -210,7 +211,7 @@ def test_compare_old_git_is_refused(repo: Repo, monkeypatch: pytest.MonkeyPatch)
 
 
 def test_compare_notes_when_a_version_lacks_the_file_or_has_it_unreadable(repo: Repo) -> None:
-    repo.cdc.write_text("# Cahier\n\n- REQ-001 [Must] : dicter\n", encoding="utf-8")
+    repo.cdc.write_text("# Cahier\n\n- REQ-001 [Must] : dicter\n", encoding="utf-8", newline="\n")
     out = repo.compare(repo.shas[0], "working")
     cdc = next(p for p in out["phases"] if p["id"] == "cahier-des-charges")
     assert cdc["restorable"] is False and "n'a pas ce fichier" in cdc["restore_note"]
@@ -262,7 +263,7 @@ def test_compare_unreadable_object_is_noted(repo: Repo) -> None:
 
 def test_compare_blocks_only_for_one_to_one_replacements(repo: Repo) -> None:
     # Un bloc ajouté et un bloc retiré ne se rétablissent pas bloc par bloc ; un titre ne se réécrit jamais.
-    repo.brief.write_text("# Autre titre\n\nUne ligne.\nTrois lignes.\n\nNouveau bloc.\n\nUn autre paragraphe stable.\n", encoding="utf-8")
+    repo.brief.write_text("# Autre titre\n\nUne ligne.\nTrois lignes.\n\nNouveau bloc.\n\nUn autre paragraphe stable.\n", encoding="utf-8", newline="\n")
     brief = next(p for p in repo.compare(repo.shas[0], "working")["phases"] if p["id"] == "brief")
     assert all(b["kind"] != "titre" for b in brief["blocks"])
 
@@ -316,7 +317,7 @@ def test_restore_phase_writes_the_exact_bytes_of_the_version(repo: Repo) -> None
     git(repo.root, "add", "--", repo.rel(repo.brief))
     git(repo.root, "commit", "-q", "-m", "octets")
     odd = git(repo.root, "rev-parse", "HEAD")
-    repo.brief.write_text(BRIEF_3, encoding="utf-8")
+    repo.brief.write_text(BRIEF_3, encoding="utf-8", newline="\n")
     code, out = repo.restore(phase="brief", expected=repo.fp(repo.brief), version=odd)
     assert code == 200 and out["ok"] is True and out["committed"] is False and out["unchanged"] is False
     assert repo.brief.read_bytes() == "# Brief\r\n\r\nÉté 😀 — ligne\r\nsans fin".encode()
@@ -333,7 +334,7 @@ def test_restore_phase_from_an_older_commit_and_report_the_lines(repo: Repo) -> 
 
 
 def test_restore_unchanged_phase_writes_nothing(repo: Repo) -> None:
-    repo.brief.write_text(BRIEF_2, encoding="utf-8")
+    repo.brief.write_text(BRIEF_2, encoding="utf-8", newline="\n")
     before = repo.brief.stat().st_mtime_ns
     code, out = repo.restore(phase="brief", expected=repo.fp(repo.brief), version=repo.shas[1])
     assert code == 200 and out["unchanged"] is True and out["added"] == 0 and repo.brief.stat().st_mtime_ns == before
@@ -342,7 +343,7 @@ def test_restore_unchanged_phase_writes_nothing(repo: Repo) -> None:
 
 def test_restore_conflict_when_the_file_changed_since_it_was_read(repo: Repo) -> None:
     seen = repo.fp(repo.brief)
-    repo.brief.write_text(BRIEF_3 + "\nAjout d'un autre auteur.\n", encoding="utf-8")
+    repo.brief.write_text(BRIEF_3 + "\nAjout d'un autre auteur.\n", encoding="utf-8", newline="\n")
     after = repo.brief.read_bytes()
     code, out = repo.restore(phase="brief", expected=seen, version=repo.shas[0])
     assert code == 409 and out["conflict"] is True and out["reason"] == "fichier-modifie"
@@ -380,7 +381,7 @@ def test_restore_validates_its_body(repo: Repo) -> None:
 def test_restore_refuses_a_foreign_version(repo: Repo) -> None:
     other = new_chantier(repo.root, "Autre chantier")
     note = repo.root / "_grimoire" / "cadrage" / other.slug / "01-brief.md"
-    note.write_text("# Brief\n\nautre\n", encoding="utf-8")
+    note.write_text("# Brief\n\nautre\n", encoding="utf-8", newline="\n")
     foreign = repo.commit("chore: autre", note)
     before = repo.brief.read_bytes()
     code, _ = repo.restore(phase="brief", expected=repo.fp(repo.brief), version=foreign)
@@ -410,14 +411,14 @@ def test_restore_refuses_a_version_that_is_not_utf8(repo: Repo) -> None:
     git(repo.root, "add", "--", repo.rel(repo.brief))
     git(repo.root, "commit", "-q", "-m", "latin")
     bad = git(repo.root, "rev-parse", "HEAD")
-    repo.brief.write_text(BRIEF_3, encoding="utf-8")
+    repo.brief.write_text(BRIEF_3, encoding="utf-8", newline="\n")
     code, out = repo.restore(phase="brief", expected=repo.fp(repo.brief), version=bad)
     assert code == 400 and "UTF-8" in out["error"]
     repo.brief.write_bytes(b"avant\x00apres")
     git(repo.root, "add", "--", repo.rel(repo.brief))
     git(repo.root, "commit", "-q", "-m", "nul")
     nul = git(repo.root, "rev-parse", "HEAD")
-    repo.brief.write_text(BRIEF_3, encoding="utf-8")
+    repo.brief.write_text(BRIEF_3, encoding="utf-8", newline="\n")
     code, out = repo.restore(phase="brief", expected=repo.fp(repo.brief), version=nul)
     assert code == 400 and "binaire" in out["error"]
 
@@ -450,28 +451,28 @@ def test_restore_git_timeout_is_a_clean_refusal(repo: Repo, monkeypatch: pytest.
 
 
 def test_restore_refuses_an_accepted_document(repo: Repo) -> None:
-    repo.cdc.write_text("---\nstatus: accepted\n---\n# Cahier\n\n- REQ-001 [Must] : dicter\n", encoding="utf-8")
+    repo.cdc.write_text("---\nstatus: accepted\n---\n# Cahier\n\n- REQ-001 [Must] : dicter\n", encoding="utf-8", newline="\n")
     git(repo.root, "add", "--", repo.rel(repo.cdc))
     git(repo.root, "commit", "-q", "-m", "cdc")
     accepted_sha = git(repo.root, "rev-parse", "HEAD")
-    repo.cdc.write_text("---\nstatus: accepted\n---\n# Cahier\n\n- REQ-001 [Must] : dicter autrement\n", encoding="utf-8")
+    repo.cdc.write_text("---\nstatus: accepted\n---\n# Cahier\n\n- REQ-001 [Must] : dicter autrement\n", encoding="utf-8", newline="\n")
     before = repo.cdc.read_bytes()
     code, out = repo.restore(phase="cahier-des-charges", expected=repo.fp(repo.cdc), version=accepted_sha)
     assert code == 403 and "accepté" in out["error"] and repo.cdc.read_bytes() == before
     info = next(p for p in repo.compare(accepted_sha, "working")["phases"] if p["id"] == "cahier-des-charges")
     assert info["restorable"] is False and "accepté" in info["refusal"]
     for status in ("validé", "'valide'", "accepté", "Accepted"):
-        repo.cdc.write_text(f"---\nstatus: {status}\n---\n# Cahier\n", encoding="utf-8")
+        repo.cdc.write_text(f"---\nstatus: {status}\n---\n# Cahier\n", encoding="utf-8", newline="\n")
         code, _ = repo.restore(phase="cahier-des-charges", expected=repo.fp(repo.cdc), version=accepted_sha)
         assert code == 403, status
 
 
 def test_restore_never_pronounces_an_acceptance(repo: Repo) -> None:
-    repo.cdc.write_text("---\nstatus: accepted\n---\n# Cahier\n", encoding="utf-8")
+    repo.cdc.write_text("---\nstatus: accepted\n---\n# Cahier\n", encoding="utf-8", newline="\n")
     git(repo.root, "add", "--", repo.rel(repo.cdc))
     git(repo.root, "commit", "-q", "-m", "cdc accepté")
     sha = git(repo.root, "rev-parse", "HEAD")
-    repo.cdc.write_text("---\nstatus: draft\n---\n# Cahier\n", encoding="utf-8")
+    repo.cdc.write_text("---\nstatus: draft\n---\n# Cahier\n", encoding="utf-8", newline="\n")
     before = repo.cdc.read_bytes()
     code, out = repo.restore(phase="cahier-des-charges", expected=repo.fp(repo.cdc), version=sha)
     assert code == 403 and "acceptation" in out["error"] and repo.cdc.read_bytes() == before
@@ -485,7 +486,7 @@ def _declare_moa(repo: Repo) -> None:
 
 def test_restore_protects_a_validated_requirement(repo: Repo) -> None:
     _declare_moa(repo)
-    repo.exig.write_text("# Exigences\n\n- REQ-001 [Must] : dicter à voix haute\n- REQ-002 [Should] : repli\n", encoding="utf-8")
+    repo.exig.write_text("# Exigences\n\n- REQ-001 [Must] : dicter à voix haute\n- REQ-002 [Should] : repli\n", encoding="utf-8", newline="\n")
     key = rg.normalize_key("REQ-001", repo.slug)
     rg.approve_requirement(repo.root, key, actor="ada")
     assert rg.validation_of(repo.root, key)[0] is not None
@@ -497,19 +498,19 @@ def test_restore_protects_a_validated_requirement(repo: Repo) -> None:
     info = next(p for p in repo.compare(repo.shas[0], "working")["phases"] if p["id"] == "exigences")
     assert info["restorable"] is False and key in info["refusal"]
     # Une version qui retire l'exigence validée est refusée aussi.
-    repo.exig.write_text("# Exigences\n\n- REQ-002 [Should] : repli\n", encoding="utf-8")
+    repo.exig.write_text("# Exigences\n\n- REQ-002 [Should] : repli\n", encoding="utf-8", newline="\n")
     git(repo.root, "add", "--", repo.rel(repo.exig))
     git(repo.root, "commit", "-q", "-m", "sans REQ-001")
     removed = git(repo.root, "rev-parse", "HEAD")
-    repo.exig.write_text("# Exigences\n\n- REQ-001 [Must] : dicter à voix haute\n- REQ-002 [Should] : repli\n", encoding="utf-8")
+    repo.exig.write_text("# Exigences\n\n- REQ-001 [Must] : dicter à voix haute\n- REQ-002 [Should] : repli\n", encoding="utf-8", newline="\n")
     code, out = repo.restore(phase="exigences", expected=repo.fp(repo.exig), version=removed)
     assert code == 403 and key in out["error"]
     # Une version qui garde l'exigence validée telle quelle se restaure.
-    repo.exig.write_text("# Exigences\n\n- REQ-001 [Must] : dicter à voix haute\n- REQ-002 [Should] : repli\n", encoding="utf-8")
+    repo.exig.write_text("# Exigences\n\n- REQ-001 [Must] : dicter à voix haute\n- REQ-002 [Should] : repli\n", encoding="utf-8", newline="\n")
     git(repo.root, "add", "--", repo.rel(repo.exig))
     git(repo.root, "commit", "-q", "-m", "même REQ-001")
     same = git(repo.root, "rev-parse", "HEAD")
-    repo.exig.write_text("# Exigences\n\n- REQ-001 [Must] : dicter à voix haute\n- REQ-002 [Should] : autre repli\n", encoding="utf-8")
+    repo.exig.write_text("# Exigences\n\n- REQ-001 [Must] : dicter à voix haute\n- REQ-002 [Should] : autre repli\n", encoding="utf-8", newline="\n")
     code, _ = repo.restore(phase="exigences", expected=repo.fp(repo.exig), version=same)
     assert code == 200
     assert "- REQ-002 [Should] : repli" in repo.exig.read_text(encoding="utf-8")
@@ -545,7 +546,7 @@ def test_restore_fails_closed_when_the_authority_journal_is_unreadable(repo: Rep
 )
 def test_restore_keeps_protecting_a_validated_requirement_when_the_moa_is_corrupted(repo: Repo, governance: dict[str, Any]) -> None:
     _declare_moa(repo)
-    repo.exig.write_text("# Exigences\n\n- REQ-001 [Must] : dicter à voix haute\n", encoding="utf-8")
+    repo.exig.write_text("# Exigences\n\n- REQ-001 [Must] : dicter à voix haute\n", encoding="utf-8", newline="\n")
     rg.approve_requirement(repo.root, rg.normalize_key("REQ-001", repo.slug), actor="ada")
     data = yaml.safe_load((repo.root / "project-context.yaml").read_text(encoding="utf-8"))
     data["governance"] = governance
@@ -559,30 +560,30 @@ def test_restore_keeps_protecting_a_validated_requirement_when_the_moa_is_corrup
 
 def test_restore_refuses_any_accepted_status_key(repo: Repo) -> None:
     sneaky = "---\nstatus: draft\nstatus: accepted\n---\n# Cahier\n"
-    repo.cdc.write_text(sneaky, encoding="utf-8")
+    repo.cdc.write_text(sneaky, encoding="utf-8", newline="\n")
     git(repo.root, "add", "--", repo.rel(repo.cdc))
     git(repo.root, "commit", "-q", "-m", "cdc double statut")
     sha = git(repo.root, "rev-parse", "HEAD")
-    repo.cdc.write_text("---\nstatus: draft\n---\n# Cahier\n", encoding="utf-8")
+    repo.cdc.write_text("---\nstatus: draft\n---\n# Cahier\n", encoding="utf-8", newline="\n")
     before = repo.cdc.read_bytes()
     code, out = repo.restore(phase="cahier-des-charges", expected=repo.fp(repo.cdc), version=sha)
     assert code == 403 and "acceptation" in out["error"] and repo.cdc.read_bytes() == before  # la version
-    repo.cdc.write_text("---\nstatus: draft\n---\n# Cahier\n", encoding="utf-8")
+    repo.cdc.write_text("---\nstatus: draft\n---\n# Cahier\n", encoding="utf-8", newline="\n")
     git(repo.root, "add", "--", repo.rel(repo.cdc))
     git(repo.root, "commit", "-q", "-m", "cdc brouillon")
     clean = git(repo.root, "rev-parse", "HEAD")
-    repo.cdc.write_text(sneaky, encoding="utf-8")  # le fichier courant porte un statut accepté en seconde clé
+    repo.cdc.write_text(sneaky, encoding="utf-8", newline="\n")  # le fichier courant porte un statut accepté en seconde clé
     code, out = repo.restore(phase="cahier-des-charges", expected=repo.fp(repo.cdc), version=clean)
     assert code == 403 and "accepté" in out["error"] and repo.cdc.read_text(encoding="utf-8") == sneaky
 
 
 def test_restore_refuses_an_empty_version(repo: Repo) -> None:
     for text in ("", "\n\n  \n"):
-        repo.brief.write_text(text, encoding="utf-8")
+        repo.brief.write_text(text, encoding="utf-8", newline="\n")
         git(repo.root, "add", "--", repo.rel(repo.brief))
         git(repo.root, "commit", "-q", "--allow-empty", "-m", "vide")
         empty = git(repo.root, "rev-parse", "HEAD")
-        repo.brief.write_text(BRIEF_3, encoding="utf-8")
+        repo.brief.write_text(BRIEF_3, encoding="utf-8", newline="\n")
         info = next(p for p in repo.compare(empty, "working")["phases"] if p["id"] == "brief")
         assert info["restorable"] is False and "vide" in info["refusal"]
         code, out = repo.restore(phase="brief", expected=repo.fp(repo.brief), version=empty)
@@ -615,7 +616,7 @@ def test_an_undo_token_works_once(repo: Repo) -> None:
     token = done["undo"]
     code, _ = repo.restore(phase="brief", expected=repo.fp(repo.brief), undo=token)
     assert code == 200
-    repo.brief.write_text(BRIEF_2, encoding="utf-8")  # une édition entre-temps
+    repo.brief.write_text(BRIEF_2, encoding="utf-8", newline="\n")  # une édition entre-temps
     edited = repo.brief.read_bytes()
     code, out = repo.restore(phase="brief", expected=repo.fp(repo.brief), undo=token)
     assert code == 404 and "plus disponible" in out["error"] and repo.brief.read_bytes() == edited
@@ -624,7 +625,7 @@ def test_an_undo_token_works_once(repo: Repo) -> None:
 def test_undo_keeps_the_conflict_control_and_the_other_guards(repo: Repo) -> None:
     code, done = repo.restore(phase="brief", expected=repo.fp(repo.brief), version=repo.shas[0])
     token = done["undo"]
-    repo.brief.write_text(BRIEF_1 + "\nEdité entre-temps.\n", encoding="utf-8")
+    repo.brief.write_text(BRIEF_1 + "\nEdité entre-temps.\n", encoding="utf-8", newline="\n")
     edited = repo.brief.read_bytes()
     code, out = repo.restore(phase="brief", expected=done["phase"]["fingerprint"], undo=token)
     assert code == 409 and repo.brief.read_bytes() == edited
@@ -635,11 +636,11 @@ def test_undo_keeps_the_conflict_control_and_the_other_guards(repo: Repo) -> Non
     code, _ = wa.post_http(repo.root, f"{P}{other}/restore", {"phase": "brief", "expected": "x", "undo": token})
     assert code == 404
     # Le document accepté depuis refuse aussi l'annulation.
-    repo.brief.write_text(BRIEF_1, encoding="utf-8")
-    repo.cdc.write_text("---\nstatus: accepted\n---\n# Cahier\n", encoding="utf-8")
+    repo.brief.write_text(BRIEF_1, encoding="utf-8", newline="\n")
+    repo.cdc.write_text("---\nstatus: accepted\n---\n# Cahier\n", encoding="utf-8", newline="\n")
     code, done2 = repo.restore(phase="exigences", expected=repo.fp(repo.exig), version=repo.shas[0])
     assert code == 200
-    repo.exig.write_text("---\nstatus: accepted\n---\n# Exigences\n", encoding="utf-8")
+    repo.exig.write_text("---\nstatus: accepted\n---\n# Exigences\n", encoding="utf-8", newline="\n")
     code, out = repo.restore(phase="exigences", expected=repo.fp(repo.exig), undo=done2["undo"])
     assert code == 403 and "accepté" in out["error"]
 
@@ -653,7 +654,7 @@ def test_undo_tokens_expire_and_are_bounded(repo: Repo, monkeypatch: pytest.Monk
     assert code == 404 and "plus disponible" in out["error"]
     monkeypatch.setattr(r, "UNDO_KEEP", 2)
     for text in (BRIEF_2, BRIEF_3, BRIEF_1, BRIEF_2):
-        repo.brief.write_text(text, encoding="utf-8")
+        repo.brief.write_text(text, encoding="utf-8", newline="\n")
         repo.restore(phase="brief", expected=repo.fp(repo.brief), version=repo.shas[0])
     assert len(r._UNDO) <= 2
 

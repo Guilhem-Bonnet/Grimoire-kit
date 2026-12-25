@@ -95,7 +95,6 @@ needs:
     recommended_profile: governed
     patterns: [tool-mediation-gate, governed-hook-gateway]
     memory_capabilities: []
-    extra_tech_extras: [mcp]
     rationale: "Route tool/MCP calls through a trust gate mapped to OWASP agentic threats before execution."
 
   - id: web

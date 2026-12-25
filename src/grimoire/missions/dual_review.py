@@ -147,6 +147,8 @@ HUMAN_ONLY_PATHS: tuple[str, ...] = (
     # le git neutralisé du tick ; l'identité de la session ; les exceptions que les gardes rattrapent
     "src/grimoire/core/standard_generation.py", "src/grimoire/core/fsio.py", "src/grimoire/core/safe_git.py",
     "src/grimoire/core/standard_state.py", "src/grimoire/core/exceptions.py",
+    # … la consigne que le lanceur envoie à chaque worker
+    "src/grimoire/core/grounding.py",
     # … les reçus, le dépôt de la CI, l'acceptation, les checks scellés, les schémas, le service et le ledger qu'il
     # porte, le worktree de la tâche, le tick lui-même
     "src/grimoire/missions/review_receipt.py", "src/grimoire/missions/ci_slots.py",
