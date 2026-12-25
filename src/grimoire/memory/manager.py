@@ -126,6 +126,32 @@ def _embedding_kwargs(mem: Any) -> dict[str, Any]:
     }
 
 
+def _qdrant_location(url: str, root: Path) -> tuple[str, str]:
+    """``("qdrant_url", serveur)`` ou ``("qdrant_path", dossier)`` : où vit le store vectoriel du projet *root*.
+
+    Le dossier s'ouvrait dans ``./qdrant_data`` : une commande lancée d'un sous-dossier trouvait une mémoire
+    vide, et les projets d'un même cockpit partageaient la leur. Un store déjà écrit à la racine y reste.
+    """
+    if url := url or os.environ.get("GRIMOIRE_QDRANT_URL", ""):
+        return "qdrant_url", url
+    if forced := os.environ.get("GRIMOIRE_QDRANT_PATH", ""):
+        return "qdrant_path", str(Path(forced).resolve())
+    former = root / "qdrant_data"  # ``meta.json`` : un store local, pas les données d'un serveur Qdrant du projet
+    kept = (former / "meta.json").is_file()
+    return "qdrant_path", str(former if kept else root / "_grimoire" / "_memory" / "qdrant_data")
+
+
+def _qdrant_store(url: str, root: Path) -> dict[str, str]:
+    """L'argument qui ouvre ce store ; le dossier du projet s'ignore lui-même dans Git, il contient la mémoire."""
+    kind, where = _qdrant_location(url, root)
+    if kind == "qdrant_path" and not os.environ.get("GRIMOIRE_QDRANT_PATH", ""):
+        Path(where).mkdir(parents=True, exist_ok=True)
+        ignore = Path(where) / ".gitignore"
+        if not ignore.exists():
+            ignore.write_text("*\n", encoding="utf-8")
+    return {kind: where}
+
+
 def _create_backend(config: GrimoireConfig, project_root: Path | None = None) -> MemoryBackend:
     """Instantiate the right backend from config.
 
@@ -161,7 +187,7 @@ def _create_backend(config: GrimoireConfig, project_root: Path | None = None) ->
     if backend_id == _BACKEND_QDRANT_LOCAL:
         from grimoire.memory.backends.qdrant import QdrantBackend
 
-        kwargs: dict[str, Any] = {"collection": mem.collection_prefix}
+        kwargs: dict[str, Any] = {"collection": mem.collection_prefix, **_qdrant_store("", root)}
         if mem.embedding_model:
             kwargs["embedding_model"] = mem.embedding_model
         kwargs.update(_embedding_kwargs(mem))
@@ -201,11 +227,9 @@ def _create_backend(config: GrimoireConfig, project_root: Path | None = None) ->
     if backend_id == _BACKEND_OLLAMA:
         from grimoire.memory.backends.ollama import OllamaBackend
 
-        kwargs = {"collection": mem.collection_prefix}
+        kwargs = {"collection": mem.collection_prefix, **_qdrant_store(mem.qdrant_url, root)}
         if mem.ollama_url:
             kwargs["ollama_url"] = mem.ollama_url
-        if mem.qdrant_url:
-            kwargs["qdrant_url"] = mem.qdrant_url
         if mem.embedding_model:
             kwargs["embedding_model"] = mem.embedding_model
         # OllamaBackend embeds over HTTP: the local-engine options do not apply.
@@ -228,12 +252,6 @@ def store_identity(config: GrimoireConfig, project_root: Path | None = None) -> 
     memory_dir = root / "_grimoire" / "_memory"
     prefix = mem.collection_prefix
 
-    def _qdrant_location(url: str) -> str:
-        url = url or os.environ.get("GRIMOIRE_QDRANT_URL", "")
-        if url:
-            return url.rstrip("/")
-        return str(Path(os.environ.get("GRIMOIRE_QDRANT_PATH", "./qdrant_data")).resolve())
-
     if backend_id == _BACKEND_LOCAL:
         return str(memory_dir / f"{prefix}.json"), prefix
     if backend_id == _BACKEND_LEXICAL:
@@ -241,9 +259,9 @@ def store_identity(config: GrimoireConfig, project_root: Path | None = None) -> 
     if backend_id == _BACKEND_TANTIVY:
         return str(memory_dir / f"{prefix}_tantivy"), prefix
     if backend_id == _BACKEND_QDRANT_LOCAL:
-        return _qdrant_location(""), prefix
+        return _qdrant_location("", root)[1].rstrip("/"), prefix
     if backend_id in (_BACKEND_QDRANT_SERVER, _BACKEND_OLLAMA):
-        return _qdrant_location(mem.qdrant_url), prefix
+        return _qdrant_location(mem.qdrant_url, root)[1].rstrip("/"), prefix
     if backend_id == _BACKEND_WEAVIATE_SERVER:
         return mem.weaviate_url.rstrip("/"), mem.weaviate_collection or prefix
     if backend_id == _BACKEND_MEMPALACE:

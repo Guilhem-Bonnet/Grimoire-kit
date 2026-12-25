@@ -20,6 +20,7 @@ writes are all-or-nothing: a failure part-way restores the tree.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import re
@@ -198,7 +199,7 @@ class EmitResult:
     #: depuis son émission), ``foreign`` (jamais écrit par le kit) ou ``unreadable``.
     conflicts: dict[str, str] = field(default_factory=dict)
     removed: list[str] = field(default_factory=list)
-    #: Fichiers que le projet a déclarés siens (``hosts.preserve``) : jamais écrits, jamais en conflit.
+    #: Fichiers à la personne (``hosts.preserve``, ou :func:`written_before_the_kit`) : jamais écrits, jamais en conflit.
     preserved: list[str] = field(default_factory=list)
     degradations: list[Degradation] = field(default_factory=list)
     dry_run: bool = False
@@ -374,9 +375,27 @@ def _block_ownership(text: str, emitted: EmittedFile) -> str | None:
         return None if _block_body_digest(found.group(2)) == found.group(1) else CONFLICT_EDITED
     if _BEGIN_LINE.search(text) is not None:
         return CONFLICT_EDITED  # un BEGIN sans END exact : bloc abîmé, rien de ce qui suit n'est au kit
-    if _is_legacy_whole_file(text) or _is_legacy_seed(text, emitted):
+    if not text.strip() or _is_legacy_whole_file(text) or _is_legacy_seed(text, emitted):
         return None
     return CONFLICT_FOREIGN
+
+
+def written_before_the_kit(plan: EmitPlan, root: Path) -> frozenset[str]:
+    """Fichiers d'instructions partagés (``CLAUDE.md``, ``GEMINI.md``, ``AGENTS.md``) que la personne avait déjà.
+
+    Ils sont à elle comme s'ils figuraient dans ``hosts.preserve`` : le kit n'y écrit rien et les nomme, sans
+    échouer. Seul ``force`` y ajoute son bloc. Un marqueur du kit dans le texte dit l'inverse : c'est un ancien
+    fichier du kit complété à la main, donc un conflit à trancher.
+    """
+    theirs: set[str] = set()
+    for emitted in plan.files:
+        if not emitted.block:
+            continue
+        with contextlib.suppress(OSError, ValueError):
+            text = _read(_target(root / emitted.relpath), {}, raw=True)
+            if text is not None and MANAGED_MARKER not in text and _block_ownership(text, emitted) == CONFLICT_FOREIGN:
+                theirs.add(emitted.relpath.as_posix())
+    return frozenset(theirs)
 
 
 def _is_legacy_seed(text: str, emitted: EmittedFile) -> bool:
@@ -688,7 +707,7 @@ def apply_plans(
     results: list[EmitResult] = []
     for plan in plans:
         result = EmitResult(host_id=plan.host_id, degradations=list(plan.degradations), dry_run=dry_run)
-        _decide_files(plan, root, result, overlay, writes, force, kept)
+        _decide_files(plan, root, result, overlay, writes, force, kept if force else kept | written_before_the_kit(plan, root))
         _decide_merges(plan, root, result, overlay, writes, kept)
         _decide_text_merges(plan, root, result, overlay, writes, kept)
         for path in _stale_files(plan, root):

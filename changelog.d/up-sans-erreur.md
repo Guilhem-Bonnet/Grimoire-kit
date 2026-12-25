@@ -1,0 +1,3 @@
+- fix(cli): `grimoire up`, `doctor` et la mise à jour n'échouent plus chez quelqu'un qui avait déjà son propre `CLAUDE.md`, `GEMINI.md` ou `AGENTS.md` ; le fichier reste tel quel et la commande le nomme
+- fix(memory): la mémoire vectorielle locale est rangée dans `_grimoire/_memory/qdrant_data`, une par projet et hors de Git ; elle ne dépend plus du dossier d'où part la commande, et un stockage déjà écrit à la racine y reste
+- fix(init): un agent n'apparaît plus deux fois dans les instructions Copilot d'un projet Python ou Node

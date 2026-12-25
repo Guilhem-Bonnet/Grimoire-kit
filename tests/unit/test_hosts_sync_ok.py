@@ -9,11 +9,14 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from typer.testing import CliRunner
 
+from grimoire.cli.app import app
 from grimoire.cli.cmd_up import _step_host_sync, _UpState
 from grimoire.core import regular_file
 from grimoire.hosts.emitters import base
-from grimoire.hosts.sync import sync_host_surfaces
+from grimoire.hosts.probe import probe_hosts
+from grimoire.hosts.sync import selected_host_ids, sync_host_surfaces
 from grimoire.tools import project_upgrade
 
 
@@ -84,6 +87,46 @@ class TestHostSyncOk:
         state = _UpState()
         _step_host_sync(state, project, dry_run=False, blocked=False)
         assert state.steps[-1].status == "done"
+
+    @pytest.mark.parametrize(("host", "name"), [("claude", "CLAUDE.md"), ("gemini", "GEMINI.md"), ("codex", "AGENTS.md")])
+    def test_un_fichier_d_instructions_deja_la_ne_bloque_rien(
+        self, project: Path, monkeypatch: pytest.MonkeyPatch, host: str, name: str
+    ) -> None:
+        """La personne avait déjà son ``CLAUDE.md`` : il reste tel quel, et ``up``, la sonde et la mise à jour passent."""
+        config = project / "project-context.yaml"
+        config.write_text(config.read_text(encoding="utf-8").replace('"claude"', f'"{host}"'), encoding="utf-8")
+        (project / name).write_text("# À moi\n\nUtilise des tabulations.\n", encoding="utf-8")
+
+        outcome = sync_host_surfaces(project)
+        state = _UpState()
+        _step_host_sync(state, project, dry_run=False, blocked=False)
+
+        assert outcome.ok and outcome.preserved == (name,)
+        assert state.steps[-1].status == "done"
+        assert name in state.steps[-1].detail
+        assert probe_hosts(project, tuple(selected_host_ids(project))).ok
+        assert self._apply(project, monkeypatch).ok
+        assert (project / name).read_text(encoding="utf-8") == "# À moi\n\nUtilise des tabulations.\n"
+
+    def test_doctor_ne_reproche_pas_un_claude_md_personnel(self, project: Path) -> None:
+        (project / "CLAUDE.md").write_text("# À moi\n", encoding="utf-8")
+        sync_host_surfaces(project)
+
+        result = CliRunner().invoke(app, ["-o", "json", "doctor", str(project)])
+
+        assert "host_sync_claude" not in result.output
+
+    def test_un_bloc_du_kit_modifie_reste_un_conflit(self, project: Path) -> None:
+        sync_host_surfaces(project)
+        target = project / "CLAUDE.md"
+        target.write_text(target.read_text(encoding="utf-8").replace("Contrat de complétion", "Contrat"), encoding="utf-8")
+
+        assert sync_host_surfaces(project).conflicts == ("CLAUDE.md",)
+
+    def test_un_fichier_vide_recoit_le_bloc(self, project: Path) -> None:
+        (project / "CLAUDE.md").write_text("\n", encoding="utf-8")
+
+        assert "CLAUDE.md" in sync_host_surfaces(project).written
 
     def _apply(self, project: Path, monkeypatch: pytest.MonkeyPatch) -> project_upgrade.ApplyResult:
         ok = subprocess.CompletedProcess([], 0, stdout="", stderr="")
