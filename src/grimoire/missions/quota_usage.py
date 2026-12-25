@@ -460,7 +460,7 @@ def _record(service: TaskService, session: _Session, measure: dict[str, Any], mi
 # ── Les appels de modèle du kit lui-même (hors sessions) ───────────────────────
 
 #: Les origines que le kit peut inscrire : une liste fermée, choisie ici (jamais une valeur venue d'un appelant externe).
-KIT_ORIGINS = ("atelier",)
+KIT_ORIGINS = ("atelier", "digest", "sonde")
 _KIT_CALL_ID = re.compile(r"(?!.*\.\.)[A-Za-z0-9._:-]{1,128}")
 _KIT_SLUG = re.compile(r"[A-Za-z0-9._-]{1,64}")
 #: Lettres, chiffres, ``-``, ``_``, ``.`` isolé, ``:`` ; ni ``/`` ni suite ``..`` ; 64 caractères au plus.
@@ -475,6 +475,7 @@ def _kit_count(value: object) -> int | None:
 
 def record_kit_call(
     root: Path, *, origin: str, call_id: str, model: str, input_tokens: int, output_tokens: int, chantier: str = "",
+    estimated: bool = False,
 ) -> str:
     """Inscrit la consommation CONNUE d'un appel de modèle que le kit a lui-même facturé (``quota.consumed``).
 
@@ -517,6 +518,7 @@ def record_kit_call(
             "tokens": tokens_in + tokens_out, "session_total_tokens": tokens_in + tokens_out,
             "input_tokens": tokens_in, "output_tokens": tokens_out, "calls": 1, "cost_usd": cost,
             "session_cost_usd": cost, "cost_status": "exact" if cost is not None else "unknown",
+            **({"tokens_estimated": True} if estimated else {}),
         }
         with ledger_file_lock(ledger._events_path):  # le contrôle et l'écriture sous le même verrou que `append_event`
             ledger._refresh()  # ne rejoue que si l'empreinte du journal a bougé

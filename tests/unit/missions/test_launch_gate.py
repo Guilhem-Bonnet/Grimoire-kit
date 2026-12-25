@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -661,6 +662,47 @@ def test_une_session_d_un_hote_sans_journal_deja_partie_ne_ferme_pas_la_journee(
     ledger.append_event("task.session_launched", "y", "task", "w", {"session_id": "ses-claude-1"})
     ledger.append_event(QUOTA_CONSUMED_EVENT, "y", "task", "tick", {"session": "ses-claude-1", "status": "unknown", "ongoing": True})
     assert "inconnue" in launch_gate.launch_refusal(root)
+
+
+# ── Les sondes et les résumés ────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("frein", ["limite", "disjoncteur"])
+def test_une_sonde_retenue_ne_transforme_pas_un_bail_perdu_en_question(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, frein: str
+) -> None:
+    from grimoire.hosts import contract_probe
+
+    root, host = make_repo(tmp_path), FakeHost()
+    tr.write_policy(root)
+    (root / tr.POLICY).write_text((root / tr.POLICY).read_text(encoding="utf-8") + "  probe_host: true\n", encoding="utf-8")
+    tid = tr.ready(TaskService(root))
+    host.version = "9.9.9"
+    tr.tick(root, host)
+    monkeypatch.setattr(contract_probe, "installed_version", lambda *_: "9.9.9")
+    monkeypatch.setattr(contract_probe, "_leg", lambda *a, **k: pytest.fail("session lancée"))
+    if frein == "limite":
+        reach(root)
+    else:
+        trip(root, "trois échecs")
+    TaskService(root).reap(now=datetime.now(UTC) + timedelta(hours=8))
+    task = TaskService(root).require(tid)
+    assert task.status in (TaskState.CLAIMED, TaskState.RUNNING) and not task.questions
+
+
+def test_un_resume_et_une_sonde_sont_comptes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from grimoire.hosts import contract_probe
+    from grimoire.missions.digest import digest_text
+
+    fournisseur(tmp_path)  # crée aussi le ledger
+    capacity(tmp_path, "quota:\n  tokens_per_day: 1000000\n")
+    digest_text(tmp_path, "une\ndeux\ntrois")
+    first = launch_gate.day_use(tmp_path, datetime.now(UTC)).tokens
+    assert first and first > 50
+    reply = subprocess.CompletedProcess([], 0, json.dumps({"usage": {"total_tokens": 4000}}), "")
+    monkeypatch.setattr(contract_probe.subprocess, "run", lambda *a, **k: reply)
+    contract_probe._leg("claude", deny=False, timeout=5, project=tmp_path)
+    assert launch_gate.day_use(tmp_path, datetime.now(UTC)).tokens == first + 4000
 
 
 # ── Le garde : aucun chemin de lancement sans contrôle ───────────────────────

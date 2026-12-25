@@ -29,6 +29,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from grimoire.missions.call_usage import record_host_call
 from grimoire.missions.dispatch import DEFAULT_CALL_TIMEOUT_S, _run_provider_call
 from grimoire.missions.launch_gate import LaunchHeldError
 from grimoire.providers.data_policy import split_by_data_policy
@@ -214,6 +215,9 @@ def _call(root: Path, choice: _Choice, prompt: str) -> str:
         )
     except LaunchHeldError as exc:  # retenu : le repli déterministe le dit
         raise DigestProviderError(str(exc)) from exc
+    record_host_call(
+        root, "digest", choice.model, prompt, stdout, failure_kind=failure_kind, provider_type=choice.provider.provider_type
+    )
     if failure_kind is not None or code not in (None, 0):
         detail = next((line.strip() for line in stderr.splitlines() if line.strip()), "")
         motif = failure_kind or f"code {code}"

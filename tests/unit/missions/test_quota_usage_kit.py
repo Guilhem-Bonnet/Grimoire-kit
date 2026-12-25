@@ -49,7 +49,7 @@ def _call(projet: Path, call_id: str = "msg_1", **over: object) -> str:
 
 
 def test_a_known_call_is_recorded_once_and_replaying_it_writes_nothing(projet: Path, service: TaskService) -> None:
-    assert KIT_ORIGINS == ("atelier",)
+    assert KIT_ORIGINS == ("atelier", "digest", "sonde")
     assert _call(projet) == "recorded" and _call(projet) == "duplicate"
     (event,) = _events(service)
     assert event["session"] == "kit:atelier:msg_1" and event["role"] == "atelier" and event["tokens"] == 160

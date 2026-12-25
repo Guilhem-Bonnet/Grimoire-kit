@@ -680,6 +680,12 @@ def _held(project_root: Path) -> str:
     return launch_refusal(project_root)
 
 
+def _count_call(project_root: Path, model: str, prompt: str, stdout: object, *, failed: bool = False) -> None:
+    from grimoire.hosts.contract_probe import _count_call as count  # tardif, comme ``_held``
+
+    count(project_root, model, prompt, stdout, failed=failed)
+
+
 def run_probe(
     target: HeadlessHost,
     project_root: Path,
@@ -730,12 +736,14 @@ def run_probe(
                 failure = "version illisible : session non lancée"
             else:
                 done = session_runner(argv, cwd=project, env=session_env(target), timeout=timeout)
+                _count_call(project_root, model or target.key, prompt_for(marker), done.stdout, failed=done.returncode != 0)
                 observed["host_exit_code"] = done.returncode
                 output = {
                     "stdout": _mask(str(done.stdout or "")[-_OUTPUT_LIMIT:], tmp),
                     "stderr": _mask(str(done.stderr or "")[-_OUTPUT_LIMIT:], tmp),
                 }
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as exc:
+            _count_call(project_root, model or target.key, prompt_for(marker), exc.stdout)
             failure = f"délai dépassé ({timeout} s)"
             observed["timed_out"] = True
         except Exception as exc:  # une panne de la sonde ne doit jamais remonter

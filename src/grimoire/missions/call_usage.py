@@ -7,9 +7,11 @@ compte, l'estimation est d'un jeton pour trois caractères de consigne et de ré
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from grimoire.providers.quota import QuotaSignal
 from grimoire.providers.state import record_failure, record_suspension
@@ -92,3 +94,18 @@ def call_tokens(provider_type: str, failure_kind: str | None, prompt: str, stdou
         return declared
     # Réponse sans compte, ou délai dépassé : la consigne est partie, elle est estimée avec ce qui est revenu.
     return CallTokens(_estimate(prompt), _estimate(stdout), estimated=True)
+
+
+def record_host_call(
+    root: Path, origin: str, model: str, prompt: str, stdout: str, *, failure_kind: str | None = None, provider_type: str = ""
+) -> None:
+    """Un appel hors cascade (résumé, sonde d'hôte) : ses jetons entrent au ledger sous une clé ``kit:``."""
+    from grimoire.missions.pause import home_root  # tardif : ce module reste léger pour ``dispatch``
+    from grimoire.missions.quota_usage import record_kit_call
+
+    count = call_tokens(provider_type, failure_kind, prompt, stdout)
+    if count.total:
+        record_kit_call(
+            home_root(root), origin=origin, call_id=uuid4().hex, model=re.sub(r"[^A-Za-z0-9_:-]", "-", model)[:64] or "inconnu",
+            input_tokens=count.input, output_tokens=count.output, estimated=count.estimated,
+        )
