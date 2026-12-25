@@ -88,6 +88,9 @@ emit({"type": "message", "role": "assistant", "content": " : #42", "delta": True
 if mode == "hang":
     time.sleep(60)
 emit({"type": "result", "status": "success", "stats": {"total_tokens": 10}})
+# Le vrai CLI ne finit pas en quelques millisecondes : le lanceur doit avoir le temps de relever son identité (``ps``
+# sur un runner macOS chargé est plus lent que la vie entière d'un faux processus qui sort aussitôt).
+time.sleep(2)
 """.replace("__VERSION__", VERSION)
 
 KIT_SETTINGS = {
