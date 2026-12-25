@@ -2,21 +2,15 @@
 
 > Généré le 2026-12-25 par `python scripts/framework-usage-inventory.py`. Instantané de décision pour le portage/suppression (cf. framework/FREEZE.md) — régénérer avant tout arbitrage.
 
-**39 fichiers, 30007 lignes.** Classes par priorité de traitement : UNREFERENCED (suppression candidate), INTERNAL (référencé uniquement par d'autres outils de tools/), DOCS_ONLY (réécrire la doc ou porter), TEST_ONLY (test hérité sans usage runtime), TRANSITIVE (chargé au runtime par un outil référencé — supprimer l'appelant d'abord), REFERENCED (à porter vers src/ à la demande).
-
-## TEST_ONLY — 1 fichiers, 885 lignes
-
-| Fichier | Lignes | runtime | tests | docs | interne | chargé par | décision |
-| --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| framework/tools/agent-debugger.py | 885 | 0 | 1 | 0 | 0 | — | supprimer avec ses tests |
+**38 fichiers, 29122 lignes.** Classes par priorité de traitement : UNREFERENCED (suppression candidate), INTERNAL (référencé uniquement par d'autres outils de tools/), DOCS_ONLY (réécrire la doc ou porter), TEST_ONLY (test hérité sans usage runtime), TRANSITIVE (chargé au runtime par un outil référencé — supprimer l'appelant d'abord), REFERENCED (à porter vers src/ à la demande).
 
 ## TRANSITIVE — 5 fichiers, 4024 lignes
 
 | Fichier | Lignes | runtime | tests | docs | interne | chargé par | décision |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| framework/tools/rag-indexer.py | 1092 | 0 | 3 | 3 | 5 | memory-sync.py | geler (drainer l'appelant d'abord) |
-| framework/tools/rag-retriever.py | 872 | 0 | 3 | 2 | 3 | grimoire-mcp-tools.py | geler (drainer l'appelant d'abord) |
-| framework/tools/memory-sync.py | 837 | 0 | 4 | 2 | 2 | grimoire-mcp-tools.py | geler (drainer l'appelant d'abord) |
+| framework/tools/rag-indexer.py | 1092 | 0 | 2 | 3 | 4 | memory-sync.py | geler (drainer l'appelant d'abord) |
+| framework/tools/rag-retriever.py | 872 | 0 | 2 | 2 | 2 | grimoire-mcp-tools.py | geler (drainer l'appelant d'abord) |
+| framework/tools/memory-sync.py | 837 | 0 | 3 | 2 | 1 | grimoire-mcp-tools.py | geler (drainer l'appelant d'abord) |
 | framework/tools/llm-router.py | 829 | 0 | 2 | 2 | 1 | grimoire-mcp-tools.py | geler (drainer l'appelant d'abord) |
 | framework/tools/incubator.py | 394 | 0 | 2 | 1 | 1 | dream.py | geler (drainer l'appelant d'abord) |
 
@@ -29,7 +23,7 @@
 | framework/tools/tool-resolver.py | 1211 | 7 | 4 | 6 | 0 | — | geler (porter vers src/ à la demande) |
 | framework/tools/context-guard.py | 1105 | 2 | 3 | 1 | 1 | — | geler (porter vers src/ à la demande) |
 | framework/tools/web-browser.py | 1033 | 7 | 4 | 6 | 1 | — | geler (porter vers src/ à la demande) |
-| framework/tools/stigmergy.py | 1010 | 2 | 6 | 3 | 8 | — | geler (porter vers src/ à la demande) |
+| framework/tools/stigmergy.py | 1010 | 2 | 5 | 3 | 7 | — | geler (porter vers src/ à la demande) |
 | framework/tools/agent-darwinism.py | 968 | 1 | 1 | 0 | 2 | — | geler (porter vers src/ à la demande) |
 | framework/tools/agent-forge.py | 925 | 1 | 3 | 2 | 1 | — | geler (porter vers src/ à la demande) |
 | framework/tools/grimoire-mcp-tools.py | 884 | 1 | 1 | 3 | 1 | — | geler (porter vers src/ à la demande) |

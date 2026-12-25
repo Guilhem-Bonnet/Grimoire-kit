@@ -24,7 +24,6 @@
     "framework/tools/adversarial-consensus.py": 695,
     "framework/tools/agent-bench.py": 576,
     "framework/tools/agent-darwinism.py": 968,
-    "framework/tools/agent-debugger.py": 885,
     "framework/tools/agent-forge.py": 925,
     "framework/tools/agent-integrity.py": 206,
     "framework/tools/agent-test.py": 782,
@@ -39,7 +38,7 @@
     "framework/tools/expert-tool-chain.py": 722,
     "framework/tools/failure-museum.py": 483,
     "framework/tools/gen-tests.py": 397,
-    "framework/tools/grimoire-mcp-tools.py": 885,
+    "framework/tools/grimoire-mcp-tools.py": 884,
     "framework/tools/grimoire-setup.py": 470,
     "framework/tools/image-prompt.py": 406,
     "framework/tools/incubator.py": 394,
@@ -69,7 +68,7 @@
     "install.sh": 183
   },
   "src_oversized": {
-    "src/grimoire/cli/app.py": 2800,
+    "src/grimoire/cli/app.py": 2797,
     "src/grimoire/core/agentic_standard.py": 1810
   }
 }

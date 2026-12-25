@@ -55,13 +55,13 @@ Deux pièges vérifiés sur cet inventaire, encodés dans
   chargé par un outil référencé n'est pas supprimable même s'il n'a que des
   tests.
 
-## Décisions par outil (2026-12-24)
+## Décisions par outil (2026-12-25)
 
-L'inventaire régénéré le 2026-12-24 (39 fichiers `.py` ; 47 fichiers suivis sous
+L'inventaire régénéré le 2026-12-25 (38 fichiers `.py` ; 46 fichiers suivis sous
 `framework/tools/` avec les 8 non-`.py`) porte, pour
 chaque outil, la décision de la politique ci-dessus dans sa colonne `décision` :
 
-- 34 REFERENCED : **geler**, porter vers `src/` à la demande ; « geler » est leur
+- 33 REFERENCED : **geler**, porter vers `src/` à la demande ; « geler » est leur
   état présent, la suppression de l'original suit le portage (tableau
   ci-dessus), pas avant ;
 - 5 TRANSITIVE (`rag-indexer.py`, `rag-retriever.py`, `memory-sync.py`,
