@@ -3,7 +3,8 @@
 //
 // Garde-fous (rien ici ne passe par un LLM, rien n'approuve une action) :
 // - le micro ne s'ouvre que pendant l'enregistrement : on le coupe (pistes arrêtées, contexte fermé)
-//   à l'arrêt, au plafond de durée et au moindre échec ;
+//   à l'arrêt, au plafond de durée et au moindre échec ; dans un appel, il s'ouvre aussi pendant la lecture d'une
+//   réponse, sans rien garder, pour que la personne puisse la couper en parlant ;
 // - echoCancellation et noiseSuppression sont demandés, en mono, à 16 kHz ;
 // - la durée est plafonnée par le réglage du projet (`voice.max_record_seconds`) ;
 // - sans moteur local (extra `voice` absent, mode texte), le bouton n'existe pas.
@@ -96,7 +97,9 @@ export const MIC_CONSTRAINTS = {
  */
 export function createVoiceInput({ api, input, slot, note, setStatus, readOnly = () => false, onMic = {}, onText = null }) {
   let config = null;
+  let unknown = ''; // pourquoi le serveur n'a rien dit du vocal
   let recording = null;
+  let opening = null; // le micro demandé et pas encore ouvert : { keep, done }
   let dictated = [];
   let tokens = []; // jetons de transcription du serveur, un par dictée
   const button = document.createElement('button');
@@ -123,10 +126,21 @@ export function createVoiceInput({ api, input, slot, note, setStatus, readOnly =
     clearInterval(session.ticker);
   }
 
-  /** Rend vrai si le micro s'est ouvert. */
-  async function start() {
-    if (recording) return true;
+  /**
+   * Ouvre le micro : vrai s'il s'est ouvert, faux s'il n'a pas pu, `null` si on l'a coupé avant qu'il ne s'ouvre.
+   * `keep: false` : entendre sans rien garder, jusqu'au `start()` suivant.
+   */
+  async function start({ keep = true } = {}) {
+    if (recording) { if (keep) keepFromNow(recording); return true; }
+    const mine = opening || { keep };
+    if (!opening) { opening = mine; mine.done = open(mine); }
+    mine.keep ||= keep;
+    return mine.done;
+  }
+
+  async function open(mine) {
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      opening = null;
       note('Ce navigateur ne donne pas accès au micro.', 'error');
       return false;
     }
@@ -134,31 +148,42 @@ export function createVoiceInput({ api, input, slot, note, setStatus, readOnly =
     try {
       stream = await navigator.mediaDevices.getUserMedia(MIC_CONSTRAINTS);
     } catch (error) {
+      if (opening !== mine) return null;
+      opening = null;
       note(`Micro refusé ou absent : ${error.message}`, 'error');
       return false;
     }
+    if (opening !== mine) { for (const track of stream.getTracks()) track.stop(); return null; } // coupé pendant l'invite
+    opening = null;
     const Context = window.AudioContext || window.webkitAudioContext;
     const context = new Context({ sampleRate: SAMPLE_RATE });
     const source = context.createMediaStreamSource(stream);
     const node = context.createScriptProcessor(4096, 1, 1);
-    const chunks = [];
-    node.onaudioprocess = (event) => chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+    const session = { stream, context, source, node, chunks: [], rate: context.sampleRate, startedAt: 0 };
+    node.onaudioprocess = (event) => {
+      if (session.startedAt) session.chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+    };
     source.connect(node);
     node.connect(context.destination);
-    const startedAt = Date.now();
-    const session = { stream, context, source, node, chunks, rate: context.sampleRate };
-    session.timer = setTimeout(() => stop(), config.max_seconds * 1000);
-    session.ticker = setInterval(() => {
-      const left = Math.max(0, Math.ceil(config.max_seconds - (Date.now() - startedAt) / 1000));
-      button.textContent = `Arrêter (${left} s)`;
-    }, 250);
     recording = session;
     // Un observateur (la mascotte) peut lire des niveaux sur CE flux, déjà ouvert ; il n'en ouvre jamais un autre.
     try { if (onMic.open) onMic.open({ context, source }); } catch { /* sans effet sur la dictée */ }
+    if (mine.keep) keepFromNow(session);
+    return true;
+  }
+
+  /** À partir d'ici, ce qui se dit est gardé, jusqu'à l'arrêt ou au plafond. */
+  function keepFromNow(session) {
+    if (session.startedAt) return;
+    session.startedAt = Date.now();
+    session.timer = setTimeout(() => stop(), config.max_seconds * 1000);
+    session.ticker = setInterval(() => {
+      const left = Math.max(0, Math.ceil(config.max_seconds - (Date.now() - session.startedAt) / 1000));
+      button.textContent = `Arrêter (${left} s)`;
+    }, 250);
     button.textContent = `Arrêter (${Math.ceil(config.max_seconds)} s)`;
     button.setAttribute('aria-pressed', 'true');
     setStatus('Enregistrement en cours — le micro est ouvert.');
-    return true;
   }
 
   async function stop() {
@@ -181,11 +206,11 @@ export function createVoiceInput({ api, input, slot, note, setStatus, readOnly =
     try {
       const result = await api.voiceTranscribe(toBase64(encodeWav(samples)));
       const text = (result.text || '').trim();
-      if (!text) { setStatus('Rien de reconnu : réessayez, ou tapez le message.'); told(''); return; }
+      if (!text) { setStatus('Rien de reconnu : à redire, ou à taper.'); told(''); return; }
       input.value = input.value.trim() ? `${input.value.trim()} ${text}` : text;
       dictated.push(text);
       tokens.push(result.dictation_token);
-      setStatus('Dictée transcrite : relisez et corrigez avant d’envoyer.');
+      setStatus('Dictée transcrite : à relire avant d’envoyer.');
       input.focus({ preventScroll: true });
       told(text);
     } catch (error) {
@@ -207,8 +232,9 @@ export function createVoiceInput({ api, input, slot, note, setStatus, readOnly =
     async refresh() {
       try {
         config = await api.voiceConfig();
-      } catch {
+      } catch (error) {
         config = null;
+        unknown = error.message;
       }
       const on = Boolean(config && config.available) && !readOnly();
       button.hidden = !on;
@@ -220,7 +246,7 @@ export function createVoiceInput({ api, input, slot, note, setStatus, readOnly =
     known: () => Boolean(config) && !readOnly(),
     /** Pourquoi le vocal n'est pas utilisable, en clair (`''` s'il l'est). */
     unavailableReason() {
-      if (!config) return 'le serveur n’a pas répondu sur le vocal';
+      if (!config) return unknown || 'le serveur n’a pas répondu sur le vocal';
       if (!config.available) return config.reason || 'le vocal est indisponible';
       if (config.mode !== 'voice') return 'le mode vocal est en mode texte (interaction.mode: voice dans project-context.yaml pour le passer en voix)';
       return '';
@@ -240,9 +266,15 @@ export function createVoiceInput({ api, input, slot, note, setStatus, readOnly =
       dictated = [];
       tokens = [];
     },
-    /** Coupe le micro si l'onglet se ferme en plein enregistrement. */
+    /** Coupe le micro sans rien transcrire, même s'il n'est pas encore ouvert (l'invite du navigateur attend). */
     abort() {
-      if (recording) { const session = recording; recording = null; release(session); button.textContent = 'Dicter'; }
+      opening = null;
+      if (!recording) return;
+      const session = recording;
+      recording = null;
+      release(session);
+      button.textContent = 'Dicter';
+      button.setAttribute('aria-pressed', 'false');
     },
   };
 }

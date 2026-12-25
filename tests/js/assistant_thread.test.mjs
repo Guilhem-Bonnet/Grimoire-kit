@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { apply, createThread, doneSteps, isSpeaking, isWaiting, lastExchange, passages, remarksOf, runningStep } from '../../web/workspace/assistant/thread.js';
+import { apply, createThread, doneSteps, firstAsk, isSpeaking, isWaiting, lastExchange, passages, remarksOf, runningStep } from '../../web/workspace/assistant/thread.js';
 
 /** Rejoue `events` à la suite ; chacun arrive une seconde après le précédent. */
 function play(events, { thread = createThread(), hello = { thread: 'a', seq: 0 } } = {}) {
@@ -101,6 +101,32 @@ test('répondre à une question ne laisse pas la personne sans retour', () => {
 test('les balises de la voix et du pilote ne s’affichent pas', () => {
   const thread = play([user('va'), { type: 'turn_started', spoken_token: 'k1' }, said('Fait. [[pilote:on]]')]);
   assert.deepEqual(passages(lastExchange(thread)), ['Fait.']);
+});
+
+const spoken = (id, fields = {}) => ({ type: 'voice_message', message: { id, ref: null, fixed: false, answered: false, ...fields } });
+
+test('ce qu’il dirait à voix haute reste avec la réponse, la demande ou la question', () => {
+  const thread = play([user('va'), { type: 'permission', request_id: 1 }, spoken('v1', { fixed: true })]);
+  assert.equal(firstAsk(thread).voice.id, 'v1');
+  assert.equal(lastExchange(thread).voice, null, 'l’annonce d’une demande n’est pas la réponse');
+  apply(thread, { seq: 4, ...spoken('v2') }, 4000);
+  apply(thread, { seq: 5, ...end() }, 5000);
+  assert.equal(lastExchange(thread).voice.id, 'v2');
+  apply(thread, { type: 'question', task_id: 'T', question_id: 'q', text: 'Bleu ?' }, 6000);
+  apply(thread, spoken('v3', { ref: { task_id: 'T', question_id: 'q' } }), 6000);
+  assert.equal(firstAsk(thread).voice.id, 'v3');
+  apply(thread, spoken('v0', { answered: true }), 7000); // une vieille question d'entretien, tranchée par le message
+  assert.equal(lastExchange(thread).voice.id, 'v2');
+});
+
+test('un message parlé relu de l’historique se distingue : le serveur l’a peut-être oublié', () => {
+  assert.equal(lastExchange(play([user('va'), spoken('v1'), end()])).voice.lived, true);
+  assert.equal(lastExchange(play([user('va'), spoken('v1'), end()], { hello: { thread: 'a', seq: 3 } })).voice.lived, false);
+});
+
+test('la mention d’une dictée est pour l’assistant, pas pour la personne', () => {
+  const thread = play([user('bonjour\n\n(dictée vocale, erreurs de reconnaissance possibles)')]);
+  assert.equal(lastExchange(thread).text, 'bonjour');
 });
 
 test('une erreur et une remarque se gardent à part de la réponse', () => {

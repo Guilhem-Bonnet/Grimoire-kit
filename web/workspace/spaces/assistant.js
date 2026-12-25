@@ -1,5 +1,5 @@
 // « Assistant » : parler avec son projet, de face, comme dans un appel. La mascotte et ce qu'elle dit tiennent la page ;
-// rien ne démarre tant que la personne n'a rien écrit.
+// rien ne démarre tant que la personne n'a rien écrit ni dit.
 
 import { currentChatTarget, setChatTarget } from '../api.js';
 import { createAsks } from '../assistant/asks.js';
@@ -43,10 +43,13 @@ async function chooseProject(canvas, ctx) {
 
 function converse(canvas, ctx) {
   const mascot = createMascot(ctx.signal);
-  const stage = createStage(mascot.element);
-  const who = createWho({ onChange: draw });
-  const composer = createComposer({ session, readOnly: () => ctx.host.readOnly, onActivity: draw });
-  const asks = createAsks({ inOwnWords: composer.aim });
+  const composer = createComposer({
+    session, readOnly: () => ctx.host.readOnly, onActivity: draw, onTrouble: (text) => { trouble = text; draw(); },
+  });
+  const { call } = composer;
+  const stage = createStage(mascot.element, call);
+  const who = createWho({ onChange: draw, voiceMissing: call.missing });
+  const asks = createAsks({ inOwnWords: composer.aim, call });
   const history = createHistory({ session, billing: who.billing });
 
   const review = el('button', { type: 'button', class: 'btn', text: 'Notre échange', on: { click: history.open } });
@@ -68,21 +71,23 @@ function converse(canvas, ctx) {
     stage.face, hello, nobody, stage.text, asks.element, composer.element, starters, foot, stage.spoken, who.element, history.element);
 
   let wasAnswering = false;
-  let refused = ''; // pourquoi « Nouvelle conversation » n'a pas marché
+  let trouble = ''; // ce qui n'a pas marché : « Nouvelle conversation », une lecture à voix haute
 
   async function startOver() {
-    refused = '';
-    try { await ctx.api.chatNew(); } catch (error) { refused = `Je n’ai pas pu recommencer : ${error.message}`; }
+    trouble = '';
+    call.hangUp();
+    try { await ctx.api.chatNew(); } catch (error) { trouble = `Je n’ai pas pu recommencer : ${error.message}`; }
     draw();
   }
 
   function footText({ thread, lost }) {
     if (lost) return 'Je ne capte plus le cockpit. Je réessaie…';
-    if (refused) return refused;
+    if (trouble) return trouble;
     if (ctx.host.readOnly) return 'Lecture seule : tu peux relire notre échange, pas m’écrire.';
     const limit = limitNotice(thread.limits);
     if (limit) return limit;
-    return thread.agent === 'asleep' && !thread.busy ? 'Rien ne tourne. Je ne démarre que quand tu m’écris.' : '';
+    const asleep = thread.agent === 'asleep' && !thread.busy && call.line().mode === 'off';
+    return asleep ? `Rien ne tourne. Je ne démarre que quand tu m’écris${call.available() ? ' ou me parles' : ''}.` : '';
   }
 
   /** Toute la page à partir de l'état : chaque changement, et chaque seconde pendant une réponse. */
@@ -96,8 +101,9 @@ function converse(canvas, ctx) {
     const missing = who.isMissing() && !exchange;
 
     root.dataset.view = exchange ? (needsReading(texts) ? 'reading' : 'call') : 'home';
+    root.dataset.call = call.line().mode;
     hello.hidden = Boolean(exchange) || missing;
-    starters.hidden = hello.hidden || ctx.host.readOnly;
+    starters.hidden = hello.hidden || ctx.host.readOnly || call.line().mode !== 'off';
     nobody.hidden = !missing;
     if (missing) nobody.lastElementChild.replaceChildren(...who.absent());
     composer.element.hidden = missing || ctx.host.readOnly;
@@ -111,7 +117,9 @@ function converse(canvas, ctx) {
     asks.render(thread, () => !composer.typing());
     foot.textContent = footText(state);
 
-    mascot.set(moodOf(thread, { typing: composer.typing(), recording: composer.recording(), seconds, now: at }));
+    mascot.set(moodOf(thread, {
+      typing: composer.typing(), recording: composer.recording(), reading: Boolean(call.reading()), call: call.line().mode, seconds, now: at,
+    }));
     if (wasAnswering && !thread.busy && exchange && exchange.stop === 'end_turn') mascot.set('joy', 900);
     wasAnswering = thread.busy;
   }

@@ -4,6 +4,8 @@
 import { withoutSpokenTag } from '../voice_outbox.js';
 
 const PILOT_MARK = /\[\[pilote:(on|off)\]\]/g;
+/** Ce que le serveur ajoute à un message dicté : c'est dit à l'assistant, la personne sait qu'elle a parlé. */
+const DICTATED = '\n\n(dictée vocale, erreurs de reconnaissance possibles)';
 const RUNNING = new Set(['pending', 'in_progress']);
 
 /** L'état d'une conversation. `agent` : `asleep` (rien ne tourne), `starting`, `resuming` ou `ready`. */
@@ -25,14 +27,18 @@ export function createThread() {
   };
 }
 
-/** Un échange : ce que la personne a dit, puis tout ce que l'assistant a dit et fait, dans l'ordre (`parts`). */
+/**
+ * Un échange : ce que la personne a dit, puis tout ce que l'assistant a dit et fait, dans l'ordre (`parts`). `voice` : ce
+ * qu'il en dirait à voix haute, préparé par le serveur en mode vocal (`lived` : reçu en direct, pas relu dans l'historique).
+ */
 function newExchange(text = '') {
-  return { text, parts: [], plan: [], tokens: 0, cost: null, startedAt: null, endedAt: null, stop: '', spokenToken: '', gesture: '' };
+  return { text, parts: [], plan: [], tokens: 0, cost: null, startedAt: null, endedAt: null, stop: '', spokenToken: '', gesture: '', voice: null };
 }
 
 export const lastExchange = (thread) => thread.exchanges.at(-1) || null;
-/** Il attend une décision de la personne. */
-export const isWaiting = (thread) => thread.permissions.length + thread.questions.length > 0;
+/** La demande à l'écran : la première qui attend une décision de la personne, ou `null`. */
+export const firstAsk = (thread) => thread.permissions[0] || thread.questions[0] || null;
+export const isWaiting = (thread) => firstAsk(thread) !== null;
 
 /** Applique un événement du flux. Un événement déjà vu (page reconnectée) ne change rien. */
 export function apply(thread, event, now) {
@@ -68,7 +74,7 @@ const HANDLERS = {
   status(thread, event) { thread.agent = event.state; },
   ready(thread) { thread.agent = 'ready'; },
   user(thread, event, now) {
-    thread.exchanges.push({ ...newExchange(event.text), startedAt: now });
+    thread.exchanges.push({ ...newExchange(event.text.replace(DICTATED, '')), startedAt: now });
     if (event.turn && now !== null) thread.busy = true;
   },
   turn_started(thread, event) { answering(thread).spokenToken = event.spoken_token || ''; },
@@ -98,12 +104,19 @@ const HANDLERS = {
     const exchange = lastExchange(thread); // la réponse de la personne a tranché la question : personne d'autre ne parle
     if (exchange && !exchange.parts.length && !thread.busy) exchange.stop = 'noted';
   },
+  voice_message(thread, { message }, now) {
+    if (message.answered) return; // une question d'avant, que la personne vient de trancher
+    const of = message.fixed ? thread.permissions.at(-1) : message.ref ? askedAs(thread, message.ref) : answering(thread);
+    if (of) of.voice = { ...message, lived: now !== null };
+  },
   pilot_summary(thread, event) { thread.pilot = { count: event.count || 0, journal: event.journal || '#journal' }; }, // hors du fil
   pilot_gesture(thread, event) { answering(thread).gesture = event.on ? 'on' : 'off'; },
   // Sans agent à qui parler, le message part en consigne sur une tâche et la réponse vient plus tard.
   kanban_sent(thread) { answering(thread).stop = 'left'; },
   reply(thread, event) { addText(answering(thread), 'text', event.text); },
 };
+
+const askedAs = (thread, ref) => thread.questions.find((asked) => asked.id === `${ref.task_id}/${ref.question_id}`);
 
 /** L'échange auquel l'assistant répond ; il parle parfois sans qu'on lui ait rien dit. */
 function answering(thread) {

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { bill, doing, limitNotice, modelName, needsReading, preparing, stopped, wants } from '../../web/workspace/assistant/phrases.js';
+import { bill, doing, hungUp, limitNotice, modelName, needsReading, noVoice, onCall, preparing, stopped, wants } from '../../web/workspace/assistant/phrases.js';
 
 const at = (path) => ({ locations: [{ path }] });
 
@@ -25,6 +25,29 @@ test('avant de répondre, il arrive, relit ou réfléchit', () => {
   assert.equal(preparing('resuming', 0), 'Je relis notre conversation…');
   assert.equal(preparing('ready', 2), 'Je réfléchis…');
   assert.match(preparing('ready', 40), /grosse question/);
+});
+
+test('en appel, il dit où on en est', () => {
+  assert.equal(onCall({ mode: 'listen' }), 'J’ouvre le micro');
+  assert.equal(onCall({ mode: 'listen', micOpen: true }), 'Je t’écoute');
+  assert.equal(onCall({ mode: 'listen', micOpen: true, again: true }), 'Je n’ai pas compris. Je t’écoute');
+  assert.equal(onCall({ mode: 'transcribe' }), 'Je transcris');
+  assert.equal(onCall({ mode: 'review', left: 3 }), 'J’envoie dans 3 s');
+  assert.equal(onCall({ mode: 'think' }), 'Je réfléchis');
+  assert.equal(onCall({ mode: 'speak' }), 'Je te réponds');
+  assert.equal(onCall({ mode: 'ask' }), 'J’attends ta réponse');
+  assert.equal(onCall({ mode: 'off' }), '');
+});
+
+test('il dit pourquoi il a raccroché, sauf quand c’est la personne', () => {
+  assert.match(hungUp('focus'), /quitté la fenêtre/);
+  assert.match(hungUp('silence'), /n’entendais plus rien/);
+  assert.equal(hungUp('stop'), '');
+  assert.equal(hungUp('escape'), '');
+});
+
+test('sans la voix, la raison du serveur suffit : elle dit aussi quoi faire', () => {
+  assert.equal(noVoice('le mode vocal est éteint'), 'Tu ne peux pas encore me parler à voix haute : le mode vocal est éteint.');
 });
 
 test('le coût dit la durée, les jetons et qui paie', () => {

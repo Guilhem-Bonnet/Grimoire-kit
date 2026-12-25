@@ -3,12 +3,14 @@
 import { api } from '../api.js';
 import { answersTo } from '../tool_call.js';
 import { callDetails } from '../tool_call_view.js';
-import { el } from './dom.js';
+import { el, listenButton } from './dom.js';
 import { wants } from './phrases.js';
+import { firstAsk } from './thread.js';
 
-/** `inOwnWords(question)` : la personne préfère écrire sa réponse. */
-export function createAsks({ inOwnWords }) {
+/** `inOwnWords(question)` : la personne préfère écrire sa réponse ; `call` : ce qui se dit à voix haute. */
+export function createAsks({ inOwnWords, call }) {
   const element = el('div', { class: 'as-asks' });
+  const hear = listenButton(call);
   let shown = '';
 
   /** Une carte et ses boutons ; `send` part au clic, et un échec se dit sur la carte, qui reste ouverte. */
@@ -27,7 +29,7 @@ export function createAsks({ inOwnWords }) {
       },
     }));
     return el('section', { class: 'as-ask', tabindex: '-1', 'aria-label': title },
-      el('h3', { class: 'as-ask-title', text: title }),
+      el('div', { class: 'as-ask-top' }, el('h3', { class: 'as-ask-title', text: title }), hear.button),
       details.length ? el('div', { class: 'as-ask-what' }, ...details) : null,
       el('div', { class: 'as-ask-answers' }, ...buttons),
       more ? el('p', { class: 'as-ask-more', text: `Ensuite, j’ai ${more} autre${more > 1 ? 's' : ''} demande${more > 1 ? 's' : ''}.` }) : null,
@@ -53,9 +55,11 @@ export function createAsks({ inOwnWords }) {
   return {
     element,
     /** Montre la première demande ; `mayFocus()` dit si elle peut prendre le focus sans couper la personne. */
-    render({ permissions, questions }, mayFocus) {
+    render(thread, mayFocus) {
+      const { permissions, questions } = thread;
       const more = permissions.length + questions.length - 1;
-      const [asked] = [...permissions, ...questions];
+      const asked = firstAsk(thread);
+      hear.show(asked && asked.voice); // l'annonce arrive juste après la demande
       const key = asked ? `${asked.id} ${more}` : '';
       if (key === shown) return;
       shown = key;

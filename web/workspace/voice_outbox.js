@@ -103,6 +103,52 @@ export function speakText(text, lang) {
   return { done: new Promise((resolve) => { utterance.onend = resolve; utterance.onerror = resolve; synth.speak(utterance); }), stop: () => synth.cancel() };
 }
 
+/**
+ * La lecture d'un message parlé, une seule à la fois : la boîte du chat et la page « Assistant » passent par ici.
+ * `onPlay(audio)` quand elle commence (`null` : c'est le navigateur qui parle), `onStop(id)` quand elle finit ou qu'on la coupe.
+ */
+export function createPlayer({ api, onPlay = () => {}, onStop = () => {} }) {
+  let current = null; // { id, stop } ; `stop` manque tant que la synthèse n'a pas répondu
+
+  function tell(observer, value) {
+    try { observer(value); } catch { /* un observateur n'interrompt jamais la lecture */ }
+  }
+
+  function stop() {
+    const ended = current;
+    current = null;
+    if (!ended || !ended.stop) return;
+    ended.stop();
+    tell(onStop, ended.id);
+  }
+
+  return {
+    stop,
+    /** L'identifiant du message en cours de lecture, ou `null`. */
+    playing: () => (current && current.stop ? current.id : null),
+    /** Le même, dès qu'il est demandé : sa voix se prépare peut-être encore. */
+    asked: () => (current ? current.id : null),
+    /** Lit le message `id` ; rend ce que le serveur en dit, ou `null` si on l'a coupé avant qu'il ne commence. */
+    async play(id) {
+      stop();
+      const mine = { id, stop: null };
+      current = mine;
+      try {
+        const result = await api.voiceOutboxPlay(id);
+        if (current !== mine) return null;
+        const sound = result.audio ? playWav(result.audio) : speakText(result.text);
+        mine.stop = sound.stop;
+        tell(onPlay, sound.audio || null);
+        sound.done.then(() => { if (current === mine) stop(); });
+        return result.message;
+      } catch (error) {
+        if (current === mine) current = null;
+        throw error;
+      }
+    },
+  };
+}
+
 export function createVoiceOutbox({ api, note, setStatus, onReply = () => {}, onOption = () => {}, onPlay = () => {}, onStop = () => {} }) {
   const element = document.createElement('section');
   element.className = 'chat-voice-out';
@@ -119,20 +165,14 @@ export function createVoiceOutbox({ api, note, setStatus, onReply = () => {}, on
   const rows = new Map();
   const messages = new Map();
   let counter = 0;
-  let playing = null; // { id, stop }
+  const player = createPlayer({ api, onPlay, onStop: (id) => { stopped(rows.get(id)); onStop(); } });
 
   function arrange() {
     const ordered = displayOrder([...rows.entries()].map(([id, row]) => ({ id, kind: messages.get(id).kind, answered: messages.get(id).answered, order: row.order })));
     for (const item of ordered) element.append(rows.get(item.id).node);
   }
 
-  function stopPlayback() {
-    if (!playing) return;
-    const current = playing;
-    playing = null;
-    current.stop();
-    try { onStop(); } catch { /* un observateur n'interrompt jamais la lecture */ }
-    const row = rows.get(current.id);
+  function stopped(row) {
     if (row) { row.button.textContent = 'Lire'; row.button.setAttribute('aria-pressed', 'false'); }
   }
 
@@ -250,21 +290,18 @@ export function createVoiceOutbox({ api, note, setStatus, onReply = () => {}, on
   }
 
   async function toggle(id) {
-    if (playing && playing.id === id) { stopPlayback(); return; }
-    stopPlayback();
+    if (player.playing() === id) { player.stop(); return; }
     const row = rows.get(id);
     row.button.disabled = true;
     setStatus('Synthèse vocale…');
     try {
-      const result = await api.voiceOutboxPlay(id);
-      paint(result.message);
-      const player = result.audio ? playWav(result.audio) : speakText(result.text);
-      playing = { id, stop: player.stop };
-      try { onPlay(player.audio || null); } catch { /* un observateur n'interrompt jamais la lecture */ }
-      row.button.textContent = 'Arrêter';
-      row.button.setAttribute('aria-pressed', 'true');
+      const message = await player.play(id);
+      if (message) paint(message);
+      if (player.playing() === id) {
+        row.button.textContent = 'Arrêter';
+        row.button.setAttribute('aria-pressed', 'true');
+      }
       setStatus('');
-      player.done.then(() => { if (playing && playing.id === id) stopPlayback(); });
     } catch (error) {
       setStatus('');
       note(`Lecture impossible : ${error.message}`, 'error');
@@ -286,9 +323,8 @@ export function createVoiceOutbox({ api, note, setStatus, onReply = () => {}, on
     message: (id) => messages.get(id) || null,
     /** Lit le message `id` (le mode conversation) ; une lecture déjà en cours sur lui n'est pas coupée. Rend vrai si la lecture a démarré. */
     async play(id) {
-      if (!rows.has(id) || (playing && playing.id === id)) return Boolean(playing && playing.id === id);
-      await toggle(id);
-      return Boolean(playing && playing.id === id);
+      if (rows.has(id) && player.playing() !== id) await toggle(id);
+      return player.playing() === id;
     },
     /** À l'ouverture : l'état du serveur (la page a pu manquer des messages). */
     async refresh() {
@@ -300,6 +336,6 @@ export function createVoiceOutbox({ api, note, setStatus, onReply = () => {}, on
       } catch { /* sans vocal, rien à montrer */ }
       await this.refreshInterview();
     },
-    abort: stopPlayback,
+    abort: player.stop,
   };
 }

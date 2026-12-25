@@ -14,8 +14,13 @@
 }
 .as > [hidden], .as [hidden] { display: none; }
 .as[data-view="home"] { grid-template-rows: auto minmax(140px, 1fr) auto auto auto minmax(var(--sp-6), .7fr); }
-.as[data-view="call"] { grid-template-rows: auto minmax(110px, 1fr) minmax(0, auto) auto auto auto; }
-.as[data-view="reading"] { grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; }
+/* Pendant l'échange, si la place manque, le texte cède le premier, puis la demande défile : la barre du bas reste entière. */
+.as:is([data-view="call"], [data-view="reading"]) { display: flex; flex-direction: column; align-items: center; }
+.as > * { flex: none; }
+.as > .as-text { flex: 0 9999 auto; }
+.as > .as-asks { flex: 0 1 auto; }
+.as[data-view="call"] > .as-face { flex: 1 0 110px; }
+.as[data-view="reading"] > .as-text { flex: 1 0 0; }
 
 /* La mascotte permanente du cockpit ferait double emploi ici. */
 body[data-active-space="assistant"] .mascotte-launcher { display: none; }
@@ -133,17 +138,21 @@ body[data-active-space="assistant"] .mascotte-launcher { display: none; }
 .as-step-state { margin-left: var(--sp-2); color: var(--ink3); }
 .as-step[data-state="failed"] .as-step-state { color: var(--bad); }
 .as-cost { margin: var(--sp-3) 0 0; font-size: var(--t-s); color: var(--ink3); }
+.as-text > .as-listen { margin-top: var(--sp-3); }
+.as[data-call="speak"] .as-listen { visibility: hidden; } /* « Couper » est dans la barre ; la place reste, rien ne bouge */
 
 /* ── Ce qu'elle demande ── */
-.as-asks { width: 100%; max-width: 760px; padding: 0 var(--sp-5); box-sizing: border-box; }
+.as-asks { width: 100%; max-width: 760px; min-height: 0; padding: 0 var(--sp-5); box-sizing: border-box; overflow-y: auto; }
 .as-ask {
-  margin-bottom: var(--sp-3);
+  margin: var(--sp-1) 0 var(--sp-3); /* en haut, la place de l'anneau de focus */
   padding: var(--sp-4) var(--sp-5);
   border: 1px solid var(--warn-mark);
   border-radius: var(--r-l);
   background: var(--card);
   box-shadow: var(--shadow);
 }
+.as-ask-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
+.as-ask-top > .btn { flex: none; }
 .as-ask-title { margin: 0; font: 500 clamp(18px, 1.8vw, 22px)/1.35 var(--voice); }
 .as-ask-what { max-height: 26vh; margin-top: var(--sp-3); overflow: auto; font-size: var(--t-m); color: var(--ink2); }
 .as-ask-what p { margin: 0; }
@@ -191,8 +200,17 @@ body[data-active-space="assistant"] .mascotte-launcher { display: none; }
 .as-link { padding: 0; border: 0; background: none; color: var(--ink2); font: inherit; font-size: var(--t-s); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .as-link:hover { color: var(--acc); }
 .as-starters { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-self: start; gap: var(--sp-2); margin-top: var(--sp-4); padding: 0 var(--sp-5); }
-.as-foot { min-height: 1.4em; margin: var(--sp-2) 0 var(--sp-3); padding: 0 var(--sp-4); font-size: var(--t-s); color: var(--ink3); text-align: center; }
+.as-foot { min-height: 1.4em; margin: var(--sp-2) 0 var(--sp-3); padding: 0 var(--sp-4); font-size: var(--t-s); color: var(--ink3); text-align: center; text-wrap: balance; }
 [data-view="home"] > .as-foot { align-self: end; }
+
+/* ── L'appel : le même cadre, une barre à la place du champ ── */
+.as-call-now { flex: 1 1 9em; min-width: 0; margin: 0; font: 500 20px/1.35 var(--voice); font-variant-numeric: tabular-nums; }
+.as-call-mic { display: inline-flex; align-items: center; gap: 6px; padding: 3px var(--sp-3); border-radius: var(--r-pill); background: var(--bad-soft); color: var(--bad); font-size: var(--t-s); font-weight: 500; white-space: nowrap; }
+.as-call-mic::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--bad-mark); animation: m-pulse 1.6s infinite; }
+.as-call-end { min-height: 46px; padding-inline: var(--sp-5); border-color: var(--bad); background: var(--bad); color: var(--onfill); font-size: var(--t-l); font-weight: 600; }
+.as-call-end:hover { background: color-mix(in srgb, var(--bad) 88%, var(--ink)); }
+.as-talk:not([data-call="off"]) .as-talk-row { padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4); }
+.as-talk:not([data-call="off"]) .as-input { max-height: 20vh; } /* un long message défile : « Attends » et « Raccrocher » restent là */
 
 /* ── Fenêtres : qui répond, notre échange ── */
 .as-sheet { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 64px); padding: 0; border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--panel); color: var(--ink); box-shadow: var(--shadow-tip); }
@@ -208,6 +226,7 @@ body[data-active-space="assistant"] .mascotte-launcher { display: none; }
 .as-option span { font-size: var(--t-s); color: var(--ink3); }
 .as-option:hover { background: var(--hover); }
 .as-option[aria-pressed="true"] { border-color: var(--acc); background: var(--acc-soft); }
+.as-voice { margin: 0; font-size: var(--t-s); color: var(--ink2); }
 .as-paid, .as-missing { margin: var(--sp-3) 0 0; font-size: var(--t-s); color: var(--ink3); }
 .as-missing summary { cursor: pointer; }
 .as-missing ul { margin: var(--sp-2) 0 0; padding-left: 1.2em; }
@@ -286,7 +305,7 @@ body[data-active-space="assistant"] .mascotte-launcher { display: none; }
 @keyframes m-pulse { 0%, 100% { opacity: .25; } 40% { opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .mascot, .mascot * { animation: none !important; transition: none !important; }
+  .mascot, .mascot *, .as-call-mic::before { animation: none !important; transition: none !important; }
 }
 
 @media (max-height: 620px) {
@@ -295,4 +314,12 @@ body[data-active-space="assistant"] .mascotte-launcher { display: none; }
 @media (max-width: 640px) {
   .as-text, .as-asks, .as-hello, .as-starters { padding-inline: var(--sp-4); }
   .as-talk { width: calc(100% - 2 * var(--sp-3)); }
+  .as-talk-status:not(:empty) { flex-basis: 100%; }
+  .as-call-now { font-size: 18px; }
+  /* En appel, la mascotte, ses mots et la barre : le reste revient en raccrochant. */
+  .as[data-call]:not([data-call="off"]) .as-top-more, .as[data-call="review"] > .as-hello { display: none; }
+  .as[data-view="home"][data-call="review"] { grid-template-rows: auto minmax(100px, 1fr) auto auto auto minmax(var(--sp-3), .7fr); }
+  /* La demande d'abord, entière : ce qu'on a dit se relit dans « Notre échange ». */
+  .as:has(.as-ask) :is(.as-you, .as-doing, .as-hello) { display: none; }
+  .as:has(.as-ask) > .as-text { padding-block: 0; }
 }

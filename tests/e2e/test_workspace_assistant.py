@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -22,10 +23,9 @@ from .test_workspace_chat_acp2 import _capture, _free_port, _wait_ready
 FAKE_CLAUDE = Path(__file__).resolve().parents[1] / "fixtures" / "acp" / "fake_claude.py"
 
 
-@pytest.fixture(scope="module")
-def cockpit(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
-    """Le cockpit d'un projet neuf, sur une machine où seul ``claude`` est installé."""
-    base = tmp_path_factory.mktemp("assistant")
+@contextmanager
+def serve_project(base: Path, settings: str = "") -> Iterator[str]:
+    """Le cockpit d'un projet neuf, sur une machine où seul ``claude`` est installé. *settings* complète sa configuration."""
     root, home, programs = base / "recettes", base / "home", base / "bin"
     for folder in (root, home, programs):
         folder.mkdir()
@@ -42,6 +42,8 @@ def cockpit(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     grimoire = [sys.executable, "-m", "grimoire"]
     subprocess.run([*grimoire, "init", ".", "-y", "--name", "recettes", "--backend", "local"], cwd=root, env=env, check=True,
                    capture_output=True, timeout=180)
+    with (root / "project-context.yaml").open("a", encoding="utf-8") as context:
+        context.write(settings)
     port = _free_port()
     server = subprocess.Popen([*grimoire, "serve", "--project-root", str(root), "--port", str(port), "--no-open"], cwd=root, env=env,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -51,6 +53,12 @@ def cockpit(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     finally:
         server.terminate()
         server.wait(timeout=15)
+
+
+@pytest.fixture(scope="module")
+def cockpit(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    with serve_project(tmp_path_factory.mktemp("assistant")) as url:
+        yield url
 
 
 @pytest.fixture
@@ -180,6 +188,23 @@ def test_le_modele_se_change_dans_la_conversation(page: Page) -> None:
     _capture(page, "10-qui-repond")
     choice.get_by_role("button", name="Fermer").click()
     expect(page.locator(".as-who")).to_contain_text("claude-petit")
+
+
+def test_sans_la_voix_qui_repond_dit_pourquoi_et_comment_l_allumer(page: Page) -> None:
+    """Le vocal est éteint par défaut : pas de bouton mort près du champ, la vraie raison du serveur dans « Qui répond ? »."""
+    page.evaluate("() => { window.__asked = 0; navigator.mediaDevices.getUserMedia = async () => { window.__asked += 1; throw new Error('non'); }; }")
+    page.locator(".as-who").click()
+    choice = page.get_by_role("dialog", name="Qui répond ?")
+    expect(choice.get_by_role("heading", name="Voix")).to_be_visible()
+    expect(choice.locator(".as-voice")).to_contain_text("le mode vocal est éteint (interaction.mode: voice dans project-context.yaml")
+    page.wait_for_timeout(300)
+    _capture(page, "appel-8-sans-voix")
+    choice.get_by_role("button", name="Fermer").click()
+    for name in ("Parler", "Dicter"):
+        expect(page.locator(".as-talk").get_by_role("button", name=name, exact=True)).to_be_hidden()
+    page.keyboard.press("Alt+Shift+V")
+    page.wait_for_timeout(300)
+    assert page.evaluate("() => window.__asked") == 0, "le raccourci n'ouvre pas le micro non plus"
 
 
 def test_sans_assistant_la_page_propose_ceux_de_la_machine(browser: Browser, cockpit: str) -> None:

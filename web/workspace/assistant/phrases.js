@@ -59,6 +59,29 @@ export function preparing(agent, seconds) {
   return seconds >= LONG_THOUGHT_S ? 'C’est une grosse question, je prends le temps d’y réfléchir…' : 'Je réfléchis…';
 }
 
+const CALL = {
+  transcribe: 'Je transcris', think: 'Je réfléchis', speak: 'Je te réponds', ask: 'J’attends ta réponse',
+};
+
+/** Ce qui se passe dans l'appel. `left` : les secondes avant que le message parte ; `again` : je n'ai rien compris. */
+export function onCall({ mode, left = 0, again = false, micOpen = false }) {
+  if (left) return `J’envoie dans ${left} s`;
+  if (mode !== 'listen') return CALL[mode] || '';
+  if (!micOpen) return 'J’ouvre le micro'; // le navigateur demande peut-être la permission
+  return again ? 'Je n’ai pas compris. Je t’écoute' : 'Je t’écoute';
+}
+
+const HUNG_UP = {
+  focus: 'J’ai raccroché quand tu as quitté la fenêtre : le micro ne reste pas ouvert sans toi.',
+  silence: 'J’ai raccroché : je n’entendais plus rien.',
+};
+
+/** Pourquoi l'appel s'est fini, quand ce n'est pas la personne qui a raccroché. */
+export const hungUp = (reason) => HUNG_UP[reason] || '';
+
+/** Pourquoi « Parler » n'est pas proposé. `reason` vient du serveur : elle dit aussi quoi faire sur cette machine. */
+export const noVoice = (reason) => `Tu ne peux pas encore me parler à voix haute : ${reason}.`;
+
 const STOPS = {
   cancelled: 'Tu m’as arrêté.',
   interrupted: 'J’ai été coupé avant la fin. Redis-moi « continue » pour que je reprenne.',

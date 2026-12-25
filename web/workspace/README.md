@@ -378,7 +378,8 @@ livrés. Le basculement et les suppressions sont décrits dans l'ADR, section
 ## L'assistant
 
 L'accueil du cockpit : une mascotte et la conversation, de face, comme dans un appel. Rien ne démarre tant que la personne
-n'a rien écrit ; la page le dit. Le serveur est celui du chat (section suivante) ; la page ne fait que raconter son flux.
+n'a rien écrit ni dit ; la page le dit. Le serveur est celui du chat (section suivante) ; la page ne fait que raconter son
+flux.
 
 | Fichier de `assistant/` | Ce qu'il fait |
 |---|---|
@@ -386,11 +387,31 @@ n'a rien écrit ; la page le dit. Le serveur est celui du chat (section suivante
 | `phrases.js` | les mots de l'assistant : ce qu'il fait, ce qu'il demande, ce que ça a coûté ; aucun DOM |
 | `session.js` | le flux, unique ; un message écrit pendant une réponse attend son tour ; quitter la page ne coupe rien |
 | `mascot.js` | la goutte et son humeur, déduite de l'état ; ses mouvements sont dans `assistant.css` |
-| `stage.js`, `asks.js`, `composer.js`, `who.js`, `history.js` | la scène, les demandes, la saisie, « Qui répond ? », « Notre échange » |
+| `call.js` | l'appel : ce que le fil apprend au mode conversation, et tout ce qui se dit à voix haute, une seule voix à la fois |
+| `stage.js`, `asks.js`, `composer.js`, `who.js`, `history.js` | la scène, les demandes, la saisie et la barre d'appel, « Qui répond ? », « Notre échange » |
 
 `spaces/assistant.js` les assemble et redessine tout à partir de l'état. Une réponse courte s'affiche en grand (`call`),
 une longue se lit en colonne (`reading`). Une demande montre l'action exacte et prend le focus sur sa carte, jamais sur un
 bouton. Preuves : `tests/js/assistant_*.test.mjs`, `tests/e2e/test_workspace_assistant.py` (faux `claude`, aucun modèle).
+
+### L'appel
+
+« Parler » (Alt+Maj+V) remplace le champ par une barre d'appel : ce qui se passe, « Micro ouvert » tant qu'il l'est, et
+« Raccrocher ». C'est le mode conversation du chat et de l'Atelier (`conversation.js`), avec la dictée du champ (`voice.js`) et
+la lecture existante (`createPlayer`, dans `voice_outbox.js`) : pas d'autre module audio, pas de route en plus. L'option `call`
+de `conversation_logic.js`, que seule cette page active, en change trois règles :
+
+- **Ce qui est dicté part seul** après trois secondes, le temps de le lire. « Attends », ou une correction au clavier, le
+  retient. Dans le chat et l'Atelier, l'envoi reste un geste de la personne.
+- **Parler coupe la lecture**, comme « Couper ». Pas quand c'est la voix du navigateur qui lit : elle s'entendrait elle-même.
+- **Un accord ne se donne jamais à la voix.** Une permission, une question ou la confiance dans le dossier ferme le micro et sa
+  carte prend le focus. L'appel attend, et reprend quand un clic l'a tranchée.
+
+Échap, la fenêtre quittée ou un long silence raccrochent ; ce qui était dans le champ y reste. « Écouter », sous une réponse ou
+sur une demande, la dit à voix haute, hors appel aussi, tant que le serveur s'en souvient : un cockpit redémarré a tout oublié.
+Sans le vocal, « Parler » n'est pas là : « Voix », dans « Qui répond ? », dit pourquoi et comment l'activer. Preuves :
+`tests/js/conversation_call.test.mjs`, `tests/js/voice_player.test.mjs`, `tests/e2e/test_workspace_assistant_appel.py` (faux
+micro, transcription et synthèse remplacées, aucun moteur).
 
 ## Chat de l'orchestrateur (ACP2)
 

@@ -3,7 +3,7 @@
 
 import { markdownInto } from '../markdown.js';
 import { callDetails } from '../tool_call_view.js';
-import { el, remarkWithLink } from './dom.js';
+import { el, listenButton, remarkWithLink } from './dom.js';
 import { bill, doing, duration, pilotGesture, preparing, stopped } from './phrases.js';
 import { doneSteps, isSpeaking, isWaiting, lastExchange, remarksOf, runningStep } from './thread.js';
 
@@ -41,7 +41,8 @@ export function doingNow(thread, seconds, now) {
   return isSpeaking(thread, now) ? '' : preparing(thread.agent, seconds);
 }
 
-export function createStage(mascot) {
+/** `call` : ce qui se dit à voix haute. */
+export function createStage(mascot, call) {
   const now = el('span');
   const clock = el('span', { class: 'as-clock' });
   const face = el('div', { class: 'as-face' }, mascot, el('p', { class: 'as-doing' }, now, clock));
@@ -54,8 +55,9 @@ export function createStage(mascot) {
   const stepCount = el('summary');
   const steps = el('details', { class: 'as-steps' }, stepCount, stepList);
   const cost = el('p', { class: 'as-cost' });
+  const hear = listenButton(call);
   const text = el('div', { class: 'as-text', tabindex: '0', role: 'region', 'aria-label': 'La réponse de l’assistant' },
-    you, lines, plan, remarks, steps, cost);
+    you, lines, plan, remarks, steps, cost, hear.button);
   // Lu à voix haute par un lecteur d'écran : ce qu'il fait, puis la réponse entière, jamais ses morceaux.
   const spoken = el('p', { class: 'sr-only', role: 'status' });
 
@@ -122,6 +124,7 @@ export function createStage(mascot) {
         ...(exchange.gesture ? [remarkWithLink(pilotGesture(exchange.gesture), 'Ouvrir le mandat', '#mandat')] : []),
         ...(end ? [el('p', { class: 'as-remark', text: end })] : []));
       cost.textContent = thread.busy ? '' : bill(exchange, billing);
+      hear.show(thread.busy ? null : exchange.voice);
       const aloud = phrase || (thread.busy ? '' : lines.textContent);
       if (aloud && spoken.textContent !== aloud) spoken.textContent = aloud;
     },

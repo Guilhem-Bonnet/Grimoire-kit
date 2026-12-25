@@ -3,15 +3,18 @@
 
 import { api } from '../api.js';
 import { el, sheet } from './dom.js';
-import { modelName } from './phrases.js';
+import { modelName, noVoice } from './phrases.js';
 
 const PAID_BY = { quota: 'Compris dans ton abonnement.', api: 'Payé à l’usage, avec ta clé.' };
 const EFFORTS = { '': 'Par défaut', low: 'Rapide', medium: 'Normal', high: 'Poussé', xhigh: 'Très poussé', max: 'Maximum' };
 /** Sans assistant à qui parler, un message part en consigne : ce n'est pas un assistant de plus. */
 const LATER = 'kanban';
 
-/** `state` : ce que le serveur dit des assistants de cette machine, ou `null` tant qu'il cherche. */
-export function createWho({ onChange }) {
+/**
+ * `state` : ce que le serveur dit des assistants de cette machine, ou `null` tant qu'il cherche. `voiceMissing()` : pourquoi
+ * on ne peut pas lui parler à voix haute ici, vide si on peut.
+ */
+export function createWho({ onChange, voiceMissing }) {
   let state = null;
   let problem = '';
 
@@ -66,6 +69,12 @@ export function createWho({ onChange }) {
     ];
   }
 
+  /** Sans la voix, « Parler » n'est pas là : dire pourquoi, et comment l'avoir. */
+  function voicePart() {
+    const reason = voiceMissing();
+    return reason ? [el('h3', { text: 'Voix' }), el('p', { class: 'as-voice', text: noVoice(reason) })] : [];
+  }
+
   function content() {
     const here = state.hosts.filter((host) => host.available);
     const missing = state.hosts.filter((host) => !host.available);
@@ -74,6 +83,7 @@ export function createWho({ onChange }) {
       el('div', { class: 'as-options' }, ...here.map(hostOption)),
       PAID_BY[state.billing] ? el('p', { class: 'as-paid', text: PAID_BY[state.billing] }) : null,
       ...modelPart(),
+      ...voicePart(),
       missing.length ? el('details', { class: 'as-missing' },
         el('summary', { text: `Pas prêts sur cette machine (${missing.length})` }),
         el('ul', {}, ...missing.map((host) => el('li', {}, el('strong', { text: host.display_name }), ` ${host.reason}`)))) : null,
