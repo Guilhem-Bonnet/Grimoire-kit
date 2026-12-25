@@ -388,7 +388,10 @@ _LOOKALIKE_CHARS = frozenset(map(chr, _SPACE_LOOKALIKES))
 
 #: Séparateur de jeton replié : un saut de ligne entre deux fragments longs de
 #: caractères de jeton. Sert uniquement à la *détection*, jamais au stockage.
-_WRAPPED_TOKEN = re.compile(r"([A-Za-z0-9_\-+/=.~]{6,})\s*\n\s*([A-Za-z0-9_\-+/=.~]{6,})")
+#: Temps proportionnel au texte : un jeton se cherche à son début, et les espaces d'avant le saut de ligne n'en sont pas un.
+_WRAPPED_TOKEN = re.compile(
+    r"(?<![A-Za-z0-9_\-+/=.~])([A-Za-z0-9_\-+/=.~]{6,})[^\S\n]*\n\s*([A-Za-z0-9_\-+/=.~]{6,})"
+)
 
 
 def normalize_for_storage(text: str) -> tuple[str, tuple[str, ...]]:

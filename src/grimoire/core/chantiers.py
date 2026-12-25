@@ -143,15 +143,27 @@ def _progress(root: Path, chantier: str | None) -> str:
     return str(status(root, chantier)["progress"])
 
 
+def _directory(root: Path, slug: str | None) -> Path:
+    """Le dossier d'un chantier qui existe. Son nom vient de la liste réelle des sous-dossiers, jamais de l'entrée : un
+    slug hostile ne forme aucun chemin."""
+    base = root / CADRAGE_DIR
+    if slug is None or slug == DEFAULT_CHANTIER:
+        return base
+    for child in base.iterdir() if base.is_dir() else ():
+        if child.name == slug:
+            return child
+    raise GrimoireValidationError(f"chantier inconnu : {slug!r}")
+
+
 def read_chantier(root: Path, slug: str | None = None) -> Chantier:
     """Lit un chantier. Le défaut sans ``chantier.yaml`` en déduit son état des phases (sans rien écrire)."""
     default = slug is None or slug == DEFAULT_CHANTIER
-    directory = cadrage_dir(root, slug)
+    directory = _directory(root, slug)
     name = DEFAULT_CHANTIER if default else str(slug)
     progress = _progress(root, None if default else slug)
     path = directory / CHANTIER_FILE
     if not path.is_file():
-        if not default and not _listed_without_yaml(root, name):
+        if not default and not _has_phase_file(directory):
             raise GrimoireValidationError(f"chantier inconnu : {name!r}")
         # Défaut, ou chantier nommé créé par ``cadrage init -c`` : pas de chantier.yaml, l'état se déduit des phases.
         report = status(root, None if default else name)
@@ -191,12 +203,6 @@ def _has_phase_file(directory: Path) -> bool:
     return directory.is_dir() and any((directory / p.filename).is_file() for p in PHASES)
 
 
-def _listed_without_yaml(root: Path, name: str) -> bool:
-    """Le nom vient de la liste réelle des sous-dossiers, jamais de l'entrée : un slug hostile ne forme aucun chemin."""
-    base = root / CADRAGE_DIR
-    return base.is_dir() and any(child.name == name and _has_phase_file(child) for child in base.iterdir())
-
-
 def _is_named_chantier(directory: Path) -> bool:
     """Un chantier nommé existe par son ``chantier.yaml`` (``new``) ou, à défaut, par un fichier de phase
     (``init -c``, versions publiées jusqu'à 3.122.0) : la lecture ne l'écrit pas."""
@@ -233,13 +239,12 @@ def list_chantiers(root: Path) -> list[Chantier]:
 
 
 def _write(root: Path, slug: str | None, current: Chantier, **changes: str) -> Chantier:
-    directory = cadrage_dir(root, slug)
     data = {
         "slug": current.slug, "titre": current.titre, "etat": current.etat, "mission": current.mission,
         "cree": current.cree or _now(), "modifie": _now(),
     }
     data.update(changes)
-    (directory / CHANTIER_FILE).write_text(_dump(data), encoding="utf-8")
+    (_directory(root, slug) / CHANTIER_FILE).write_text(_dump(data), encoding="utf-8")
     return read_chantier(root, slug)
 
 
@@ -271,13 +276,13 @@ def new_chantier(root: Path, titre: str, *, slug: str | None = None, mission: st
     if not titre:
         raise GrimoireValidationError("un titre est requis")
     slug = _check_slug(slug if slug is not None else slugify(titre))
-    directory = cadrage_dir(root, slug)
-    if directory.exists():
+    base = root / CADRAGE_DIR
+    if base.is_dir() and any(child.name.casefold() == slug for child in base.iterdir()):
         raise GrimoireValidationError(f"le chantier {slug!r} existe déjà — choisissez un autre --slug")
     scaffold(root, project_name=titre, chantier=slug)
     now = _now()
     data = {"slug": slug, "titre": titre, "etat": "idee", "mission": mission.strip(), "cree": now, "modifie": now}
-    (directory / CHANTIER_FILE).write_text(_dump(data), encoding="utf-8")
+    (_directory(root, slug) / CHANTIER_FILE).write_text(_dump(data), encoding="utf-8")
     return read_chantier(root, slug)
 
 

@@ -1,1 +1,2 @@
 - refactor(cli): `doctor` et la route d'écriture du cockpit découpés en petites fonctions. Un contrôle de `doctor` qui lève une exception rend un échec à son nom au lieu d'interrompre le diagnostic ; un corps de requête de plus de 16 Mio est refusé par la route d'écriture.
+- perf(memory): un long bloc sans espace, comme une image encodée, ne ralentit plus l'enregistrement d'un souvenir (16 000 caractères : 1,7 s avant, moins d'une milliseconde maintenant)

@@ -337,6 +337,8 @@ def test_read_chantier_refuses_hostile_slugs_and_symlinked_dirs(tmp_path: Path) 
             read_chantier(project, hostile)
     assert [c.slug for c in list_chantiers(project)] == ["vrai"]
     assert read_chantier(project, "vrai").slug == "vrai"
+    with pytest.raises(GrimoireValidationError, match="existe déjà"):
+        new_chantier(project, "Lien")  # le nom d'un lien est pris, lui aussi
 
 
 def test_has_only_named_chantiers_sees_init_chantier(tmp_path: Path) -> None:
