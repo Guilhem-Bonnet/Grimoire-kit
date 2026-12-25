@@ -70,6 +70,10 @@ def lift(root: Path) -> None:
     (root / CAPACITY).unlink()
 
 
+def lift_pause(root: Path) -> None:
+    (root / PAUSE_RELPATH).unlink()
+
+
 def journal(cwd: Path, session: str, tokens: int, *, sub: str = "") -> Path:
     """Un journal Claude Code du jour, dans le dossier de *cwd* (*sub* : celui d'un sous-agent)."""
     folder = page.claude_projects_dir() / fleet._slug_for(cwd)
@@ -275,6 +279,24 @@ def test_un_refus_de_relecture_ne_coute_ni_cycle_ni_transition_tant_qu_il_est_re
     tr.tick(root, host)
     assert len(host.of("claude", "--bg", "--resume")) == 1
     assert TaskService(root).require(tid).status is TaskState.RUNNING
+
+
+def test_une_tache_bloquee_apres_son_verdict_ne_garde_pas_la_place_du_relecteur(tmp_path: Path) -> None:
+    root, host = make_repo(tmp_path), FakeHost()
+    tr.write_policy(root)
+    a, launch = tr.launched_and_in_review(root, host)
+    tr.tick(root, host)
+    tr.receipt_from(Path(str(launch["cwd"])), a, "NOT-READY", tr.reviewer_sid(host))
+    b = tr.ready(TaskService(root), "une autre tâche")
+    write_pause(root, mode=DRAIN, scope=SCOPE_PROJECT, actor="t", origin="human", tasks=(a,))
+    tr.tick(root, host)
+    tr.to_review(root, b)
+    tr.tick(root, host)
+    assert [argv for argv in host.of("claude", "--bg") if f"grimoire-review-{b}" in argv]
+    assert TaskService(root).require(a).status is TaskState.NEEDS_VERIFICATION
+    lift_pause(root)
+    tr.tick(root, host)
+    assert len(host.of("claude", "--bg", "--resume")) == 1  # le retour au worker de A part à la levée
 
 
 def test_le_retour_du_merger_attend(tmp_path: Path) -> None:

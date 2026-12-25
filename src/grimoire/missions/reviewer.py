@@ -291,8 +291,21 @@ class ReviewStage:
             if task is None or task.status is not TaskState.NEEDS_VERIFICATION:
                 continue
             judged = self._verdicts(task_id)
-            count += sum(1 for e in self._events(task_id, REVIEW_LAUNCHED_EVENT) if e.id not in judged)
+            launched = self._events(task_id, REVIEW_LAUNCHED_EVENT)
+            count += sum(1 for e in launched if e.id not in judged and not self._delivered(task_id, e))
         return count
+
+    def _delivered(self, task_id: str, review: LedgerEvent) -> bool:
+        """Le relecteur de *review* a rendu son reçu : sa place est libre, même si le retour au worker est retenu."""
+        try:
+            receipt = read_receipt(Path(str(review.payload.get("cwd") or "")), task_id)
+        except ValueError:
+            return False
+        return (
+            receipt is not None
+            and receipt.written_at >= review.created_at
+            and session_digest(receipt.reviewer_session) == review.payload.get("session_sha256")
+        )
 
     # -- étape ---------------------------------------------------------------
 
