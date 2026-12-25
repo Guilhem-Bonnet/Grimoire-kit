@@ -149,7 +149,7 @@ function writeIsUntargeted(path, options) {
 
 function untargetedError() {
   return new ApiError(
-    'Portée « Tous les projets » : aucun projet cible pour ce geste — rien n’a été envoyé. '
+    '« Tous les projets » est affiché : aucun projet cible pour ce geste — rien n’a été envoyé. '
       + 'Ouvrez le projet concerné, ou lancez le geste depuis sa ligne.',
     400,
     { noTarget: true },
@@ -200,7 +200,7 @@ function get(path, params, options) {
 
 function post(path, body) {
   if (host.readOnly) {
-    return Promise.reject(new ApiError('hôte en lecture seule', 403, { readOnly: true }));
+    return Promise.reject(new ApiError('lecture seule', 403, { readOnly: true }));
   }
   return request(path, { method: 'POST', body: JSON.stringify(body || {}) });
 }
@@ -216,7 +216,7 @@ function postOpen(path, body) {
 
 function put(path, body) {
   if (host.readOnly) {
-    return Promise.reject(new ApiError('hôte en lecture seule', 403, { readOnly: true }));
+    return Promise.reject(new ApiError('lecture seule', 403, { readOnly: true }));
   }
   return request(path, { method: 'PUT', body: JSON.stringify(body || {}) });
 }

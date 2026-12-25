@@ -183,10 +183,10 @@ def _installer_check(probes: GuideProbes) -> dict[str, str]:
 def _hosts_check(probes: GuideProbes) -> dict[str, str]:
     found = [label for binary, label in _HOSTS if probes.which(binary)]
     if found:
-        return _check("hosts", "Hôtes d'agents", OK, ", ".join(found), "Trouvés sur le PATH du cockpit.")
+        return _check("hosts", "Outils d'agents", OK, ", ".join(found), "Trouvés sur le PATH du cockpit.")
     return _check(
-        "hosts", "Hôtes d'agents", WARN, "aucun trouvé",
-        "Ni claude, ni code, ni cursor sur le PATH du cockpit : un hôte installé ailleurs n'est pas vu ici.",
+        "hosts", "Outils d'agents", WARN, "aucun trouvé",
+        "Ni claude, ni code, ni cursor sur le PATH du cockpit : un outil installé ailleurs n'est pas vu ici.",
     )
 
 
@@ -247,7 +247,7 @@ def _profile_commands(profile_id: str, start: list[str]) -> dict[str, list[dict[
     return {
         "init": [
             {"command": f"grimoire init . -y --memory-profile {profile_id}",
-             "why": "Équipe ce dossier : project-context.yaml, _grimoire/, fichiers des hôtes"
+             "why": "Équipe ce dossier : project-context.yaml, _grimoire/, fichiers des outils"
                     + (", et démarre les services manquants" if start else "") + "."},
             {"command": "grimoire up .", "why": "Termine la mise en place : identité, standard agentique, hôtes, doctor."},
             {"command": "grimoire doctor .", "why": "Vérifie l'installation, sans rien modifier."},
@@ -323,8 +323,8 @@ WRITES: tuple[dict[str, str], ...] = (
     {"path": "project-context.yaml", "what": "la configuration du projet, mémoire comprise"},
     {"path": "_grimoire/", "what": "le kit, le standard agentique, la mémoire du projet"},
     {"path": "_grimoire-output/", "what": "les sorties : preuves, journaux"},
-    {"path": "AGENTS.md, CLAUDE.md, GEMINI.md", "what": "les consignes lues par les hôtes"},
-    {"path": ".claude/, .github/, .cursor/, .opencode/", "what": "les fichiers propres à chaque hôte"},
+    {"path": "AGENTS.md, CLAUDE.md, GEMINI.md", "what": "les consignes lues par les outils"},
+    {"path": ".claude/, .github/, .cursor/, .opencode/", "what": "les fichiers propres à chaque outil"},
     {"path": ".mcp.json, .gitignore", "what": "le serveur MCP du kit, les sorties ignorées par git"},
 )
 

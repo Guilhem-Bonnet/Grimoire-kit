@@ -36,7 +36,7 @@ const HOST_LABEL = {
   'host-claude-code-cli': 'Claude Code', 'host-github-copilot': 'Copilot', 'host-codex': 'Codex',
   'host-cursor': 'Cursor', 'host-gemini-cli': 'Gemini CLI', 'host-opencode': 'OpenCode',
 };
-export const hostLabel = (host) => (host ? HOST_LABEL[host] || host : 'hôte inconnu');
+export const hostLabel = (host) => (host ? HOST_LABEL[host] || host : 'outil inconnu');
 
 function el(tag, className, value) {
   const node = document.createElement(tag);
@@ -72,7 +72,7 @@ export function stateBadge(session) {
 function activityNode(activity) {
   if (!activity) {
     const none = el('span', 'ss-muted', 'non lue');
-    none.title = "Aucun TraceLedger lisible dans ce projet : l'activité n'est pas mesurée.";
+    none.title = "Aucun journal des traces lisible dans ce projet : l'activité n'est pas mesurée.";
     return none;
   }
   const box = el('span', 'ss-act');
@@ -136,7 +136,7 @@ function sessionRow(session, selected, onSelect) {
   const personaCell = el('td');
   const persona = personaText(session);
   if (persona) {
-    const b = badge(persona, '', session.model ? persona : `${persona} — modèle non consigné par l'hôte`);
+    const b = badge(persona, '', session.model ? persona : `${persona} — modèle non consigné par l'outil`);
     personaCell.append(b);
   } else {
     personaCell.append(Object.assign(el('span', 'ss-muted', '—'), { title: 'persona non lue' }));
@@ -186,12 +186,12 @@ export function renderSessions(root, ctx, { data, error, selectedId, onSelect })
     box.append(notice);
   }
   if (data.probe === 'muette') {
-    box.append(el('div', 'ss-muted', "Sonde de l'hôte muette (claude agents) : la vivacité vient des seuls journaux de session."));
+    box.append(el('div', 'ss-muted', "Sonde de l'outil muette (claude agents) : la vivacité vient des seuls journaux de session."));
   }
   if (!data.sessions.length) {
     box.append(ctx.empty(
       'Sessions',
-      "Aucune session vue depuis 24 h : aucun journal de session, aucun claim tenu, rien que la sonde de l'hôte ne liste.",
+      "Aucune session vue depuis 24 h : aucun journal de session, aucun claim tenu, rien que la sonde de l'outil ne liste.",
       'grimoire task list',
       undefined,
       { art: 'i-empty-sessions' },
@@ -203,7 +203,7 @@ export function renderSessions(root, ctx, { data, error, selectedId, onSelect })
   const table = el('table', 'tbl tbl-pick ss-table');
   table.setAttribute('aria-label', 'Sessions');
   const head = el('tr');
-  for (const label of ['État', 'Hôte', 'Session', 'Projet · tâche tenue', 'Persona · modèle', `${data.activity_minutes} dernières min`, 'Signe']) {
+  for (const label of ['État', 'Outil', 'Session', 'Projet · tâche tenue', 'Persona · modèle', `${data.activity_minutes} dernières min`, 'Signe']) {
     head.append(el('th', null, label));
   }
   head.lastElementChild.style.textAlign = 'right';

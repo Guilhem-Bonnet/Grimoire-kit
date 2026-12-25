@@ -3576,3 +3576,177 @@ dialog.kn-confirm-project {
   justify-content: flex-end;
   gap: var(--sp-2);
 }
+
+/* ── Cockpit simple ────────────────────────────────────────────────────────
+ * Détails techniques éteints (défaut) : les commandes qu'un bouton remplace et la barre du bas, hormis le thème,
+ * s'effacent. Une commande qui est le seul moyen d'avancer vit dans `.to-type` et reste. */
+:root[data-technical="off"] :is(.tech-only, #dock-echo, .space-head .at-formula, .at-equiv, .ex-formula, .pl-formula,
+  .pl-up-formula, .rv-formula, .formula):not(.to-type *) {
+  display: none;
+}
+:root[data-technical="off"] #statusbar > :not(#st-theme, .sr-only) {
+  display: none;
+}
+:root[data-technical="off"] #st-theme {
+  margin-left: auto;
+}
+
+.to-type {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  min-width: 0;
+  max-width: 100%;
+}
+.to-type-say {
+  margin: 0;
+  font-size: var(--t-min);
+  color: var(--ink2);
+}
+.to-type code {
+  overflow-wrap: anywhere;
+}
+
+.pref-check {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--hit);
+  cursor: pointer;
+}
+
+/* Rubriques : un groupe d'onglets, le bouton « Avancé », puis le groupe replié. */
+#section-tabs .section-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+#section-tabs .section-advanced {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  color: var(--ink2);
+  background: none;
+  cursor: pointer;
+}
+.section-advanced .chevron {
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentcolor;
+  border-bottom: 1.5px solid currentcolor;
+  transform: rotate(-45deg);
+}
+.section-advanced[aria-expanded="true"] .chevron {
+  transform: rotate(45deg);
+}
+
+/* Barre du haut : `fitAppbar` (shell.js) pose le cran où rien ne se chevauche. Le décor cède d'abord (pouls,
+ * recherche), puis les intitulés secondaires, et les noms des entrées en dernier. */
+@media (min-width: 901px) {
+  #brand,
+  #autopilot-switch,
+  #top-live,
+  #appbar > .row:last-child {
+    flex: none;
+  }
+
+  #appbar:is([data-fit="1"], [data-fit="2"], [data-fit="3"]) :is(#top-live-text, .palette-lbl) {
+    display: none;
+  }
+
+  #appbar:is([data-fit="1"], [data-fit="2"], [data-fit="3"]) #palette-open {
+    width: auto;
+  }
+
+  #appbar:is([data-fit="2"], [data-fit="3"]) :is(.brand-name, .switch-label, .switch-why, #palette-open .kbd, #project-count) {
+    display: none;
+  }
+
+  #appbar:is([data-fit="2"], [data-fit="3"]) #spaces .tab {
+    padding: 0 8px;
+  }
+
+  #appbar:is([data-fit="2"], [data-fit="3"]) #spaces {
+    margin-left: 0;
+  }
+
+  #appbar[data-fit="3"] #spaces .tab[aria-selected="false"] .tab-lbl {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  #section-tabs,
+  #section-tabs .section-group {
+    flex-direction: row;
+    flex-wrap: wrap;
+    overflow: visible;
+    height: auto;
+    gap: 0;
+  }
+
+  /* Le rail est une barre basse : chaque pictogramme porte son nom. Sur la page Assistant il ne sert à rien. */
+  :root[data-density] #rail .rail-btn {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  :root[data-density] #rail .rail-lbl {
+    display: block;
+    font-size: var(--t-min);
+    line-height: 1.2;
+  }
+
+  :root[data-density] body[data-active-space="assistant"] #rail {
+    display: none;
+  }
+}
+
+/* Au téléphone les entrées passent sur leur propre ligne : toutes visibles, toutes nommées. Condition écrite
+ * `screen and` : ce n'est pas le seuil des tiroirs (900), le seul que shell.js partage. */
+@media screen and (max-width: 640px) {
+  #appbar {
+    flex-wrap: wrap;
+    height: auto;
+    justify-content: space-between;
+    row-gap: 0;
+  }
+
+  #appbar > .row {
+    height: var(--h-app);
+  }
+
+  #appbar .spaces-nav {
+    order: 1;
+    flex: 1 0 100%;
+  }
+
+  #appbar #spaces {
+    overflow: visible;
+  }
+
+  #appbar #spaces .tab {
+    position: relative;
+    flex: 1 0 auto;
+    min-height: 48px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 2px 1px;
+    font-size: var(--t-min);
+  }
+
+  #appbar #spaces .tab .tab-lbl {
+    display: block;
+  }
+
+  #appbar #spaces .tab .badge {
+    position: absolute;
+    top: 0;
+    right: 0;
+    max-width: none;
+    overflow: visible;
+  }
+}

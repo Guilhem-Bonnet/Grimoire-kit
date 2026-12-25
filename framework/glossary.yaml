@@ -28,9 +28,8 @@ entries:
   - id: espace-de-travail
     nom: Espace de travail
     définition: >-
-      Un des cinq regroupements de l'interface par intention, d'À traiter à
-      Configuration, chacun avec sa toile, ses rubriques, sa barre de document
-      et son inspecteur.
+      Une des six entrées de la barre du haut, d'Assistant à Réglages, chacune avec
+      sa page, ses rubriques et son panneau de détail.
     raccourci: "⌘1 … ⌘5"
     termes: [toile, inspecteur, dock]
     doc: ""
@@ -38,7 +37,7 @@ entries:
   - id: toile
     nom: Toile
     définition: >-
-      La surface centrale d'un espace, où le document de la portée courante se
+      La surface centrale d'une page, où le document du projet affiché se
       manipule directement.
     raccourci: ""
     termes: [portee, vue, niveau-de-zoom]
@@ -67,7 +66,7 @@ entries:
     nom: Explorateur
     définition: >-
       Le panneau gauche : l'arbre du projet servi — agents, workflows,
-      blueprints, tâches, preuves, mémoire.
+      parcours, tâches, preuves, mémoire.
     raccourci: "1"
     termes: [panneau, projet]
     doc: ""
@@ -102,8 +101,8 @@ entries:
   - id: orchestrateur
     nom: Orchestrateur
     définition: >-
-      L'agent de l'hôte (Claude Code d'abord), lancé dans le dossier du projet : la page « Assistant »
-      lui relaie un tour humain, et c'est lui qui agit, avec ses permissions.
+      L'agent de ton outil (Claude Code d'abord), lancé dans le dossier du projet : la page
+      « Assistant » lui relaie un tour humain, et c'est lui qui agit, avec ses permissions.
     raccourci: ""
     termes: [dock]
     doc: ""
@@ -167,8 +166,8 @@ entries:
   - id: niveau-de-zoom
     nom: Niveau de zoom
     définition: >-
-      Un des trois grains de la toile des blueprints — Blueprints, Workflow,
-      Nœud — qui changent ce qui est montré, pas seulement sa taille.
+      Un des trois grains de la page Parcours — Parcours, Workflow, Nœud — qui
+      changent ce qui est montré, pas seulement sa taille.
     raccourci: ""
     termes: [toile, workflow, portee]
     doc: ""
@@ -182,13 +181,12 @@ entries:
     termes: [toile, board-gouverne]
     doc: ""
 
-  # ── Les hôtes et le projet ────────────────────────────────────────────────
+  # ── Les outils et le projet ────────────────────────────────────────────────
 
   - id: atelier
     nom: Atelier
     définition: >-
-      L'hôte mono-projet servi par `grimoire cockpit serve` lancé depuis un projet : la vue de travail
-      appliquée au projet courant.
+      La vue d'un seul projet, servie par `grimoire cockpit serve` lancé depuis ce projet.
     raccourci: ""
     termes: [cockpit, projet, kit]
     doc: reference/cli/index.md
@@ -196,26 +194,26 @@ entries:
   - id: cockpit
     nom: Cockpit
     définition: >-
-      L'hôte multi-projets servi par `grimoire cockpit serve` : la même coque
-      que l'atelier, plus la portée « Tous les projets ».
+      La page de tous les projets, servie par `grimoire cockpit serve` : la même que
+      celle d'un projet, plus le choix « Tous les projets ».
     raccourci: ""
     termes: [atelier, flotte, portee]
     doc: reference/cli/index.md
 
   - id: flotte
-    nom: Flotte
+    nom: Projets
     définition: >-
-      L'ensemble des projets enregistrés au registre local, et l'espace qui
-      les liste en portée « Tous les projets » ou montre la fiche d'un seul.
+      Les projets ajoutés au cockpit, et l'entrée qui les liste quand « Tous les
+      projets » est affiché ou montre la fiche d'un seul.
     raccourci: "⌘3"
     termes: [cockpit, projet, portee]
     doc: ""
 
   - id: portee
-    nom: Portée
+    nom: Projet affiché
     définition: >-
-      Le choix unique, en haut de la coque, entre « Tous les projets » et un
-      projet, appliqué à tous les espaces et écrit dans l'URL.
+      Le choix unique, en haut de la page, entre « Tous les projets » et un
+      projet, appliqué à toutes les entrées et écrit dans l'adresse.
     raccourci: ""
     termes: [projet, flotte, lecture-seule]
     doc: ""
@@ -233,17 +231,17 @@ entries:
   - id: a-traiter
     nom: À traiter
     définition: >-
-      L'espace d'accueil, qui range par urgence ce qui attend une décision
-      humaine dans la portée courante.
+      La page qui range par urgence ce qui attend une décision humaine dans le
+      projet affiché.
     raccourci: "⌘1"
     termes: [portee, tache, porte-de-preuve]
     doc: ""
 
   - id: configuration
-    nom: Configuration
+    nom: Réglages
     définition: >-
-      L'espace des réglages durables du projet et de l'écran : fichiers,
-      blueprints, préférences.
+      L'entrée des réglages durables du projet et de l'écran : modèles, dépenses,
+      apparence, puis le groupe « Avancé ».
     raccourci: "⌘5"
     termes: [etage, blueprint, densite]
     doc: ""
@@ -267,10 +265,10 @@ entries:
     doc: ""
 
   - id: hote
-    nom: Hôte
+    nom: Outil
     définition: >-
-      Un runtime d'agents que le kit sait équiper — Claude Code, Copilot,
-      Cursor — et vers lequel il projette agents, workflows et hooks.
+      Un assistant de développement que le kit sait équiper — Claude Code, Copilot,
+      Cursor — et vers lequel il copie agents, workflows et hooks.
     raccourci: ""
     termes: [projection, agent]
     doc: ""
@@ -281,7 +279,7 @@ entries:
     nom: Étage
     définition: >-
       Une des trois couches auxquelles appartient tout fichier d'un projet —
-      kit régénéré, overrides possédés, projections d'hôtes — et qui décide qui
+      kit régénéré, overrides possédés, projections des outils — et qui décide qui
       a le droit de l'écrire.
     raccourci: ""
     termes: [override, projection, kit]
@@ -299,7 +297,7 @@ entries:
   - id: projection
     nom: Projection
     définition: >-
-      Un fichier écrit par le kit dans le format d'un hôte — `.claude/`,
+      Un fichier écrit par le kit dans le format d'un outil — `.claude/`,
       `.github/` — régénéré à chaque synchronisation et jamais édité à la main.
     raccourci: ""
     termes: [hote, etage]
@@ -330,17 +328,17 @@ entries:
   - id: tache
     nom: Tâche
     définition: >-
-      L'unité de travail du Mission Ledger, avec ses critères d'acceptation,
-      son propriétaire et les portes de preuve qu'elle doit franchir.
+      L'unité de travail de la liste des tâches, avec ses critères d'acceptation,
+      son propriétaire et les contrôles de preuve qu'elle doit franchir.
     raccourci: ""
     termes: [mission-ledger, porte-de-preuve, board-gouverne, rappel-de-tache]
     doc: reference/cli/index.md
 
   - id: mission-ledger
-    nom: Mission Ledger
+    nom: Liste des tâches
     définition: >-
       Le journal en ajout seul qui est la source de vérité des missions, des
-      tâches et de leurs transitions ; le board n'en est qu'une projection.
+      tâches et de leurs transitions ; le tableau n'en est qu'une projection.
     raccourci: ""
     termes: [tache, board-gouverne, trace-ledger]
     doc: explications/decisions/adr-005-mission-ledger-source-of-truth.md
@@ -348,7 +346,7 @@ entries:
   - id: board-gouverne
     nom: Board gouverné
     définition: >-
-      La projection du Mission Ledger en huit colonnes — proposed, ready,
+      La projection de la liste des tâches en huit colonnes — proposed, ready,
       in_progress, blocked, review, accepted, released, archived — repliables
       en quatre.
     raccourci: ""
@@ -414,11 +412,10 @@ entries:
   - id: rappel-de-tache
     nom: Rappel de tâche
     définition: >-
-      Ce que le Mission Ledger et la mémoire du projet savent d'une tâche et
-      de ses voisines au moment du claim — historique propre, cause d'arrêt
+      Ce que la liste des tâches et la mémoire du projet savent d'une tâche et
+      de ses voisines au moment où elle est prise — historique propre, cause d'arrêt
       d'une jumelle, mémoire consolidée à une clôture ou un blocage passés.
-      Borné en tokens, injecté par le hook SessionStart pour une tâche
-      réclamée seulement.
+      Borné en jetons, injecté au début de la session pour une tâche réclamée seulement.
     raccourci: ""
     termes: [tache, mission-ledger, evidence-pack]
     doc: reference/cli/index.md
@@ -427,7 +424,7 @@ entries:
     nom: Standard agentique
     définition: >-
       Le corps de règles que `_grimoire/standard/` déclare pour un projet —
-      profil, gates, politique mémoire, registre de hooks.
+      profil, contrôles, politique mémoire, registre de hooks.
     raccourci: ""
     termes: [profil, porte-de-preuve, projet]
     doc: ""
@@ -447,16 +444,16 @@ entries:
     nom: Trace
     définition: >-
       Un enregistrement d'exécution du runtime — appels d'outils, verdicts de
-      policy, durées — écrit au TraceLedger.
+      policy, durées — écrit au journal des traces.
     raccourci: ""
     termes: [trace-ledger, span, timeline]
     doc: ""
 
   - id: trace-ledger
-    nom: TraceLedger
+    nom: Journal des traces
     définition: >-
       Le journal d'observabilité du projet, sous `_grimoire/standard/traces/` :
-      ce que les hooks ont autorisé ou refusé, et les portes rouges.
+      ce que les hooks ont autorisé ou refusé, et les contrôles rouges.
     raccourci: ""
     termes: [trace, porte-de-preuve, mission-ledger]
     doc: ""
@@ -473,8 +470,8 @@ entries:
   - id: timeline
     nom: Timeline
     définition: >-
-      La chronologie unifiée d'une tâche, qui recoud Mission Ledger,
-      TraceLedger, runtime et preuves en une seule suite d'événements datés.
+      La chronologie unifiée d'une tâche, qui recoud liste des tâches,
+      journal des traces, runtime et preuves en une seule suite d'événements datés.
     raccourci: ""
     termes: [tache, trace, mission-ledger]
     doc: reference/cli/index.md
@@ -492,7 +489,7 @@ entries:
     nom: Doctor
     définition: >-
       Le diagnostic du kit sur un projet : chemins qui ne se résolvent pas,
-      hôtes désynchronisés, standard incomplet.
+      outils désynchronisés, standard incomplet.
     raccourci: ""
     termes: [probleme, projet, hote]
     doc: reference/cli/index.md
@@ -500,7 +497,7 @@ entries:
   - id: validation
     nom: Validation
     définition: >-
-      Le verdict statique sur un workflow ou un blueprint : agents absents du
+      Le verdict statique sur un workflow ou un parcours : agents absents du
       manifeste, nœuds orphelins, portes sans preuve déclarée.
     raccourci: ""
     termes: [workflow, blueprint, probleme]
@@ -518,9 +515,8 @@ entries:
   - id: cout
     nom: Coût
     définition: >-
-      La dépense calculée par le modèle de coût unique du kit
-      (`/api/cost-model`), par modèle et par tâche, plutôt qu'estimée dans
-      chaque écran séparément.
+      La dépense en jetons d'un span ou d'une trace, convertie en devise par
+      le modèle de coût du projet — jamais estimée quand aucune trace n'existe.
     raccourci: ""
     termes: [trace, serie]
     doc: ""
@@ -541,7 +537,7 @@ entries:
     nom: Agent
     définition: >-
       Une persona exécutable — rôle, outils autorisés, protocole d'activation —
-      déployée dans les hôtes du projet.
+      déployée dans les outils du projet.
     raccourci: ""
     termes: [hote, equipe, workflow]
     doc: ""
@@ -565,7 +561,7 @@ entries:
     doc: ""
 
   - id: blueprint
-    nom: Blueprint
+    nom: Parcours
     définition: >-
       La description éditable d'un système d'agents, d'où sont compilés agents,
       workflows et équipes.

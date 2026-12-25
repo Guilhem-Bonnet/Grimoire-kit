@@ -10,8 +10,8 @@
 
 /** Les mots, icônes et verbes par type ; le mot précis dépend de l'étape (`moaGuide`). */
 export const MOA_KINDS = {
-  requirement_unvalidated: { word: 'À valider par la MOA', icon: 'user', tone: 'warn', action: 'Voir le projet' },
-  requirement_recette: { word: 'À recetter par la MOA', icon: 'seal', tone: 'warn', action: 'Voir le projet' },
+  requirement_unvalidated: { word: 'À valider côté métier', icon: 'user', tone: 'warn', action: 'Voir le projet' },
+  requirement_recette: { word: 'À recetter côté métier', icon: 'seal', tone: 'warn', action: 'Voir le projet' },
 };
 
 const MAX_COMMANDS = 5;
@@ -49,11 +49,11 @@ export function moaGuide(item) {
     const tasks = list(ref.task_ids).length;
     const guide = {
       ...base,
-      word: 'À valider par la MOA',
-      who: 'La MOA',
+      word: 'À valider côté métier',
+      who: 'Le côté métier',
       explain: `${plural(tasks, 'tâche est passée', 'tâches sont passées')} « prête » sans exigence validée. `
-        + 'L’orchestrateur propose les exigences, il ne les valide jamais : seule la MOA le fait.',
-      gesture: 'La MOA relit l’exigence puis la valide depuis son terminal.',
+        + 'L’orchestrateur propose les exigences, il ne les valide jamais : seul le côté métier le fait.',
+      gesture: 'Le côté métier relit l’exigence puis la valide depuis son terminal.',
       commands: validationCommands(ref),
     };
     if (!list(ref.requirement_keys).length) {
@@ -70,10 +70,10 @@ export function moaGuide(item) {
     return {
       ...base,
       word: 'Post-mortem dû',
-      who: 'L’orchestrateur, puis la MOA',
+      who: 'L’orchestrateur, puis le côté métier',
       explain: `${plural(n, 'incident a été traité', 'incidents ont été traités')} sans exigence : on rétablit d’abord, `
         + 'on cadre après. L’exigence reste à poser au post-mortem.',
-      gesture: 'L’orchestrateur mène l’entretien de cadrage de l’incident, puis la MOA valide l’exigence.',
+      gesture: 'L’orchestrateur mène l’entretien de cadrage de l’incident, puis le côté métier valide l’exigence.',
       commands: ['grimoire cadrage interview'],
     };
   }
@@ -92,11 +92,11 @@ export function moaGuide(item) {
     const keys = list(ref.requirements);
     return {
       ...base,
-      word: 'À recetter par la MOA',
-      who: 'La MOA',
-      explain: `${plural(keys.length, 'exigence est livrée', 'exigences sont livrées')} : la MOA prononce la recette `
+      word: 'À recetter côté métier',
+      who: 'Le côté métier',
+      explain: `${plural(keys.length, 'exigence est livrée', 'exigences sont livrées')} : le côté métier prononce la recette `
         + 'contre l’exigence qu’elle a validée, pas contre les critères écrits par l’agent.',
-      gesture: 'La MOA recette depuis son terminal : le verdict est scellé à son nom.',
+      gesture: 'Le côté métier recette depuis son terminal : le verdict est scellé à son nom.',
       commands: keys.slice(0, MAX_COMMANDS).map((key) => `grimoire cadrage recette ${key}`),
     };
   }
@@ -104,10 +104,10 @@ export function moaGuide(item) {
   return {
     ...base,
     word: 'Suite à créer',
-    who: 'L’orchestrateur (la MOE)',
+    who: 'L’orchestrateur (côté réalisation)',
     explain: `${plural(keys.length, 'recette a été scellée', 'recettes ont été scellées')} avec des écarts (réserve ou `
       + 'non conforme), mais la tâche de suite n’existe pas encore.',
-    gesture: 'La MOE crée la tâche de reprise ou de réserve ; la MOA recettera de nouveau la livraison.',
+    gesture: 'Le côté réalisation crée la tâche de reprise ou de réserve ; le côté métier recettera de nouveau la livraison.',
     commands: list(ref.commands).slice(0, MAX_COMMANDS),
   };
 }

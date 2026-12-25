@@ -235,7 +235,7 @@ function commandsFor(state, profile) {
 
 function commandsStep(state, profile, root, ctx) {
   const step = el('section', 'dm-card dm-step', null, { 'aria-label': 'Commandes à copier', 'data-role': 'setup-commands' });
-  step.append(stepHead(4, 'Commandes à copier', 'tu les lances, le guide relit'));
+  step.append(stepHead(4, 'Dans un terminal, tape :', 'tu lances les commandes, le guide relit'));
   const cmds = commandsFor(state, profile);
   if (!cmds.length) {
     step.append(el('p', 'dm-sentence', 'Rien à lancer : le projet est prêt.'));

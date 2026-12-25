@@ -319,7 +319,7 @@ def test_savoir_rappel_rend_le_recu_et_le_rejoue(rappel: tuple[Page, dict[str, s
     page, srv = rappel
     _open_rappel(page, srv)
     tabs = [t.strip() for t in page.locator("#section-tabs .tab").all_inner_texts()]
-    assert "Rappel" in tabs and tabs.index("Rappel") == tabs.index("Recherche") + 1
+    assert "Rappel" in tabs and tabs.index("Rappel") == tabs.index("Santé") + 1
 
     head = page.locator("[data-role='receipt-head']")
     assert f"tâche « {TASK_TITLE} »" in head.inner_text()

@@ -33,11 +33,11 @@ def _zoom(page: Page) -> str:
 def test_les_segments_du_zoom_changent_de_niveau(concevoir: tuple[Page, str]) -> None:
     page, _bp = concevoir
     assert [b.inner_text().strip() for b in page.locator("#zoom-seg button").all()] == [
-        "Blueprints",
+        "Parcours",
         "Workflow",
         "Nœud",
     ], "`grimoire serve` est un alias du cockpit : trois niveaux depuis P31"
-    assert _zoom(page) == "Blueprints"
+    assert _zoom(page) == "Parcours"
     page.locator(".cv-card").first.click()
 
     page.locator("#zoom-seg button", has_text="Workflow").click()
@@ -49,6 +49,6 @@ def test_les_segments_du_zoom_changent_de_niveau(concevoir: tuple[Page, str]) ->
     page.wait_for_selector(".cv-tab")
     assert _zoom(page) == "Nœud"
 
-    page.locator("#zoom-seg button", has_text="Blueprints").click()
+    page.locator("#zoom-seg button", has_text="Parcours").click()
     page.wait_for_selector(".cv-card")
-    assert _zoom(page) == "Blueprints"
+    assert _zoom(page) == "Parcours"

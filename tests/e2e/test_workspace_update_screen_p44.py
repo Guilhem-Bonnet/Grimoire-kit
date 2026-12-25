@@ -98,7 +98,7 @@ def test_l_apercu_s_ouvre_en_plein_canevas_et_les_etapes_non_jouees_le_disent(
     assert "Ce que la mise à jour écrirait" in left.inner_text()
 
     # En-tête : fil, titre, sous-ligne du run ; pied : sauvegarde et commande équivalente.
-    assert screen.locator(".pl-up-crumb").inner_text().startswith("Flotte › ")
+    assert screen.locator(".pl-up-crumb").inner_text().startswith("Projets › ")
     assert "Run " in screen.locator(".pl-up-sub").inner_text()
     foot = screen.locator(".pl-up-foot")
     assert foot.is_visible()
@@ -135,7 +135,7 @@ def test_la_sortie_de_up_dry_run_est_un_vrai_tableau_francais_au_nom_du_projet(
 
     assert "Project: x" not in dom_text
     _served, slug, _root = served_cockpit_upgrade
-    assert screen.locator(".pl-up-crumb").inner_text() == f"Flotte › {slug}", "le nom réel du projet doit être affiché"
+    assert screen.locator(".pl-up-crumb").inner_text() == f"Projets › {slug}", "le nom réel du projet doit être affiché"
 
 
 def test_changements_par_categorie_diff_au_clic_et_confirmation_conservee(

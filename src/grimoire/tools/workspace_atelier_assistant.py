@@ -193,7 +193,7 @@ def act(root: Path, slug: str, body: dict[str, Any]) -> dict[str, Any]:
         choice = body.get("modele", "")
         return atelier_model.run(root, slug, geste, str(body.get("block_id", "")), choice if isinstance(choice, str) else "")
     if not agent_status(root)["available"]:
-        raise ValueError(f"aucun agent d'hôte disponible : {agent_status(root)['reason'] or 'mode kanban'}")
+        raise ValueError(f"aucun agent disponible dans ton outil : {agent_status(root)['reason'] or 'mode kanban'}")
     if geste in ANGLE_GESTES:
         angle = body.get("angle")
         view = entretien_view(root, slug)
@@ -319,7 +319,7 @@ def entretien_view(root: Path, slug: str) -> dict[str, Any]:
     out["moteur"] = {
         "id": "agent" if agent["available"] else "guide",
         "label": f"Avec l’agent {agent['name']}".rstrip() if agent["available"] and agent.get("name")
-        else ("Avec l’agent de l’hôte" if agent["available"] else "Questions guidées, sans IA"),
+        else ("Avec l’agent de ton outil" if agent["available"] else "Questions guidées, sans IA"),
     }
     out["guide"] = guide.view(root, slug)
     from grimoire.core.cadrage_progress import progress

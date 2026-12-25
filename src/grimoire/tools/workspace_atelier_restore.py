@@ -232,7 +232,7 @@ def _protected_requirements(root: Path, slug: str, phases: list[h._Phase], phase
             continue
         kept = after.get(requirement.id)
         if kept is None or fingerprint(key, kept) != now:
-            return f"l'exigence {key} est validée par la MOA : la restauration la modifierait. Elle se rouvre par la MOA, pas d'ici"
+            return f"l'exigence {key} est validée côté métier : la restauration la modifierait. Elle se rouvre côté métier, pas d'ici"
     return ""
 
 

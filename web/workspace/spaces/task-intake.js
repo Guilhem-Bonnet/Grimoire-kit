@@ -132,7 +132,8 @@ function card(ctx, onCreated, onChange) {
   const root = el('section', 'ti-card', null, { 'data-role': 'idea', 'aria-label': 'Une idée ?' });
   root.append(
     el('h3', null, 'Une idée ?'),
-    el('p', 'ti-sub', 'Décris-la en une phrase : l’intake propose des tâches avec leur critère, sans IA. Même entrée que grimoire task add --intake.'),
+    el('p', 'ti-sub', 'Décris-la en une phrase : des tâches te sont proposées, chacune avec son critère, sans IA.'),
+    el('p', 'ti-sub tech-only', 'Même entrée que grimoire task add --intake.'),
   );
   const ask = el('form', 'ti-ask', null, { novalidate: '' });
   const label = el('label');

@@ -87,7 +87,7 @@ def test_revenir_sur_la_flotte_sert_le_cache_dans_la_fenetre_de_60s(
     justement ce qui produisait les 34 requêtes constatées sur 17 projets.
     Depuis P31, ouvrir la fiche d'un projet change la portée (rechargement) ;
     l'aller-retour qui reste dans la page est celui entre espaces.
-    « Rafraîchir la flotte » reste la façon explicite de le court-circuiter —
+    « Rafraîchir les projets » reste la façon explicite de le court-circuiter —
     en UN appel `/api/fleet` (#541), plus jamais 3 `/api/health` séparés."""
     served = served_cockpit_triple[0]
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
@@ -110,16 +110,16 @@ def test_revenir_sur_la_flotte_sert_le_cache_dans_la_fenetre_de_60s(
             f"inattendue(s) — {seen}"
         )
 
-        # « Rafraîchir la flotte » reste la façon explicite de forcer le
+        # « Rafraîchir les projets » reste la façon explicite de forcer le
         # balayage complet malgré le cache — un seul appel `/api/fleet`
         # (#541), jamais 3 `/api/health`.
         seen_refresh = _fleet_requests(page)
-        page.locator("button", has_text="Rafraîchir la flotte").click()
+        page.locator("button", has_text="Rafraîchir les projets").click()
         page.wait_for_timeout(500)
         page.wait_for_selector(".tbl tbody tr")
 
         assert len(seen_refresh) == 1, (
-            f"« Rafraîchir la flotte » : {len(seen_refresh)} requête(s) /api/fleet, attendu 1 — {seen_refresh}"
+            f"« Rafraîchir les projets » : {len(seen_refresh)} requête(s) /api/fleet, attendu 1 — {seen_refresh}"
         )
     finally:
         context.close()

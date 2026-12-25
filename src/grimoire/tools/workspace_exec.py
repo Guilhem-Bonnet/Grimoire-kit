@@ -101,7 +101,7 @@ ALLOWED: dict[str, _Sub] = {
     "status": _sub("status", summary="Registre des agents et état du projet."),
     "doctor": _sub(
         "doctor",
-        summary="Diagnostic du projet : chemins, hôtes, standard.",
+        summary="Diagnostic du projet : chemins, outils, standard.",
         # `doctor` n'a jamais eu `--check-paths` ni `--json` : sa sortie
         # machine est `-o json`. Lecture seule ; `--fix` (qui écrit) reste fermé.
         flags=("--output", "-o"),
@@ -110,7 +110,7 @@ ALLOWED: dict[str, _Sub] = {
     # `config` seul est un groupe : son positionnel ouvrait aussi `config edit`
     # (lance $EDITOR) — seule la lecture reste.
     "config show": _sub("config", "show", summary="Configuration effective du projet."),
-    "task list": _sub("task", "list", summary="Tâches du ledger et leur colonne de board.", flags=("--mission", "--status")),
+    "task list": _sub("task", "list", summary="Tâches et leur colonne du tableau.", flags=("--mission", "--status")),
     "task show": _sub("task", "show", summary="Détail d'une tâche et sa prochaine porte.", positionals=1),
     "task trace": _sub("task", "trace", summary="Timeline unifiée d'une tâche.", positionals=1),
     "task context": _sub("task", "context", summary="Context bundle d'une tâche.", positionals=1),
@@ -123,7 +123,7 @@ ALLOWED: dict[str, _Sub] = {
     "memory search": _sub("memory", "search", summary="Recherche dans la mémoire du projet.", positionals=1),
     "memory list": _sub("memory", "list", summary="Entrées de mémoire du projet."),
     "hooks status": _sub("hooks", "status", summary="Hooks déclarés et leur mode."),
-    "host status": _sub("host", "status", summary="Hôtes équipés et fraîcheur de leurs projections."),
+    "host status": _sub("host", "status", summary="Outils équipés et fraîcheur de leurs projections."),
     "validate": _sub("validate", summary="Validation statique des artefacts.", positionals=1),
     "lint": _sub("lint", summary="Lint des artefacts du projet.", positionals=1),
 }

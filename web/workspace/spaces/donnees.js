@@ -261,7 +261,7 @@ export async function renderMachine(root, ctx, { seg, decorate } = {}) {
   const wrap = el('div', 'pl-wrap pl-fleet dn-wrap');
   const refresh = el('button', 'btn', null, { type: 'button' });
   refresh.append(icon('refresh'), 'Relire la machine');
-  const head = spaceHead('Flotte', 'Lecture des services de la machine…', formula('grimoire memory status'), refresh);
+  const head = spaceHead('Projets', 'Lecture des services de la machine…', formula('grimoire memory status'), refresh);
   if (decorate) decorate(head, seg);
   wrap.append(head, ...ctx.loading('Lecture de Docker et des services…', 3, 'table'));
   root.replaceChildren(wrap);

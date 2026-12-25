@@ -235,7 +235,7 @@ function previewOf(ctx, item, slug) {
     box.lastChild.append(open);
   }
   if (gesture.command) {
-    box.append(el('p', 'sm-eyebrow', 'La commande, à lancer dans le projet'));
+    box.append(el('p', 'sm-eyebrow', 'Dans un terminal, tape :'));
     const line = el('div', 'sm-cmd');
     const copy = el('button', 'btn pri', 'Copier', { type: 'button' });
     const status = actionStatus('');

@@ -13,5 +13,6 @@
     var c = get('contrast');
     d.dataset.contrast = c === 'high' || c === 'standard' ? c
       : (matchMedia('(prefers-contrast: more)').matches ? 'high' : 'standard');
+    d.dataset.technical = get('technical-details') === 'on' ? 'on' : 'off';
   } catch (e) { /* sans script : le CSS suit prefers-color-scheme */ }
 })();

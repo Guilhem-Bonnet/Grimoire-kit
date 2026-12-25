@@ -40,9 +40,9 @@ __all__ = ["REASON_LABELS", "capacity_view"]
 
 #: La raison d'un ``Defer`` en clair — le mot que la file affiche à côté de la tâche.
 REASON_LABELS: dict[str, str] = {
-    "wip": "WIP atteint",
+    "wip": "trop de travaux en cours",
     "ci": "CI pleine",
-    "host": "hôte chargé",
+    "host": "machine chargée",
     "llm": "sessions LLM saturées",
     "quota": "quota du jour atteint",
     "pause": "pause",
@@ -79,29 +79,29 @@ def _host_reservoirs(capacity: Capacity, host: HostReading | None) -> list[dict[
     jamais un chiffre inventé.
     """
     if err := capacity.error_for("host"):
-        return [_reservoir("host", "Hôte", None, None, "inconnu", err)]
+        return [_reservoir("host", "Machine", None, None, "inconnu", err)]
     limits = capacity.host
     if limits is None:
         if host is None:
-            return [_reservoir("host", "Hôte", None, None, "non_declare", f"pool non déclaré — {_PROBE_MUTE}")]
+            return [_reservoir("host", "Machine", None, None, "non_declare", f"pool non déclaré — {_PROBE_MUTE}")]
         detail = f"charge {host.load_per_cpu:.2f}/CPU · {host.mem_available_mb} Mo libres — aucune limite déclarée"
-        return [_reservoir("host", "Hôte", None, None, "non_declare", detail)]
+        return [_reservoir("host", "Machine", None, None, "non_declare", detail)]
     if host is None:
-        return [_reservoir("host", "Hôte", None, None, "inconnu", f"pool déclaré mais {_PROBE_MUTE}")]
+        return [_reservoir("host", "Machine", None, None, "inconnu", f"pool déclaré mais {_PROBE_MUTE}")]
     out: list[dict[str, Any]] = []
     load = round(host.load_per_cpu, 2)
     if limits.max_load_per_cpu is not None:
         etat = "plein" if host.load_per_cpu > limits.max_load_per_cpu else "ok"
-        out.append(_reservoir("host.charge", "Hôte — charge/CPU", load, limits.max_load_per_cpu, etat,
+        out.append(_reservoir("host.charge", "Machine — charge/CPU", load, limits.max_load_per_cpu, etat,
                               f"charge {load}/CPU (max {limits.max_load_per_cpu:g})"))
     else:
-        out.append(_reservoir("host.charge", "Hôte — charge/CPU", load, None, "ok", f"charge {load}/CPU — non bornée"))
+        out.append(_reservoir("host.charge", "Machine — charge/CPU", load, None, "ok", f"charge {load}/CPU — non bornée"))
     if limits.min_mem_available_mb is not None:
         etat = "plein" if host.mem_available_mb < limits.min_mem_available_mb else "ok"
-        out.append(_reservoir("host.memoire", "Hôte — mémoire libre", host.mem_available_mb, None, etat,
+        out.append(_reservoir("host.memoire", "Machine — mémoire libre", host.mem_available_mb, None, etat,
                               f"{host.mem_available_mb} Mo disponibles (min {limits.min_mem_available_mb} Mo)"))
     else:
-        out.append(_reservoir("host.memoire", "Hôte — mémoire libre", host.mem_available_mb, None, "ok",
+        out.append(_reservoir("host.memoire", "Machine — mémoire libre", host.mem_available_mb, None, "ok",
                               f"{host.mem_available_mb} Mo disponibles — non bornée"))
     return out
 
@@ -140,7 +140,7 @@ def _quota(capacity: Capacity, view: LedgerView) -> dict[str, Any]:
         detail = "consommation du jour inconnue sous un quota fini"
     else:
         reste = max(plafond - used.tokens, 0)
-        detail = f">= {used.tokens}/{plafond} tokens consommés — {reste} restants au mieux"
+        detail = f">= {used.tokens}/{plafond} jetons consommés — {reste} restants au mieux"
         if used.status == "partial":
             detail += f" ; {used.unknown_sessions} session(s) sans chiffre (consommation partiellement inconnue)"
     return {"mode": "fini", "consomme": used.tokens, "plafond": plafond, "statut": used.status, "detail": detail}

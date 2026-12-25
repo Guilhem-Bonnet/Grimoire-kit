@@ -152,7 +152,7 @@ def test_le_panneau_montre_le_wip_et_le_quota(capacite: Page) -> None:
     text = quota.inner_text()
     # Consommation inconnue sous quota fini : « inconnue », jamais un zéro inventé.
     # (le plafond est localisé fr-FR : « 1 000 » avec une espace fine insécable)
-    assert "inconnue" in text and "000 tokens" in text
+    assert "inconnue" in text and "000 jetons" in text
 
 
 def test_un_reservoir_illisible_dit_inconnue_en_ton_neutre_et_les_sains_sont_groupes(capacite: Page) -> None:
@@ -177,7 +177,7 @@ def test_un_reservoir_illisible_dit_inconnue_en_ton_neutre_et_les_sains_sont_gro
 
 def test_la_file_est_groupee_par_raison_et_chaque_differee_porte_la_sienne(capacite: Page) -> None:
     group = capacite.locator(".cp-group[data-group='defer-wip']")
-    assert group.locator("h4").inner_text() == "WIP atteint"
+    assert group.locator("h4").inner_text() == "trop de travaux en cours"
     rows = capacite.locator(".cp-row[data-verdict='defer']")
     assert rows.count() >= 2
     first = rows.filter(has_text="refonte du panneau de capacité").first

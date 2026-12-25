@@ -241,7 +241,7 @@ def test_la_carte_en_cours_dit_palier_reel_effort_tokens_et_skills(page: Page) -
     live = card.locator("[data-role='work-live']")
     expect(live).to_have_count(1)
     expect(live.locator("[data-role='work-effort']")).to_have_text("effort high")
-    expect(live.locator("[data-role='work-tokens']")).to_have_text("48 k tokens")
+    expect(live.locator("[data-role='work-tokens']")).to_have_text("48 k jetons")
     skills = live.locator("[data-role='work-skills']")
     assert "code-review" in skills.inner_text()
 
@@ -264,11 +264,11 @@ def test_l_inspecteur_liste_persona_modele_effort_skills_et_tokens(page: Page) -
     block.wait_for(timeout=APPEAR_MS)
     body = block.inner_text()
     assert "persona : kit-dev" in body
-    assert "hôte : Claude Code" in body
+    assert "outil : Claude Code" in body
     assert "modèle réel : claude-sonnet-5-5 (palier sonnet)" in body
     assert "effort : high" in body
     assert "skills invoqués : grimoire-evidence, code-review" in body
-    assert "tokens : 48000 (30000 in / 18000 out, cache 0 lu / 0 écrit, 2 appel(s))" in body
+    assert "jetons : 48000 (30000 reçus / 18000 écrits, cache 0 lu / 0 écrit, 2 appel(s))" in body
     # Coût exact en CAD, taux par défaut : 0,24 USD × 1,40 = 0,34 $ CAD.
     assert "≈ 0,34 $ CAD" in body
 
@@ -279,7 +279,7 @@ def test_l_inspecteur_ecrit_le_statut_d_usage_en_toutes_lettres(page: Page) -> N
     inspector = page.locator("#inspector-body")
     block = inspector.locator("[data-role='work-block']")
     block.wait_for(timeout=APPEAR_MS)
-    assert "aucun usage replié" in block.inner_text()
+    assert "aucune consommation relevée" in block.inner_text()
     assert "(none)" in block.inner_text()
 
 
@@ -289,13 +289,13 @@ def test_la_colonne_fait_affiche_total_et_cad_ou_cout_inconnu(page: Page) -> Non
     total = done.locator("[data-role='work-total']")
     expect(total).to_have_count(1)
     # 3,1 M tokens, 7 USD exacts × 1,40 (défaut) = 9,80 $ CAD.
-    expect(total).to_have_text("1 appel · total 3100 k tokens · ≈ 9,80 $ CAD")
+    expect(total).to_have_text("1 appel · total 3100 k jetons · ≈ 9,80 $ CAD")
     assert total.get_attribute("data-usage-source") == "claude-code-transcript"
     assert "défaut du kit" in (total.get_attribute("title") or "")
     unknown = _card(page, "sans source d'usage").locator("[data-role='work-total']")
     expect(unknown).to_have_text("coût inconnu")
     assert unknown.get_attribute("data-usage-source") == "unavailable"
-    assert "journal d'usage vérifié" in (unknown.get_attribute("title") or "")
+    assert "journal de consommation vérifié" in (unknown.get_attribute("title") or "")
 
 
 def test_le_taux_cad_se_change_dans_configuration_et_la_colonne_fait_suit(page: Page) -> None:
@@ -315,7 +315,7 @@ def test_le_taux_cad_se_change_dans_configuration_et_la_colonne_fait_suit(page: 
     page.evaluate("(id) => window.GrimoireWorkspace.goto(id)", "travail")
     page.wait_for_selector(".ex-card:visible", timeout=APPEAR_MS)
     total = _card(page, "coût replié").locator("[data-role='work-total']")
-    expect(total).to_have_text("1 appel · total 3100 k tokens · ≈ 14,00 $ CAD")
+    expect(total).to_have_text("1 appel · total 3100 k jetons · ≈ 14,00 $ CAD")
 
 
 def take_capture(page: Page, out: Path) -> None:

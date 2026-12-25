@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from grimoire.tools import workspace_graph
 
@@ -89,3 +90,17 @@ def test_la_route_est_enregistree() -> None:
     from grimoire.tools import workspace_routes
 
     assert "/api/workspace/memory/graph" in workspace_routes.GET_ROUTES
+
+
+def test_une_liste_de_taches_illisible_se_dit_en_mots_courants(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from grimoire.missions.service import TaskService
+
+    def _illisible(*_args: object, **_kwargs: object) -> list[object]:
+        raise ValueError("fichier tronqué")
+
+    monkeypatch.setattr(TaskService, "has_ledger", property(lambda _self: True))
+    monkeypatch.setattr(TaskService, "list_tasks", _illisible)
+
+    view = workspace_graph.graph_view(tmp_path)
+
+    assert "liste des tâches illisible : fichier tronqué" in str(view)

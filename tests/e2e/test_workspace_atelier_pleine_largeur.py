@@ -67,7 +67,7 @@ def _leave(page: Page) -> None:
 def _panels_on(page: Page) -> None:
     """L'état d'avant l'Atelier : les panneaux d'atelier rouverts par le raccourci « Panneaux »."""
     if page.evaluate("document.documentElement.dataset.atelier") != "on":
-        page.locator("#st-atelier").click()
+        page.keyboard.press("Control+Shift+L")
     _shown(page, "#dock")
 
 
@@ -95,10 +95,10 @@ def test_entering_the_atelier_folds_the_panels_and_leaving_restores_them(browser
         _shown(page, "#dock")
         expect(page.locator("html")).to_have_attribute("data-atelier", "on")
         # Le raccourci « Plein écran » n'est pas cassé : il fonctionne hors Atelier comme dans l'Atelier.
-        page.locator("#st-fullscreen").click()
+        page.keyboard.press("Control+Shift+F")
         _focus_is(page, "on")
         _shown(page, "#dock", False)
-        page.locator("#st-fullscreen").click()
+        page.keyboard.press("Control+Shift+F")
         _focus_is(page, "off")
         _shown(page, "#dock")
 
@@ -107,7 +107,7 @@ def test_a_fullscreen_set_before_the_atelier_is_given_back_untouched(browser: Br
     url, root = project_on
     slug = _chantier(root, "Plein ecran avant", long=False)
     for page in _open(browser, url, "#hotes"):
-        page.locator("#st-fullscreen").click()
+        page.keyboard.press("Control+Shift+F")
         _focus_is(page, "on")
         _enter(page, slug)
         _focus_is(page, "on")

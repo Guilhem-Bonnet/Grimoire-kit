@@ -217,7 +217,7 @@ def test_tous_les_projets_en_tete_et_une_coche_sur_la_portee_actuelle(
         current = page.locator(f"{ROW_SELECTOR}[aria-current='true']")
         assert current.count() == 1
         assert current.locator("span").first.inner_text() == HOME_NAME
-        assert current.locator("svg[aria-label='Portée actuelle']").count() == 1
+        assert current.locator("svg[aria-label='Projet affiché']").count() == 1
         # Plus de colonne de texte « Projet » / « Portée actuelle ».
         hints = page.locator("#palette-list .lbl").all_inner_texts()
         assert not {"Projet", "Portée actuelle", "Portée"} & {h.strip() for h in hints}

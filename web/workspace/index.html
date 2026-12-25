@@ -64,7 +64,7 @@
       <!-- La seule portée de la coque (P31) : « Tous les projets » ou un projet,
            appliquée à tous les espaces. Le nom du projet, jamais son slug. -->
       <button class="chip chip-pick" id="project-chip" type="button" data-term="portee"
-              aria-haspopup="dialog" title="Changer de portée : tous les projets ou un seul">
+              aria-haspopup="dialog" title="Changer de projet affiché : tous les projets ou un seul">
         <span class="dot" id="project-dot"></span>
         <span id="project-name">—</span>
         <span class="project-count" id="project-count" hidden></span>
@@ -120,7 +120,8 @@
       <!-- Lecture seule (P31) : dit en tête, avec le geste qui rend l'écriture. -->
       <div id="readonly-banner" role="status" hidden></div>
       <!-- Rubriques de l'espace courant, quand il en a plusieurs. -->
-      <div id="section-tabs" role="tablist" aria-label="Rubriques" aria-orientation="vertical" hidden></div>
+      <div id="section-tabs" hidden></div>
+      <span class="sr-only" id="page-live" role="status" aria-live="polite"></span>
       <div id="docbar">
         <div class="row soft" id="breadcrumb"></div>
         <div class="grow"></div>

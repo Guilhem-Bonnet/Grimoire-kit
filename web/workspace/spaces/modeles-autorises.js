@@ -13,7 +13,7 @@
 // Rien n'est écrit tant que « Enregistrer » n'est pas confirmé : les interrupteurs, l'ordre et les plafonds travaillent
 // sur un brouillon par usage. Aucun `innerHTML` : tout le texte passe par `textContent`.
 
-import { badge, spaceHead } from '../shell.js';
+import { badge, spaceHead, toType } from '../shell.js';
 import { runGesture } from './pilotage.js';
 
 function el(tag, className, text, attrs) {
@@ -112,10 +112,10 @@ function modelCard(model, usedToday, onAddLocal, localEntry) {
   if (model.key_present !== null && model.key_present !== undefined) {
     card.append(el('p', 'ma-note', model.key_present ? 'Clé présente dans le magasin de clés.' : 'Clé absente : à poser au terminal.'));
     if (model.key_command) {
-      card.append(el('p', 'ma-note', 'La clé ne se saisit pas ici. Lance cette commande dans ton terminal :'), formula(model.key_command));
+      card.append(el('p', 'ma-note', 'La clé ne se saisit pas ici.'), toType(formula(model.key_command)));
     }
   }
-  if (model.install_hint && model.reason === 'non-installé') card.append(formula(model.install_hint));
+  if (model.install_hint && model.reason === 'non-installé') card.append(toType(formula(model.install_hint)));
   if (!model.configured) {
     const add = el('button', 'btn', 'Ajouter au registre', { type: 'button', 'data-role': 'add-local' });
     add.setAttribute('aria-label', `Ajouter ${model.label} au registre du projet`);
@@ -287,7 +287,7 @@ export async function mount(root, ctx) {
   if (ctx.scope.all) {
     root.replaceChildren(ctx.empty(
       'Choisissez un projet',
-      'Les modèles autorisés sont propres à un projet : sélectionnez-en un dans la portée (en haut).',
+      'Les modèles autorisés sont propres à un projet : sélectionnez-en un en haut.',
       'grimoire providers direct',
     ));
     return;
