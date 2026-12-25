@@ -148,6 +148,7 @@ def uninstall_command(
         console.print("Des fichiers ont changé entre-temps : rien n'a été touché. Relance la commande.")
         raise typer.Exit(1)
     archive = _apply(plan, with_data=with_data)
+    plan.linked = plan_uninstall(root).linked  # un lien vers un fichier du projet vient d'être nettoyé
     if registered:
         kept = [p for p in load_registry() if p.get("path") != str(root)]
         save_registry(kept)

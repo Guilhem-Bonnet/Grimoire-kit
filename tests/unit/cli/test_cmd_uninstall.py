@@ -11,9 +11,10 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from grimoire.cli import updater
+from grimoire.cli import cmd_task, updater
 from grimoire.cli.app import app
 from grimoire.hosts.sync import sync_host_surfaces
+from grimoire.missions.schemas import ORIGIN_HUMAN
 from grimoire.tools.project_registry import load_registry, register_project
 
 runner = CliRunner()
@@ -59,6 +60,8 @@ def _tree(root: Path) -> dict[str, bytes | None]:
 def _without_guards(after: dict[str, bytes | None], before: dict[str, bytes | None]) -> dict[str, bytes | None]:
     """*after* où les réglages Claude reprennent leur état d'avant si seules des protections s'y sont ajoutées."""
     rel = ".claude/settings.json"
+    if rel not in before:
+        return after
     old, new = json.loads(before[rel] or b"{}"), json.loads(after[rel] or b"{}")
     for bucket in ("deny", "ask"):
         kept = new["permissions"].pop(bucket, [])
@@ -91,6 +94,8 @@ def _install(root: Path, host: str) -> None:
     outcome = sync_host_surfaces(root)
     assert not outcome.error, outcome.error
     assert (root / SIGNATURE[host]).exists(), f"{host} n'a rien reçu"
+    if host == "cursor":
+        assert (root / ".cursorrules").is_file()
 
 
 @pytest.fixture
@@ -357,3 +362,32 @@ def test_from_a_subfolder_the_project_is_pointed_at(project: Path) -> None:
     _install(project, "claude")
 
     assert str(project.resolve()) in _uninstall(project / "src")
+
+
+def test_claude_settings_created_by_the_kit_leave_entirely(tmp_path: Path) -> None:
+    root = tmp_path / "p"
+    _write(root, {"README.md": "# x\n"})
+    before = _tree(root)
+    _install(root, "claude")
+
+    _uninstall(root, "--with-data")
+
+    assert _tree(root) == before
+
+
+def test_a_human_can_remove_a_governed_project(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(project, "claude")
+    (project / "_grimoire/standard").mkdir()
+    monkeypatch.setattr(cmd_task, "_comment_origin", lambda: ORIGIN_HUMAN)
+
+    _uninstall(project, "--with-data")
+
+    assert not (project / "_grimoire").exists()
+
+
+def test_a_link_to_a_file_of_the_project_is_not_reported(project: Path) -> None:
+    _install(project, "claude")
+    (project / "CLAUDE.md").rename(project / "AGENTS.md")
+    (project / "CLAUDE.md").symlink_to("AGENTS.md")
+
+    assert "pas entièrement retiré" not in _uninstall(project)

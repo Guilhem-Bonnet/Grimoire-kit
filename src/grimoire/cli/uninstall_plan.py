@@ -195,6 +195,16 @@ def _strip_permissions(data: dict[str, Any], rules: dict[str, list[str]]) -> Non
             del data["permissions"]
 
 
+def _only_kit_guards(data: Any, rules: dict[str, list[str]]) -> bool:
+    """Un fichier qui n'a plus que les protections du kit a été créé par lui : il part en entier."""
+    if not isinstance(data, dict) or set(data) != {"permissions"}:
+        return False
+    return all(
+        bucket in ("deny", "ask") and set(left) <= set(rules.get(bucket, []))
+        for bucket, left in data["permissions"].items()
+    )
+
+
 def _guards(text: str, rules: dict[str, list[str]]) -> list[str]:
     """Les règles ``deny`` et ``ask`` de *text* que le kit pose aussi."""
     try:
@@ -212,7 +222,7 @@ def _strip_json(text: str, rules: dict[str, list[str]]) -> str | None:
         _strip_permissions(stripped, rules)
     if stripped == data:
         return text
-    if stripped in _KIT_LEFTOVERS:
+    if stripped in _KIT_LEFTOVERS or _only_kit_guards(stripped, rules):
         return None
     # Même mise en forme que la fusion qui l'a écrit.
     return json.dumps(stripped, indent=2, ensure_ascii=False) + "\n"
@@ -393,6 +403,8 @@ def plan_uninstall(root: Path, *, with_data: bool = False) -> UninstallPlan:
             else:
                 if '"grimoire"' in new:
                     plan.keep[rel] = "entrée Grimoire que tu as modifiée"
+                elif any(marker in new for marker in base.OWNED_COMMAND_MARKERS):
+                    plan.keep[rel] = "une commande cite encore grimoire : je la laisse, vérifie-la"
                 if new == text:
                     continue
                 plan.edit[rel] = new

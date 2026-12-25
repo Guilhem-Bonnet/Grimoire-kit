@@ -27,6 +27,7 @@ Sans terminal et sans `--yes`, tu n'as que l'aperçu : rien n'est touché.
   `--with-data` les retire aussi, avec le brief et le cahier des charges, tes agents maison et tes plans ;
   l'aperçu le dit.
 - Dans `.claude/settings.json`, les règles `deny` et `ask` : elles te protègent, et elles sont nommées.
+  Un fichier qui n'aurait plus que les règles du kit part en entier (il reste dans l'archive).
 - Les fichiers du kit que tu as modifiés, ou posés par une ancienne version sans moyen de le savoir.
   Ils sont nommés un par un.
 - Les liens symboliques : ils ne sont jamais suivis. S'ils mènent à une part de Grimoire, la commande le
