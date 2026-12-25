@@ -246,3 +246,9 @@ def test_refusal_is_frozen(
     elif payload is not None:
         payload = json.loads(json.dumps(payload, ensure_ascii=False).replace(str(root), "<T>"))
     assert (status, payload) == expected
+
+
+def test_put_of_an_unreadable_blueprint_body_is_refused(cockpit: tuple[int, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    port, root = cockpit
+    monkeypatch.setenv("GRIMOIRE_COCKPIT_HOME", str(root / "ck"))
+    assert _cockpit_http.request(port, "PUT", "/api/blueprints/demo?project=home", data=b"{") == BAD_JSON

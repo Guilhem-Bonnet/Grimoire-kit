@@ -383,12 +383,15 @@ CHECKS: tuple[Check, ...] = (
 # ── Exécution et affichage ───────────────────────────────────────────────────
 
 _TAGS = {"warn": "[yellow]WARN[/yellow]", "info": "[dim]○[/dim]"}
+#: Comptés comme échecs mais affichés WARN : une notification cassée ne bloque rien.
+_WARN_WHEN_FAILED = frozenset({"notify_command"})
 
 
 def render(result: Result, out: Console, *, remedy: bool = False) -> None:
     """La ligne texte d'un résultat ; un paquet optionnel absent se lit « ○ »."""
     level = result["level"] if "level" in result else ("info" if result.get("optional") else "ok")
-    tag = _TAGS.get(level, "[green]OK[/green]") if result["passed"] else "[red]FAIL[/red]"
+    failed = not result["passed"] and result["name"] not in _WARN_WHEN_FAILED
+    tag = "[red]FAIL[/red]" if failed else _TAGS.get(level, "[green]OK[/green]")
     out.print(f"  {tag}  {escape(result['detail'] or result['name'])}")
     if remedy and result.get("remedy") and (not result["passed"] or level == "warn"):
         out.print(f"        [dim]remedy:[/dim] [cyan]{escape(result['remedy'])}[/cyan]")

@@ -28,7 +28,8 @@ AUDIO = %(audio)r
 assert all(importlib.util.find_spec(m) is not None for m in AUDIO), "paquets factices introuvables"
 
 import grimoire
-import grimoire.cli.app  # l'arbre de commandes complet, doctor compris
+import grimoire.cli.app  # l'arbre de commandes complet
+import grimoire.cli.cmd_doctor  # chargé à la demande : importé ici pour rester couvert
 from grimoire.cli.cmd_cockpit import _CockpitHandler
 
 serve = Path(%(serve)r)

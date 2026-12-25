@@ -65,6 +65,7 @@ def test_checks_run_in_the_order_of_the_report() -> None:
         ({"name": "n", "passed": True, "detail": "d", "level": "ok", "optional": True}, "OK  d"),
         ({"name": "n", "passed": False, "detail": "", "level": "warn"}, "FAIL  n"),
         ({"name": "n", "passed": True, "detail": "extra[voice]"}, "OK  extra[voice]"),
+        ({"name": "notify_command", "passed": False, "detail": "d", "level": "warn"}, "WARN  d"),
     ],
 )
 def test_render_tags_each_result(result: dict[str, object], line: str) -> None:
