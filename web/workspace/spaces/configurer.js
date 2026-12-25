@@ -1,5 +1,5 @@
 // Configuration — les trois rubriques en lecture (P66) : Agents, Hôtes et
-// hooks, Fournisseurs et budgets.
+// hooks, Fournisseurs.
 //
 // Rien ici n'écrit. Passer un hook en observation, le promouvoir, remettre un
 // budget à zéro sont des écritures : le cockpit n'en propose pas (P01/P02), il
@@ -281,17 +281,6 @@ function notifyCard(ctx) {
   return card;
 }
 
-function budgetsCard() {
-  const card = el('section', 'cf-card');
-  card.setAttribute('aria-label', 'Budgets de session');
-  card.append(
-    el('h3', null, 'Budgets de session'),
-    el('p', 'cf-note', 'Les règles de budget et ce que la session a consommé se lisent avec la commande ci-dessous.'),
-    formula('grimoire policies status'),
-  );
-  return card;
-}
-
 function renderProvidersPanel(target, data) {
   const panel = el('div', 'cf-panel');
   panel.dataset.panel = 'providers';
@@ -320,7 +309,7 @@ function renderProvidersPanel(target, data) {
   }
   const foot = formula('grimoire providers status');
   foot.classList.add('cf-foot');
-  panel.append(head, list, budgetsCard(), foot);
+  panel.append(head, list, foot);
   target.replaceChildren(panel);
 }
 
@@ -336,7 +325,7 @@ async function mountProviders(root, ctx) {
   const sub = data.error || (data.providers.length
     ? providersSummary(data)
     : 'Aucun registre de fournisseurs : `grimoire standard init` le crée.');
-  wrap.append(spaceHead('Fournisseurs et budgets', sub, formula('grimoire providers status')));
+  wrap.append(spaceHead('Fournisseurs', sub, formula('grimoire providers status')));
   if (data.providers.length) {
     const { wrap: box, body } = table(['Fournisseur', 'Monnaie', 'Paliers', 'Modèles', 'État'], ['22%', '12%', '20%', '', '130px']);
     for (const p of data.providers) {
@@ -353,7 +342,7 @@ async function mountProviders(root, ctx) {
     wrap.append(ctx.empty('Aucun fournisseur déclaré', 'Le registre des fournisseurs est absent ou vide.', 'grimoire standard init'));
   }
   wrap.append(providerGovernanceCard(ctx, () => { if (!ctx.signal.aborted) mountProviders(root, ctx); }));
-  wrap.append(budgetsCard(), optionsCard(ctx), notifyCard(ctx));
+  wrap.append(optionsCard(ctx), notifyCard(ctx));
   root.replaceChildren(wrap);
 }
 

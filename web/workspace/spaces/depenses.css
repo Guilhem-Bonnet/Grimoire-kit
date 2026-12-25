@@ -1,0 +1,37 @@
+/* Dépenses : jetons uniquement, une colonne, lisible à 390 px sans défilement horizontal. */
+.dp-wrap { padding: var(--sp-6); max-width: 760px; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--sp-3); }
+.dp-body, .dp-grid { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
+.dp-card { border: 1px solid var(--line); border-radius: var(--r-l); background: var(--card); box-shadow: var(--shadow); padding: var(--sp-4); display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); min-width: 0; }
+.dp-card h3 { margin: 0; font-size: var(--t-m); font-weight: 500; color: var(--ink2); }
+.dp-total { margin: 0; font-size: var(--t-xl); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.dp-strong { margin: 0; font-size: var(--t-l); font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+.dp-note { margin: 0; color: var(--ink2); font-size: var(--t-s); overflow-wrap: anywhere; }
+.dp-warn { margin: 0; align-self: stretch; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: var(--r); background: var(--warn-soft); color: var(--ink); font-size: var(--t-s); overflow-wrap: anywhere; }
+.dp-status { margin: 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-left: 3px solid var(--acc); border-radius: var(--r); background: var(--acc-soft); color: var(--ink); font-size: var(--t-s); }
+.dp-status:empty { padding: 0; border: 0; }
+.dp-rows { list-style: none; margin: 0; padding: 0; align-self: stretch; display: flex; flex-direction: column; gap: var(--sp-3); }
+.dp-row { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); min-width: 0; }
+.dp-row-head { align-self: stretch; display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2); color: var(--ink); font-size: var(--t-m); }
+.dp-row-name { overflow-wrap: anywhere; min-width: 0; }
+.dp-row-value { color: var(--ink2); font-variant-numeric: tabular-nums; }
+.dp-bar { align-self: stretch; height: var(--sp-2); border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
+.dp-bar-fill { display: block; height: 100%; border-radius: var(--r-pill); background: var(--acc); }
+.dp-link { border: 0; background: none; padding: var(--sp-1) 0; color: var(--ink2); font: inherit; font-size: var(--t-s); text-decoration: underline; cursor: pointer; }
+.dp-link:hover { color: var(--ink); }
+.dp-choices { align-self: stretch; margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); min-width: 0; }
+.dp-choices legend { padding: 0; margin-bottom: var(--sp-2); }
+.dp-choice { display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); color: var(--ink); font-size: var(--t-s); cursor: pointer; }
+.dp-choice:has(input:checked) { background: var(--acc-soft); border-color: var(--acc); }
+.dp-custom { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.dp-custom[hidden] { display: none; }
+.dp-input { width: 9em; max-width: 100%; padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r); background: var(--card); color: var(--ink); font: inherit; }
+.dp-input[aria-invalid="true"] { outline: 2px solid var(--bad); }
+.dp-switch { display: flex; align-items: center; gap: var(--sp-3); border: 0; background: none; padding: var(--sp-1) 0; color: var(--ink); font: inherit; font-size: var(--t-l); cursor: pointer; }
+.dp-switch:disabled { cursor: default; color: var(--ink3); }
+.dp-switch-track { position: relative; width: 44px; height: 24px; box-sizing: border-box; border: 2px solid var(--ink3); border-radius: var(--r-pill); }
+.dp-switch-track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: var(--r-pill); background: var(--ink3); }
+.dp-switch[aria-checked="true"] .dp-switch-track { border-color: var(--acc); background: var(--acc); }
+.dp-switch[aria-checked="true"] .dp-switch-track::after { left: 23px; background: var(--card); }
+.dp-stop { border-color: var(--bad); color: var(--bad); }
+.dp-wrap input:focus-visible, .dp-wrap button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+@container canvas (max-width: 720px) { .dp-wrap { padding: var(--sp-3); } .dp-card { padding: var(--sp-3); } }
