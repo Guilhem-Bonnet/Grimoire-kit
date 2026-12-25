@@ -277,13 +277,15 @@ def test_le_worker_attend_puis_part(tmp_path: Path) -> None:
     assert bg(host) == 1
 
 
-def test_le_lanceur_controle_lui_meme_avant_de_lancer_un_worker(tmp_path: Path) -> None:
-    """Sans l'admission : un frein posé entre la planification et le lancement retient encore."""
+def test_le_lanceur_controle_lui_meme_avant_de_lancer_un_worker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Sans l'admission : un frein posé entre la planification et le lancement retient avant toute préparation."""
     root, host = make_repo(tmp_path), FakeHost()
     tr.write_policy(root)
     tid = tr.ready(TaskService(root))
     reach(root)
     launcher = WorkerLauncher(TaskService(root), load_orchestrator_policy(root).policy, exec_=host)
+    # La préparation recontrôle l'hôte choisi : sans ce témoin, retirer le premier contrôle ne se verrait pas.
+    monkeypatch.setattr(launcher, "_launch", lambda _admit: pytest.fail("préparation entamée sous un frein"))
     [outcome] = launcher((Admit(tid),))
     assert outcome.status == "skipped" and "Limite du jour" in outcome.detail and bg(host) == 0
 
