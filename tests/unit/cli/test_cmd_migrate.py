@@ -225,3 +225,13 @@ def test_applying_removes_a_retired_file_and_keeps_a_copy(project: Path, monkeyp
     assert "1 file(s) the kit no longer writes were removed (copy in the snapshot)." in text
     assert not retired.exists()
     assert [path.read_text(encoding="utf-8") for path in project.rglob("session-save.py")] == ["session save"]
+
+
+def test_applying_without_a_retired_file_does_not_announce_one(project: Path, monkeypatch) -> None:
+    kept = project / "_grimoire" / "_memory" / "maintenance.py"
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text("maintenance", encoding="utf-8")
+    _as_kit_content(monkeypatch, kept)
+    result = CliRunner().invoke(app, ["migrate", str(project), "--apply"])
+    assert result.exit_code == 0, result.output
+    assert "no longer writes" not in result.output
