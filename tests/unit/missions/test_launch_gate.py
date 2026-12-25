@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -724,6 +724,30 @@ def test_un_frein_pose_en_cours_de_cascade_rend_le_node_a_l_hote(tmp_path: Path,
     result = CliRunner().invoke(app, ["-o", "json", "flow", "run", str(blueprint), "--executor", "dispatch",
                                       "--project-root", str(tmp_path)])
     assert json.loads(result.output)["host_reason"] == "lancements bloqués : test", result.output
+
+
+def test_un_flow_retenu_en_pleine_cascade_rend_la_tache_et_reprend_au_palier_suivant(tmp_path: Path) -> None:
+    capacity(tmp_path, "quota:\n  tokens_per_day: 1000\n")
+    script = td._script(tmp_path, "paye", f"print({CLAUDE_JSON!r})\n")
+    block = td._provider_yaml("faux", "mid", td._invocation(script)).replace(
+        'tier: "mid"\n', 'tier: "mid"\n      - id: "faux-strong"\n        tier: "strong"\n'
+    )
+    td._write_registry(tmp_path, block)
+    contrat = {"id": "out", "direction": "out", "contract": "c1"}
+    node = {"id": "a", "kind": "pattern", "ref": "ORC-01", "pins": [contrat], "acceptance": ["la suite de tests passe"]}
+    blueprint = tmp_path / "flow.blueprint.json"
+    blueprint.write_text(
+        json.dumps({"blueprintVersion": 1, "id": "cascade", "name": "Cascade", "nodes": [node], "edges": []}), encoding="utf-8"
+    )
+    base = ["--executor", "dispatch", "--project-root", str(tmp_path)]
+    first = json.loads(CliRunner().invoke(app, ["-o", "json", "flow", "run", str(blueprint), *base]).output)
+    (task,) = TaskService(tmp_path).ledger.list_tasks()
+    assert "limite du jour" in first["host_reason"].lower() and len(payes(tmp_path, task.id)) == 1
+    assert task.status is TaskState.BLOCKED
+    assert TaskService(tmp_path).ledger.expired_claims(datetime.now(UTC) + timedelta(hours=5)) == []  # aucun bail à perdre
+    lift(tmp_path)
+    CliRunner().invoke(app, ["-o", "json", "flow", "resume", first["run_id"], *base])
+    assert [(p["tier"], p["model"]) for p in payes(tmp_path, task.id)] == [("mid", "faux-model"), ("strong", "faux-strong")]
 
 
 def test_la_recolte_ne_sonde_pas_un_projet_retenu_et_l_etat_du_frein_reste_non_verifie(

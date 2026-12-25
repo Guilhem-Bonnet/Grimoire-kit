@@ -50,6 +50,7 @@ from grimoire.missions.launch_gate import LaunchHeldError, launch_refusal
 from grimoire.missions.schemas import MissionTask, TaskCheck, TaskState
 from grimoire.missions.service import TaskRefusedError, TaskService
 from grimoire.missions.verifiability import Verifiability, classify
+from grimoire.providers.registry import SUPPORTED_MODEL_TIERS
 
 #: Une acceptance ``{"test": "..."}`` (issue #428) se traduit en une seule
 #: invocation ``pytest`` de l'identifiant déclaré — même interpréteur que
@@ -171,6 +172,16 @@ def _acceptance_checks(
         expect_stdout.append(None)
         timeouts.append(None)
     return tuple(cmds), tuple(expect_exits), tuple(expect_stdout), tuple(timeouts)
+
+
+#: Une cascade retenue après un palier rouge : ``next_tier`` est celui où la reprise repart.
+_HELD_EVENT = "task.dispatch_held"
+
+
+def _resume_tier(service: TaskService, task_id: str) -> str | None:
+    """Le palier où reprendre une cascade retenue (``None`` : départ ordinaire) : un palier payé n'est pas rejoué."""
+    noted = [e.payload.get("next_tier") for e in service.ledger.events_for(task_id) if e.event_type == _HELD_EVENT]
+    return str(noted[-1]) if noted and noted[-1] in SUPPORTED_MODEL_TIERS else None
 
 
 def _ensure_running(service: TaskService, task: MissionTask, *, actor: str) -> MissionTask:
@@ -532,7 +543,7 @@ class DispatchExecutor:
                 acceptance_declared=contract.has_structured_acceptance,
                 verifiability_override=verifiability,
                 verifiability_warning=contract.verifiability_warning,
-                start_tier=pilot_decision.start_tier,
+                start_tier=_resume_tier(self._service, task_id) or pilot_decision.start_tier,
                 max_tier=effective_max_tier,
                 max_cost_usd=pilot_decision.max_cost_usd,
                 cost_unknown_policy=pilot_decision.cost_unknown_policy,
@@ -548,7 +559,8 @@ class DispatchExecutor:
                 replay_key=f"{blueprint_id}:{node_id}",
                 check_runner=gate.run,
             )
-        except LaunchHeldError as exc:  # retenu en cours de cascade : le node attend, ni rouge ni bloqué
+        except LaunchHeldError as exc:  # retenu en cours de cascade : le node attend, la tâche est rendue
+            self._give_back(task_id, exc)
             return self._held(node_id, task_id, str(exc))
         self.node_outcomes[node_id] = _node_outcome_from_report(
             node_id,
@@ -575,6 +587,14 @@ class DispatchExecutor:
         result = NodeExecutionResult(pending=False, output=output, extra={"dispatch_report": report.to_dict()})
         self.last_result = result
         return result
+
+    def _give_back(self, task_id: str, held: LaunchHeldError) -> None:
+        """La cascade retenue rend la tâche (sans elle, son bail perdu devient une question), et note où reprendre."""
+        ledger = self._service.ledger
+        red = [SUPPORTED_MODEL_TIERS.index(a.tier) for a in held.paid if a.verdict == "red"]
+        if red and max(red) + 1 < len(SUPPORTED_MODEL_TIERS):
+            ledger.append_event(_HELD_EVENT, task_id, "task", self._actor, {"next_tier": SUPPORTED_MODEL_TIERS[max(red) + 1]})
+        ledger.transition_task(task_id, TaskState.BLOCKED, actor_id=self._actor, reason=f"cascade retenue : {held}")
 
     def _held(self, node_id: str, task_id: str, reason: str) -> NodeExecutionResult:
         """Node retenu (pause, limite) : il revient à l'hôte avec la raison, et ``flow resume`` le rejoue."""
