@@ -25,7 +25,15 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page
 
+from .details_techniques import avec_details_techniques
+
 pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais e2e ignoré")
+
+
+@pytest.fixture
+def cockpit_upgrade_workspace(cockpit_upgrade_workspace: Page) -> Page:
+    return avec_details_techniques(cockpit_upgrade_workspace)
+
 
 
 def _goto(page: Page, space: str) -> None:

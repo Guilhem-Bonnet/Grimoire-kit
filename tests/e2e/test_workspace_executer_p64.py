@@ -197,6 +197,7 @@ def _open(browser: Browser, url: str, viewport: dict[str, int] | None = None):  
     context = browser.new_context(
         viewport=viewport or {"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="light"
     )
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     page = context.new_page()
     page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
@@ -241,7 +242,7 @@ def test_l_en_tete_porte_le_titre_les_vues_le_filtre_et_la_formule(page: Page) -
     labels = [re.sub(r"\s*\d+$", "", t.strip()) for t in head.locator("#view-seg button").all_inner_texts()]
     assert labels == ["Tableau", "Huit colonnes", "Liste", "Sessions", "Chronologie", "Décisions"]
     assert head.locator("#view-seg button[aria-pressed='true']").inner_text() == "Tableau"
-    assert "Demande une action de moi" in head.locator("[data-role='ask-me']").inner_text()
+    assert "À moi d’agir" in head.locator("[data-role='ask-me']").inner_text()
     assert head.locator(".ex-formula").inner_text().replace("\n", "") == "›grimoire task list"
     # La barre de document n'a plus rien à montrer : les vues vivent dans l'en-tête.
     assert not page.locator("#docbar").is_visible()
@@ -281,7 +282,7 @@ def test_une_carte_dit_son_identifiant_sa_route_sa_preuve_sa_session_et_son_bloc
     assert review.locator("[data-role='proof']").inner_text() == "1/3"
     assert review.locator(".ex-ring circle.ok").count() == 1
     assert review.locator(".ex-ring circle.bad").count() == 2
-    assert "Aucun verdict de vérification" in review.locator("[data-role='missing-condition']").inner_text()
+    assert "Il manque un avis de relecture" in review.locator("[data-role='missing-condition']").inner_text()
 
     ready = _card(page, READY_TITLE)
     assert ready.locator("[data-role='proof']").inner_text() == "2/2"
@@ -302,7 +303,7 @@ def test_une_carte_dit_son_identifiant_sa_route_sa_preuve_sa_session_et_son_bloc
     assert page.evaluate(
         "(t) => getComputedStyle([...document.querySelectorAll('.ex-card-title')].find((n) => n.textContent === t)).webkitLineClamp",
         RUNNING_TITLE,
-    ) == "2"
+    ) == "none", "le titre se lit en entier, jamais coupé"
 
 
 def test_chaque_fait_de_carte_tient_sur_une_ligne_sans_couper_un_mot(page: Page) -> None:
@@ -347,7 +348,7 @@ def test_la_carte_selectionnee_ouvre_ses_conditions_de_passage_dans_le_panneau_d
     assert [red.nth(i).get_attribute("data-gate") for i in range(red.count())] == ["review_gate", "review.receipt_missing"]
     assert "review_gate" in red.first.inner_text() and "Aucun verdict de vérification" in red.first.inner_text()
     # Les gestes sont ceux d'avant P64 : la transition réelle (que le gate refusera), pas un bouton inventé.
-    assert inspector.get_by_role("button", name="Réaliser : → Acceptée").count() == 1
+    assert inspector.get_by_role("button", name="Clore comme acceptée").count() == 1
     assert inspector.locator("[data-role='last-events']").count() == 1
     assert inspector.locator("select[data-role='priority']").count() == 1
     _capture(page, "travail-clair-1440-carte-selectionnee")

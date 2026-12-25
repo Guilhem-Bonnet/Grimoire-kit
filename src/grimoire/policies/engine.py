@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import os
 import uuid
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from grimoire.core.exceptions import GrimoirePolicyError
@@ -46,6 +45,7 @@ from grimoire.policies.schemas import (
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+from grimoire.core.clock import now_iso as _now_iso
 
 try:
     import grimoire_policies_core as _rust_core
@@ -98,10 +98,6 @@ _BUILTIN_RULES: list[PolicyRule] = [
         reason_template="Secret access must be explicitly authorised via host capability manifest",
     ),
 ]
-
-
-def _now_iso() -> str:
-    return datetime.now(tz=UTC).isoformat()
 
 
 def rust_backend_available() -> bool:

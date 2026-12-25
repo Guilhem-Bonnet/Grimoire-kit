@@ -36,6 +36,8 @@ pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais
 
 from playwright.sync_api import Browser, Page
 
+from .details_techniques import avec_details_techniques, ouvrir_filtres
+
 _SEED = r"""
 import json, sys
 from pathlib import Path
@@ -166,6 +168,7 @@ def served_savoir(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str
 def savoir(browser: Browser, served_savoir: dict[str, str]) -> Iterator[tuple[Page, dict[str, str]]]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="light")
     page = context.new_page()
+    avec_details_techniques(page)
     dialogs: list[str] = []
     page.on("dialog", lambda d: (dialogs.append(d.message), d.dismiss()))
     try:
@@ -180,6 +183,7 @@ def _open(page: Page, base: str, query: str) -> None:
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     page.wait_for_function("() => window.GrimoireWorkspace.module === 'memoire'")
     page.wait_for_selector(".kn-main .kn-summary:not(:empty)", timeout=30_000)
+    ouvrir_filtres(page)
 
 
 def _search(page: Page, term: str) -> None:

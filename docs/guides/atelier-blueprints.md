@@ -18,8 +18,8 @@ grimoire cockpit serve
 
 `grimoire cockpit serve` ouvre la **vue de travail** sur
 `http://127.0.0.1:8420/workspace/index.html` : la coque unique décrite par
-[l'ADR de la vue de travail](../explications/decisions/adr-006-vue-de-travail.md), avec l'espace
-Concevoir pour l'éditeur de blueprints. L'UI complète reste embarquée dans le
+[l'ADR de la vue de travail](../explications/decisions/adr-006-vue-de-travail.md). L'éditeur de
+blueprints est la page **Parcours** (Réglages, « Avancé »). L'UI complète reste embarquée dans le
 paquet. Le serveur est lié à `127.0.0.1` — c'est un outil local, pas un
 service.
 
@@ -30,8 +30,8 @@ projet réel.
 
 !!! note "Les pages ci-dessous restent servies"
     `atelier.html`, `blueprints.html`, `patterns.html` et `extensions.html`
-    répondent toujours, mais redirigent désormais vers l'espace de la vue de
-    travail qui les remplace (Concevoir, pour les trois derniers). Ajouter
+    répondent toujours, mais redirigent désormais vers la page de la vue de
+    travail qui les remplace (Parcours, pour les trois derniers). Ajouter
     `?legacy=1` à l'URL les sert sans redirection — c'est ce que décrit le
     reste de cette page.
 
@@ -63,6 +63,9 @@ Le bouton de projet, en haut de la barre latérale, ouvre le sélecteur : les
 projets connus de la machine, une navigation dossier par dossier (ou un chemin
 collé), et un scan borné d'une racine qui propose sans enrôler. Choisir un
 projet re-route le serveur en cours — pas de second processus à lancer.
+
+Dans la vue de travail, le projet se choisit en haut de l'écran ; on en ajoute
+ou on en retire dans **Projets**, puis « Ajouter ou retirer ».
 
 Le registre est celui de `grimoire cockpit` (`~/.grimoire/cockpit/registry.json`) :
 un projet ouvert dans l'atelier apparaît dans le portefeuille, et
@@ -97,27 +100,26 @@ calculer d'avance.
 
 ### Mémoire multi-projets
 
-`memory_link_status()` reste mono-projet ; l'espace Mémoire de la vue de
-travail ajoute un onglet **Flotte** qui agrège côté serveur, sans écriture ni
-fusion de stores (issue #172, dernier volet de « du générateur statique au
-portefeuille actif ») :
+`memory_link_status()` reste mono-projet ; la page **Mémoire** sait chercher
+dans plusieurs projets, sans écriture ni fusion de stores (issue #172, dernier
+volet de « du générateur statique au portefeuille actif ») :
 
-- le zoom du docbar bascule entre « Ce projet » et « Tous les projets » —
-  sans `projects=`, la réponse ne porte que le projet déjà servi ;
-- le tableau agrégé montre, par projet du registre, backend configuré et
-  résolu, nombre d'entrées, dernière écriture et état de l'index lexical
+- avec « Tous les projets » choisi en haut de l'écran, le filtre « Projet » de
+  la recherche dit lesquels interroger ;
+- la route `memory/overview` donne par projet le backend configuré et résolu,
+  le nombre d'entrées, la dernière écriture et l'état de l'index lexical
   (primaire, compagnon d'une fusion hybride, ou absent) ; un projet illisible
-  apparaît avec sa raison, jamais comme un store vide ;
+  y figure avec sa raison, jamais comme un store vide ;
 - la recherche croisée interroge la même chaîne que `grimoire memory search`
   pour chaque projet sélectionné et fusionne uniquement la LISTE des
   résultats, étiquetés par leur projet d'origine — jamais leur contenu ;
   cliquer un résultat l'ouvre dans le panneau d'inspection.
 
-## Le board (espace Exécuter)
+## Le board (page Travail)
 
 `kanban.html` reste servi comme vitrine statique (lecture du JSON plat du
-projet primaire, sans écriture), mais le board vivant est dans l'espace
-**Exécuter** de la vue de travail : `workspace/index.html#executer`, sur
+projet primaire, sans écriture), mais le board vivant est la page
+**Travail** de la vue de travail : `workspace/index.html#executer`, sur
 `grimoire cockpit serve`. Il lit les tâches
 réelles du Mission Ledger (ADR-005) plutôt qu'un `task-board.yaml` écrit à la
 main, et change de contenu avec le projet sélectionné — sur le cockpit,
@@ -148,8 +150,8 @@ seule, refusée en `403` côté serveur si on tente d'agir dessus — pas
 seulement grisée côté client.
 
 **Timeline par tâche (#139)** — le drill-down vers la timeline complète d'une
-tâche est un onglet séparé du même espace (« Voir la timeline » depuis
-l'inspecteur d'une carte, ou onglet « Timeline » du docbar), décrit par
+tâche est un onglet séparé de la même page (« Voir la chronologie » depuis
+l'inspecteur d'une carte, ou onglet « Chronologie »), décrit par
 [l'ADR de la vue de travail](../explications/decisions/adr-006-vue-de-travail.md). Elle assemble, triés
 dans le temps, tout ce que `grimoire task trace <id>` lit déjà côté CLI
 (Mission Ledger, TraceLedger des hooks — outils, gates rouges, dispatch
@@ -158,8 +160,8 @@ OTel du TraceLedger (`grimoire task trace-export`, #322) : c'est la même
 donnée, projetée en spans GenAI, affichée comme une source à part (« otel »)
 plutôt qu'ignorée. Chaque ligne est filtrable par source et par gravité, et
 s'ouvre pour montrer son détail brut (identifiants de trace, tags, span) dans
-le panneau d'inspection — jamais le contenu d'un prompt. L'espace **Observer**
-ouvre la même timeline depuis un span OTel qui porte `grimoire.task_id` (panneau
+le panneau d'inspection — jamais le contenu d'un prompt. La page **Journal**
+(dans Mémoire) ouvre la même timeline depuis un span OTel qui porte `grimoire.task_id` (panneau
 « Spans lents » ou « Traces par agent »). Comme le reste de la vue de travail,
 c'est une lecture : aucune de ces deux entrées ne crée ni ne modifie quoi que
 ce soit (ADR-007).

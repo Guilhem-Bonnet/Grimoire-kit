@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from grimoire.core.cadrage import PHASES
+from grimoire.core.clock import now_iso_seconds
 from grimoire.core.fsio import atomic_write, locked
 
 __all__ = [
@@ -81,8 +82,7 @@ def store_path(chantier_dir: Path) -> Path:
     return chantier_dir / FILENAME
 
 
-def now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
+now = now_iso_seconds
 
 
 def new_suggestion(**fields: Any) -> Suggestion:

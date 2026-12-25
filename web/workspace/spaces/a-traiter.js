@@ -24,48 +24,18 @@
 // module `revue.js`), la PR déjà sélectionnée. Aucune fusion ici : l'écran
 // de revue renvoie sur GitHub.
 
+import { FALLBACK, HYGIENE, KINDS, reasonWords, titleWords } from './a-traiter-logic.js';
 import { moaGuide, MOA_KINDS } from './a-traiter-moa.js';
 import { copyText, glyph, kpiRow, listNav, rowActions, spaceHead } from '../shell.js';
 import { agoText } from '../live.js';
 import { mountSince } from './a-traiter-since.js';
 import { groupSections } from './a-traiter-group.js';
 
-
-
-/** Chaque type d'élément (`workspace_attention.KINDS`) : son icône, son mot,
- *  le verbe de son action en ligne. Un type inconnu prend `FALLBACK`. */
-const KINDS = {
-  breaker: { word: 'lancements bloqués après trop d’échecs', icon: 'stop', tone: 'bad', action: 'Refermer' },
-  checkpoint: { word: 'checkpoint', icon: 'gate', tone: 'warn', action: 'Examiner' },
-  question: { word: 'question', icon: 'chat', tone: 'warn', action: 'Répondre' },
-  proposal: { word: 'proposition', icon: 'agent', tone: 'warn', action: 'Examiner' },
-  pr_review: { word: 'PR à revoir', icon: 'pr', tone: '', action: 'Revoir' },
-  review_blocked: { word: 'revue bloquée', icon: 'scale', tone: 'warn', action: 'Voir ce qui manque' },
-  task_blocked: { word: 'tâche bloquée', icon: 'stop', tone: 'bad', action: 'Débloquer' },
-  directive_unacked: { word: 'consigne à lire', icon: 'bell', tone: 'warn', action: 'Voir les consignes' },
-  claim_orphaned: { word: 'claim sans session', icon: 'terminal', tone: '', action: 'Reprendre' },
-  service: { word: 'service', icon: 'server', tone: 'bad', action: 'Voir le service' },
-  unreadable: { word: 'projet illisible', icon: 'alert', tone: 'bad', action: 'Voir le projet' },
-  probe_failed: { word: 'sonde en échec', icon: 'pulse', tone: 'bad', action: 'Voir la sonde' },
-  kit_behind: { word: 'kit en retard', icon: 'seal', tone: '', action: 'Mettre à jour' },
-  service_resolved: { word: 'résolu', icon: 'check', tone: 'ok', action: 'Voir' },
-  // Hygiène de la mémoire (P25) : l'action ouvre Savoir › Santé et carte sur le constat.
-  memory_quality: { word: 'mémoire en alerte', icon: 'i-mem-entry', tone: 'warn', action: 'Voir la santé' },
-  memory_contradiction: { word: 'contradiction', icon: 'i-mem-contradict', tone: 'warn', action: 'Voir la santé' },
-  memory_orphan_supersession: { word: 'remplaçant introuvable', icon: 'i-mem-supersede', tone: '', action: 'Voir la santé' },
-  memory_parity_drift: { word: 'dérive des index', icon: 'i-store-graph', tone: '', action: 'Voir la santé' },
-  codegraph_stale: { word: 'graphe de code périmé', icon: 'code', tone: '', action: 'Voir la santé' },
-  shared_aging: { word: 'motif à reconfirmer', icon: 'i-mem-shared', tone: '', action: 'Voir la santé' },
-};
-const HYGIENE = new Set(['memory_quality', 'memory_contradiction', 'memory_orphan_supersession',
-  'memory_parity_drift', 'codegraph_stale', 'shared_aging']);
-const FALLBACK = { word: 'élément', icon: 'info', tone: '', action: 'Ouvrir' };
-
 /** Une ligne d'aide par section (`workspace_attention.SECTIONS`). */
 const HINTS = {
   decide: 'les plus anciennes d’abord',
   review: 'la fusion se fait sur GitHub',
-  unblock: 'une condition de passage manque',
+  unblock: 'il manque quelque chose pour continuer',
   repair: 'une lecture ou un service a échoué',
   maintain: 'rien d’urgent',
   resolved: 'revenu seul, gardé une heure',
@@ -230,7 +200,7 @@ function rowActionsOf(ctx, item) {
     { id: 'copy-link', label: 'Copier le lien', icon: 'link',
       run: (b) => copyText(new URL(href(destination(ctx, item)), window.location.href).href, b) },
     command ? { id: 'copy-command', label: 'Copier la commande', icon: 'terminal', run: (b) => copyText(command, b) } : null,
-  ], { label: `Plus d'actions : ${item.title || kindOf(item).word}` });
+  ], { label: `Plus d'actions : ${titleWords(item) || kindOf(item).word}` });
 }
 
 function sinceNode(item) {
@@ -256,7 +226,8 @@ function kv(rows) {
   const list = node('dl', 'at-kv');
   for (const [label, value, mono] of rows) {
     if (value === undefined || value === null || value === '') continue;
-    list.append(node('dt', null, label), node('dd', mono ? 'mono' : null, String(value)));
+    // Un identifiant ne sert qu'à qui affiche les détails techniques.
+    list.append(node('dt', mono ? 'tech-only' : null, label), node('dd', mono ? 'mono tech-only' : null, String(value)));
   }
   return list;
 }
@@ -300,8 +271,8 @@ function renderDetail(ctx, item) {
   box.dataset.item = item.id;
   box.append(
     node('p', 'at-eyebrow', `${projectName(item)} · ${kind.word}`),
-    node('h3', null, item.title || kind.word),
-    node('p', 'at-lead', moa ? moa.explain : item.reason || ''),
+    node('h3', null, titleWords(item) || kind.word),
+    node('p', 'at-lead', moa ? moa.explain : reasonWords(item)),
   );
   if (moa) box.append(moaBlock(moa));
   if (item.pilot) {
@@ -315,12 +286,13 @@ function renderDetail(ctx, item) {
     ['En attente', Number.isFinite(at) ? `depuis le ${new Date(at).toLocaleString('fr-FR')}` : 'date inconnue'],
     ['Tâche', ref.task_id, true],
     ['Run', ref.run_id, true],
-    ['Nœud', ref.node],
+    ['Nœud', ref.node, true],
+    ['Contrôle', ref.refusals || moa || reasonWords(item) === item.reason ? '' : item.reason, true],
     ['Proposition', ref.slug, true],
     ['Service', ref.service],
     ['Adresse', ref.url, true],
     ['Fichiers', ref.behind ? `${ref.behind} en retard` : ''],
-    ['PR', ref.pr ? `#${ref.pr}` : '', true],
+    ['PR', ref.pr ? `#${ref.pr}` : ''],
     ['Dépôt', ref.repo, true],
     ['Branche', ref.branch, true],
     ['Tâche liée', item.kind === 'pr_review' ? (ref.linked_task || 'aucune') : '', true],
@@ -328,11 +300,11 @@ function renderDetail(ctx, item) {
     ['Geste', ref.gesture ? ref.gesture.note : ''],
   ]));
   if (Array.isArray(ref.refusals) && ref.refusals.length) {
-    const list = node('ul', 'at-refusals');
+    const list = node('ul', 'at-refusals tech-only');
     for (const refusal of ref.refusals) {
       list.append(node('li', null, [refusal.evidence, refusal.reason, refusal.remedy && `remède : ${refusal.remedy}`].filter(Boolean).join(' — ')));
     }
-    box.append(node('span', 'at-eyebrow', 'Ce que le contrôle refuse'), list);
+    box.append(node('span', 'at-eyebrow tech-only', 'Ce que le contrôle refuse'), list);
   }
   const actions = node('div', 'at-actions');
   actions.append(actionNode(ctx, item, { primary: true }));
@@ -524,7 +496,7 @@ export async function mount(root, ctx) {
     if (items && ctx.host.readOnly) wrap.append(Object.assign(node('p', 'at-ro', readOnlyReason(ctx)), { id: 'at-ro-reason' }));
 
     const tiles = tilesOf(sections);
-    if (tiles.length) wrap.append(tilesRow(tiles));
+    if (tiles.length > 1) wrap.append(tilesRow(tiles)); // un filtre à un seul choix ne filtre rien
 
     for (const section of sections) {
       if (!section.count) continue;
@@ -553,7 +525,7 @@ export async function mount(root, ctx) {
         const project = node('span', 'at-project', projectName(item));
         project.title = projectName(item);
         const moa = moaGuide(item);
-        const reasonText = moa ? moa.gesture : item.reason || '';
+        const reasonText = moa ? moa.gesture : reasonWords(item);
         const reason = node('span', 'at-reason', reasonText);
         reason.title = reasonText;
         sub.append(project);
@@ -567,8 +539,8 @@ export async function mount(root, ctx) {
           why.title = held.reason;
           sub.append(node('span', 'at-sep', '·'), why);
         }
-        const title = node('span', 'at-title', item.title || kind.word);
-        title.title = item.title || '';
+        const title = node('span', 'at-title', titleWords(item) || kind.word);
+        title.title = titleWords(item);
         const chips = node('span', 'at-chips');
         for (const word of new Set(group.items.map((i) => kindOf(i).word))) chips.append(node('span', 'at-chip', word));
         const head = node('span', 'at-head');

@@ -18,6 +18,7 @@ import pytest
 from playwright.sync_api import Browser, Page
 
 from .conftest import open_atelier, open_tree_space
+from .details_techniques import avec_details_techniques
 
 SPACES = ["assistant", "a-traiter", "travail", "flotte", "savoir", "configuration"]
 
@@ -98,7 +99,9 @@ _CONTRAST_JS = """
 def phone(browser: Browser, served: str) -> Iterator[Page]:
     """La coque à 390 px de large, prête."""
     context = browser.new_context(viewport=PHONE, reduced_motion="reduce")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     page = context.new_page()
+    avec_details_techniques(page)
     page.goto(f"{served}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     try:
@@ -214,7 +217,9 @@ def test_un_tiroir_se_ferme_d_un_appui_tactile_hors_de_lui_et_rend_le_focus(brow
     tiroir de droite occupe de 46,8 à 390 px, un appui à 370 px est dedans."""
     context = browser.new_context(viewport=PHONE, reduced_motion="reduce", has_touch=True)
     try:
+        context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
         page = context.new_page()
+        avec_details_techniques(page)
         page.goto(f"{served}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
         _open_inspector_with_keyboard(page)
@@ -377,7 +382,9 @@ _SLOW_FETCH = """
 
 def test_un_espace_qui_charge_montre_un_squelette_annonce_aux_lecteurs_d_ecran(browser: Browser, served: str) -> None:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     page = context.new_page()
+    avec_details_techniques(page)
     try:
         page.add_init_script(_SLOW_FETCH)
         # Pas d'attente de `data-ready` : il n'est posé qu'une fois l'espace monté,
@@ -405,6 +412,7 @@ def test_le_diagnostic_non_lance_se_lance_d_un_bouton(workspace: Page) -> None:
     """« diagnostic indisponible » était affiché à chaque fois, sans cause : la
     fiche ne calcule jamais le diagnostic au premier rendu (il coûte ~350 ms).
     Le bloc le dit et offre le geste qui le calcule."""
+    avec_details_techniques(workspace)  # le diagnostic est un détail technique
     workspace.evaluate("() => window.GrimoireWorkspace.goto('piloter')")
     _settle(workspace)
     inspector = workspace.locator("#inspector-body")
@@ -464,7 +472,9 @@ def test_api_injoignable_propose_de_reessayer(browser: Browser, served: str) -> 
     """Le bloc « API injoignable » était écrit puis aussitôt effacé par le
     premier ``goto()`` : il reste, avec le geste qui relance."""
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     page = context.new_page()
+    avec_details_techniques(page)
     try:
         page.route("**/api/**", lambda route: route.abort())
         page.goto(f"{served}/workspace/index.html#a-traiter", wait_until="domcontentloaded")

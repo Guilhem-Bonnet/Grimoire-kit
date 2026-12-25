@@ -12,20 +12,24 @@ Le tableau de bord est une page locale, servie par ta machine, où tu vois tes p
 grimoire start
 ```
 
-Il s'ouvre sur l'assistant : tu lui écris ou tu lui parles, et le Claude Code de ta machine te répond. La page Dépenses, dans les réglages, dit ce que les agents ont consommé, fixe une limite par jour et arrête les lancements automatiques.
+Il s'ouvre sur l'assistant : tu lui écris ou tu lui parles, et le Claude Code de ta machine te répond. La page Dépenses, dans Réglages, dit ce que les agents ont consommé, fixe une limite par jour et arrête les lancements automatiques.
 
-La coque s'ouvre sur six espaces, un par intention :
+Le menu a six entrées :
 
-| Espace | Pour quoi faire |
+| Entrée | Pour quoi faire |
 |---|---|
-| Piloter | voir les projets inscrits et l'état de chacun |
-| Concevoir | dessiner les flows (les blueprints) |
-| Exécuter | suivre les tâches, leurs critères, leurs preuves |
-| Observer | relire la trace de ce qui s'est passé |
-| Mémoire | consulter la mémoire du projet |
-| Source | parcourir les fichiers du projet et leur écart avec le kit |
+| Assistant | demander quelque chose, par écrit ou à voix haute |
+| À traiter | voir ce qui attend ta réponse ou ta décision |
+| Travail | suivre les tâches |
+| Projets | voir où en sont tes projets, en ajouter ou en retirer |
+| Mémoire | retrouver ce que Grimoire a retenu du projet |
+| Réglages | choisir les modèles, suivre les dépenses, changer l'apparence ; le reste est rangé sous « Avancé » |
 
-Le choix d'un projet se fait dans la page même ; lancé depuis un dossier Grimoire, le tableau de bord s'ouvre directement sur ce projet.
+Une septième entrée, **Atelier**, apparaît quand tu l'actives. Elle porte la mention « Test » : tu y prépares un document de cadrage avec l'assistant.
+
+Les commandes et les numéros de tâche sont cachés. Pour les voir, coche « Afficher les détails techniques » dans Réglages, Apparence.
+
+Le choix d'un projet se fait en haut de l'écran ; lancé depuis un dossier Grimoire, le tableau de bord s'ouvre directement sur ce projet.
 
 ## Ce qu'il ne fait pas
 

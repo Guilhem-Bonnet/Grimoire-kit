@@ -17,6 +17,7 @@ import typer
 from rich.console import Console
 from rich.markup import escape
 
+from grimoire.cli._shared import output_format as _fmt
 from grimoire.core.exceptions import GrimoireRuntimeError
 from grimoire.flows.attestation import ATTEST_FROM_HINT, Attestation
 from grimoire.flows.autonomy import COST_SCOPE, REVOKE_MANUAL, GrantJournal, GrantRequest
@@ -41,10 +42,6 @@ _ATTEST_FROM = Annotated[
 ]
 #: Décision humaine requise : distinct d'une erreur de saisie.
 _AWAITING_HUMAN_EXIT = 3
-
-
-def _fmt(ctx: typer.Context) -> str:
-    return str((ctx.obj or {}).get("output", "text"))
 
 
 def _journal(project_root: Path) -> GrantJournal:

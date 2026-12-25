@@ -121,7 +121,7 @@ def test_une_requete_vide_n_appelle_pas_la_recherche(workspace: Page) -> None:
     field.press("Enter")
 
     assert calls == [], "une requête vide ne doit déclencher aucune recherche"
-    assert "entrée" in workspace.locator(".kn-summary").inner_text(), "la vue reste la liste des entrées"
+    assert "souvenir" in workspace.locator(".kn-summary").inner_text(), "la vue reste la liste des entrées"
 
 
 def test_le_clic_sur_un_resultat_l_ouvre_dans_le_detail(workspace: Page) -> None:

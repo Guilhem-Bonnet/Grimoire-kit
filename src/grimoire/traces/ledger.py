@@ -18,6 +18,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
+from grimoire.core.clock import now_iso as _now_iso
 from grimoire.core.exceptions import GrimoireRuntimeError
 from grimoire.core.fsio import locked
 from grimoire.costs import Cost
@@ -728,10 +729,6 @@ def compute_agent_freshness(
         journal_span_days=journal_span_days,
         entries=tuple(entries_py),
     )
-
-
-def _now_iso() -> str:
-    return datetime.now(tz=UTC).isoformat()
 
 
 def _ns(iso: str) -> int:

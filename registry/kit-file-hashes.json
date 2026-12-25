@@ -3506,6 +3506,10 @@
    "version": "3.4.2",
    "path": "framework/workflows/subagent-orchestration.md"
   },
+  "c89211891b26de8bfa16fec9604e947d2e8f26662660d9bb130368227dcc962b": {
+   "version": "3.139.0",
+   "path": "framework/glossary.yaml"
+  },
   "c8bd834f16209e3c5505585fb4820687e344560d4cca2ec460a12c1b58fcd6fb": {
    "version": "3.64.0",
    "path": "framework/tools/README.md"
@@ -3921,6 +3925,10 @@
   "ddd4520279f61fa17820bfc9b72120376d9d217839fb66fcf59ae3cb4d8a55e5": {
    "version": "3.20.0",
    "path": "framework/tools/stigmergy.py"
+  },
+  "df43d9b2ad961b86a2d49696cc54c9410ca84424215b0b57de3a73c3ece4e229": {
+   "version": "3.139.0",
+   "path": "framework/hosts/skills/grimoire-cadrage.md"
   },
   "df86f35636111b757fa919805f7105d6a648859377ae04fb55ffb6fb848ee018": {
    "version": "3.4.2",

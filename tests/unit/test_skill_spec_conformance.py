@@ -277,7 +277,7 @@ class TestFileEntry:
         directory.mkdir(parents=True)
         (directory / "x.md").symlink_to(outside)
         results: list[dict[str, object]] = []
-        apply_skill_spec_check(tmp_path / "projet", results, fmt="json", console=None)
+        apply_skill_spec_check(tmp_path / "projet", results)
         assert "SECRET-NOM" not in str(results) and "lien symbolique" in str(results)
 
     def test_doctor_reports_a_linked_skills_directory(self, tmp_path: Path) -> None:
@@ -290,7 +290,7 @@ class TestFileEntry:
         parent.mkdir(parents=True)
         (parent / "skills").symlink_to(outside)
         results: list[dict[str, object]] = []
-        apply_skill_spec_check(tmp_path / "projet", results, fmt="json", console=None)
+        apply_skill_spec_check(tmp_path / "projet", results)
         assert results and "lien symbolique" in str(results)
 
     def test_reference_not_utf8_is_skipped_without_violation(self, tmp_path: Path) -> None:

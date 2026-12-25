@@ -14,6 +14,13 @@
 Grimoire installs into your repository and gives you, for the code you delegate to agents
 (Claude Code, Copilot), a local dashboard, tasks, project memory and an evidence check.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/captures/assistant-dark.png">
+    <img src="docs/assets/captures/assistant-light.png" width="800" alt="The dashboard's Assistant page (in French): a mascot asks what you would like to do, above a message field and three suggestions.">
+  </picture>
+</p>
+
 [Website](https://guilhem-bonnet.github.io/Grimoire-kit/) ·
 [Manual (in French)](https://guilhem-bonnet.github.io/Grimoire-kit/docs/) ·
 [Version française](README.fr.md)

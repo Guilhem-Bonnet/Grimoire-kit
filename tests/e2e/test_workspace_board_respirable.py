@@ -89,6 +89,8 @@ def i4_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
         for state in (TaskState.READY, TaskState.CLAIMED, TaskState.RUNNING, TaskState.NEEDS_VERIFICATION, TaskState.CLOSED):
             claim = TaskClaim("kit-dev", "host-claude-code-cli") if state is TaskState.CLAIMED else None
             service.ledger.transition_task(tid, state, actor_id="kit-dev", claim=claim)
+    # Une annulée : sa colonne n'apparaît que s'il y en a.
+    service.cancel(service.add("Chantier abandonné", ("fait",), owner="kit-dev", actor="t").task.id, "doublon", "t")
     return root
 
 

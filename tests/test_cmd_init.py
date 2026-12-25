@@ -36,10 +36,9 @@ def _stub_unreachable_memory_services(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 class TestMaybeRegisterCockpitLogging:
-    """Régression CodeQL py/log-injection : `target` (un nom de dossier choisi
-    par l'appelant) était interpolé avec `%s` dans `logger.debug`. Un dossier
-    dont le nom contient un retour à la ligne pouvait alors forger une fausse
-    entrée de log. `%r` (repr) échappe `\\n`/`\\r` au lieu de les émettre."""
+    """Régression CodeQL py/log-injection : un dossier dont le nom contient un
+    retour à la ligne pouvait forger une fausse entrée de log. Le journal dit
+    pourquoi le projet n'est pas enregistré, sans plus jamais citer le dossier."""
 
     def test_no_cockpit_flag_does_not_leak_a_raw_newline(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
@@ -50,7 +49,7 @@ class TestMaybeRegisterCockpitLogging:
         assert len(caplog.records) == 1
         rendered = caplog.records[0].getMessage()
         assert "\n" not in rendered
-        assert "FAUX-LOG" in rendered  # toujours visible, juste échappé
+        assert "FAUX-LOG" not in rendered
 
     def test_scratch_path_does_not_leak_a_raw_newline(
         self,
@@ -67,6 +66,7 @@ class TestMaybeRegisterCockpitLogging:
         assert len(caplog.records) == 1
         rendered = caplog.records[0].getMessage()
         assert "\n" not in rendered
+        assert "FAUX-LOG" not in rendered
 
 
 class TestDetectMemoryBackend:

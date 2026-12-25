@@ -15,6 +15,7 @@ from typing import Annotated, Any
 import typer
 from rich.console import Console
 
+from grimoire.cli._shared import output_format as _fmt
 from grimoire.missions.waiting import QUESTION_KINDS
 
 console = Console(stderr=True)
@@ -26,10 +27,6 @@ _EPOCH = Annotated[
     int | None, typer.Option("--epoch", help="Epoch du bail tenu (défaut : celui du claim de --actor).")
 ]
 _DEFAULT_LEDGER = Path("_grimoire-runtime-output/ledger")
-
-
-def _fmt(ctx: typer.Context) -> str:
-    return str((ctx.obj or {}).get("output", "text"))
 
 
 def _agent_session() -> bool:

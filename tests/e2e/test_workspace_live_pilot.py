@@ -153,6 +153,7 @@ def _open(
     if poll:
         # Navigateur sans `EventSource` : la coque se replie sur le sondage (P10).
         context.add_init_script("delete window.EventSource;")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     page = context.new_page()
     page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
@@ -498,7 +499,7 @@ def test_une_carte_dit_sa_vivacite_son_dernier_signe_sa_duree_et_son_cout(
     facts.wait_for()
     text = facts.inner_text()
     # P91 : la carte ne porte plus qu'UNE ligne d'état ; signe et durée vivent dans l'inspecteur.
-    assert "Au travail" in text, text
+    assert "En cours, dernier signe" in text, text
     assert card.locator("[data-role='live-facts']").count() == 0 and "aucun signe" not in card.inner_text()
     assert "durée inconnue" not in card.inner_text()
     # (durée : du premier au dernier signe de vie, lue ci-dessous dans l'inspecteur : 12 − 2 min)

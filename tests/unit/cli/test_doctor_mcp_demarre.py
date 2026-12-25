@@ -18,6 +18,7 @@ from typer.testing import CliRunner
 
 from grimoire.cli import doctor_mcp
 from grimoire.cli.app import app
+from grimoire.cli.cmd_doctor import render
 from grimoire.cli.cmd_up import run_env_checks
 from grimoire.cli.doctor_voice import apply_voice_check
 from grimoire.cli.up_report import render_report
@@ -245,7 +246,8 @@ def test_install_advice_keeps_its_brackets() -> None:
     results: list[dict[str, object]] = []
     out = io.StringIO()
 
-    apply_voice_check({}, results, fmt="text", console=Console(file=out, width=400))
+    apply_voice_check({}, results)
+    render(results[0], Console(file=out, width=400))
 
     if "[voice]" not in str(results[0]["detail"]):
         pytest.skip("extra voice installé : aucun conseil à afficher")

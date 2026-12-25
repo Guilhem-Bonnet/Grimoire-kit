@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import json
 import os
-from contextlib import nullcontext
+import time
+from collections.abc import Generator
+from contextlib import contextmanager, nullcontext
 from typing import Any
 
 from rich.console import Console
@@ -20,6 +22,28 @@ console = Console(stderr=True)
 
 _AUDIT_FILENAME = ".grimoire-audit.jsonl"
 _AUDIT_MAX_ENTRIES = 5000
+
+
+#: Durées des phases nommées de la commande en cours (``--profile``).
+_phase_timings: list[tuple[str, float]] = []
+
+
+@contextmanager
+def _timed_phase(name: str) -> Generator[None, None, None]:
+    """Record wall-clock duration of a named phase (used with ``--profile``)."""
+    start = time.perf_counter()
+    yield
+    _phase_timings.append((name, time.perf_counter() - start))
+
+
+def output_format(ctx: Any) -> str:
+    """Format demandé par ``--output`` — ``text`` ou ``json``."""
+    return str((ctx.obj or {}).get("output", "text") or "text")
+
+
+def wants_json(ctx: Any, flag: bool) -> bool:
+    """``--json`` propre à la commande, ou ``--output json`` global."""
+    return flag or output_format(ctx) == "json"
 
 
 def _status_spinner(msg: str, *, show: bool = True) -> Any:

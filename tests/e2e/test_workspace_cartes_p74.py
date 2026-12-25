@@ -155,6 +155,7 @@ def p74_url(p74_project: Path, tmp_path_factory: pytest.TempPathFactory) -> Iter
 @pytest.fixture
 def page(browser: Browser, p74_url: str) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="light")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     opened = context.new_page()
     opened.goto(f"{p74_url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     opened.wait_for_selector("body[data-ready='1']", timeout=30_000)
@@ -196,7 +197,7 @@ def test_une_tache_close_n_affiche_plus_de_vivacite_mais_l_inspecteur_dit_sa_ses
 def test_le_badge_de_consigne_parle_francais_et_s_explique(page: Page) -> None:
     card = _card(page, "Cartes lisibles")
     badge = card.locator("[data-role='directive-badge']")
-    expect(badge).to_have_text("message en attente de la session (1)")
+    expect(badge).to_have_text("Ton message attend d’être lu (1)")
     assert "consigne non lue" not in card.inner_text()
     assert "pas encore livrée à la session" in (badge.get_attribute("title") or "")
     # L'inspecteur reformule aussi le statut de la consigne.
@@ -239,12 +240,12 @@ def test_les_prefixes_internes_sortent_des_titres_mais_restent_en_metadonnee(pag
 
 def test_l_owner_dit_qui_a_ouvert_et_distingue_humain_et_agent(page: Page) -> None:
     human = _card(page, DESIGN_TITLE).locator("[data-role='owner']")
-    assert human.inner_text() == "ouverte par guilhem"
+    assert human.inner_text().startswith("Demandée par guilhem")
     assert human.get_attribute("data-owner-kind") == "humain"
-    assert "qui a ouvert la tâche, pas qui travaille dessus" in (human.get_attribute("title") or "")
+    assert "Qui a demandé la tâche, pas qui travaille dessus" in (human.get_attribute("title") or "")
     assert "icons.svg#user" in (human.locator("use").get_attribute("href") or "")
     agent = _card(page, DOC_TITLE).locator("[data-role='owner']")
-    assert agent.inner_text() == "ouverte par kit-dev"
+    assert agent.inner_text().startswith("Demandée par kit-dev")
     assert agent.get_attribute("data-owner-kind") == "agent"
     assert "icons.svg#agent" in (agent.locator("use").get_attribute("href") or "")
 

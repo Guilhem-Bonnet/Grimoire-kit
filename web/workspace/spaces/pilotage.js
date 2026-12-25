@@ -143,10 +143,10 @@ function callFor(gesture, slug, state) {
 
 function dialogOptions(gesture, state, name) {
   const titles = {
-    drain: `Mettre « ${name} » en pause`, hold: `Arrêter net « ${name} »`, resume: `Reprendre « ${name} »`,
+    drain: `Mettre « ${name} » en pause`, hold: `Tout arrêter dans « ${name} »`, resume: `Reprendre « ${name} »`,
     reset: 'Autoriser de nouveau les lancements', trip: 'Bloquer les lancements',
   };
-  const labels = { drain: 'Mettre en pause', hold: 'Arrêter net', resume: 'Reprendre', reset: 'Autoriser', trip: 'Bloquer' };
+  const labels = { drain: 'Mettre en pause', hold: 'Tout arrêter', resume: 'Reprendre', reset: 'Autoriser', trip: 'Bloquer' };
   const asksReason = gesture === 'drain' || gesture === 'hold' || gesture === 'trip';
   return {
     title: titles[gesture], lines: confirmLines(gesture, state, name), confirmLabel: labels[gesture],
@@ -156,7 +156,7 @@ function dialogOptions(gesture, state, name) {
 }
 
 function button(g, onClick) {
-  const node = el('button', `btn${g.quiet ? ' ghost' : ''}`);
+  const node = el('button', `btn${g.quiet ? ' ghost' : ''}${g.tech ? ' tech-only' : ''}`);
   node.type = 'button';
   node.dataset.gesture = g.id;
   node.append(icon(g.icon), g.label);
@@ -190,21 +190,21 @@ function timerLine(timer) {
   return `Des tâches se lancent toutes seules (${every}).`;
 }
 
-function renderInto(node, ctx, slug, name, state, onChange, keeper) {
+function renderInto(node, ctx, slug, name, state, onChange, keeper, running) {
   node.replaceChildren();
-  const h = el('h3');
+  const h = el('h3', 'tech-only');
   h.append(icon('bolt'), document.createTextNode('Pilotage'));
   node.append(h);
   if (!state) {
     node.append(el('p', 'pi-line', 'Pilotage illisible — la lecture a échoué, rien n’est deviné.'));
     return;
   }
-  const line = el('p', 'pi-line', state.sentence);
+  const line = el('p', 'pi-line tech-only', state.sentence);
   line.dataset.state = state.state;
   node.append(line);
   const flag = appliedPause(state.pause);
   if (flag) {
-    const meta = el('p', 'pi-meta', pauseMeta(flag));
+    const meta = el('p', 'pi-meta tech-only', pauseMeta(flag));
     meta.dataset.foreign = String(!!flag.foreign);
     node.append(meta);
   }
@@ -216,7 +216,7 @@ function renderInto(node, ctx, slug, name, state, onChange, keeper) {
   note.hidden = !keeper.get();
   const bar = el('div', 'pi-actions');
   const disabled = ctx.host.readOnly ? 'Cockpit en lecture seule : le pilotage se règle depuis le projet.' : '';
-  for (const g of availableGestures(state, 'project')) {
+  for (const g of availableGestures(state, 'project', { running })) {
     const b = button(g, async () => {
       b.disabled = true;
       try {
@@ -234,7 +234,7 @@ function renderInto(node, ctx, slug, name, state, onChange, keeper) {
     bar.append(b);
   }
   node.append(bar, note);
-  const facts = el('ul', 'pi-facts');
+  const facts = el('ul', 'pi-facts tech-only');
   for (const text of [timerLine(state.timer), rolesLine(state.roles)]) if (text) facts.append(el('li', null, text));
   if (state.breaker && !state.breaker.open && state.breaker.failures) {
     facts.append(el('li', null, `Lancements autorisés : ${state.breaker.failures} échec(s) de suite sur ${state.breaker.threshold}.`));
@@ -244,15 +244,17 @@ function renderInto(node, ctx, slug, name, state, onChange, keeper) {
 
 /**
  * Le bloc « Pilotage » de la fiche d'un projet : `{ node, refresh }`. L'hôte insère `node` et branche `refresh` sur le
- * pouls de la coque (`ctx.live`) ; le bloc ne sonde jamais de lui-même.
+ * pouls de la coque (`ctx.live`) ; le bloc ne sonde jamais de lui-même. `onState` : chaque état lu, pour la phrase
+ * du haut de la fiche ; `setRunning` : des tâches tournent, « Tout arrêter » se montre.
  */
-export function renderPilotagePanel(ctx, { slug, name, initial = null }) {
+export function renderPilotagePanel(ctx, { slug, name, initial = null, running = false, onState = () => {} }) {
   const node = el('section', 'pl-section pi-panel');
   node.dataset.panel = 'pilotage';
   let generation = 0;
   let current = initial;
   const keeper = noteKeeper();
-  const paint = (state) => { current = state; renderInto(node, ctx, slug, name, state, apply, keeper); };
+  const paint = (state) => { current = state; renderInto(node, ctx, slug, name, state, apply, keeper, running); onState(state); };
+  const setRunning = (next) => { running = next; if (current) paint(current); };
   const refresh = async () => {
     const mine = ++generation;
     const state = await api.pilotage(slug).catch(() => null);
@@ -264,8 +266,8 @@ export function renderPilotagePanel(ctx, { slug, name, initial = null }) {
     keeper.set(gestureNotice(answer)); // avant le rendu : tout repaint suivant (pouls) la remontre
     paint(answer.pilotage);
   }
-  if (current) paint(current); else { node.append(el('p', 'pi-line', 'Chargement du pilotage…')); refresh(); }
-  return { node, refresh };
+  if (current) paint(current); else { node.append(el('p', 'pi-line tech-only', 'Chargement du pilotage…')); refresh(); }
+  return { node, refresh, setRunning };
 }
 
 // ── La vue « Tous les projets » : une ligne par projet, et la machine ───────────
@@ -339,7 +341,7 @@ function machineRow(ctx, view, anchor, onChange) {
   const flag = view.machine;
   box.dataset.state = flag ? 'pause' : 'actif';
   const text = flag
-    ? `Toute la machine est en pause (${flag.mode === 'hold' ? 'arrêt net' : 'les sessions en cours finissent'}), ${pauseMeta(flag)}.`
+    ? `Toute la machine est en pause (${flag.mode === 'hold' ? 'tout est arrêté' : 'les sessions en cours finissent'}), ${pauseMeta(flag)}.`
     : 'La machine n’est pas en pause.';
   box.append(el('p', 'pi-line', text));
   if (!anchor) return box;
@@ -361,7 +363,7 @@ function machineRow(ctx, view, anchor, onChange) {
           {
             title: 'Mettre toute la machine en pause', lines: [machineStops(view.projects)], confirmLabel: 'Mettre en pause',
             reasonLabel: 'Motif (facultatif)',
-            modes: [{ value: 'drain', label: 'Laisser finir les sessions en cours' }, { value: 'hold', label: 'Arrêter net' }],
+            modes: [{ value: 'drain', label: 'Laisser finir les sessions en cours' }, { value: 'hold', label: 'Tout arrêter' }],
           },
           (a) => api.pilotageGesture('machine/pause', anchor, bodyOf(a, { mode: a.mode || 'drain', confirm: true }), a.key),
         );

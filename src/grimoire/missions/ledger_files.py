@@ -12,9 +12,9 @@ import re
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
 from pathlib import Path
 
+from grimoire.core.clock import now_iso
 from grimoire.core.exceptions import GrimoireMissionError
 from grimoire.core.fsio import locked
 
@@ -39,10 +39,6 @@ def slug(title: str, limit: int) -> str:
     kept = [c if c.isascii() and (c.isalnum() or c in "_.-") else "-" for c in title.lower()]
     slug_text = re.sub(r"-{2,}", "-", "".join(kept))[:limit].strip("-._")
     return slug_text or "task"
-
-
-def now_iso() -> str:
-    return datetime.now(tz=UTC).isoformat()
 
 
 def new_id(prefix: str) -> str:

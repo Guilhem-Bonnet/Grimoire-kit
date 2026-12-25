@@ -36,7 +36,6 @@ from rich.console import Console
 from rich.table import Table
 
 from grimoire.cli.cockpit_http import (
-    DRAIN_LIMIT,
     CountingReader,
     gzip_body,
     send_json,
@@ -85,14 +84,13 @@ from grimoire.tools.project_registry import (
 from grimoire.tools.project_update import update_project
 from grimoire.tools.request_guard import (
     check_host,
-    drain_body,
     has_body,
     new_session_token,
 )
 from grimoire.tools.workspace_legacy import legacy_redirect_target
 from grimoire.tools.workspace_read_cache import cacheable_read
 from grimoire.tools.workspace_write_guard import cockpit_journal_path, declares_global_scope, guard_write
-from grimoire.voice.stt_service import MAX_BODY_BYTES, declared_length, discard_body
+from grimoire.voice.stt_service import MAX_BODY_BYTES, discard_body
 
 cockpit_app = typer.Typer(
     help="Local multi-project governance cockpit (serves the bundled site).",
@@ -259,6 +257,35 @@ def _run_memory_in_process(proot: Path, argv: list[str]) -> _CliResult:
         pool.shutdown(wait=False)
 
 
+#: Rendu par ``_read_json`` quand le corps est refusé (la réponse est déjà partie).
+_BAD_BODY = object()
+
+#: ``POST`` : chemin exact → méthode du handler. Les préfixes sont dans :func:`_prefix_post_route`.
+_POST_ROUTES: dict[str, str] = {
+    "/api/projects/select": "_post_select",
+    "/api/projects/update": "_post_update",
+    **dict.fromkeys(REGISTRY_ROUTES, "_post_registry"),
+    "/api/setup": "_post_setup",
+    "/api/setup/plan": "_post_setup",
+    "/api/projects/create": "_post_create",
+    "/api/memory": "_post_memory",
+}
+
+
+def _prefix_post_route(path: str) -> str | None:
+    """La méthode des routes à chemin variable, ou ``None`` si aucune ne répond."""
+    from grimoire.tools.workspace_routes import PREFIX as WORKSPACE_PREFIX
+
+    if path.startswith(WORKSPACE_PREFIX):
+        return "_post_workspace"
+    if path.startswith("/api/blueprints/"):
+        if path.endswith("/compile"):
+            return "_post_compile"
+        if path.endswith(("/validate", "/simulate")):
+            return "_post_preview"
+    return None
+
+
 class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
     """Static file server + a tiny POST ``/api/memory`` governance endpoint."""
 
@@ -289,6 +316,12 @@ class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
         cast(CountingReader, self.rfile).consumed = 0
         return ok
 
+    def _declared_length(self) -> int:
+        """La longueur annoncée du corps (0 sans en-tête) ; -1 si elle est vide, illisible ou contradictoire."""
+        announced = {value.strip() for value in self.headers.get_all("Content-Length") or ["0"]}
+        value = announced.pop() if len(announced) == 1 else ""
+        return int(value) if value.isascii() and value.isdigit() else -1
+
     def _drain_unread_body(self) -> None:
         """Lit le reste du corps déclaré avant toute réponse (#857).
 
@@ -298,14 +331,13 @@ class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
         ``Content-Length`` et ignoré, jamais interprété.
         """
         rfile = cast(CountingReader, self.rfile)
-        try:
-            declared = int(self.headers.get("Content-Length") or 0)
-        except (ValueError, TypeError):
-            return
-        remaining = min(declared - rfile.consumed, DRAIN_LIMIT)
+        declared = self._declared_length()
+        remaining = min(declared - rfile.consumed, MAX_BODY_BYTES)
         if remaining > 0:
             with contextlib.suppress(OSError, ValueError):
                 rfile.read(remaining)
+        if declared < 0 or declared > rfile.consumed or self.headers.get("Transfer-Encoding"):
+            self.close_connection = True  # un corps pas lu en entier ne doit pas passer pour la requête suivante
 
     def _local_only(self) -> bool:
         """Le cockpit ne répond qu'à sa propre UI, sur la loopback.
@@ -347,8 +379,7 @@ class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
             project=self._explicit_query_slug() or None,
         )
         if refused:
-            self._send_json(refused[0], {"ok": False, "error": refused[1]})
-            drain_body(self.headers, self.rfile)
+            self._send_json(refused[0], {"ok": False, "error": refused[1]})  # vide déjà le corps : pas deux fois
             return False
         return True
 
@@ -362,14 +393,11 @@ class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
         # ``finally`` reste pour les chemins qui ne répondent pas ou qui écrivent pendant leur réponse.
         if self._mutating:
             _forget_live_reads()
-        super().send_response(code, message)
-
-    def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
-        # Même contrat pour les refus de ``http.server`` lui-même (501, 404
-        # statique) : le corps en vol est consommé avant de répondre.
+        # Toute réponse passe ici, page statique et refus de ``http.server`` (501, 404) compris : le corps en vol est
+        # lu avant. ``command`` est vide quand la ligne de requête elle-même est illisible.
         if self.command and hasattr(self, "headers"):
             self._drain_unread_body()
-        super().send_error(code, message, explain)
+        super().send_response(code, message)
 
     # ── Lectures : registre + API projet, repli statique ──────────────────
 
@@ -567,273 +595,222 @@ class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
             self._mutating = False
             _forget_live_reads()
 
+    def _read_body(self) -> bytes | None:
+        """Le corps, ou ``None`` une fois le refus parti. Au-delà de ``MAX_BODY_BYTES`` il est jeté sans être gardé."""
+        length = self._declared_length()
+        if length > MAX_BODY_BYTES:
+            discard_body(self.rfile, length)
+            self._send_json(413, {"ok": False, "error": f"trop volumineux : {MAX_BODY_BYTES >> 20} Mio au plus"})
+        elif length < 0:
+            self._send_json(400, {"ok": False, "error": "bad json"})
+        else:
+            return self.rfile.read(length)
+        return None
+
+    def _read_json(self) -> Any:
+        """Le corps JSON (``{}`` sans corps), ou ``_BAD_BODY`` une fois le refus parti."""
+        raw = self._read_body()
+        if raw is None:
+            return _BAD_BODY
+        try:
+            return json.loads(raw or b"{}")
+        except ValueError:
+            self._send_json(400, {"ok": False, "error": "bad json"})
+            return _BAD_BODY
+
     def _do_post(self) -> None:
         """Le corps de ``do_POST``, appelé une fois la garde d'écriture passée."""
-        # `withProject()` (web/workspace/api.js) ajoute `?project=<slug>` à
-        # TOUTE requête, POST comprises — comme le fait déjà `do_GET` ci-dessus,
-        # il faut donc comparer le chemin sans sa query string, sinon chaque
-        # route ci-dessous reste injoignable dès qu'un projet est sélectionné.
+        # `withProject()` (web/workspace/api.js) ajoute `?project=<slug>` aux POST
+        # comme aux lectures : les routes se comparent sans la query string.
         path = urlparse(self.path).path
-        from grimoire.tools.workspace_routes import PREFIX as WORKSPACE_PREFIX
-
-        if path == "/api/projects/select":
-            try:
-                length = int(self.headers.get("Content-Length", 0))
-                data = json.loads(self.rfile.read(length) or b"{}")
-            except (ValueError, json.JSONDecodeError):
-                self._send_json(400, {"ok": False, "error": "bad json"})
-                return
-            slug = str(data.get("slug", "")).strip()
-            if not slug:
-                # L'UI envoie historiquement un chemin ; on le tolère.
-                wanted = str(data.get("path", "")).strip()
-                slug = next(
-                    (str(x.get("slug", "")) for x in load_registry() if x.get("path") == wanted),
-                    "",
-                )
-            if not set_selected_slug(slug):
-                self._send_json(404, {"ok": False, "error": "projet inconnu"})
-                return
-            self._send_json(200, {"ok": True, "selected": slug})
-            return
-        if path == "/api/projects/update":
-            # Seule écriture du cockpit dans un dépôt. Aperçu par défaut ;
-            # l'alignement effectif exige `confirm: true`, comme les mutations
-            # mémoire. Le cockpit gouverne une flotte : un bouton qui réécrit
-            # N projets sans accord serait la pire surface possible.
-            try:
-                length = int(self.headers.get("Content-Length", 0))
-                data = json.loads(self.rfile.read(length) or b"{}")
-            except (ValueError, json.JSONDecodeError):
-                self._send_json(400, {"ok": False, "error": "bad json"})
-                return
-            target = _resolve_project_path(str(data.get("project", "")) or None)
-            if target is None or not target.is_dir():
-                self._send_json(404, {"ok": False, "error": "projet inconnu"})
-                return
-            self._send_json(200, update_project(target, dry_run=data.get("confirm") is not True))
-            return
-        if path in REGISTRY_ROUTES:
-            # Registre de la machine (add/scan/remove/prune, P35) : jamais un dépôt.
-            try:
-                length = int(self.headers.get("Content-Length", 0))
-                data = json.loads(self.rfile.read(length) or b"{}")
-            except (ValueError, json.JSONDecodeError):
-                self._send_json(400, {"ok": False, "error": "bad json"})
-                return
-            self._send_json(*registry_post(path, data if isinstance(data, dict) else {}, served=_OPENING_PATH))
-            return
-        if path in ("/api/setup", "/api/setup/plan"):
-            # Le wizard exécute (issue #171) : `grimoire serve` n'est plus
-            # qu'un alias déprécié de cette commande (#351), donc c'est ICI —
-            # pas dans `forge_http.py` — que passe toute requête réelle du
-            # navigateur. Depuis le lot 1 de l'écriture multi-projets, le
-            # projet visé doit être ENRÔLÉ (résolu par le registre seul), pas
-            # forcément celui que ce process a ouvert.
-            proot = self._enrolled_write_root()
-            if proot is None:
-                self._send_json(403, {"ok": False, "error": "hôte en lecture seule"})
-                return
-            try:
-                length = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(length) or b"{}") if length else {}
-            except (ValueError, json.JSONDecodeError):
-                self._send_json(400, {"ok": False, "error": "bad json"})
-                return
-            if not self._body_confirms_slug(body):
-                self._send_json(403, {"ok": False, "error": "le projet du corps ne correspond pas à l'URL"})
-                return
-            try:
-                result = _project_api(proot).setup_plan(body)
-            except ValueError as exc:
-                self._send_json(400, {"ok": False, "error": str(exc)})
-                return
-            self._send_json(200, result)
-            return
-        if path == "/api/projects/create":
-            # « Nouveau projet » depuis le portefeuille (issue #172, volet
-            # création) : contrairement à `/api/setup` ci-dessus, la cible
-            # n'est PAS forcément le projet de lancement (`_OPENING_SLUG`) — le
-            # chemin choisi est explicite dans le corps de la requête, comme
-            # `/api/projects/add`. Ce n'est pas pour autant une écriture
-            # libre : le chemin doit tomber sous une racine permise
-            # (`resolve_within_allowed`, même garde que `add`/`scan`), et un
-            # dossier qui EST DÉJÀ un projet est refusé — cette route donne
-            # naissance à un projet, elle n'en mute jamais un existant que
-            # l'utilisateur ne fait que regarder.
-            try:
-                length = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(length) or b"{}") if length else {}
-            except (ValueError, json.JSONDecodeError):
-                self._send_json(400, {"ok": False, "error": "bad json"})
-                return
-            try:
-                target = resolve_within_allowed(str(body.get("path", "")))
-            except PermissionError as exc:
-                self._send_json(403, {"ok": False, "error": str(exc)})
-                return
-            if looks_grimoire(target):
-                self._send_json(
-                    409,
-                    {"ok": False, "error": f"un projet existe déjà à {target} — ouvrez-le plutôt"},
-                )
-                return
-            try:
-                result = _project_api(target).setup_plan(body)
-            except ValueError as exc:
-                self._send_json(400, {"ok": False, "error": str(exc)})
-                return
-            except (OSError, PermissionError) as exc:
-                self._send_json(403, {"ok": False, "error": str(exc)})
-                return
-            self._send_json(200, {**result, "slug": slug_for_path(target), "path": str(target)})
-            return
-        if path.startswith(WORKSPACE_PREFIX):
-            # Écritures de la vue de travail (réclamer/réaliser une tâche,
-            # décider une proposition, migrer un board, écrire un fichier…).
-            # La cible est le projet ENRÔLÉ nommé par `?project=`, résolu par le
-            # registre seul. Depuis le lot 5 (2026-11-12), tout projet enrôlé se
-            # pilote comme le projet d'ouverture : plus de confirmation nommée
-            # pour `file/write`, `file/override` et `command`.
-            from grimoire.tools import workspace_atelier
-            from grimoire.tools.workspace_routes import WORKSPACE_UNHANDLED, workspace_post
-
-            # Un slug d'URL non enrôlé est un 404, un corps qui contredit l'URL
-            # un 400 ; une écriture sans slug garde le 403 « lecture seule »
-            # (rien ne dit où écrire).
-            proot = self._enrolled_write_root()
-            if proot is None:
-                code, error = write_refusal_status(self.path)
-                self._send_json(code, {"ok": False, "error": error})
-                return
-            declared = declared_length(self.headers)
-            if declared > MAX_BODY_BYTES and path.endswith("/voice/transcribe"):
-                discard_body(self.rfile, declared)
-                self._send_json(413, {"ok": False, "error": "audio trop volumineux"})
-                return
-            try:
-                length = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(length) or b"{}") if length else {}
-            except (ValueError, json.JSONDecodeError):
-                self._send_json(400, {"ok": False, "error": "bad json"})
-                return
-            if not self._body_confirms_slug(body):
-                self._send_json(
-                    body_mismatch_status(path), {"ok": False, "error": "le projet du corps ne correspond pas à l'URL"}
-                )
-                return
-
-            # Même traduction que l'atelier (``forge_http.py::do_POST``) : sans
-            # elle, un refus métier (skill inconnu, agent introuvable, chemin
-            # hors étage éditable) remontait comme une exception non attrapée
-            # jusqu'à ``http.server``, qui coupe la connexion sans réponse JSON
-            # au lieu du 400/403/404 explicable que l'atelier rend déjà.
-            if path.startswith(workspace_atelier.ATELIER):  # Atelier en test : 404 drapeau, 409 bloc changé
-                self._send_json(*workspace_atelier.post_http(proot, path, body))
-                return
-            try:
-                result = workspace_post(proot, path, body)
-            except FileNotFoundError as exc:
-                self._send_json(404, {"ok": False, "error": f"introuvable : {exc}"})
-                return
-            except PermissionError as exc:
-                self._send_json(403, {"ok": False, "error": str(exc)})
-                return
-            except ValueError as exc:
-                self._send_json(400, {"ok": False, "error": str(exc)})
-                return
-            if result is WORKSPACE_UNHANDLED:
-                self._send_json(404, {"ok": False, "error": "route inconnue"})
-            else:
-                self._send_json(200, result)
-            return
-        if path.startswith("/api/blueprints/") and path.endswith("/compile"):
-            # Écriture réelle (issue #546, même défaut que #535/#543 avant
-            # correctif) : `_CockpitHandler` n'avait ICI AUCUNE branche pour
-            # `/compile` — `do_POST` retombait sur le 404 générique de fin de
-            # méthode avant même d'atteindre une garde, comme `PUT` avant
-            # #543. `blueprint_compile` écrit un artefact `.prompt.md` et
-            # persiste la section `compiled` dans le blueprint d'origine
-            # (voir sa docstring) : ce n'est pas un calcul comme
-            # `/validate`/`/simulate` juste en dessous. Même garde que
-            # `/api/setup` et `PUT` : le projet visé doit être enrôlé (lot 1
-            # de l'écriture multi-projets).
-            proot = self._enrolled_write_root()
-            if proot is None:
-                self._send_json(403, {"ok": False, "error": "hôte en lecture seule"})
-                return
-            try:
-                length = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(length) or b"{}") if length else {}
-            except (ValueError, json.JSONDecodeError):
-                self._send_json(400, {"ok": False, "error": "bad json"})
-                return
-            api = _project_api(proot)
-            bp_id = path.split("/")[3]
-            try:
-                blueprint = body or api.blueprint_get(bp_id)
-            except FileNotFoundError:
-                self._send_json(404, {"ok": False, "error": "blueprint introuvable"})
-                return
-            try:
-                self._send_json(200, api.blueprint_compile(blueprint))
-            except ValueError as exc:
-                self._send_json(400, {"ok": False, "error": str(exc)})
-            return
-        if path.startswith("/api/blueprints/") and path.endswith(("/validate", "/simulate")):
-            # Calcul, pas écriture : `blueprint_lint`/`blueprint_simulate` ne
-            # touchent jamais le disque (voir leurs docstrings — la simulation
-            # « ne produit aucun effet »). Contrairement à `/compile` et `PUT`
-            # ci-dessus, aucune résolution enrôlée obligatoire ici — la
-            # lecture reste ouverte à tout projet du registre, comme sur
-            # l'atelier (#356). Vérifié par un test sur un vrai handler
-            # (`test_cmd_cockpit_blueprint_writes.py`, #546), pas seulement
-            # supposé sur la base de ce commentaire.
-            proot = read_root(self.path)
-            if proot is None or not proot.is_dir():
-                self._send_json(404, {"ok": False, "error": "projet inconnu"})
-                return
-            try:
-                length = int(self.headers.get("Content-Length", 0))
-                body = json.loads(self.rfile.read(length) or b"{}") if length else {}
-            except (ValueError, json.JSONDecodeError):
-                self._send_json(400, {"ok": False, "error": "bad json"})
-                return
-            api = _project_api(proot)
-            bp_id = path.split("/")[3]
-            try:
-                blueprint = body or api.blueprint_get(bp_id)
-                if path.endswith("/validate"):
-                    self._send_json(200, api.blueprint_lint(blueprint))
-                else:
-                    qs = parse_qs(urlparse(self.path).query)
-                    inject = None
-                    if qs.get("injectNode"):
-                        inject = {
-                            "nodeId": qs["injectNode"][0],
-                            "class": qs.get("injectClass", ["unknown"])[0],
-                        }
-                    self._send_json(200, api.blueprint_simulate(blueprint, inject_failure=inject))
-            except FileNotFoundError:
-                self._send_json(404, {"ok": False, "error": "blueprint introuvable"})
-            return
-        if path != "/api/memory":
+        handler = _POST_ROUTES.get(path) or _prefix_post_route(path)
+        if handler is None:
             self._send_json(404, {"ok": False, "error": "not found"})
             return
+        getattr(self, handler)(path)
+
+    def _post_select(self, path: str) -> None:
+        data = self._read_json()
+        if data is _BAD_BODY:
+            return
+        slug = str(data.get("slug", "")).strip()
+        if not slug:
+            # L'UI envoie historiquement un chemin ; on le tolère.
+            wanted = str(data.get("path", "")).strip()
+            slug = next((str(x.get("slug", "")) for x in load_registry() if x.get("path") == wanted), "")
+        if not set_selected_slug(slug):
+            self._send_json(404, {"ok": False, "error": "projet inconnu"})
+            return
+        self._send_json(200, {"ok": True, "selected": slug})
+
+    def _post_update(self, path: str) -> None:
+        """Seule écriture du cockpit dans un dépôt : aperçu par défaut, ``confirm: true`` pour aligner.
+
+        Le cockpit gouverne une flotte : un bouton qui réécrit N projets sans
+        accord serait la pire surface possible.
+        """
+        data = self._read_json()
+        if data is _BAD_BODY:
+            return
+        target = _resolve_project_path(str(data.get("project", "")) or None)
+        if target is None or not target.is_dir():
+            self._send_json(404, {"ok": False, "error": "projet inconnu"})
+            return
+        self._send_json(200, update_project(target, dry_run=data.get("confirm") is not True))
+
+    def _post_registry(self, path: str) -> None:
+        """Registre de la machine (add/scan/remove/prune, P35) : jamais un dépôt."""
+        data = self._read_json()
+        if data is _BAD_BODY:
+            return
+        self._send_json(*registry_post(path, data if isinstance(data, dict) else {}, served=_OPENING_PATH))
+
+    def _post_setup(self, path: str) -> None:
+        """Le wizard exécute (#171), sur un projet ENRÔLÉ résolu par le registre seul."""
+        proot = self._enrolled_write_root()
+        if proot is None:
+            self._send_json(403, {"ok": False, "error": "hôte en lecture seule"})
+            return
+        body = self._read_json()
+        if body is _BAD_BODY:
+            return
+        if not self._body_confirms_slug(body):
+            self._send_json(403, {"ok": False, "error": "le projet du corps ne correspond pas à l'URL"})
+            return
         try:
-            length = int(self.headers.get("Content-Length", 0))
-            data = json.loads(self.rfile.read(length) or b"{}")
-        except (ValueError, json.JSONDecodeError):
-            self._send_json(400, {"ok": False, "error": "bad json"})
+            result = _project_api(proot).setup_plan(body)
+        except ValueError as exc:
+            self._send_json(400, {"ok": False, "error": str(exc)})
+            return
+        self._send_json(200, result)
+
+    def _post_create(self, path: str) -> None:
+        """« Nouveau projet » depuis le portefeuille (#172) : la cible est nommée par le corps.
+
+        Pas une écriture libre pour autant : le chemin doit tomber sous une racine
+        permise (même garde que ``add``/``scan``), et un dossier qui est déjà un
+        projet est refusé — cette route en crée un, elle n'en modifie aucun.
+        """
+        body = self._read_json()
+        if body is _BAD_BODY:
+            return
+        try:
+            target = resolve_within_allowed(str(body.get("path", "")))
+        except PermissionError as exc:
+            self._send_json(403, {"ok": False, "error": str(exc)})
+            return
+        if looks_grimoire(target):
+            self._send_json(409, {"ok": False, "error": f"un projet existe déjà à {target} — ouvrez-le plutôt"})
+            return
+        try:
+            result = _project_api(target).setup_plan(body)
+        except ValueError as exc:
+            self._send_json(400, {"ok": False, "error": str(exc)})
+            return
+        except (OSError, PermissionError) as exc:
+            self._send_json(403, {"ok": False, "error": str(exc)})
+            return
+        self._send_json(200, {**result, "slug": slug_for_path(target), "path": str(target)})
+
+    def _post_workspace(self, path: str) -> None:
+        """Écritures de la vue de travail (tâche, proposition, board, fichier…).
+
+        La cible est le projet ENRÔLÉ nommé par ``?project=``, résolu par le
+        registre seul : tout projet enrôlé se pilote comme celui d'ouverture.
+        """
+        # Un slug non enrôlé est un 404 ; sans slug, 403 « lecture seule » (rien ne dit où écrire).
+        proot = self._enrolled_write_root()
+        if proot is None:
+            code, error = write_refusal_status(self.path)
+            self._send_json(code, {"ok": False, "error": error})
+            return
+        body = self._read_json()
+        if body is _BAD_BODY:
+            return
+        if not self._body_confirms_slug(body):
+            self._send_json(
+                body_mismatch_status(path), {"ok": False, "error": "le projet du corps ne correspond pas à l'URL"}
+            )
+            return
+        self._run_workspace_post(proot, path, body)
+
+    def _run_workspace_post(self, proot: Path, path: str, body: Any) -> None:
+        """La route elle-même, une fois les gardes passées ; refus métier traduits comme à l'atelier."""
+        from grimoire.tools import workspace_atelier
+        from grimoire.tools.workspace_routes import WORKSPACE_UNHANDLED, workspace_post
+
+        if path.startswith(workspace_atelier.ATELIER):  # Atelier en test : 404 drapeau, 409 bloc changé
+            self._send_json(*workspace_atelier.post_http(proot, path, body))
+            return
+        try:
+            result = workspace_post(proot, path, body)
+        except FileNotFoundError as exc:
+            self._send_json(404, {"ok": False, "error": f"introuvable : {exc}"})
+            return
+        except PermissionError as exc:
+            self._send_json(403, {"ok": False, "error": str(exc)})
+            return
+        except ValueError as exc:
+            self._send_json(400, {"ok": False, "error": str(exc)})
+            return
+        if result is WORKSPACE_UNHANDLED:
+            self._send_json(404, {"ok": False, "error": "route inconnue"})
+        else:
+            self._send_json(200, result)
+
+    def _post_compile(self, path: str) -> None:
+        """Écriture réelle (#546) : artefact ``.prompt.md`` et section ``compiled``, sur un projet enrôlé."""
+        proot = self._enrolled_write_root()
+        if proot is None:
+            self._send_json(403, {"ok": False, "error": "hôte en lecture seule"})
+            return
+        body = self._read_json()
+        if body is _BAD_BODY:
+            return
+        api = _project_api(proot)
+        try:
+            blueprint = body or api.blueprint_get(path.split("/")[3])
+        except FileNotFoundError:
+            self._send_json(404, {"ok": False, "error": "blueprint introuvable"})
+            return
+        try:
+            self._send_json(200, api.blueprint_compile(blueprint))
+        except ValueError as exc:
+            self._send_json(400, {"ok": False, "error": str(exc)})
+
+    def _post_preview(self, path: str) -> None:
+        """``validate``/``simulate`` : un calcul, aucune écriture — ouvert à tout projet du registre (#356)."""
+        proot = read_root(self.path)
+        if proot is None or not proot.is_dir():
+            self._send_json(404, {"ok": False, "error": "projet inconnu"})
+            return
+        body = self._read_json()
+        if body is _BAD_BODY:
+            return
+        api = _project_api(proot)
+        try:
+            blueprint = body or api.blueprint_get(path.split("/")[3])
+            if path.endswith("/validate"):
+                self._send_json(200, api.blueprint_lint(blueprint))
+                return
+            qs = parse_qs(urlparse(self.path).query)
+            inject = None
+            if qs.get("injectNode"):
+                inject = {"nodeId": qs["injectNode"][0], "class": qs.get("injectClass", ["unknown"])[0]}
+            self._send_json(200, api.blueprint_simulate(blueprint, inject_failure=inject))
+        except FileNotFoundError:
+            self._send_json(404, {"ok": False, "error": "blueprint introuvable"})
+
+    def _post_memory(self, path: str) -> None:
+        data = self._read_json()
+        if data is _BAD_BODY:
             return
         action = str(data.get("action", ""))
-        is_read = action in ALLOWED_ACTIONS
-        is_mutation = action in MUTATION_ACTIONS
         gesture = action == "gesture"  # P34 : aperçu puis application (workspace_memory_gestures)
-        if not (is_read or is_mutation or gesture):
+        if not (action in ALLOWED_ACTIONS or action in MUTATION_ACTIONS or gesture):
             self._send_json(400, {"ok": False, "error": f"action non autorisée: {action}"})
             return
-        if is_mutation and data.get("confirm") is not True:
+        if action in MUTATION_ACTIONS and data.get("confirm") is not True:
             self._send_json(403, {"ok": False, "error": "confirmation explicite requise"})
             return
         project_slug = str(data.get("project", "")).strip()
@@ -842,18 +819,20 @@ class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
         if proot is None or not proot.is_dir():
             self._send_json(400, {"ok": False, "error": "projet inconnu"})
             return
-        # Lot 5 (2026-11-12) : mutations ET gestes de correction (P02, aperçu
-        # puis application) acceptent tout projet ENRÔLÉ, comme les écritures de
-        # la vue de travail. La cible vient du `project` du corps, résolu par le
-        # registre ; `confirm` reste l'accord explicite de l'application.
+        # Mutations et gestes de correction (P02) visent tout projet ENRÔLÉ, nommé
+        # par le `project` du corps ; `confirm` reste l'accord de l'application.
         if gesture:
             from grimoire.tools.workspace_memory_gestures import handle as memory_gesture
 
             self._send_json(*memory_gesture(proot, data))
             return
+        self._run_memory_action(proot, action, data)
+
+    def _run_memory_action(self, proot: Path, action: str, data: dict[str, Any]) -> None:
+        """Rejoue la commande ``grimoire memory`` que l'action autorisée désigne."""
         subcmd = action
         values: list[str] = []
-        if is_read:
+        if action in ALLOWED_ACTIONS:
             flags = list(ALLOWED_ACTIONS[action])
             if action == "search":
                 query = str(data.get("query", "")).strip()
@@ -894,7 +873,7 @@ class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
                 "stdout": res.stdout,
                 "stderr": res.stderr,
                 "action": action,
-                "mutation": is_mutation,
+                "mutation": action in MUTATION_ACTIONS,
             },
         )
 
@@ -928,14 +907,12 @@ class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
             self._send_json(403, {"ok": False, "error": "hôte en lecture seule"})
             return
         if atelier:  # Atelier en test : écriture d'un bloc, 409 si le fichier a changé depuis la lecture
-            raw = self.rfile.read(int(self.headers.get("Content-Length", 0) or 0))
-            self._send_json(*workspace_atelier.put_http(proot, path, raw, self._body_confirms_slug))
+            raw = self._read_body()
+            if raw is not None:
+                self._send_json(*workspace_atelier.put_http(proot, path, raw, self._body_confirms_slug))
             return
-        try:
-            length = int(self.headers.get("Content-Length", 0))
-            body = json.loads(self.rfile.read(length) or b"{}") if length else {}
-        except (ValueError, json.JSONDecodeError):
-            self._send_json(400, {"ok": False, "error": "bad json"})
+        body = self._read_json()
+        if body is _BAD_BODY:
             return
         bp_id = path.rsplit("/", 1)[1]
         try:

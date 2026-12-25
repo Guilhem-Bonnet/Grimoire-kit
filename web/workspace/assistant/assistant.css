@@ -223,7 +223,8 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
 .as-link:hover { color: var(--acc); }
 .as-starters { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2); margin-top: var(--sp-4); padding: 0 var(--sp-5); }
 .as-foot { min-height: 1.4em; margin: var(--sp-2) 0 var(--sp-3); padding: 0 var(--sp-4); font-size: var(--t-s); color: var(--ink3); text-align: center; text-wrap: balance; }
-[data-view="home"] > .as-foot { display: flex; align-items: flex-end; }
+[data-view="home"] > .as-foot { display: flex; flex-wrap: wrap; align-items: flex-end; align-content: flex-end; justify-content: center; }
+.as-foot > .as-link { margin-left: var(--sp-2); font-size: inherit; }
 
 /* ── L'appel : le même cadre, une barre à la place du champ ── */
 .as-call-now { flex: 1 1 9em; min-width: 0; margin: 0; font: 500 20px/1.35 var(--voice); font-variant-numeric: tabular-nums; }

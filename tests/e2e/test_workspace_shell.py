@@ -818,7 +818,7 @@ def test_densite_compacte_reduit_la_bulle_et_attend_800ms(workspace: Page) -> No
 
     workspace.wait_for_selector(".tip", timeout=2_000)
     reduced = workspace.locator(".tip").inner_text()
-    assert "Inspecteur" in reduced
+    assert "Détail" in reduced
     assert workspace.locator(".tip .kbd").inner_text() == "4"
     assert "propriétés" not in reduced, "réduite : pas de définition tant qu'elle n'est pas épinglée"
 

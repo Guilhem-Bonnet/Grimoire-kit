@@ -176,7 +176,7 @@ def test_le_premier_appel_attend_le_clic_de_confiance_puis_continue(line: tuple[
     page, voice = line
     assert _mic_calls(page) == 0, "le micro ne s'ouvre que sur un geste"
     expect(page.locator(".as-call-mic")).to_be_hidden()
-    expect(page.locator(".as-foot")).to_have_text("Rien ne tourne. Je ne démarre que quand tu m’écris ou me parles.")
+    expect(page.locator(".as-foot")).to_have_text("Je ne démarre que quand tu m’écris ou me parles.")
     _shot(page, "appel-1-parler", 2900)
 
     _call(page)

@@ -100,7 +100,9 @@ def test_six_entrees_en_mots_courants_et_les_rubriques(page: Page, cockpit: str)
     page.locator("#tab-space-flotte").click()
     expect(page.locator("#section-tabs [role='tab']")).to_have_text(["Vue d'ensemble", "En direct", "Ajouter ou retirer"])
     page.locator("#tab-space-savoir").click()
+    page.get_by_role("button", name="Avancé").click()
     expect(page.locator("#section-tabs [role='tab']")).to_have_text(["Recherche", "Santé", "Rappel", "Carte 3D", "Journal"])
+    page.get_by_role("button", name="Avancé").click()
 
 
 def test_reglages_arrive_sur_modeles_et_avance_replie_se_souvient(page: Page, cockpit: str) -> None:
@@ -169,7 +171,7 @@ def test_details_techniques_eteints_puis_allumes(page: Page, cockpit: str) -> No
     expect(page.locator("#st-kit")).to_be_hidden()
 
 
-@pytest.mark.parametrize("width", [1280, 1366, 1440, 1600])
+@pytest.mark.parametrize("width", [901, 1024, 1280, 1366, 1440, 1600])
 @pytest.mark.parametrize("atelier", [False, True])
 def test_rien_ne_se_chevauche_dans_la_barre_du_haut(page: Page, request: pytest.FixtureRequest, width: int, atelier: bool) -> None:
     url = request.getfixturevalue("cockpit_atelier" if atelier else "cockpit")
@@ -196,9 +198,41 @@ def test_rien_ne_se_chevauche_dans_la_barre_du_haut(page: Page, request: pytest.
     _capture(page, f"barre-{width}-{'atelier' if atelier else 'sans'}")
     assert overlaps == []
     if width >= 1440:
-        assert page.locator("#spaces .tab .tab-lbl:visible").count() == page.locator("#spaces [role='tab']").count(), "des noms d'entrées ont disparu"
+        assert _hidden_names(page) == 0, "des noms d'entrées ont disparu"
+    elif _hidden_names(page):
+        # Un nom ne disparaît que s'il ne tient pas : au cran d'avant, la barre déborde.
+        assert page.evaluate(
+            """() => { const bar = document.getElementById('appbar'); const nav = bar.querySelector('.spaces-nav'); bar.dataset.fit = '2';
+              return nav.scrollWidth > nav.clientWidth + 0.5 || bar.scrollWidth > bar.clientWidth + 0.5; }"""
+        ), "des noms sont cachés alors qu'ils tiennent"
     names = page.locator("#spaces [role='tab']").evaluate_all("(tabs) => tabs.map((t) => t.getAttribute('aria-label'))")
     assert names[-1] == "Réglages" and all(names)
+
+
+def _hidden_names(page: Page) -> int:
+    return page.locator("#spaces [role='tab']").count() - page.locator("#spaces .tab .tab-lbl:visible").count()
+
+
+@pytest.mark.parametrize("width", [1024, 1280])
+def test_sans_atelier_ni_pilote_tous_les_noms_tiennent(page: Page, cockpit: str, width: int) -> None:
+    page.set_viewport_size({"width": width, "height": 800})
+    _open(page, cockpit, "#assistant")
+    page.evaluate("() => { document.getElementById('autopilot-switch').hidden = true; }")
+    page.wait_for_timeout(600)
+    _capture(page, f"noms-{width}")
+    assert _hidden_names(page) == 0, "des noms d'entrées ont disparu alors que la place est libre"
+    assert page.evaluate("() => { const b = document.getElementById('appbar'); return b.scrollWidth <= b.clientWidth + 0.5; }")
+
+
+@pytest.mark.parametrize(("width", "height"), [(1440, 900), (1280, 800), (1024, 768), (390, 844)])
+@pytest.mark.parametrize("technical", ["off", "on"])
+def test_le_selecteur_de_theme_se_voit_en_entier(page: Page, cockpit: str, width: int, height: int, technical: str) -> None:
+    page.set_viewport_size({"width": width, "height": height})
+    page.add_init_script(f"localStorage.setItem('grimoire.workspace.technical-details', '{technical}')")
+    _open(page, cockpit, "#assistant")
+    theme, bar = page.locator("#st-theme").bounding_box(), page.locator("#statusbar").bounding_box()
+    assert theme and bar
+    assert theme["y"] >= bar["y"] and theme["y"] + theme["height"] <= min(height, bar["y"] + bar["height"]), (theme, bar)
 
 
 @pytest.mark.parametrize("atelier", [False, True])

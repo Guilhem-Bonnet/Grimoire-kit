@@ -23,10 +23,6 @@ GZIP_TEXT_SUFFIXES = {".js", ".mjs", ".css", ".html", ".svg", ".json", ".txt", "
 _ASSET_CACHE: dict[str, tuple[int, int, bytes, str, bytes | None]] = {}
 
 
-#: Borne du drainage d'un corps refusé, comme ``request_guard.drain_body``.
-DRAIN_LIMIT = 1 << 20
-
-
 def gzip_body(handler: Any, body: bytes) -> bytes:
     """Compresse ``body`` si le client l'accepte et qu'il dépasse le seuil.
 
@@ -79,12 +75,10 @@ def not_modified(headers: Any, etag: str, mtime: float) -> bool:
 def send_json(handler: Any, code: int, payload: dict[str, object], *, etag: bool = False) -> None:
     """Réponse JSON du cockpit ; ``etag`` pose l'empreinte du corps et honore ``If-None-Match`` (304).
 
-    Le corps de la requête est lu en entier avant la première ligne de réponse (#857) ; la connexion est
-    ensuite fermée (``HTTP/1.0``), l'en-tête le dit au client, et le tampon est vidé avant que ``finish``
-    ne ferme le socket. L'``ETag`` porte sur le corps *décompressé* (GAO-perf-cockpit-002) : le client qui
+    ``send_response`` lit d'abord le corps de la requête (#857) ; quand la connexion doit se fermer, l'en-tête le dit
+    au client, et le tampon est vidé avant que ``finish`` ne ferme le socket. L'``ETag`` porte sur le corps *décompressé* (GAO-perf-cockpit-002) : le client qui
     le renvoie ne reçoit pas les 88 à 215 Ko inchangés ; ``Vary: Accept-Encoding`` dit que l'encodage varie.
     """
-    handler._drain_unread_body()
     body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     tag = etag_of(body) if etag and code == 200 else ""
     if tag and if_none_match(handler.headers, tag):

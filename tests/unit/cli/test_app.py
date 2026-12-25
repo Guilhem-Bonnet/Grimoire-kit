@@ -14,7 +14,8 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from grimoire.cli.app import _ALIASES, _expand_aliases, add_agent, app, doctor, history_cmd, main, remove_agent
+from grimoire.cli.app import _ALIASES, _expand_aliases, add_agent, app, history_cmd, main, remove_agent
+from grimoire.cli.cmd_doctor import doctor
 from grimoire.traces.ledger import DELEGATION_BURST_WINDOW_S
 
 from ._fake_release import FakeRelease
@@ -3476,25 +3477,6 @@ class TestR32SetupAuditLog:
             setup_entries = [e for e in entries if e["cmd"] == "setup"]
             assert len(setup_entries) >= 1
             assert setup_entries[-1]["ok"] is True
-
-
-class TestR32DoctorNumbering:
-    """H4: Doctor checks should be numbered sequentially 1-8."""
-
-    def test_doctor_sequential_check_numbers(self) -> None:
-        """Verify check comment numbering is sequential in source."""
-        import re
-
-        from grimoire.cli import app as app_mod
-
-        source = Path(app_mod.__file__).read_text(encoding="utf-8")
-        # Find the doctor function body
-        doctor_start = source.index("def doctor(")
-        # Extract until the next top-level def
-        next_def = source.index("\ndef ", doctor_start + 1)
-        doctor_body = source[doctor_start:next_def]
-        numbers = [int(m) for m in re.findall(r"^\s+# (\d+)\.", doctor_body, re.MULTILINE)]
-        assert numbers == list(range(1, len(numbers) + 1)), f"Doctor checks not sequential: {numbers}"
 
 
 class TestR32SelfVersionImport:

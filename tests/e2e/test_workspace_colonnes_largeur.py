@@ -31,6 +31,8 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Browser, BrowserContext, Page, Route
 
+from .details_techniques import avec_details_techniques
+
 APPEAR_MS = 10_000
 WIDTHS = (1440, 1280, 1024)
 
@@ -140,6 +142,8 @@ def _open(
 ) -> tuple[BrowserContext, Page]:
     context = browser.new_context(viewport={"width": width, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
+    if space == "flotte":  # capacité, KPI et inspecteur sont des détails techniques
+        avec_details_techniques(page)
     if checkpoint:
         page.route("**/api/workspace/sheet*", _checkpoint_pending)
     page.goto(f"{base}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
