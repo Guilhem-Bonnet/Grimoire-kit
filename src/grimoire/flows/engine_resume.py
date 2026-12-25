@@ -15,6 +15,9 @@ node. Les cinq étapes qu'il appelle, dans cet ordre, vivent ici pour que
 Chaque étape reçoit le moteur en premier argument et ne fait que ce que le
 bloc d'origine faisait, dans le même ordre.
 
+:func:`close_if_nothing_to_remove` est à part : elle ne juge aucune sortie
+soumise, elle franchit un checkpoint dont il n'y a rien à décider.
+
 Ce module n'importe pas :mod:`grimoire.flows.engine` à son chargement (seul
 le typage le nomme) : c'est le moteur qui l'importe, jamais l'inverse. Les
 aides du moteur dont une étape a besoin (empreintes, ``_refusal``, pont Rust)
@@ -28,6 +31,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from grimoire.core.exceptions import GrimoireRuntimeError
+from grimoire.flows.blueprint_loader import build_node_contracts, load_blueprint
 from grimoire.flows.executor import InteractiveNodeExecutor
 from grimoire.flows.schemas import ResumeOutcome
 from grimoire.runtime.schemas import RunEventType, WorkflowStatus
@@ -39,7 +43,12 @@ if TYPE_CHECKING:
     from grimoire.flows.schemas import FlowRunMeta, NodeContract
     from grimoire.runtime.schemas import ExecutionContext, WorkflowInstance
 
+#: La décision inscrite au journal quand personne n'avait rien à décider : ni un ``approve``, ni un humain.
+NOTHING_TO_REMOVE = "nothing_to_remove"
+
 __all__ = [
+    "NOTHING_TO_REMOVE",
+    "close_if_nothing_to_remove",
     "resume_accept",
     "resume_all_checkpointed",
     "resume_judge",
@@ -286,3 +295,55 @@ def resume_accept(
         attestation=attestation,
         warnings=warnings,
     )
+
+
+def close_if_nothing_to_remove(
+    engine: FlowEngine, run_id: str, executor: NodeExecutor | None
+) -> tuple[bool, dict[str, Any] | None]:
+    """Franchit le checkpoint courant si son plan, recalculé maintenant, ne retire rien.
+
+    Ne prend ni sortie, ni décision, ni plan de l'appelant. Rend ``(franchi, plan)``. Plan non vide ou en
+    erreur : rien n'est franchi et le checkpoint est présenté à la session courante. Pause, blueprint
+    modifié ou node sans plan : rien n'est franchi ni présenté.
+    """
+    from grimoire.core.standard_state import current_session
+    from grimoire.flows.attestation import UNATTESTED, Attestation, _listing
+
+    meta = engine._load_meta(run_id)
+    wfi = engine._kernel.get_instance(run_id)
+    if wfi is None or engine.blueprint_drift(run_id) is not None or engine._hold_in_force(wfi):
+        return False, None
+    blueprint = load_blueprint(engine._blueprint_file(meta), engine._project_root)
+    contracts = build_node_contracts(blueprint, engine._project_root)
+    order = list(meta.order)
+    current_id = engine._current_node(wfi, order)
+    if current_id is None or current_id not in contracts or contracts[current_id].kind != "checkpoint":
+        return False, None
+    plan = engine._projected_plan(blueprint, current_id)
+    if plan is None or plan.get("error") or plan.get("items") != []:
+        engine._present(run_id, contracts[current_id], blueprint)
+        return False, plan
+
+    ctx = engine._ctx_for(wfi)
+    resumed_from_pause = wfi.status is WorkflowStatus.PAUSED
+    if resumed_from_pause:
+        wfi = engine._kernel.unpause(wfi.id, ctx)
+    if wfi.status is not WorkflowStatus.RUNNING or resumed_from_pause:
+        wfi = engine._kernel.advance_step(wfi.id, ctx, step_id=current_id)
+    journal = engine._authority(run_id)
+    session_id = current_session(None)[0]
+    challenge = journal.open_challenge(current_id, session_id) or {}
+    # Ce qui a été listé plus tôt et n'est plus là reste nommé au journal.
+    gone = {i for e in journal.entries() if e.get("node_id") == current_id for i in (e.get("plan") or {}).get("items") or []}
+    journal.record_decision(
+        current_id,
+        NOTHING_TO_REMOVE,
+        "rien à retirer" + (f" (plus présents : {_listing(gone)})" if gone else ""),
+        Attestation(UNATTESTED, NOTHING_TO_REMOVE, str(challenge.get("challenge_id", "")), session_id),
+    )
+    resume_accept(
+        engine, run_id, wfi, ctx, meta, blueprint, contracts, order, current_id, None, None, executor, (), None, ()
+    )
+    # Une question posée sur une tâche liée par un refus précédent n'a plus d'objet.
+    engine._release_linked_question(run_id, [current_id], wfi, cause=NOTHING_TO_REMOVE)
+    return True, plan
