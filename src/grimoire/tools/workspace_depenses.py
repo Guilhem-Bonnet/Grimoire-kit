@@ -230,8 +230,8 @@ def _blocked(by: str, sentence: str, *, mode: str = "", author: str = "") -> dic
 
 
 def _uncounted_tool(root: Path) -> str:
-    """:func:`~grimoire.missions.launch_gate.uncounted_tool` ; un projet dont les réglages sont fermés ne cache pas les autres."""
-    with contextlib.suppress(OSError):
+    """:func:`~grimoire.missions.launch_gate.uncounted_tool` ; un projet dont les réglages ne se lisent pas ne cache pas les autres."""
+    with contextlib.suppress(Exception):
         return launch_gate.uncounted_tool(root)
     return ""
 
