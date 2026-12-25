@@ -242,7 +242,6 @@ class TestOllamaEmbed:
     """Test the ollama_embed helper function."""
 
     def test_ollama_embed_success(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delitem(sys.modules, "grimoire.memory.backends.ollama", raising=False)
         from grimoire.memory.backends.ollama import ollama_embed
 
         response_data = json.dumps({"embedding": [0.1, 0.2, 0.3]}).encode()
@@ -259,7 +258,6 @@ class TestOllamaEmbed:
         assert result == [0.1, 0.2, 0.3]
 
     def test_ollama_embed_http_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delitem(sys.modules, "grimoire.memory.backends.ollama", raising=False)
         import urllib.error
         import urllib.request
 
@@ -275,7 +273,6 @@ class TestOllamaEmbed:
             ollama_embed("test", "bad-model", "http://localhost:11434")
 
     def test_ollama_embed_url_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delitem(sys.modules, "grimoire.memory.backends.ollama", raising=False)
         import urllib.error
         import urllib.request
 

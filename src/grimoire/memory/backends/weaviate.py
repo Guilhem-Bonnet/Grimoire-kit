@@ -17,7 +17,7 @@ from typing import Any
 from urllib import error, parse, request
 
 from grimoire.memory.backends.base import BackendStatus, MemoryBackend, MemoryEntry
-from grimoire.memory.embedding import DEFAULT_MODEL, Embedder, build_embedder
+from grimoire.memory.embedding import DEFAULT_MODEL, LazyEmbedder, build_embedder
 
 _DEFAULT_COLLECTION = "GrimoireMemory"
 _BATCH_SIZE = 100
@@ -105,7 +105,8 @@ class WeaviateBackend(MemoryBackend):
     ) -> None:
         if not weaviate_url:
             raise ValueError("weaviate_url is required for WeaviateBackend")
-        self._embedder: Embedder = build_embedder(
+        self._embedder = LazyEmbedder(
+            build_embedder,
             embedding_model,
             cache_dir=embedding_cache_dir,
             model_path=embedding_model_path,
@@ -117,6 +118,9 @@ class WeaviateBackend(MemoryBackend):
         self._timeout = timeout
         self._api_key = os.environ.get(api_key_env, "")
         self._ensure_collection()
+
+    def load_model(self) -> None:
+        self._embedder.load()
 
     def _embed(self, text: str) -> list[float]:
         return self._embedder.encode(text)
