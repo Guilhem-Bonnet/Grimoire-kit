@@ -24,15 +24,17 @@ import test_dispatch as td
 import test_launcher as tl
 import test_merger as tm
 import test_orchestrator_session as tos
+import test_review_manual_994 as manuel
 import test_reviewer as tr
 from lot2_doubles import FakeHost, make_repo
 from typer.testing import CliRunner
 
 from grimoire.cli.app import app
 from grimoire.missions import arbiter, launch_gate, mandate
-from grimoire.missions.admission import QUOTA_CONSUMED_EVENT, load_capacity
+from grimoire.missions.admission import QUOTA_CONSUMED_EVENT, Admit, build_plan, load_capacity
 from grimoire.missions.breaker import BREAKER_RELPATH, read_breaker, trip
-from grimoire.missions.launcher import launched_sessions
+from grimoire.missions.launcher import WorkerLauncher, launched_sessions
+from grimoire.missions.orchestrator_policy import load_orchestrator_policy
 from grimoire.missions.pause import DRAIN, HOLD, PAUSE_RELPATH, SCOPE_GLOBAL, SCOPE_PROJECT, write_pause
 from grimoire.missions.schemas import TaskState
 from grimoire.missions.service import TaskService
@@ -273,6 +275,55 @@ def test_le_worker_attend_puis_part(tmp_path: Path) -> None:
     lift(root)
     tr.tick(root, host)
     assert bg(host) == 1
+
+
+def test_le_lanceur_controle_lui_meme_avant_de_lancer_un_worker(tmp_path: Path) -> None:
+    """Sans l'admission : un frein posé entre la planification et le lancement retient encore."""
+    root, host = make_repo(tmp_path), FakeHost()
+    tr.write_policy(root)
+    tid = tr.ready(TaskService(root))
+    reach(root)
+    launcher = WorkerLauncher(TaskService(root), load_orchestrator_policy(root).policy, exec_=host)
+    [outcome] = launcher((Admit(tid),))
+    assert outcome.status == "skipped" and "Limite du jour" in outcome.detail and bg(host) == 0
+
+
+def test_un_relecteur_retenu_ne_cree_pas_de_dossier_de_relecture_a_la_main(tmp_path: Path) -> None:
+    root, host = tm.make_projet(tmp_path), FakeHost()
+    tm.grant(root)
+    host.repo = tm.REPO
+    manuel.manual_task(root, host)
+    reach(root)
+    for _ in range(3):
+        report = tm.tick(root, host)
+    folder = root / ".git/grimoire/review"
+    assert not (folder.is_dir() and any(folder.iterdir())) and "Limite du jour" in str(report.to_dict())
+
+
+def test_assigner_et_queue_plan_lisent_la_meme_consommation_que_la_page(tmp_path: Path) -> None:
+    root = make_repo(tmp_path)
+    capacity(root, "quota:\n  tokens_per_day: 1000\n")
+    cwd, session = lance(root)
+    journal(cwd, session, 5000)
+    service = TaskService(root)
+    plan = build_plan(service.ledger, load_capacity(root), now=datetime.now(UTC))
+    assert plan.view.tokens.tokens == page._cap_view(root, datetime.now(UTC))["used"] == 5000
+
+
+def test_un_arbitrage_retenu_n_arrete_pas_la_session_a_chaque_passage(tmp_path: Path) -> None:
+    root, service, task, policy = ta.scene(tmp_path)
+    request = ta.ask(root, service, task)
+    service.ledger.append_event(
+        arbiter.ARBITRATION_LAUNCHED_EVENT, task.id, "task", "grimoire-tick",
+        {"task_id": task.id, "request_id": request.id, "session": "abcd1234", "model": "m", "cwd": str(root)},
+    )
+    decision = ta.decide("back_to_worker", criteria=[])
+    arbiter.record_decision(service, task.id, json.dumps(decision.to_dict()), request_id=request.id, actor="arbiter")
+    reach(root)
+    host = FakeHost()
+    for _ in range(3):
+        arbiter.ArbiterStage(TaskService(root), policy, exec_=host)()
+    assert host.of("claude", "stop") == []
 
 
 def test_le_relecteur_attend_puis_part(tmp_path: Path) -> None:

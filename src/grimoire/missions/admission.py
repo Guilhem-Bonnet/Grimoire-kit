@@ -30,6 +30,7 @@ son créneau jusqu'à la récolte (``task reap``) : une horloge incohérente ne 
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 from collections.abc import Callable, Mapping
@@ -796,6 +797,11 @@ def build_plan(
     """
     pause = pause or PauseState()
     view = derive_view(ledger, capacity, now=now, host=host)
+    if not capacity.unlimited:  # la consommation de la page et du contrôle : le ledger et les journaux
+        from grimoire.missions.launch_gate import day_use  # tardif : ``launch_gate`` importe ce module
+
+        with contextlib.suppress(Exception):  # illisible : la vue du ledger reste, et le contrôle refuse au lancement
+            view = replace(view, tokens=day_use(ledger.project_root, now))
     rules = evaluate(capacity.usage_rules, ledger.list_events(), now) if capacity.usage_rules else ()
     tasks = {t.id: t for t in ledger.list_tasks()}
     since = ready_since(ledger)

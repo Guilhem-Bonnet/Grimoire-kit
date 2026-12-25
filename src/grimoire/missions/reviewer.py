@@ -637,6 +637,8 @@ class ReviewStage:
                 return ReviewOutcome(tid, "launch", "failed", why)
             until = defer(self._service, tid, why, now, REVIEWER_ACTOR)
             return ReviewOutcome(tid, "no_pr" if kind == "none" else "pr_refused", "skipped", f"{why} (revu après {until})")
+        if held := launch_refusal(root, task_id=tid, now=self._now):  # avant de créer la copie de travail
+            return ReviewOutcome(tid, "launch", "skipped", held)
         place, refused = review_tree(self._service, tid, pr, pin["origin_url"])
         if place is None:
             return ReviewOutcome(tid, "launch", "failed", refused)

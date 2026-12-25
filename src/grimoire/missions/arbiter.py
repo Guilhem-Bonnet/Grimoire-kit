@@ -978,7 +978,7 @@ class ArbiterStage:
         for request in self._requests():
             outcome = self._step(request)
             if outcome is not None:
-                if outcome.action in ("apply", "fallback"):
+                if outcome.action in ("apply", "fallback") and outcome.status != "skipped":  # retenu : au tick qui applique
                     self._stop(request)
                 outcomes.append(outcome)
         return tuple(outcomes)

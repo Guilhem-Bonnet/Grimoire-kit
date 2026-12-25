@@ -350,8 +350,8 @@ def test_une_consommation_invisible_sous_quota_fini_est_inconnue(
 ) -> None:
     _capacity(projet, "quota:\n  tokens_per_day: 1000\n")
     cible = _pret(service, mission, "consommation invisible")
-    # Un dispatch du jour sans aucun chiffre : la consommation est inconnue, jamais estimée.
-    service.ledger.append_event("task.dispatched", "x", "task", "test", {})
+    # Une session du jour sans aucun chiffre : la consommation est inconnue, jamais lue comme zéro.
+    service.ledger.append_event("quota.consumed", "x", "task", "test", {"session": "muette", "status": "unknown"})
     quota = _verif(_plan(projet, cible.id), "quota")
     assert quota["verdict"] == "inconnu" and "consommation du jour inconnue" in quota["detail"]
 
