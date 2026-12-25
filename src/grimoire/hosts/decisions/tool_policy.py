@@ -84,7 +84,7 @@ _MOTIFS = {
         "",
     ),
     "Secret access must be explicitly authorised via host capability manifest": (
-        "ce fichier contient des secrets, qu'un agent ne lit ni ne modifie",
+        "ce fichier contient des secrets, qu'un agent ne lit pas",
         "la personne l'ouvre elle-même ; travaille à partir d'un exemple sans secret.",
     ),
     "Pack activation requires pack.lock and doctor success evidence": (
@@ -367,9 +367,8 @@ def _authority_next_step(vector: ForgeryVector, command: str) -> str:
         return "Pour continuer : reste dans cette session, c'est à la personne de la rouvrir."
     if command and not vector.revokes:
         return (
-            "La garde lit le texte de la commande : nommer cette cible suffit, même pour la lire ou la citer. "
-            "Pour continuer : un fichier du projet qui en parle se lit ou se modifie avec l'outil de lecture "
-            "ou d'édition."
+            "La garde lit le texte de la commande, une simple mention suffit. "
+            "Pour continuer : un fichier du projet qui en parle se lit avec l'outil de lecture ou d'édition."
         )
     return "Pour continuer : n'écris pas ce fichier, Grimoire s'en charge."
 

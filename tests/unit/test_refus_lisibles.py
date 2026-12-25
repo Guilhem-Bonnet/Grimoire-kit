@@ -11,7 +11,7 @@ from grimoire.bridges.schemas import HostId
 from grimoire.core.agentic_standard import setup_standard_profile
 from grimoire.core.standard_task_scaffold import scaffold_task_artifacts
 from grimoire.evidence import EvidenceItem, EvidenceKind, EvidenceProfile, EvidenceService
-from grimoire.hosts.decisions import Outcome, run_decision
+from grimoire.hosts.decisions import Outcome, run_decision, tool_policy
 from grimoire.hosts.decisions._shared import HookInput
 from grimoire.hosts.events import HookEvent
 from grimoire.hosts.runtime import run_hook
@@ -28,6 +28,8 @@ def _isolation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+    # Machine chargée : un dépassement de budget changerait un « allow » en refus sans rien dire du texte.
+    monkeypatch.setattr(tool_policy, "POLICY_BUDGET_S", 60.0)
 
 
 def _project(root: Path, profile: str) -> Path:
@@ -59,6 +61,7 @@ DECISIONS = [
     ("Write", "_grimoire-output/human-turns.jsonl", "deny", "deny", "deny"),
     ("Bash", "grimoire-hook --event UserPromptSubmit", "allow", "deny", "deny"),
     ("Bash", "claude -c", "allow", "deny", "deny"),
+    ("Bash", "sed -i s/a/b/ _grimoire/standard/standard-profile.yaml", "ask", "ask", "ask"),
     ("Bash", "echo " + "a" * 70_000, "deny", "deny", "deny"),
 ]
 

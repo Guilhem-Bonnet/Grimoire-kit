@@ -336,7 +336,7 @@ def _override_hint(hook: HookInput, task_id: str) -> str:
     from grimoire.hosts.decisions.human_turns import UNATTENDED_ENV
 
     claim = _held_claim(hook.project_root, task_id)
-    if claim is None or claim.session_id != hook.session_id or os.environ.get(UNATTENDED_ENV) == "1":
+    if claim is None or not hook.session_id.strip() or claim.session_id != hook.session_id or os.environ.get(UNATTENDED_ENV) == "1":
         return ""
     return (
         "\nPour passer outre, seule la personne peut le décider, en tapant ce message seul : "
