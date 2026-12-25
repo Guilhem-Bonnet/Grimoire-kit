@@ -201,7 +201,7 @@ def _installed_servers(target: Path) -> list[Path]:
     beside = script_next_to(sys.executable, MCP_SCRIPT)
     on_path = shutil.which(MCP_SCRIPT, path=path_without_active_venv())
     # Un PATH qui passe par le projet ne dit pas que la personne a installé ce fichier. ``samefile`` : un disque peut ignorer la casse.
-    if on_path and any(parent.samefile(target) for parent in Path(on_path).resolve().parents):
+    if on_path and any(parent.exists() and parent.samefile(target) for parent in Path(on_path).resolve().parents):
         on_path = None
     return [Path(own) for own in (beside, on_path) if own]
 

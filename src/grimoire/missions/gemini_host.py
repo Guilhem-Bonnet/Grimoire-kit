@@ -181,6 +181,11 @@ def read_events(log: Path, since: int = 0) -> list[dict[str, Any]]:
     return events
 
 
+def _init_sessions(log: Path, since: int) -> set[str]:
+    """Les ``session_id`` des événements ``init`` écrits dans *log* à partir de l'octet *since*."""
+    return {str(e.get("session_id") or "") for e in read_events(log, since) if e.get("type") == "init"} - {""}
+
+
 #: Sépare l'heure de démarrage de l'exécutable dans une identité ; ``lstart`` (``ps``) contient des ``:``.
 _IDENTITY_SEP = "|"
 
@@ -423,12 +428,15 @@ class GeminiWorkerHost:
         for attempt in range(max(self.resolve_attempts, 1)):
             if attempt:
                 time.sleep(self.resolve_pause_s)
-            found = {str(e.get("session_id") or "") for e in read_events(log, since) if e.get("type") == "init"}
-            found.discard("")
+            found = _init_sessions(log, since)
+            if not found and not self._same_process(pid, identity, required=bool(identity)):
+                found = _init_sessions(log, since)  # une session brève a pu écrire son init et finir entre les deux
+                if not found:
+                    return ""
             if len(found) == 1:
                 session_id = found.pop()
                 return session_id if SESSION_ID.fullmatch(session_id) else ""
-            if len(found) > 1 or not self._same_process(pid, identity, required=bool(identity)):
+            if found:
                 return ""
         return ""
 

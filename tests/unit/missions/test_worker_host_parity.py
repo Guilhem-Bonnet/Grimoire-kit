@@ -117,8 +117,12 @@ def _calls(host: FakeHost, root: Path, home: Path, ids: dict[str, str]) -> list[
 
 def _scrub(value: Any, root: Path, home: Path, ids: dict[str, str]) -> Any:
     text = json.dumps(value, ensure_ascii=False, sort_keys=True)
-    text = text.replace(str(root), "<ROOT>").replace(str(home), "<HOME>")
+    for path, label in ((root, "<ROOT>"), (home, "<HOME>")):
+        # La forme JSON du chemin : sous Windows ses « \\ » y sont doublés. Ce qui suit la racine passe en « / ».
+        text = text.replace(json.dumps(str(path), ensure_ascii=False)[1:-1], label)
+    text = re.sub(r'<(?:ROOT|HOME)>(?:\\\\[^\\"]+)+', lambda found: found.group(0).replace("\\\\", "/"), text)
     # Ajout voulu à la consigne depuis la fixture : tout le reste de l'argv doit rester à l'identique.
+    text = re.sub(r"'(<(?:ROOT|HOME)>[^' \"\\]*)'", r"\1", text)  # un chemin Windows est cité par ``shlex.quote``
     text = text.replace(f" {WORKER_CLOSING_RULES}", "")
     for tid, alias in ids.items():
         text = text.replace(tid, alias)

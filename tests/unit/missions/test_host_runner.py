@@ -88,6 +88,9 @@ emit({"type": "message", "role": "assistant", "content": " : #42", "delta": True
 if mode == "hang":
     time.sleep(60)
 emit({"type": "result", "status": "success", "stats": {"total_tokens": 10}})
+# Le vrai CLI ne finit pas en quelques millisecondes : le lanceur doit avoir le temps de relever son identité (``ps``
+# sur un runner macOS chargé est plus lent que la vie entière d'un faux processus qui sort aussitôt).
+time.sleep(2)
 """.replace("__VERSION__", VERSION)
 
 KIT_SETTINGS = {
@@ -698,6 +701,19 @@ def test_l_existence_d_un_pid() -> None:
     assert not module._process_exists(proc.pid)  # récolté : plus personne sous ce pid
     if os.getuid() != 0:
         assert module._process_exists(1)  # un autre utilisateur : il existe, son identité dira s'il est le nôtre
+
+
+def test_un_init_ecrit_juste_avant_la_mort_du_processus_est_lu(tmp_path: Path) -> None:
+    """La session brève écrit son ``init`` et finit entre la lecture du journal et la sonde de vie (vu sous macOS)."""
+    log = tmp_path / "w.jsonl"
+    log.write_text("", encoding="utf-8")
+
+    def dies(_pid: int) -> bool:
+        log.write_text(json.dumps({"type": "init", "session_id": SID}) + "\n", encoding="utf-8")
+        return False
+
+    host = GeminiWorkerHost(alive=dies, resolve_attempts=1)
+    assert host.resolve(None, tmp_path, "12", "n", log=log) == SID
 
 
 def test_une_identite_illisible_compte_pour_mort() -> None:

@@ -614,7 +614,8 @@ class TestAppelantsCockpitEtDispatch:
         _put(_agents_dir(project), "sain.md", _agent_text("sain", extra="context: [docs/ctx.md]\n"))
         (_skills_dir(project)).mkdir(parents=True)
         (_skills_dir(project) / "lien.md").symlink_to(temoin)
-        os.mkfifo(_agents_dir(project) / "tuyau.md")
+        if hasattr(os, "mkfifo"):  # pas de tube nommé sous Windows : le reste du cas y vaut quand même
+            os.mkfifo(_agents_dir(project) / "tuyau.md")
         assert agent_declared_context(project, "sain") == ("docs/ctx.md",)
         assert agent_declared_context(project, "inconnu") == ()
 
@@ -884,7 +885,8 @@ class TestAgentsInstalles:
         (directory / "lien.md").symlink_to(temoin)
         (directory / "casse.md").write_bytes(b"\xff\xfe")
         (directory / "gros.md").write_text("x" * (SOURCE_MAX_BYTES + 1), encoding="utf-8")
-        os.mkfifo(directory / "tuyau.md")
+        if hasattr(os, "mkfifo"):  # pas de tube nommé sous Windows : le reste du cas y vaut quand même
+            os.mkfifo(directory / "tuyau.md")
         (directory / "dossier.md").mkdir()
         found = layout.installed_agents(project)
         assert list(found) == ["sain"] and TEMOIN not in repr(found) and "temoin" not in repr(found)
