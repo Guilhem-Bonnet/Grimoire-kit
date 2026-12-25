@@ -386,6 +386,16 @@ export function spaceHead(title, sub, ...actions) {
   return head;
 }
 
+/** À quoi sert la clé de contrôle, et la commande qui l'affiche, repliée : elle ne sert qu'à qui la cherche. */
+export function keyHelp() {
+  return mk('div', { class: 'cf-note' },
+    mk('p', { text: 'La clé de contrôle prouve que la demande vient d’une personne, pas d’un agent ; '
+      + 'elle est demandée avant les gestes qui engagent, comme autoriser un modèle, dépenser, arrêter ou relancer.' }),
+    mk('details', null,
+      mk('summary', { text: 'Où la trouver ?' }),
+      mk('code', { text: 'cat ~/.grimoire/control/cockpit-key' })));
+}
+
 // ── Menu « … » (P11, partagé depuis P56, natif depuis P55) ──────────────────
 // Une seule implémentation : le menu de l'inspecteur de tâche (Annuler) et le
 // menu de chaque ligne de liste. Un bouton « … » (`aria-expanded`) qui commande

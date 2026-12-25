@@ -1,3 +1,0 @@
-- fix(mcp): après `pip install grimoire-kit`, le serveur MCP déclaré par `grimoire init` démarre sans extra ; sur Mac Intel, ajoute `grimoire-kit[mcp]`
-- fix(doctor): `doctor` et `up` disent si le serveur `grimoire` démarre, comment le réparer, ou qu'ils ne l'ont pas vérifié ; les fichiers créés par `init` ne sont plus « non reconnus »
-- fix(cli): les conseils d'installation gardent leurs crochets à l'écran (`grimoire-kit[voice]`)

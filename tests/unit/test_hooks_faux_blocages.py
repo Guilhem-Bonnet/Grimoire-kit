@@ -336,4 +336,4 @@ def test_un_refus_derriere_un_cd_vient_de_la_commande_qui_suit(governed: Path) -
         governed, HookEvent.PRE_TOOL_USE, tool_name="Bash", tool_input={"command": f"cd {governed} && rm -rf build"}
     )
     assert decision.outcome is Outcome.DENY
-    assert "recursive/forced delete" in decision.reason
+    assert "suppression forcée ou récursive" in decision.reason
