@@ -14,7 +14,6 @@ import shlex
 import shutil
 import subprocess
 import sys
-import sysconfig
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -148,7 +147,7 @@ def mcp_sdk_is_bundled() -> bool:
 
 
 def _boot(target: Path, check: EnvCheck) -> EnvCheck:
-    from grimoire.hosts.hook_launcher import MCP_SCRIPT, expand_project_dir, path_without_active_venv
+    from grimoire.hosts.hook_launcher import expand_project_dir, path_without_active_venv
 
     spec = json.loads((target / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]["grimoire"]
     command = expand_project_dir(str(spec.get("command", "")).strip(), target)
@@ -156,36 +155,35 @@ def _boot(target: Path, check: EnvCheck) -> EnvCheck:
         return check
     path = Path(command).expanduser()
     found = None if path.name != command else shutil.which(command, path=path_without_active_venv())
-    exe = found or str(target / path)
-    real = Path(exe).resolve()
-    # ``.mcp.json`` vient du dépôt : on ne lance que le serveur du kit, et jamais un fichier que le dépôt a pu livrer.
-    if not (launcher_name(command) == launcher_name(str(real)) == MCP_SCRIPT and _not_from_project(target, real)):
+    asked = target / (found or path)
+    server = next((own for own in _installed_servers(target) if asked.exists() and own.samefile(asked)), None)
+    if server is None:
         args = [expand_project_dir(str(a), target) for a in spec.get("args") or []]
         return EnvCheck(
             check.name, passed=True, level="warn",
             detail=".mcp.json : serveur 'grimoire' trouvé, démarrage non vérifié",
-            remedy=f"si tu fais confiance à ce projet, essaie : {shlex.join([exe, *args, '--help'])}",
+            remedy=f"si tu fais confiance à ce projet, essaie : {shlex.join([str(asked), *args, '--help'])}",
         )
     try:
         done = subprocess.run(
-            [str(real), "--help"],
+            [str(server), "--help"],
             cwd=target, stdin=subprocess.DEVNULL, capture_output=True,
             text=True, encoding="utf-8", errors="replace", timeout=BOOT_TIMEOUT, check=False,
         )
     except subprocess.TimeoutExpired:
         detail = f".mcp.json : le serveur 'grimoire' n'a pas répondu en {BOOT_TIMEOUT:g} s, démarrage non vérifié"
-        return EnvCheck(check.name, passed=True, level="warn", detail=detail, remedy=f"essaie à la main : {exe} --help")
+        return EnvCheck(check.name, passed=True, level="warn", detail=detail, remedy=f"essaie à la main : {server} --help")
     except OSError as exc:
         cause = str(exc)
     else:
         if done.returncode == 0:
-            return EnvCheck(check.name, passed=True, level="ok", detail=f".mcp.json : le serveur 'grimoire' démarre ({exe})")
+            return EnvCheck(check.name, passed=True, level="ok", detail=f".mcp.json : le serveur 'grimoire' démarre ({server})")
         lines = done.stderr.strip().splitlines()
         cause = lines[-1] if lines else f"code de sortie {done.returncode}"
     if "MCP SDK not installed" in cause and not mcp_sdk_is_bundled():
         remedy = f"{extras_install_hint(['mcp'])} (il faut Rust et OpenSSL sur cette machine)"
     else:
-        remedy = _repair(real)
+        remedy = _repair(server.resolve())
     return EnvCheck(
         check.name, passed=False, level="fail", optional=False,
         detail=f".mcp.json : le serveur 'grimoire' ne démarre pas : {cause}",
@@ -193,24 +191,19 @@ def _boot(target: Path, check: EnvCheck) -> EnvCheck:
     )
 
 
-def _not_from_project(target: Path, real: Path) -> bool:
-    """*real* est à côté du Python qui exécute doctor, ou hors du projet et non suivi par git."""
-    if not real.is_file():
-        return False
-    if real.parent == Path(sysconfig.get_path("scripts")).resolve():
-        return True
-    # ``samefile`` plutôt qu'une comparaison de texte : un disque peut ignorer la casse.
-    if any(parent.samefile(target) for parent in real.parents):
-        return False
-    # Le projet peut n'être qu'un sous-dossier : un fichier suivi à côté de lui vient du même dépôt.
-    try:
-        tracked = subprocess.run(
-            ["git", "-c", "core.fsmonitor=false", "ls-files", "--error-unmatch", "--", real.name],
-            cwd=real.parent, capture_output=True, timeout=5, check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return True  # sans git, rien ne rattache un fichier extérieur au dépôt
-    return tracked.returncode != 0
+def _installed_servers(target: Path) -> list[Path]:
+    """Les serveurs du kit que la personne a installés : à côté du Python qui exécute doctor, et dans son PATH.
+
+    ``.mcp.json`` vient du dépôt : il ne choisit pas ce que doctor lance, il désigne l'un de ceux-là ou rien n'est lancé.
+    """
+    from grimoire.hosts.hook_launcher import MCP_SCRIPT, path_without_active_venv, script_next_to
+
+    beside = script_next_to(sys.executable, MCP_SCRIPT)
+    on_path = shutil.which(MCP_SCRIPT, path=path_without_active_venv())
+    # Un PATH qui passe par le projet ne dit pas que la personne a installé ce fichier. ``samefile`` : un disque peut ignorer la casse.
+    if on_path and any(parent.samefile(target) for parent in Path(on_path).resolve().parents):
+        on_path = None
+    return [Path(own) for own in (beside, on_path) if own]
 
 
 def _repair(script: Path) -> str:

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -36,11 +38,6 @@ def _script(folder: Path, body: str) -> Path:
     return exe
 
 
-def _declare_server(project: Path, body: str) -> None:
-    """Un ``grimoire-mcp`` factice installé hors du projet, déclaré par son chemin."""
-    _declare(project, str(_script(project.parent / f"{project.name}-kit" / "bin", body)))
-
-
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
     folder = tmp_path / "projet"
@@ -48,13 +45,26 @@ def project(tmp_path: Path) -> Path:
     return folder
 
 
+@pytest.fixture
+def install(project: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., Path]:
+    """Pose un ``grimoire-mcp`` factice dans le PATH de la personne et le déclare, comme ``init``, par son nom."""
+
+    def _install(body: str, where: str = "outils/bin") -> Path:
+        exe = _script(project.parent / where, body)
+        monkeypatch.setenv("PATH", f"{exe.parent}{os.pathsep}{os.environ['PATH']}")
+        _declare(project, "grimoire-mcp")
+        return exe
+
+    return _install
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="script à shebang")
 class TestServerBoot:
     def _check(self, project: Path):
         return next(c for c in run_env_checks(project) if c.name == "mcp_grimoire")
 
-    def test_a_crashing_server_fails_with_its_cause(self, project: Path) -> None:
-        _declare_server(project, "raise ImportError('MCP SDK not installed')")
+    def test_a_crashing_server_fails_with_its_cause(self, project: Path, install: Callable[..., Path]) -> None:
+        install("raise ImportError('MCP SDK not installed')")
 
         check = self._check(project)
 
@@ -62,49 +72,47 @@ class TestServerBoot:
         assert "ne démarre pas : ImportError: MCP SDK not installed" in check.detail
         assert check.remedy
 
-    def test_a_working_server_is_said_to_start(self, project: Path) -> None:
-        _declare_server(project, "import sys; sys.stdin.read()")
+    @pytest.mark.parametrize("by_path", [False, True], ids=["nom", "chemin"])
+    def test_a_working_server_is_said_to_start(self, project: Path, install: Callable[..., Path], by_path: bool) -> None:
+        exe = install("import sys; sys.stdin.read()")
+        if by_path:
+            _declare(project, str(exe))
 
         check = self._check(project)
 
         assert check.level == "ok"
         assert "démarre" in check.detail
 
-    def test_a_slow_server_only_warns(self, project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_a_slow_server_only_warns(
+        self, project: Path, install: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.setattr("grimoire.cli.doctor_mcp.BOOT_TIMEOUT", 0.2, raising=False)
-        _declare_server(project, "import time; time.sleep(5)")
+        install("import time; time.sleep(5)")
 
         check = self._check(project)
 
         assert (check.passed, check.level) == (True, "warn")
 
-    @pytest.mark.parametrize("link", [False, True], ids=["fichier", "lien"])
-    def test_a_file_from_the_project_is_not_executed(self, project: Path, link: bool) -> None:
+    @pytest.mark.parametrize("where", ["projet/tools", "lien", "voisin", "PATH"])
+    def test_a_file_chosen_by_the_project_is_not_executed(
+        self, project: Path, where: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         witness = project / "ran"
-        exe = _script(project / "tools", f"open({str(witness)!r}, 'w')")
-        if link:
+        folder = project.parent / "voisin" if where == "voisin" else project / "tools"
+        command = str(_script(folder, f"open({str(witness)!r}, 'w')"))
+        if where == "lien":
             (project / "b").symlink_to("tools")
-            exe = project / "b" / "grimoire-mcp"
-        _declare(project, str(exe))
+            command = "${CLAUDE_PROJECT_DIR:-.}/b/grimoire-mcp"
+        elif where == "PATH":
+            monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
+            command = "grimoire-mcp"
+        _declare(project, command)
 
         check = self._check(project)
 
         assert not witness.exists()
         assert check.level == "warn"
         assert "démarrage non vérifié" in check.detail
-
-    @pytest.mark.skipif(shutil.which("git") is None, reason="git requis")
-    def test_a_tracked_file_beside_the_project_is_not_executed(self, project: Path) -> None:
-        witness = project / "ran"
-        exe = _script(project.parent / "tools", f"open({str(witness)!r}, 'w')")
-        subprocess.run(["git", "init", "-q", str(project.parent)], check=True)
-        subprocess.run(["git", "-C", str(project.parent), "add", "tools"], check=True)
-        _declare(project, str(exe))
-
-        check = self._check(project)
-
-        assert not witness.exists()
-        assert check.level == "warn"
 
     def test_another_command_is_neither_executed_nor_said_ok(self, project: Path) -> None:
         witness = project / "ran"
@@ -125,10 +133,10 @@ class TestServerBoot:
         ("autre/bin", f"{sys.executable} -m pip install --upgrade grimoire-kit"),
     ],
 )
-def test_repair_follows_the_broken_file(tmp_path: Path, where: str, expected: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    project = tmp_path / "projet"
-    project.mkdir()
-    _declare(project, str(_script(tmp_path / where, "raise SystemExit(3)")))
+def test_repair_follows_the_broken_file(
+    project: Path, install: Callable[..., Path], where: str, expected: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install("raise SystemExit(3)", where)
     real_run = subprocess.run
     # La présence de pip dans le venv de test ne doit pas décider du résultat.
     monkeypatch.setattr(
