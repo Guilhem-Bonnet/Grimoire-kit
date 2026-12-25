@@ -22,18 +22,8 @@ def _contract(runs: tuple[object, ...] = (), evidence: tuple[object, ...] = ()) 
     return SimpleNamespace(acceptance_runs=runs, acceptance_evidence=evidence)
 
 
-class TestQuote:
-    def test_posix_utilise_shlex(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(sys, "platform", "linux")
-        assert de._quote("a b'c") == "'a b'\"'\"'c'"
-
-    def test_windows_utilise_la_convention_cmd(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(sys, "platform", "win32")
-        assert de._quote("a b") == '"a b"'
-        assert de._quote("simple") == "simple"
-        assert "'" not in de._quote("C:\\dir with space\\x")
-
-    def test_verify_command_windows_sans_apostrophe(self, monkeypatch: pytest.MonkeyPatch) -> None:
+class TestVerifyCommand:
+    def test_windows_sans_apostrophe(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(sys, "platform", "win32")
         cmd = de._verify_command("C:\\Program Files\\py.exe", Path("C:/bp dir/bp.yaml"), "n1", Path("C:/r dir/r.json"))
         assert "'" not in cmd

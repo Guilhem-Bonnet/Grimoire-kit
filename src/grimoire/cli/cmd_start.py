@@ -11,7 +11,6 @@ import http.client
 import io
 import json
 import os
-import shlex
 import subprocess
 import sys
 import time
@@ -24,6 +23,7 @@ import typer
 
 from grimoire.cli import cmd_cockpit
 from grimoire.cli.cmd_init import run_init
+from grimoire.core.command_line import join_command
 from grimoire.core.fsio import locked
 from grimoire.core.layout import INSTALLING
 from grimoire.tools import memory_setup
@@ -86,7 +86,7 @@ def _agreed(root: Path, folder: Path, yes: bool) -> bool:
     if yes:
         return True
     if not _has_terminal():
-        where = "" if folder == Path.cwd() else f" {shlex.quote(str(folder))}"
+        where = "" if folder == Path.cwd() else f" {join_command(str(folder))}"
         typer.echo(f"Pour confirmer, tape : grimoire start{where} -y")
         raise typer.Exit(1)
     try:
@@ -218,7 +218,7 @@ def start(
         raise typer.Exit(1)
     root, installed = _project_root(folder)
     if installed and root != folder:
-        where = "." if folder == Path.cwd() else shlex.quote(str(folder))
+        where = "." if folder == Path.cwd() else join_command(str(folder))
         typer.echo(f"Ce dossier fait partie du projet {root}. Pour en faire un projet à part : grimoire init {where}")
     if not installed and not _agreed(root, folder, yes or bool((ctx.obj or {}).get("yes"))):
         typer.echo("Rien n'a été installé.")

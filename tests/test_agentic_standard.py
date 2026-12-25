@@ -28,6 +28,7 @@ from grimoire.core.agentic_standard import (
     simulate_standard_hooks,
     verify_standard_profile,
 )
+from grimoire.core.command_line import join_command
 
 
 def _posix_path(value: str) -> str:
@@ -1606,10 +1607,11 @@ def test_every_missing_gate_artifact_names_its_path_and_a_copyable_remedy(tmp_pa
         assert check.path is not None and check.path.as_posix() in check.message, check.message
         assert "remède : grimoire " in check.message, check.message
         assert str(tmp_path) in check.message, "le remède cite la racine en absolu, copiable de n'importe où"
-    scaffold = f"grimoire standard task scaffold {tmp_path} --task-id bootstrap"
+    root = join_command(str(tmp_path))
+    scaffold = f"grimoire standard task scaffold {root} --task-id bootstrap"
     assert missing["gate.context_bundle_missing"].message.endswith(scaffold)
-    assert missing["gate.memory_policy_missing"].message.endswith(f"grimoire standard init {tmp_path} --profile governed")
-    assert missing["gate.compliance_score_missing"].message.endswith(f"grimoire standard score {tmp_path} --task-id bootstrap")
+    assert missing["gate.memory_policy_missing"].message.endswith(f"grimoire standard init {root} --profile governed")
+    assert missing["gate.compliance_score_missing"].message.endswith(f"grimoire standard score {root} --task-id bootstrap")
 
 
 def test_cli_gate_check_text_output_carries_path_and_remedy(tmp_path: Path) -> None:

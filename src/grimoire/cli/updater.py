@@ -19,6 +19,8 @@ from typing import Any
 
 import typer
 
+from grimoire.core.command_line import join_command
+
 
 def resolve_latest_version(pypi_data: dict[str, Any]) -> str | None:
     """Highest *stable* release advertised on PyPI — never a pre-release.
@@ -249,10 +251,10 @@ def registry_install_cmd(manager: tuple[str, str | None], extras: list[str], car
     name = f"grimoire-kit[{','.join(extras)}]" if extras else "grimoire-kit"
     kind, _ = manager
     if kind == "uv":
-        return " ".join(["uv", "tool", "install", "--force", *(shlex.quote(c) for c in carry), shlex.quote(name)])
+        return join_command("uv", "tool", "install", "--force", *carry, name)
     if kind == "pipx":
-        return f"pipx install --force {shlex.quote(name)}"
-    return f"pip install --upgrade {shlex.quote(name)}"
+        return join_command("pipx", "install", "--force", name)
+    return join_command("pip", "install", "--upgrade", name)
 
 
 
