@@ -797,7 +797,7 @@ def build_plan(
     """
     pause = pause or PauseState()
     view = derive_view(ledger, capacity, now=now, host=host)
-    if not capacity.unlimited:  # la consommation de la page et du contrôle : le ledger et les journaux
+    if not capacity.unlimited and ledger.project_root:  # la consommation de la page et du contrôle
         from grimoire.missions.launch_gate import day_use  # tardif : ``launch_gate`` importe ce module
 
         with contextlib.suppress(Exception):  # illisible : la vue du ledger reste, et le contrôle refuse au lancement

@@ -96,7 +96,7 @@ if TYPE_CHECKING:
 
     from grimoire.core.agentic_standard import StandardRuntimeArtifact
     from grimoire.memory.manager import MemoryManager
-    from grimoire.missions.lease import LeaseView
+    from grimoire.missions.ledger_views import LeaseView
 
 __all__ = [
     "DEFAULT_LEDGER_RELPATH",
