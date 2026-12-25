@@ -217,16 +217,16 @@ function renderNewProject(ctx, onCreated) {
 // colonne, et un service « résolu » n'attend plus rien : ni l'un ni l'autre
 // ne fait un badge.
 const ATTENTION_WORDS = {
-  checkpoint: ['checkpoint à valider', 'checkpoints à valider', 'warn'],
+  checkpoint: ['étape à valider', 'étapes à valider', 'warn'],
   question: ['question', 'questions', 'warn'],
   proposal: ['proposition', 'propositions', 'warn'],
-  review_blocked: ['revue bloquée', 'revues bloquées', 'warn'],
+  review_blocked: ['tâche à compléter', 'tâches à compléter', 'warn'],
   task_blocked: ['tâche bloquée', 'tâches bloquées', 'bad'],
   directive_unacked: ['consigne en attente de lecture', 'consignes en attente de lecture', 'warn'],
-  claim_orphaned: ['claim sans session', 'claims sans session', 'warn'],
+  claim_orphaned: ['travail interrompu', 'travaux interrompus', 'warn'],
   service: ['service en échec', 'services en échec', 'bad'],
   unreadable: ['projet illisible', 'projets illisibles', 'bad'],
-  probe_failed: ['sonde en échec', 'sondes en échec', 'bad'],
+  probe_failed: ['vérification en échec', 'vérifications en échec', 'bad'],
 };
 const ATTENTION_BADGES_MAX = 3;
 
