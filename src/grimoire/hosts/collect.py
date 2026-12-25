@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
 
 from grimoire.core import layout
 from grimoire.core.exceptions import GrimoireAgentError
@@ -436,6 +437,20 @@ def delegation_mode(project_root: Path) -> str:
         return GrimoireConfig.from_yaml(path).agents.delegation
     except GrimoireConfigError:
         return "demander"
+
+
+def _delegation_note(project_root: Path) -> tuple[str, ...]:
+    """Une valeur non reconnue retombe sur ``demander`` : ``host sync`` doit le dire."""
+    try:
+        data = YAML(typ="safe").load((project_root / "project-context.yaml").read_text(encoding="utf-8"))
+        value = data["agents"]["delegation"]
+    except (OSError, ValueError, YAMLError, KeyError, TypeError):
+        return ()  # absent ou illisible : `validate` s'en charge
+    from grimoire.core.config import DELEGATION_MODES
+
+    if value is None or value in DELEGATION_MODES:
+        return ()
+    return (f"agents.delegation « {value} » non reconnu ({', '.join(DELEGATION_MODES)}) : « demander » appliqué.",)
 
 
 def _inline_persona_enabled(project_root: Path) -> bool:
@@ -1267,7 +1282,7 @@ def build_surface(
             f"{pairs}. Dette connue du kit (Grimoire-kit#375), sans effet sur ce projet.",
         )
     return ProjectSurface(
-        notes=notes,
+        notes=(*notes, *_delegation_note(root)),
         project_name=project_name or root.name,
         agents=agents,
         skills=skills,

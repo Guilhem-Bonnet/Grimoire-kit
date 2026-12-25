@@ -144,7 +144,7 @@ def test_coherence_avec_task_dispatch_meme_tache() -> None:
 
 
 def test_les_consignes_disent_un_seul_agent_et_refusent_le_contournement() -> None:
-    from grimoire.core.grounding import HONESTY_RULE
+    from grimoire.core.grounding import HONESTY_RULE, UNATTENDED_RULE
     from grimoire.missions.dispatch import build_prompt
     from grimoire.missions.launcher import WorkerLauncher
 
@@ -152,6 +152,9 @@ def test_les_consignes_disent_un_seul_agent_et_refusent_le_contournement() -> No
     assert dispatch_advice(task)["agents_advice"].startswith("un seul agent")
     assert HONESTY_RULE in build_prompt(task)
     assert HONESTY_RULE in WorkerLauncher._prompt(task.id)
+    # Personne ne répond à un agent lancé par le kit : sa consigne doit le lui dire.
+    assert UNATTENDED_RULE in build_prompt(task)
+    assert UNATTENDED_RULE in WorkerLauncher._prompt(task.id)
 
 
 def test_un_reglage_de_delegation_inconnu_est_refuse_et_revient_a_demander() -> None:

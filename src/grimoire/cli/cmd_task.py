@@ -311,6 +311,7 @@ def task_show(
         payload["verifiability"] = verifiabilite
         payload["recommended_model"] = advice["recommended_model"]
         payload["model_tier"] = advice["model_tier"]
+        payload["agents_advice"] = advice["agents_advice"]
         payload["last_dispatch"] = last_dispatch
         payload["last_launch"] = last_launch.payload if last_launch is not None else None
         payload["usage"] = usage

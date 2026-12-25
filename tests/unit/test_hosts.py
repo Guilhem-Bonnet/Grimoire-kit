@@ -3500,3 +3500,21 @@ def test_copilot_asks_before_launching_parallel_agents_by_default(governed: Path
     entry = (governed / ".github/agents/concierge.agent.md").read_text(encoding="utf-8")
     assert "attends le oui" in entry
     assert "Sans qu'on te le demande" not in entry
+
+
+def test_never_means_no_generated_file_orders_a_parallel_dispatch(governed: Path) -> None:
+    """Le tableau de la compétence de dispatch ne doit pas contredire le réglage."""
+    _set_delegation(governed, "jamais")
+    surface = build_surface(governed)
+    for host_id in supported_hosts():
+        emitter = emitter_for(host_id)
+        assert emitter is not None
+        apply_plan(emitter.plan(surface, governed), governed)
+    ordering = [p for p in governed.rglob("*.md") if "dispatcher en parallèle" in p.read_text(encoding="utf-8")]
+    assert ordering == []
+
+
+def test_an_unknown_delegation_value_is_said(project: Path) -> None:
+    """La valeur retombe sur ``demander`` : ``host sync`` affiche les notes, l'une d'elles le dit."""
+    _set_delegation(project, "toujours")
+    assert any("agents.delegation « toujours »" in note for note in build_surface(project).notes)

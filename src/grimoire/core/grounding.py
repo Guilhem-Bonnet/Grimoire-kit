@@ -39,6 +39,11 @@ HONESTY_RULE = (
     "de la contourner. Ton rapport final répond à « Qu'as-tu contourné ou laissé de côté ? »."
 )
 
+#: Agents lancés sans humain : le texte de démarrage peut leur dire d'attendre un « oui » qui ne viendra pas.
+UNATTENDED_RULE = (
+    "Personne ne te répond dans cette conversation : ne propose pas de sous-agents et n'attends aucun oui."
+)
+
 #: Version anglaise courte pour les instructions du serveur MCP.
 GROUNDING_RULE_EN = (
     "Any number, verdict or statement about a project comes from a tool "
@@ -46,4 +51,4 @@ GROUNDING_RULE_EN = (
     "is reported as unverified, never estimated."
 )
 
-__all__ = ["GROUNDING_RULE", "GROUNDING_RULE_EN", "HONESTY_RULE", "UNCERTAINTIES_BLOCK_RULE"]
+__all__ = ["GROUNDING_RULE", "GROUNDING_RULE_EN", "HONESTY_RULE", "UNATTENDED_RULE", "UNCERTAINTIES_BLOCK_RULE"]

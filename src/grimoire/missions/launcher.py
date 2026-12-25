@@ -64,7 +64,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from grimoire.core.exceptions import GrimoireError
-from grimoire.core.grounding import HONESTY_RULE
+from grimoire.core.grounding import HONESTY_RULE, UNATTENDED_RULE
 from grimoire.hosts.model_table import CLAUDE_CODE, TIERS, kit_model, load_model_table, resolve_model
 from grimoire.missions.breaker import read_breaker, record_failure
 from grimoire.missions.liveness import probe_status
@@ -162,6 +162,8 @@ PROVIDER_RESUME_MESSAGE = (
     "poursuis jusqu'à la PR prête à relire et la tâche passée en revue."
 )
 WORKER_ACTOR = "worker"
+#: Fin de la consigne d'un worker : le relecteur lit la PR, pas le dernier message de la session.
+WORKER_CLOSING_RULES = f"{HONESTY_RULE} Écris aussi cette réponse dans le corps de la PR. {UNATTENDED_RULE}"
 _HOST = "claude-code-cli"
 _EXEC_TIMEOUT_S = 60.0
 _BG_ID = BG_ID
@@ -1337,5 +1339,5 @@ class WorkerLauncher:
             "le cockpit montre de toi ; rien ne te bloque si tu l'oublies. Ne sors pas de ce worktree. "
             "Si tu es bloqué (critère inatteignable, hors périmètre, travail déjà livré), dis-le par "
             "`grimoire task ask` plutôt que de deviner. "
-            f"{HONESTY_RULE}"
+            f"{WORKER_CLOSING_RULES}"
         )

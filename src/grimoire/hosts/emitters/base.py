@@ -858,9 +858,9 @@ def parallel_brainstorm_section(per_angle_clause: str, delegation: str) -> str:
         return f"{title}Ne lance pas de sous-agents en parallèle, sauf si l'utilisateur le demande.\n"
     if delegation != "auto":
         return f"""{title}Question ouverte, choix coûteux à défaire ou recherche à plusieurs axes indépendants : propose
-en une ligne de lancer des sous-agents, avec leur nombre (4 au plus), et attends le oui. Sinon, agis seul.
-Après le oui : un brief autonome par angle, {per_angle_clause}, bloc grimoire-uncertainties exigé ;
-fais la synthèse toi-même.
+en une ligne de lancer des sous-agents, avec leur nombre (4 au plus), et attends le oui. Sinon, ne lance rien en parallèle.
+Après le oui : tous dans un seul message, un brief autonome par angle, {per_angle_clause}, bloc
+grimoire-uncertainties exigé ; dans ta synthèse, montre les désaccords.
 """
     return f"""{title}Sans qu'on te le demande, lance 2 à 4 sous-agents indépendants dans UN SEUL message quand la demande :
 - est ouverte (« qu'est-ce que tu proposes », « comment aborder », « quelles options ») ;
