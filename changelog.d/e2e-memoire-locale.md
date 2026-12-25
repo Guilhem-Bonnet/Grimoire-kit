@@ -1,1 +1,0 @@
-- fix(tests): les tests qui installent un vrai projet choisissent leur mémoire ; ils ne démarrent plus Weaviate, Neo4j et Redis dans Docker et n'écrivent plus dans le Weaviate de la machine qui les lance

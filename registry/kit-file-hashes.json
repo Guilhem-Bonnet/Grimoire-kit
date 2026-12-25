@@ -1,6 +1,6 @@
 {
  "schema": "grimoire-kit-file-hashes/v1",
- "generated_for": "3.138.0",
+ "generated_for": "3.139.0",
  "digests": {
   "002d1e68ce00769ee09d1e94f4af260b952837f7d1557080c2fd505216c23ac0": {
    "version": "3.11.2",
@@ -61,6 +61,10 @@
   "04a461b9e622c2adbe600c42a93d67791e95ca330e6201605308a0a7e106f66b": {
    "version": "3.65.0",
    "path": "framework/tools/schema-validator.py"
+  },
+  "0500b474dc68df094b37e531edb86c228df5629acdb7747af41137b1079b0d36": {
+   "version": "3.139.0",
+   "path": "framework/grimoire-trace.md"
   },
   "0504d12328d73ec9f9da9f169500da5de740827f2577d8e86a509eb9dd9adf49": {
    "version": "3.35.0",
@@ -250,6 +254,10 @@
    "version": "3.4.3",
    "path": "framework/agentic-standard/profile-map.yaml"
   },
+  "1004e0fa9b7b0d02f8ad4103c3dccad905668656f13923f1aa3979f88f83919f": {
+   "version": "3.139.0",
+   "path": "framework/agent-base-compact.md"
+  },
   "1009b2942d5c2b4b2fc26478241fcf1f5eb0ec2e6138a7d637144905dbac23da": {
    "version": "3.35.4",
    "path": "framework/workflows/boomerang-orchestration.md"
@@ -373,6 +381,10 @@
   "194b82f4efbdb624c8b8ae2bb0a6abaa2013e0c61c81cb0894928f910a2f1599": {
    "version": "3.16.0",
    "path": "framework/tools/distill.py"
+  },
+  "19551445ee1c37ab1a26ffe69bbc1a7114ced2555459f2bb1dd57e6b5132c98b": {
+   "version": "3.139.0",
+   "path": "framework/agent-mesh-network.md"
   },
   "19811761ea3c07b723ce4c92e30f21e95d2640ff4f945d3925a15e56ab556e23": {
    "version": "3.41.0",
@@ -525,6 +537,10 @@
   "20be5e545d49652f3c78c6cf86442fc72c8b23427bdb52fb9875438184844789": {
    "version": "3.64.0",
    "path": "framework/question-escalation-chain.md"
+  },
+  "215c66f540f7ceed94d2bf9299ccc3a75062613dff515d7088807ed534100700": {
+   "version": "3.139.0",
+   "path": "framework/event-log-shared-state.md"
   },
   "21eda3591fc0811057a22108cc79cb1d7e7ab4c620dfecac4f9630a9922c48ad": {
    "version": "3.48.0",
@@ -1098,6 +1114,10 @@
    "version": "3.65.0",
    "path": "framework/hybrid-parallelism-engine.md"
   },
+  "46e2d1b41846fde8fb25039e145ac560218839ce234651b9e2879bff69b0bbb3": {
+   "version": "3.139.0",
+   "path": "framework/workflows/boomerang-orchestration.md"
+  },
   "46f51e11c8791a299c934f881562249cf1a060cac2c7c8a4c29f7f4b09922ecd": {
    "version": "3.4.2",
    "path": "framework/hooks/prepare-commit-msg.sh"
@@ -1185,6 +1205,10 @@
   "4b6b6ad9d2c069cbd272fcf6f76edf1fcf516983291c1a0b2575e8f8ec653a99": {
    "version": "3.4.2",
    "path": "framework/tools/synapse-dashboard.py"
+  },
+  "4be1110a1da071f7ba0b4ee0391f13f3554c431921eb74805b046906c52e71be": {
+   "version": "3.139.0",
+   "path": "framework/hybrid-parallelism-engine.md"
   },
   "4bfa6275eb3ed5ca6417f9913da154e43efa9ee2507d21380509ba5b7bd9004e": {
    "version": "3.32.0",
@@ -2870,6 +2894,10 @@
    "version": "3.4.2",
    "path": "framework/tools/grimoire-setup.py"
   },
+  "aba79ae73d6611a2645bc655a8679f1756a9a714e90088d395f8711ff4ea6915": {
+   "version": "3.139.0",
+   "path": "framework/agent-relationship-graph.md"
+  },
   "abb5f28935ae8e067ea90b4da140525719310fffa9d301779a06e08afe2ac42b": {
    "version": "3.4.2",
    "path": "framework/tools/observatory.py"
@@ -3354,6 +3382,10 @@
    "version": "3.16.0",
    "path": "framework/tools/hpe-runner.py"
   },
+  "c3a3c34504cc00a7d12594dcabd307cc9a6e2be9aaa905004b6c323419fb4e92": {
+   "version": "3.139.0",
+   "path": "framework/tools/grimoire-mcp-tools.py"
+  },
   "c3aaa634d527280faedfcb79e39a2512c55a994b24065492107448385754cf77": {
    "version": "3.4.2",
    "path": "framework/tools/grimoire-mcp-tools.py"
@@ -3621,6 +3653,10 @@
   "cf2a85a1f69dffd80d6acb2cea1609b8a18b73d4d92469a6e4d4455a5c6360f3": {
    "version": "3.4.2",
    "path": "framework/copilot/prompts/grimoire-dream.prompt.md"
+  },
+  "cf921e5d0f15546c443d409656b7a9b888aa2a7438da89487ac922045472221a": {
+   "version": "3.139.0",
+   "path": "framework/workflows/subagent-orchestration.md"
   },
   "d016593282d02422fa7766342ef4a8784500ee762ad8d0cb7d699d7cc836c04d": {
    "version": "3.35.0",
@@ -4226,6 +4262,10 @@
    "version": "3.16.0",
    "path": "framework/tools/grimoire-mcp-tools.py"
   },
+  "f17ccb2999943619badd4b2b98f033f754691f2c34ad85133a049218029d1682": {
+   "version": "3.139.0",
+   "path": "framework/selective-huddle-protocol.md"
+  },
   "f1f60f9de21627c258aa371ba72bb140e1c2ca5afef0a9a4d235a8ec1edbc082": {
    "version": "3.4.2",
    "path": "framework/tools/mirror-agent.py"
@@ -4325,6 +4365,10 @@
   "f651378cad3d87d9b681e945e91b61209e998765f714801ded8fe5ed195256e1": {
    "version": "3.12.0",
    "path": "framework/tools/agent-forge.py"
+  },
+  "f6523cc5747224551f3070075c748c6cc61af12e41cc14b4c0b3b4ba86279d7d": {
+   "version": "3.139.0",
+   "path": "framework/FREEZE.md"
   },
   "f673bb4e2f34cceb552967c88822d1e09e64fea64454bc52abb940c84f0686ee": {
    "version": "3.64.0",
@@ -4465,6 +4509,10 @@
   "ff95a31df104c045f7e23e33ee43b672953a1a1560aefa7e17613f1258db48f0": {
    "version": "3.4.2",
    "path": "framework/tools/rag-auto-inject.py"
+  },
+  "ffae91d2ff424a1b0bff0320e06e57c246a13b850f1d377bc8896e698915ed9d": {
+   "version": "3.139.0",
+   "path": "framework/agent-base.md"
   }
  }
 }

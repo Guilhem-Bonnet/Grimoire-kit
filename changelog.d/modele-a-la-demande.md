@@ -1,2 +1,0 @@
-- perf(memory): lire, compter ou afficher la mémoire ne charge plus le modèle de recherche : `memory list` prend 0,8 s et 100 Mo au lieu de 1,3 s et 265 Mo. Il se charge à la première recherche ou au premier souvenir écrit.
-- fix(memory): un modèle de recherche qui ne se charge pas n'empêche plus de relire ses souvenirs ; la recherche, l'écriture et `grimoire memory status` en disent la raison.
