@@ -242,7 +242,7 @@ def test_l_en_tete_porte_le_titre_les_vues_le_filtre_et_la_formule(page: Page) -
     labels = [re.sub(r"\s*\d+$", "", t.strip()) for t in head.locator("#view-seg button").all_inner_texts()]
     assert labels == ["Tableau", "Huit colonnes", "Liste", "Sessions", "Chronologie", "Décisions"]
     assert head.locator("#view-seg button[aria-pressed='true']").inner_text() == "Tableau"
-    assert "Attend ma réponse" in head.locator("[data-role='ask-me']").inner_text()
+    assert "À moi d’agir" in head.locator("[data-role='ask-me']").inner_text()
     assert head.locator(".ex-formula").inner_text().replace("\n", "") == "›grimoire task list"
     # La barre de document n'a plus rien à montrer : les vues vivent dans l'en-tête.
     assert not page.locator("#docbar").is_visible()

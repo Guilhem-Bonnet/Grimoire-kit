@@ -130,7 +130,7 @@ def test_l_en_tete_et_les_colonnes_en_mots_simples(opened) -> None:  # type: ign
     page = opened()
     assert _tabs(page) == ["Tableau", "Liste"]
     expect(page.locator("[data-role='presence-filter']")).to_be_hidden()
-    expect(page.locator("[data-role='ask-me']")).to_contain_text("Attend ma réponse")
+    expect(page.locator("[data-role='ask-me']")).to_contain_text("À moi d’agir")
     expect(page.locator(".ex-col-title > span:nth-child(2)")).to_have_text(["À faire", "En cours", "À vérifier", "Fait"])
     expect(page.locator(".ex-col-gate:visible")).to_have_count(0)
     expect(page.locator(".ex-col[data-group='done']")).to_contain_text("Rien ici")

@@ -3576,8 +3576,8 @@ export async function mount(root, ctx) {
     ask.className = 'btn ex-ask';
     ask.dataset.role = 'ask-me';
     ask.setAttribute('aria-pressed', String(askMe.on));
-    ask.title = 'Garde les tâches qui attendent quelqu’un : une question, une vérification, un blocage';
-    ask.append(icon('filter'), text('span', null, 'Attend ma réponse'), badge(String(shown), askMe.on ? 'acc' : ''));
+    ask.title = 'Ne montrer que ce qui t’attend : une question, une vérification ou un blocage';
+    ask.append(icon('filter'), text('span', null, 'À moi d’agir'), badge(String(shown), askMe.on ? 'acc' : ''));
     ask.hidden = !shown;
     ask.addEventListener('click', () => { askMe.on = !askMe.on; draw(); });
     const formula = document.createElement('span');

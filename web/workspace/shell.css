@@ -2478,6 +2478,8 @@ body[data-active-space] .panel-head {
 
   .panel-close {
     display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
   body[data-active-space] .panel-head {

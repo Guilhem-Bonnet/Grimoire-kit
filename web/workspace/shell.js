@@ -209,7 +209,7 @@ const RAIL = [
     icon: 'i-space-savoir' },
   { key: '3', id: 'evidence',  label: 'Preuves', term: 'evidence-pack',
     icon: 'i-ui-files' },
-  { key: '4', id: 'inspector', label: 'Inspecteur', term: 'inspecteur',
+  { key: '4', id: 'inspector', label: 'Détail', term: 'inspecteur',
     icon: 'i-ui-panel-right' },
   { key: '5', id: 'dock',      label: 'Dock', term: 'dock',
     icon: 'i-ui-dock' },
@@ -3024,7 +3024,7 @@ function displayItems() {
   return [{
     section: 'Affichage',
     label: on ? "Masquer les panneaux d'atelier" : "Afficher les panneaux d'atelier",
-    hint: 'Rail, explorateur, inspecteur, dock',
+    hint: 'Rail, explorateur, détail, dock',
     command: '⇧⌘L',
     run: toggleAtelier,
   }];
