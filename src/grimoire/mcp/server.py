@@ -764,6 +764,7 @@ def _task_json(task: Any, project_root: Path | None = None) -> dict[str, Any]:
     data["verifiability"] = advice["verifiability"]
     data["recommended_model"] = advice["recommended_model"]
     data["model_tier"] = advice["model_tier"]
+    data["agents_advice"] = advice["agents_advice"]
     # Issue #638 lot B : la priorité effective (déclarée ou dérivée) et le
     # compte des consignes non lues, pour qu'un agent voie ce que l'humain a
     # posé sans relire tout le journal.

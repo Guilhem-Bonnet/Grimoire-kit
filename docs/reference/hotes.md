@@ -837,6 +837,12 @@ Le contexte déclaré (`context:` dans la fiche) n'est plus un ordre de lecture 
 la définition le présente « à consulter au besoin », avec la taille de chaque
 document, pour que le sous-agent juge ce qui sert à sa tâche.
 
+### Sous-agents en parallèle : `agents.delegation`
+
+Dans `project-context.yaml`, `agents: {delegation: demander}` (défaut : proposer et attendre le oui),
+`auto` (lancer sans demander) ou `jamais`. Plusieurs agents coûtent plusieurs contextes.
+Après un changement, relance `grimoire host sync`.
+
 ### Un fichier hôte qui est à vous : `hosts.preserve`
 
 Le kit n'écrase jamais un fichier de chemin géré qu'il n'a pas écrit (un

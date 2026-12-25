@@ -64,6 +64,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from grimoire.core.exceptions import GrimoireError
+from grimoire.core.grounding import HONESTY_RULE
 from grimoire.hosts.model_table import CLAUDE_CODE, TIERS, kit_model, load_model_table, resolve_model
 from grimoire.missions.breaker import read_breaker, record_failure
 from grimoire.missions.liveness import probe_status
@@ -1335,5 +1336,6 @@ class WorkerLauncher:
             f"PR ouverte), note ta progression en une phrase (`grimoire task note {tid} \"...\"`) : c'est ce que "
             "le cockpit montre de toi ; rien ne te bloque si tu l'oublies. Ne sors pas de ce worktree. "
             "Si tu es bloqué (critère inatteignable, hors périmètre, travail déjà livré), dis-le par "
-            "`grimoire task ask` plutôt que de deviner."
+            "`grimoire task ask` plutôt que de deviner. "
+            f"{HONESTY_RULE}"
         )

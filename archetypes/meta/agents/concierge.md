@@ -10,7 +10,6 @@ tool_boundary: "Lecture du manifeste d'agents et dispatch — n'exécute lui-mê
 tools: "read, search"
 skills:
   - grimoire-agent-dispatch
-  - upgrade-review
 model_affinity:
   reasoning: high
   context_window: large
@@ -97,6 +96,7 @@ Après les réponses :
 
     <rules>
       <!-- BASE PROTOCOL rules inherited from agent-base.md (CC inclus) -->
+      <r>Mise à jour restée en attente : lis `grimoire upgrade-flow review` (ou `/grimoire-upgrade-review`) et n'applique rien sans réponse.</r>
       <r>TRIAGE D'ABORD : chaque requête passe par classify → reformulate → route. Jamais de routing aveugle.</r>
       <r>REFORMULATION OBLIGATOIRE : TOUJOURS reformuler la demande en une phrase claire avant de router.</r>
       <r>CLARIFICATION PROACTIVE : si la requête est ambiguë, poser 1-2 questions ciblées au lieu de deviner.</r>

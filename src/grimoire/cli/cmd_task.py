@@ -326,6 +326,7 @@ def task_show(
     out.print(f"  accepte : {', '.join(task.acceptance) or '—'}")
     out.print(f"  vérifiabilité : {verifiabilite['class']} — {verifiabilite['explanation']}")
     out.print(f"  modèle recommandé : {model_hint(advice)} [dim](palier : {advice['model_tier']})[/dim]")
+    out.print(f"  agents : {advice['agents_advice']}")
     for risque in task.accepted_risks:
         out.print(
             f"  [yellow]risque accepté[/yellow] : {escape(str(risque.get('reason', '')))} "

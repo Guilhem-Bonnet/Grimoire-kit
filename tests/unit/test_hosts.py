@@ -2352,6 +2352,7 @@ def test_claude_session_start_carries_the_dispatch_policy_and_roster(project: Pa
 def test_claude_session_start_carries_the_parallel_brainstorm_trigger(project: Path) -> None:
     """#687 : la boucle principale reçoit, sans qu'on le demande, le déclencheur
     du brainstorm parallèle — et son anti-signal, pour ne pas déléguer à tout bout de champ."""
+    _set_delegation(project, "auto")
     _, decision, _ = run_hook(
         {"hook_event_name": "SessionStart", "cwd": str(project)}, host_id=HostId.CLAUDE_CODE_CLI
     )
@@ -2364,6 +2365,7 @@ def test_claude_session_start_carries_the_parallel_brainstorm_trigger(project: P
 def test_claude_entry_agent_carries_the_same_parallel_brainstorm_section(project: Path) -> None:
     """Non-dérive (#687) : la section émise dans `.claude/agents/<entrée>.md` est
     la même que celle injectée au SessionStart, et les sous-agents n'en portent pas."""
+    _set_delegation(project, "auto")
     emitter = emitter_for(HostId.CLAUDE_CODE_CLI)
     assert emitter is not None
     apply_plan(emitter.plan(build_surface(project), project), project)
@@ -2382,6 +2384,7 @@ def test_claude_entry_agent_carries_the_same_parallel_brainstorm_section(project
 
 def test_copilot_entry_agent_carries_the_parallel_brainstorm_without_a_model_name(governed: Path) -> None:
     """#687 : même déclencheur côté Copilot, sans aucun nom de modèle."""
+    _set_delegation(governed, "auto")
     emitter = emitter_for(HostId.GITHUB_COPILOT)
     assert emitter is not None
     apply_plan(emitter.plan(build_surface(governed), governed), governed)
@@ -2393,6 +2396,30 @@ def test_copilot_entry_agent_carries_the_parallel_brainstorm_without_a_model_nam
     assert "correction ciblée" in section
     for model in ("haiku", "sonnet", "opus"):
         assert model not in section
+
+
+def _set_delegation(root: Path, mode: str) -> None:
+    path = root / "project-context.yaml"
+    text = path.read_text(encoding="utf-8") if path.is_file() else 'project:\n  name: demo\n'
+    assert "\nagents:" not in text, "ajouter la clé dans la section existante"
+    path.write_text(f"{text}\nagents:\n  delegation: {mode}\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("mode", "attendu"),
+    [(None, "attends le oui"), ("demander", "attends le oui"), ("auto", "Sans qu'on te le demande"),
+     ("jamais", "Ne lance pas de sous-agents en parallèle")],
+)
+def test_the_project_decides_when_to_launch_parallel_agents(project: Path, mode: str | None, attendu: str) -> None:
+    """Plusieurs agents coûtent plusieurs contextes : par défaut on demande avant de les lancer."""
+    if mode:
+        _set_delegation(project, mode)
+    _, decision, _ = run_hook(
+        {"hook_event_name": "SessionStart", "cwd": str(project)}, host_id=HostId.CLAUDE_CODE_CLI
+    )
+    assert attendu in decision.context
+    assert ("Sans qu'on te le demande" in decision.context) is (mode == "auto")
+    assert "**V0**" in decision.context, "le choix du modèle reste dans les trois cas"
 
 
 def test_non_claude_hosts_do_not_get_the_claude_dispatch_context(project: Path) -> None:

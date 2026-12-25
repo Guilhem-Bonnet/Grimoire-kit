@@ -203,6 +203,9 @@ class MemoryConfig:
         )
 
 
+DELEGATION_MODES = ("demander", "auto", "jamais")
+
+
 @dataclass(frozen=True, slots=True)
 class AgentsConfig:
     """The ``agents:`` section."""
@@ -216,6 +219,8 @@ class AgentsConfig:
     #: and the cockpit flag a delivered or overridden agent as stale (issue
     #: #396). Signal only — never automatic removal or deprecation.
     freshness_threshold_days: int = 90
+    #: Sous-agents en parallèle : ``demander`` (proposer puis attendre le oui), ``auto`` ou ``jamais``.
+    delegation: str = "demander"
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> AgentsConfig:
@@ -232,7 +237,9 @@ class AgentsConfig:
                 raise ValueError
         except (TypeError, ValueError):
             freshness_threshold_days = 90
+        delegation = data.get("delegation")
         return cls(
+            delegation=delegation if delegation in DELEGATION_MODES else "demander",
             archetype=str(data.get("archetype", "minimal")),
             custom_agents=tuple(str(a) for a in raw),
             entry="" if entry is None else str(entry).strip(),

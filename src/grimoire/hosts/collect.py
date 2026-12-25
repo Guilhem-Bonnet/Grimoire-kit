@@ -424,6 +424,20 @@ def entry_agent_name(project_root: Path) -> str:
         return DEFAULT_ENTRY_AGENT
 
 
+def delegation_mode(project_root: Path) -> str:
+    """``agents.delegation``, ``demander`` when absent or unreadable — never a crashed hook."""
+    path = project_root / "project-context.yaml"
+    if not path.is_file():
+        return "demander"
+    from grimoire.core.config import GrimoireConfig
+    from grimoire.core.exceptions import GrimoireConfigError
+
+    try:
+        return GrimoireConfig.from_yaml(path).agents.delegation
+    except GrimoireConfigError:
+        return "demander"
+
+
 def _inline_persona_enabled(project_root: Path) -> bool:
     """``hosts.inline_persona``, ``True`` when absent or unreadable.
 
@@ -1264,4 +1278,5 @@ def build_surface(
         ),
         mcp_servers=collect_mcp_servers(root),
         governed=governed,
+        delegation=delegation_mode(root),
     )

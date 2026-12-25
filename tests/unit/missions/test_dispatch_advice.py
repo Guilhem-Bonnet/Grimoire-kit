@@ -141,3 +141,14 @@ def test_coherence_avec_task_dispatch_meme_tache() -> None:
         advice = dispatch_advice(t)
         assert advice["recommended_model"] == attendu_modele
         assert advice["model_tier"] == attendu_tier
+
+
+def test_les_consignes_disent_un_seul_agent_et_refusent_le_contournement() -> None:
+    from grimoire.core.grounding import HONESTY_RULE
+    from grimoire.missions.dispatch import build_prompt
+    from grimoire.missions.launcher import WorkerLauncher
+
+    task = tache()
+    assert dispatch_advice(task)["agents_advice"].startswith("un seul agent")
+    assert HONESTY_RULE in build_prompt(task)
+    assert HONESTY_RULE in WorkerLauncher._prompt(task.id)

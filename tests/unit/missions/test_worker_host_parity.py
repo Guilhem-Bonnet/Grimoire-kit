@@ -32,6 +32,8 @@ from typing import Any
 import pytest
 from lot2_doubles import FakeHost, make_repo
 
+from grimoire.core.grounding import HONESTY_RULE
+
 FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "worker-host" / "claude-code-origin-main.json"
 POLICY = Path("_grimoire/standard/orchestration-policy.yaml")
 REGISTRY = Path("_grimoire/standard/llm-provider-registry.yaml")
@@ -116,6 +118,8 @@ def _calls(host: FakeHost, root: Path, home: Path, ids: dict[str, str]) -> list[
 def _scrub(value: Any, root: Path, home: Path, ids: dict[str, str]) -> Any:
     text = json.dumps(value, ensure_ascii=False, sort_keys=True)
     text = text.replace(str(root), "<ROOT>").replace(str(home), "<HOME>")
+    # Ajout voulu à la consigne depuis la fixture : tout le reste de l'argv doit rester à l'identique.
+    text = text.replace(f" {HONESTY_RULE}", "")
     for tid, alias in ids.items():
         text = text.replace(tid, alias)
     return json.loads(_UUID.sub("<UUID>", text))
