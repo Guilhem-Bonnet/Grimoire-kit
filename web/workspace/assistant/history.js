@@ -6,7 +6,7 @@ import { bill, stopped } from './phrases.js';
 import { planNode, stepNode } from './stage.js';
 import { passages, remarksOf, stepsOf } from './thread.js';
 
-function exchangeNode(exchange, billing) {
+function exchangeNode(exchange) {
   const said = passages(exchange).map((source) => {
     const node = el('div', { class: 'as-line' });
     markdownInto(node, source);
@@ -17,7 +17,7 @@ function exchangeNode(exchange, billing) {
     render();
     return node;
   });
-  const cost = bill(exchange, billing);
+  const cost = bill(exchange);
   const end = stopped(exchange.stop);
   return el('article', { class: 'as-past' },
     exchange.text ? el('p', { class: 'as-you', text: `Toi : ${exchange.text}` }) : null,
@@ -29,11 +29,17 @@ function exchangeNode(exchange, billing) {
     cost ? el('p', { class: 'as-cost', text: cost }) : null);
 }
 
-export function createHistory({ session, billing }) {
+export function createHistory({ session }) {
   const history = sheet({
     title: 'Notre échange',
     name: 'history',
-    fill: () => session.state.thread.exchanges.map((exchange) => exchangeNode(exchange, billing())),
+    fill: () => {
+      const { cut, exchanges } = session.state.thread;
+      return [
+        ...(cut ? [el('p', { class: 'as-remark', text: 'Notre échange est très long : son début n’est plus affiché.' })] : []),
+        ...exchanges.map(exchangeNode),
+      ];
+    },
   });
   return {
     element: history.element,

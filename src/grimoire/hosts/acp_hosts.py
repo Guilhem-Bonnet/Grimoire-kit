@@ -177,7 +177,8 @@ def _short(exc: BaseException) -> str:
 
 
 def acp_usable(
-    profile: HostProfile, root: Path, *, probe: Probe | None = None, clock: Callable[[], float] = time.monotonic
+    profile: HostProfile, root: Path, *, probe: Probe | None = None, clock: Callable[[], float] = time.monotonic,
+    launch: bool = True,
 ) -> tuple[bool, str]:
     """``(utilisable, raison)`` : l'exécutable est là ET l'agent répond à ``initialize``.
 
@@ -186,6 +187,7 @@ def acp_usable(
     doctor`` : rien d'autre n'est envoyé, aucune session, aucun prompt, donc aucun coût de modèle. Le verdict est
     gardé (:data:`OK_TTL_SECONDS` / :data:`FAIL_TTL_SECONDS`) : ouvrir le chat n'en relance pas une à chaque fois.
     Un hôte lancé par ``npx`` n'est jamais sondé (il téléchargerait un paquet) : on s'en tient à son exécutable.
+    ``launch=False`` ne lance rien : le verdict déjà gardé, sinon l'exécutable présent suffit (regarder une page).
     """
     available, reason = acp_availability(profile)
     if not available:
@@ -204,6 +206,8 @@ def acp_usable(
         hit = _PROBES.get(key)
     if hit is not None and now - hit[0] < (OK_TTL_SECONDS if hit[1] else FAIL_TTL_SECONDS):
         return hit[1], hit[2]
+    if not launch:
+        return True, ""
     from grimoire.acp import AcpError
 
     try:
@@ -224,13 +228,13 @@ def _with_hint(profile: HostProfile, reason: str) -> str:
 
 
 def usable_map(
-    profiles: Sequence[HostProfile], root: Path, *, probe: Probe | None = None
+    profiles: Sequence[HostProfile], root: Path, *, probe: Probe | None = None, launch: bool = True
 ) -> dict[HostId, tuple[bool, str]]:
     """:func:`acp_usable` de plusieurs hôtes, les sondes manquantes en parallèle (le plus lent fixe la durée)."""
     if not profiles:
         return {}
     with ThreadPoolExecutor(max_workers=len(profiles)) as pool:
-        results = list(pool.map(lambda p: acp_usable(p, root, probe=probe), profiles))
+        results = list(pool.map(lambda p: acp_usable(p, root, probe=probe, launch=launch), profiles))
     return {p.host_id: r for p, r in zip(profiles, results, strict=True)}
 
 
@@ -311,7 +315,7 @@ def _project_hosts(root: Path) -> list[HostProfile]:
     return ordered
 
 
-def default_alias(root: Path, *, probe: Probe | None = None) -> str:
+def default_alias(root: Path, *, probe: Probe | None = None, launch: bool = True) -> str:
     """L'hôte par défaut du chat : le premier hôte DU PROJET dont l'ACP est réellement utilisable, ``""`` sinon.
 
     Le défaut ne sort jamais des hôtes du projet : un agent seulement installé sur la machine (qu'on n'a pas choisi,
@@ -321,7 +325,7 @@ def default_alias(root: Path, *, probe: Probe | None = None) -> str:
     verdicts gardés.
     """
     candidates = _project_hosts(root)
-    verdicts = usable_map(candidates, root, probe=probe)
+    verdicts = usable_map(candidates, root, probe=probe, launch=launch)
     for profile in candidates:
         if verdicts[profile.host_id][0]:
             return alias_for_host(profile.host_id)
@@ -332,18 +336,18 @@ def _detected_alias(root: Path) -> str:
     return default_alias(root)
 
 
-def other_usable_hosts(root: Path, *, probe: Probe | None = None) -> list[HostProfile]:
+def other_usable_hosts(root: Path, *, probe: Probe | None = None, launch: bool = True) -> list[HostProfile]:
     """Les hôtes de la machine qui ne sont PAS ceux du projet mais dont l'ACP répond : des choix à proposer, jamais pris."""
     mine = {p.host_id for p in _project_hosts(root)}
     others = [p for p in all_profiles() if p.acp_command and p.host_id not in mine]
-    verdicts = usable_map(others, root, probe=probe)
+    verdicts = usable_map(others, root, probe=probe, launch=launch)
     return [p for p in others if verdicts[p.host_id][0]]
 
 
-def no_host_reason(root: Path) -> str:
+def no_host_reason(root: Path, *, launch: bool = True) -> str:
     """Pourquoi aucun hôte DU PROJET n'est utilisable et quoi faire (phrase du bandeau du chat et de l'assistant)."""
     mine = _project_hosts(root)
-    verdicts = usable_map(mine, root)
+    verdicts = usable_map(mine, root, launch=launch)
     if mine:
         return " ".join(f"{p.display_name} est l'hôte de ce projet, mais {verdicts[p.host_id][1]}." for p in mine)
     first = next((p for p in all_profiles() if p.acp_command and install_hint(p)), None)
@@ -356,7 +360,7 @@ def start_failure_remedy(root: Path) -> str:
     alias = chosen_alias(root)
     host_id = resolve_host(alias) if alias else None
     if host_id is None:
-        return " Choisissez un hôte dans le sélecteur « Hôte »."
+        return " Choisissez un autre assistant."
     profile = profile_for(host_id)
     hint = install_hint(profile)
     fix = (
@@ -364,10 +368,10 @@ def start_failure_remedy(root: Path) -> str:
         if hint
         else f"installez ou réparez l'adaptateur ACP de {profile.display_name} (voir sa documentation)"
     )
-    return f" L'hôte « {profile.display_name} » ne démarre pas : {fix}, ou choisissez un autre hôte dans le sélecteur « Hôte »."
+    return f" « {profile.display_name} » ne démarre pas : {fix}, ou choisissez un autre assistant."
 
 
-def chosen_alias(root: Path) -> str:
+def chosen_alias(root: Path, *, launch: bool = True) -> str:
     """L'hôte du chat de *root* : l'environnement, puis le réglage du projet, puis le premier hôte utilisable.
 
     ``""`` : aucun choix explicite et aucun hôte utilisable (le chat le dit, il ne démarre pas sur un hôte mort).
@@ -375,7 +379,7 @@ def chosen_alias(root: Path) -> str:
     forced = os.environ.get(HOST_ENV, "").strip()
     if forced:
         return KANBAN if forced.lower() == KANBAN else forced
-    return _stored_alias(root) or default_alias(root)
+    return _stored_alias(root) or default_alias(root, launch=launch)
 
 
 def set_chosen_alias(root: Path, alias: str) -> str:
@@ -392,11 +396,11 @@ def set_chosen_alias(root: Path, alias: str) -> str:
     return canonical
 
 
-def host_choices(root: Path) -> list[AcpHostChoice]:
+def host_choices(root: Path, *, launch: bool = True) -> list[AcpHostChoice]:
     """Tous les hôtes que le chat sait parler, plus le repli kanban ; les absents portent leur raison."""
     profiles = all_profiles()
-    verdicts = usable_map(profiles, root)  # une sonde par hôte installé, en parallèle, gardée ensuite
-    detected = default_alias(root)
+    verdicts = usable_map(profiles, root, launch=launch)  # une sonde par hôte installé, en parallèle, gardée ensuite
+    detected = default_alias(root, launch=launch)
     forced = os.environ.get(HOST_ENV, "").strip()
     current = (KANBAN if forced.lower() == KANBAN else forced) if forced else (_stored_alias(root) or detected)
     current_id = resolve_host(current) if current else None

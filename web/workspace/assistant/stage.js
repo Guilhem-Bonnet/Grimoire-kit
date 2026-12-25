@@ -3,11 +3,11 @@
 
 import { markdownInto } from '../markdown.js';
 import { callDetails } from '../tool_call_view.js';
-import { el, remarkWithLink } from './dom.js';
+import { el, fillWhenNew, remarkWithLink } from './dom.js';
 import { bill, doing, duration, pilotGesture, preparing, stopped } from './phrases.js';
 import { doneSteps, isSpeaking, isWaiting, lastExchange, remarksOf, runningStep } from './thread.js';
 
-const STEP_STATE = { completed: 'fait', failed: 'raté', in_progress: 'en cours', pending: 'en attente' };
+const STEP_STATE = { completed: 'fait', failed: 'raté', interrupted: 'interrompu', in_progress: 'en cours', pending: 'en attente' };
 
 /** Une action, repliée : la phrase, son état, et le détail exact quand on l'ouvre. */
 export function stepNode(step) {
@@ -15,7 +15,7 @@ export function stepNode(step) {
   const state = el('span', { class: 'as-step-state' });
   const node = el('details', { class: 'as-step' }, el('summary', {}, name, state));
   node.addEventListener('toggle', () => {
-    if (node.open && node.childElementCount === 1) node.append(...callDetails(step.call));
+    if (node.open && node.childElementCount === 1) node.append(...callDetails(step.call, doing(step.call)));
   });
   return {
     node,
@@ -34,7 +34,7 @@ export function planNode(plan) {
 }
 
 /** La phrase de ce qu'il fait en ce moment ; vide quand il parle, qu'il attend la personne ou qu'il a fini. */
-export function doingNow(thread, seconds, now) {
+function doingNow(thread, seconds, now) {
   if (!thread.busy || isWaiting(thread)) return '';
   const step = lastExchange(thread) && runningStep(lastExchange(thread));
   if (step) return `${doing(step.call)}…`;
@@ -53,7 +53,7 @@ export function createStage(mascot) {
   const stepList = el('div', { class: 'as-step-list' });
   const stepCount = el('summary');
   const steps = el('details', { class: 'as-steps' }, stepCount, stepList);
-  const cost = el('p', { class: 'as-cost' });
+  const cost = el('p', { class: 'as-cost', title: 'Les jetons mesurent la quantité de texte que l’assistant a lue et écrite.' });
   const text = el('div', { class: 'as-text', tabindex: '0', role: 'region', 'aria-label': 'La réponse de l’assistant' },
     you, lines, plan, remarks, steps, cost);
   // Lu à voix haute par un lecteur d'écran : ce qu'il fait, puis la réponse entière, jamais ses morceaux.
@@ -104,25 +104,25 @@ export function createStage(mascot) {
     face,
     text,
     spoken,
-    /** Dessine le dernier échange. `texts` : ce qu'il a dit ; `at` : l'heure ; `billing` : qui paie. */
-    render(thread, { texts, seconds, at, billing }) {
+    /** Dessine le dernier échange. `texts` : ce qu'il a dit ; `at` : l'heure ; `lost` : on ne sait plus ce qu'il fait. */
+    render(thread, { texts, seconds, at, lost }) {
       const exchange = lastExchange(thread);
       if (exchange !== current) start(exchange);
-      const phrase = doingNow(thread, seconds, at);
+      const phrase = lost ? '' : doingNow(thread, seconds, at);
       now.textContent = phrase;
       clock.textContent = phrase && seconds >= 3 ? duration(seconds * 1000) : '';
       if (!exchange) return;
       renderLines(texts);
       renderSteps(doneSteps(exchange));
-      plan.replaceChildren(...(exchange.plan.length ? [planNode(exchange.plan)] : []));
+      fillWhenNew(plan, exchange.plan, () => (exchange.plan.length ? [planNode(exchange.plan)] : []));
       const end = thread.busy ? '' : stopped(exchange.stop);
-      remarks.replaceChildren(
+      fillWhenNew(remarks, [remarksOf(exchange), exchange.gesture, end], () => [
         ...remarksOf(exchange).map(({ kind, text: said }) => el('p', { class: 'as-remark', 'data-kind': kind,
           text: kind === 'error' ? `Ça n’a pas marché : ${said}` : said })),
-        ...(exchange.gesture ? [remarkWithLink(pilotGesture(exchange.gesture), 'Ouvrir le mandat', '#mandat')] : []),
-        ...(end ? [el('p', { class: 'as-remark', text: end })] : []));
-      cost.textContent = thread.busy ? '' : bill(exchange, billing);
-      const aloud = phrase || (thread.busy ? '' : lines.textContent);
+        ...(exchange.gesture ? [remarkWithLink(pilotGesture(exchange.gesture), 'Régler le pilote automatique', '#mandat')] : []),
+        ...(end ? [el('p', { class: 'as-remark', text: end })] : [])]);
+      cost.textContent = thread.busy ? '' : bill(exchange);
+      const aloud = phrase || (thread.busy ? '' : [...lines.children, ...remarks.children].map((said) => said.textContent).join(' '));
       if (aloud && spoken.textContent !== aloud) spoken.textContent = aloud;
     },
   };

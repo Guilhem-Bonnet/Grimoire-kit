@@ -1,11 +1,15 @@
 // La parole de la personne : un champ, le micro quand il existe, « Envoyer » et « Arrêter ». Un message écrit pendant une
-// réponse attend la fin ; un message qui n'est pas parti revient dans le champ.
+// réponse attend la fin ; un message qui n'est pas parti revient dans le champ. Rien d'écrit ne se perd en changeant de page.
 
 import { api } from '../api.js';
 import { createVoiceInput } from '../voice.js';
 import { el } from './dom.js';
 
-export function createComposer({ session, readOnly, onActivity }) {
+/** Au-delà, un envoi qui traîne se dit : le cockpit est occupé, le message n'est pas encore parti. */
+const SLOW_SEND_MS = 800;
+
+/** `onRefused()` : le message n'est pas parti, ce que la page croit savoir de l'assistant est peut-être faux. */
+export function createComposer({ session, readOnly, onActivity, onRefused }) {
   let aimed = null; // la question à laquelle le prochain message répond
 
   const status = el('p', { class: 'as-talk-status', role: 'status' });
@@ -25,36 +29,54 @@ export function createComposer({ session, readOnly, onActivity }) {
 
   function say(text) { status.textContent = text; }
 
+  /** Change le texte du champ, et le garde : changer de page ou la recharger ne le perd pas. */
+  function write(text) {
+    input.value = text;
+    session.notes.write('draft', text);
+  }
+
   /** Rend `text` au champ, devant ce que la personne a commencé d'écrire. */
   function giveBack(text, reason = '') {
-    input.value = [text, input.value].filter(Boolean).join('\n');
-    say(reason && `Ton message n’est pas parti : ${reason}`);
+    write([text, input.value].filter(Boolean).join('\n'));
+    say(reason && `Ton message n’est pas parti : ${reason}.`);
   }
 
   async function submit() {
     const text = input.value.trim();
     if (!text) return;
     const spoken = voice.dictationPending(text) ? { dictation: true, tokens: voice.dictationTokens(text) } : {};
-    input.value = '';
+    const answered = aimed;
+    write('');
     say('');
+    const slow = setTimeout(() => say('Envoi en cours…'), SLOW_SEND_MS);
     try {
-      if (aimed) await api.chatSend(text, { task_id: aimed.task_id, question_id: aimed.question_id }, spoken);
+      if (answered) await session.answer(text, answered, spoken);
       else await session.say(text, spoken);
+      say(!answered && session.state.thread.permissions.length ? 'Pour ma demande, réponds avec ses boutons.' : '');
       voice.commitDictation();
       aim(null);
-    } catch (error) { giveBack(text, error.message); }
+    } catch (error) {
+      giveBack(text, error.message);
+      if (error.code) { aim(null); onRefused(); } // un refus du cockpit, pas une coupure : la question ou l'assistant n'est plus là
+    } finally { clearTimeout(slow); }
     onActivity();
   }
 
   async function stopAnswer() {
     stop.disabled = true;
-    try { await api.chatCancel(); } catch (error) { say(`Je n’ai pas pu m’arrêter : ${error.message}`); } finally { stop.disabled = false; }
+    try { await session.chat.chatCancel(); } catch (error) { say(`Je n’ai pas pu m’arrêter : ${error.message}`); } finally { stop.disabled = false; }
   }
 
   function aim(question) {
     aimed = question;
-    input.placeholder = question ? 'Ta réponse à cette question' : 'Par exemple : « je voudrais que… »';
-    if (question) input.focus({ preventScroll: true });
+    if (question) focus();
+  }
+
+  const focus = () => input.focus({ preventScroll: true });
+
+  function hint({ permissions }) {
+    if (aimed) return 'Ta réponse à cette question';
+    return permissions.length ? 'Réponds avec les boutons. Ce que tu écris ici attend la suite.' : 'Par exemple : « je voudrais que… »';
   }
 
   function keepWaiting(queued) {
@@ -62,11 +84,11 @@ export function createComposer({ session, readOnly, onActivity }) {
     if (!queued || waiting.dataset.text === queued.text) return;
     waiting.dataset.text = queued.text;
     waiting.replaceChildren(el('span', { text: `Je lis ça juste après : « ${queued.text} »` }),
-      el('button', { type: 'button', class: 'as-link', text: 'Reprendre', on: { click: () => { giveBack(session.takeBack().text); input.focus(); } } }));
+      el('button', { type: 'button', class: 'as-link', text: 'Reprendre', on: { click: () => { giveBack(session.takeBack().text); focus(); } } }));
   }
 
-  aim(null);
-  input.addEventListener('input', onActivity);
+  write(session.notes.read('draft'));
+  input.addEventListener('input', () => { session.notes.write('draft', input.value); onActivity(); });
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); submit(); }
   });
@@ -77,20 +99,25 @@ export function createComposer({ session, readOnly, onActivity }) {
     aim,
     typing: () => document.activeElement === input && input.value !== '',
     recording: () => voice.isRecording(),
-    /** Remplit le champ sans envoyer : la personne relit et complète. */
+    /** Commence le message par `text`, sans rien envoyer ni effacer : la personne relit et complète. */
     suggest(text) {
-      input.value = text;
-      input.focus();
+      write(text + input.value);
+      focus();
       onActivity();
     },
-    focus: () => input.focus({ preventScroll: true }),
-    render(state) {
-      stop.hidden = !state.thread.busy;
-      send.textContent = state.thread.busy ? 'Envoyer après' : 'Envoyer';
-      keepWaiting(state.queued);
-      if (state.returned) {
-        giveBack(state.returned.text, state.returned.reason);
-        state.returned = null;
+    focus,
+    render({ thread, queued, returned }) {
+      if (aimed && !thread.questions.some((asked) => asked.id === aimed.id)) {
+        aim(null);
+        if (input.value) say('Cette question a déjà sa réponse. Ce que tu écris ici partira comme un message.');
+      }
+      stop.hidden = !thread.busy;
+      send.textContent = thread.busy ? 'Envoyer après' : 'Envoyer';
+      input.placeholder = hint(thread);
+      keepWaiting(queued);
+      if (returned) {
+        session.state.returned = null;
+        giveBack(returned.text, returned.reason);
       }
     },
     /** La page est quittée : le micro se coupe. */

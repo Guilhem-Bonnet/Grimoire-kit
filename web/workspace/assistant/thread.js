@@ -14,8 +14,10 @@ export function createThread() {
     replayUntil: 0, // l'historique annoncé à la connexion : il se relit d'un coup, il ne se revit pas
     openedAt: 0, // les questions posées avant ce numéro sont données à part, à l'ouverture
     agent: 'asleep',
+    cut: false, // le serveur n'a plus le début de la conversation
     busy: false, // il répond, ou s'apprête à répondre : un nouveau message attendrait la fin
     heardAt: 0, // la dernière fois qu'il a dit quelque chose
+    quietSince: 0, // depuis quand rien de neuf ne se voit : ni mot, ni action, ni réponse de la personne
     model: '',
     limits: null,
     exchanges: [],
@@ -25,9 +27,12 @@ export function createThread() {
   };
 }
 
-/** Un échange : ce que la personne a dit, puis tout ce que l'assistant a dit et fait, dans l'ordre (`parts`). */
+/**
+ * Un échange : ce que la personne a dit, puis tout ce que l'assistant a dit et fait, dans l'ordre (`parts`). `billing` : qui
+ * paie cette réponse-là (`quota`, `overage` au-delà de l'abonnement, `api`, ou vide si on l'ignore).
+ */
 function newExchange(text = '') {
-  return { text, parts: [], plan: [], tokens: 0, cost: null, startedAt: null, endedAt: null, stop: '', spokenToken: '', gesture: '' };
+  return { text, parts: [], plan: [], tokens: 0, cost: null, billing: '', startedAt: null, endedAt: null, stop: '', spokenToken: '', gesture: '' };
 }
 
 export const lastExchange = (thread) => thread.exchanges.at(-1) || null;
@@ -36,7 +41,7 @@ export const isWaiting = (thread) => thread.permissions.length + thread.question
 
 /** Applique un événement du flux. Un événement déjà vu (page reconnectée) ne change rien. */
 export function apply(thread, event, now) {
-  if (event.type === 'hello') { hello(thread, event.state || {}); return; }
+  if (event.type === 'hello') { hello(thread, event.state || {}, now); return; }
   if (event.seq) {
     if (event.seq <= thread.seq) return;
     thread.seq = event.seq;
@@ -44,38 +49,50 @@ export function apply(thread, event, now) {
   const lived = !(event.seq && event.seq <= thread.replayUntil); // sinon : l'historique, relu d'un coup
   const handle = HANDLERS[event.type];
   if (handle) handle(thread, event, lived ? now : null);
-  if (event.seq === thread.replayUntil) endOfReplay(thread);
+  if (event.seq === thread.replayUntil) endOfReplay(thread, now);
 }
 
-function hello(thread, state) {
+function hello(thread, state, now) {
   if (thread.id !== state.thread) Object.assign(thread, createThread(), { id: state.thread || '' });
   thread.replayUntil = state.seq || 0;
+  thread.cut = Boolean(state.cut);
   if (!thread.seq) thread.openedAt = thread.replayUntil;
   thread.busy = Boolean(state.busy);
   thread.agent = state.running ? 'ready' : 'asleep';
-  if (thread.seq >= thread.replayUntil) endOfReplay(thread);
+  if (thread.seq >= thread.replayUntil) endOfReplay(thread, now);
 }
 
 /** Le cockpit s'est arrêté pendant une réponse : elle n'a pas de fin, il faut la dire, et plus rien n'est demandé. */
-function endOfReplay(thread) {
-  if (thread.busy) return;
+function endOfReplay(thread, now) {
+  if (thread.busy) { thread.quietSince = now; return; }
   thread.permissions = [];
   const exchange = lastExchange(thread);
-  if (exchange && exchange.parts.length && !exchange.stop) exchange.stop = 'interrupted';
+  if (exchange && exchange.parts.length && !exchange.stop) finish(exchange, 'interrupted');
+}
+
+/** L'échange est fini ; une action qui tournait encore a été interrompue avec lui. */
+function finish(exchange, stop) {
+  exchange.stop = stop;
+  for (const { call } of stepsOf(exchange)) if (RUNNING.has(call.status)) call.status = 'interrupted';
 }
 
 const HANDLERS = {
   status(thread, event) { thread.agent = event.state; },
-  ready(thread) { thread.agent = 'ready'; },
+  ready(thread) { thread.agent = 'ready'; thread.model = ''; }, // un autre assistant, peut-être : il dira son modèle
   user(thread, event, now) {
     thread.exchanges.push({ ...newExchange(event.text), startedAt: now });
     if (event.turn && now !== null) thread.busy = true;
+    thread.quietSince = now || 0;
   },
-  turn_started(thread, event) { answering(thread).spokenToken = event.spoken_token || ''; },
+  turn_started(thread, event) {
+    const exchange = answering(thread);
+    exchange.spokenToken = event.spoken_token || '';
+    exchange.billing = event.billing || '';
+  },
   update(thread, event, now) { onUpdate(thread, event.update || {}, now); },
   turn_ended(thread, event, now) {
     const exchange = answering(thread);
-    exchange.stop = event.stop_reason || 'end_turn';
+    finish(exchange, event.stop_reason || 'end_turn');
     exchange.endedAt = now;
     if (now !== null) thread.busy = false;
     thread.permissions = [];
@@ -83,15 +100,17 @@ const HANDLERS = {
   notice(thread, event) { addText(answering(thread), 'notice', event.text); },
   error(thread, event) { addText(answering(thread), 'error', event.message || 'Erreur inconnue.'); },
   permission(thread, event) {
-    thread.permissions.push({ id: String(event.request_id), call: event.tool_call || {}, options: event.options || [] });
+    // `key` : un agent relancé réemploie ses numéros ; celui de l'événement, lui, ne sert qu'une fois.
+    thread.permissions.push({ id: String(event.request_id), key: event.seq, call: event.tool_call || {}, options: event.options || [] });
   },
-  permission_resolved(thread, event) {
+  permission_resolved(thread, event, now) {
     thread.permissions = thread.permissions.filter((asked) => asked.id !== String(event.request_id));
+    thread.quietSince = now || 0;
   },
   question(thread, event) {
     if (event.seq && event.seq <= thread.openedAt) return;
     const id = `${event.task_id}/${event.question_id}`;
-    if (!thread.questions.some((asked) => asked.id === id)) thread.questions.push({ ...event, id });
+    if (!thread.questions.some((asked) => asked.id === id)) thread.questions.push({ ...event, id, key: id });
   },
   question_resolved(thread, event) {
     thread.questions = thread.questions.filter((asked) => asked.id !== `${event.task_id}/${event.question_id}`);
@@ -102,7 +121,11 @@ const HANDLERS = {
   pilot_gesture(thread, event) { answering(thread).gesture = event.on ? 'on' : 'off'; },
   // Sans agent à qui parler, le message part en consigne sur une tâche et la réponse vient plus tard.
   kanban_sent(thread) { answering(thread).stop = 'left'; },
-  reply(thread, event) { addText(answering(thread), 'text', event.text); },
+  reply(thread, event) {
+    const exchange = answering(thread);
+    exchange.parts.push({ kind: 'text', text: event.text }); // chaque réponse est entière : elle ne suit pas la précédente
+    exchange.stop = 'answered';
+  },
 };
 
 /** L'échange auquel l'assistant répond ; il parle parfois sans qu'on lui ait rien dit. */
@@ -114,6 +137,7 @@ function answering(thread) {
 function onUpdate(thread, update, now) {
   const exchange = answering(thread);
   const text = update.content && update.content.type === 'text' ? update.content.text : '';
+  if (update.sessionUpdate !== 'agent_thought_chunk') thread.quietSince = now || 0;
   switch (update.sessionUpdate) {
     case 'agent_message_chunk':
       if (text) addText(exchange, 'text', text);
@@ -128,6 +152,7 @@ function onUpdate(thread, update, now) {
     case 'usage_update':
       exchange.tokens += Object.values(update.tokens || {}).reduce((sum, count) => sum + count, 0);
       if (update.cost) exchange.cost = (exchange.cost || 0) + update.cost.amount;
+      if (update.overage) exchange.billing = 'overage';
       break;
     default:
   }
@@ -168,3 +193,6 @@ export function runningStep(exchange) {
 
 /** Est-il en train de parler ? Du texte vient d'arriver ; un silence plus long, c'est qu'il cherche. */
 export const isSpeaking = (thread, now) => thread.busy && now - thread.heardAt < 1500;
+
+/** Depuis combien de secondes on attend la suite, sans compter le temps où c'est lui qui attend la personne. */
+export const waitedFor = (thread, now) => (thread.busy && !isWaiting(thread) && thread.quietSince ? (now - thread.quietSince) / 1000 : 0);

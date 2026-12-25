@@ -32,7 +32,7 @@ const DROP = `<svg xmlns="http://www.w3.org/2000/svg" class="mascot" viewBox="0 
 
 const SLEEP_AFTER_MS = 40000;
 
-/** L'humeur qui dit ce que fait l'assistant. `person` : ce que fait la personne ; `seconds` : depuis quand il cherche. */
+/** L'humeur qui dit ce que fait l'assistant. `typing`, `recording` : ce que fait la personne ; `seconds` : depuis quand il cherche. */
 export function moodOf(thread, { typing = false, recording = false, seconds = 0, now = 0 } = {}) {
   if (isWaiting(thread)) return 'ask';
   if (recording) return 'hear';
@@ -85,5 +85,5 @@ export function createMascot(signal) {
   document.addEventListener('pointermove', look, { passive: true, signal });
   signal.addEventListener('abort', () => { clearTimeout(brief); clearTimeout(nap); }, { once: true });
   wake();
-  return { element: svg, set, wake };
+  return { element: svg, set };
 }

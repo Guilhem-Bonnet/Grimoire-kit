@@ -1,7 +1,6 @@
-// « Qui répond ? » : l'assistant, son modèle et son effort. Tout se change ici, à tout moment ; le choix vaut dès le
-// prochain message et la conversation continue.
+// « Qui répond ? » : l'assistant, son modèle et son effort. Le choix vaut dès le prochain message et la conversation continue.
+// Regarder la page ne lance aucun programme : les assistants installés ne sont essayés qu'en ouvrant ce choix.
 
-import { api } from '../api.js';
 import { el, sheet } from './dom.js';
 import { modelName } from './phrases.js';
 
@@ -10,13 +9,15 @@ const EFFORTS = { '': 'Par défaut', low: 'Rapide', medium: 'Normal', high: 'Pou
 /** Sans assistant à qui parler, un message part en consigne : ce n'est pas un assistant de plus. */
 const LATER = 'kanban';
 
-/** `state` : ce que le serveur dit des assistants de cette machine, ou `null` tant qu'il cherche. */
-export function createWho({ onChange }) {
+/** `state` : ce que le serveur dit des assistants de cette machine, ou `null` tant qu'il ne l'a pas dit. */
+export function createWho({ session, onChange }) {
+  const { chat } = session;
   let state = null;
   let problem = '';
+  let checking = false; // les assistants installés sont en train d'être essayés
 
   const label = el('span', { text: 'Je cherche qui peut répondre…' });
-  const pill = el('button', { type: 'button', class: 'as-who chip-pick', 'aria-haspopup': 'dialog', on: { click: () => choice.open() } },
+  const pill = el('button', { type: 'button', class: 'as-who chip-pick', 'aria-haspopup': 'dialog', on: { click: open } },
     el('i', { 'aria-hidden': 'true' }), label, el('span', { class: 'chevron', 'aria-hidden': 'true' }));
   const choice = sheet({ title: 'Qui répond ?', name: 'choice', fill: () => (state ? content() : [el('p', { text: problem || 'Un instant…' })]) });
 
@@ -25,42 +26,55 @@ export function createWho({ onChange }) {
 
   /** Lit ou change le choix, puis redessine tout ce qui en dépend. */
   async function settle(request) {
+    checking = true;
     try {
       state = await request;
       problem = '';
     } catch (error) { problem = error.message; }
+    checking = false;
     if (choice.isOpen()) await choice.refill();
     onChange();
   }
 
-  function option({ name, note, selected, pick }) {
-    return el('button', { type: 'button', class: 'as-option', 'aria-pressed': String(Boolean(selected)), on: { click: pick } },
+  /** Montre ce qu'on sait déjà, puis essaie les assistants installés : la liste se complète. */
+  async function open() {
+    const tried = settle(chat.chatHosts());
+    await choice.open();
+    await tried;
+  }
+
+  function option({ key, name, note, title, selected, disabled, pick }) {
+    return el('button', { type: 'button', class: 'as-option', 'data-key': key, title, 'aria-pressed': String(Boolean(selected)), disabled, on: { click: pick } },
       el('strong', { text: name }), note ? el('span', { text: note }) : null);
   }
 
   function hostOption(host) {
     const later = host.alias === LATER;
     return option({
+      key: `host ${host.alias}`,
       name: later ? 'Plus tard' : host.display_name,
-      note: later ? 'Je laisse ton message aux agents du projet ; leur réponse s’affiche ici.' : host.note,
+      note: later ? 'Je laisse ton message aux agents qui travaillent déjà sur le projet ; leur réponse s’affiche ici.' : '',
+      title: later ? null : host.note || null, // des détails d'installation : au survol
       selected: host.selected,
-      pick: () => settle(api.chatHost(host.alias)),
+      disabled: session.state.thread.busy,
+      pick: () => settle(chat.chatHost(host.alias)),
     });
   }
 
   function modelPart() {
     const model = chosenModel();
     if (!model) return [];
-    const pick = (id, effort) => () => settle(api.chatModel(id, effort));
+    const pick = (id, effort) => () => settle(chat.chatModel(id, effort));
     return [
       el('h3', { text: 'Avec quel modèle ?' }),
       el('div', { class: 'as-options' }, ...state.models.map(({ id, name, description }) => option({
-        name: id === 'default' ? 'Par défaut' : name, note: description, selected: id === model.id, pick: pick(id, ''),
+        key: `model ${id}`, name: id === 'default' ? 'Par défaut' : name, note: description, selected: id === model.id, pick: pick(id, ''),
       }))),
       ...(model.efforts.length ? [
         el('h3', { text: 'Combien il réfléchit' }),
         el('div', { class: 'seg', role: 'group', 'aria-label': 'Combien il réfléchit' }, ...['', ...model.efforts].map((effort) => el('button', {
-          type: 'button', 'aria-pressed': String(effort === state.effort), text: EFFORTS[effort] || effort, on: { click: pick(model.id, effort) },
+          type: 'button', 'data-key': `effort ${effort}`, 'aria-pressed': String(effort === state.effort), text: EFFORTS[effort] || effort,
+          on: { click: pick(model.id, effort) },
         }))),
       ] : []),
     ];
@@ -71,6 +85,8 @@ export function createWho({ onChange }) {
     const missing = state.hosts.filter((host) => !host.available);
     return [
       problem ? el('p', { class: 'as-remark', 'data-kind': 'error', text: `Ça n’a pas marché : ${problem}` }) : null,
+      checking ? el('p', { class: 'as-remark', role: 'status', text: 'J’essaie ceux qui sont installés ici…' }) : null,
+      session.state.thread.busy ? el('p', { class: 'as-remark', text: 'Une réponse est en cours : attends sa fin ou arrête-la pour changer d’assistant.' }) : null,
       el('div', { class: 'as-options' }, ...here.map(hostOption)),
       PAID_BY[state.billing] ? el('p', { class: 'as-paid', text: PAID_BY[state.billing] }) : null,
       ...modelPart(),
@@ -83,33 +99,41 @@ export function createWho({ onChange }) {
   /** À la place de la conversation quand personne ne peut répondre : un bouton par assistant trouvé sur la machine. */
   function absent() {
     const offers = state.offers.map(({ alias, display_name: name }) => el('button', {
-      type: 'button', class: 'btn pri', text: `Parler avec ${name}`, on: { click: () => settle(api.chatHost(alias)) },
+      type: 'button', class: 'btn pri', text: `Parler avec ${name}`, on: { click: () => settle(chat.chatHost(alias)) },
     }));
     return [
       ...offers,
-      el('button', { type: 'button', class: 'btn', text: 'Réessayer', on: { click: refresh } }),
-      el('button', { type: 'button', class: 'as-link', text: 'Pourquoi ?', on: { click: () => choice.open() } }),
+      el('button', { type: 'button', class: 'btn', text: checking ? 'J’essaie…' : 'Réessayer', disabled: checking, on: { click: retry } }),
+      el('button', { type: 'button', class: 'as-link', text: 'Pourquoi ?', on: { click: open } }),
     ];
   }
 
-  function refresh() { return settle(api.chatHosts()); }
+  /** Oublie ce qu'on savait et réessaie tout : la personne vient peut-être d'installer un assistant. */
+  function retry() {
+    const tried = settle(chat.chatHosts({ fresh: true }));
+    onChange();
+    return tried;
+  }
 
   return {
     pill,
     element: choice.element,
-    refresh,
+    /** Ce qu'on sait sans rien lancer. */
+    glance: () => settle(chat.chatHosts({ quick: true })),
     absent,
-    billing: () => (state ? state.billing : ''),
+    /** De quoi `absent()` dépend. */
+    absence: () => (state ? [state.offers, checking] : null),
     /** Personne ne peut répondre : aucun assistant du projet ne marche, et la personne n'a rien choisi. */
     isMissing: () => Boolean(state && state.fallback),
     render(thread) {
       const host = chosen();
       const model = state && chosenModel();
-      const name = modelName(thread.model) || (model ? modelName(model.model) || model.name : '');
-      if (host) label.textContent = [host.display_name, name].filter(Boolean).join(' · ');
+      const name = model ? modelName(model.model) || model.name : modelName((state && state.model) || (thread.agent === 'ready' ? thread.model : ''));
+      if (host && !host.available) label.textContent = `${host.display_name} n’est pas prêt`;
+      else if (host) label.textContent = [host.display_name, name].filter(Boolean).join(' · ');
       else if (state) label.textContent = state.fallback ? 'Personne pour répondre' : 'Réponse plus tard';
       else if (problem) label.textContent = 'Qui répond ?';
-      pill.dataset.state = host ? 'ready' : 'none';
+      pill.dataset.state = host && host.available ? 'ready' : 'none';
     },
   };
 }

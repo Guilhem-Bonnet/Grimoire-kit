@@ -16,22 +16,27 @@ from typing import Any
 
 from grimoire.tools.project_registry import registry_home
 
-__all__ = ["OPTIONS", "QUESTION", "is_trusted", "trust"]
+__all__ = ["OPTIONS", "is_trusted", "question", "trust"]
 
-#: La question, sous la forme d'une demande de permission : la page n'a rien de plus à connaître.
-QUESTION: dict[str, Any] = {
-    "toolCallId": "folder-trust",
-    "title": "Fais-tu confiance à ce dossier ?",
-    "kind": "other",
-    "content": [{"type": "content", "content": {"type": "text", "text": (
-        "C'est la première conversation ici. L'assistant peut appliquer les réglages rangés dans ce dossier : commandes "
-        "lancées toutes seules, autorisations données d'avance, outils ajoutés. Dis oui si tu connais son origine."
-    )}}],
-}
 OPTIONS: tuple[dict[str, str], ...] = (
     {"option_id": "trust", "name": "Oui, j'ai confiance", "kind": "allow_always"},
     {"option_id": "distrust", "name": "Non, réponds sans ces réglages", "kind": "reject_once"},
 )
+
+
+def question(root: Path) -> dict[str, Any]:
+    """La question sur *root*, sous la forme d'une demande de permission : la page n'a rien de plus à connaître."""
+    folder = root.resolve()
+    text = (
+        f"{folder}\n\nC'est la première conversation ici. L'assistant peut appliquer les réglages rangés dans ce dossier : "
+        "commandes lancées toutes seules, autorisations données d'avance, outils ajoutés. Dis oui si tu connais son origine."
+    )
+    return {
+        "toolCallId": "folder-trust",
+        "title": f"Fais-tu confiance au dossier « {folder.name} » ?",
+        "kind": "other",
+        "content": [{"type": "content", "content": {"type": "text", "text": text}}],
+    }
 
 
 def _marker(root: Path) -> Path:

@@ -1,16 +1,15 @@
 // « Assistant » : parler avec son projet, de face, comme dans un appel. La mascotte et ce qu'elle dit tiennent la page ;
 // rien ne démarre tant que la personne n'a rien écrit.
 
-import { currentChatTarget, setChatTarget } from '../api.js';
 import { createAsks } from '../assistant/asks.js';
 import { createComposer } from '../assistant/composer.js';
-import { el, remarkWithLink } from '../assistant/dom.js';
+import { el, fillWhenNew, remarkWithLink, sheet } from '../assistant/dom.js';
 import { createHistory } from '../assistant/history.js';
 import { createMascot, moodOf } from '../assistant/mascot.js';
-import { limitNotice, needsReading, pilotDecided } from '../assistant/phrases.js';
-import { session } from '../assistant/session.js';
+import { limitNotice, needsReading, pilotDecided, sayElsewhere } from '../assistant/phrases.js';
+import { elsewhere, sessionOf, watchSessions } from '../assistant/session.js';
 import { createStage } from '../assistant/stage.js';
-import { lastExchange, passages } from '../assistant/thread.js';
+import { lastExchange, passages, waitedFor } from '../assistant/thread.js';
 import { createWho } from '../assistant/who.js';
 
 /** Des débuts de phrase : ils remplissent le champ, la personne complète et envoie. */
@@ -20,65 +19,103 @@ const STARTERS = [
   ['Explique-moi ce projet', 'Explique-moi ce projet en quelques phrases simples.'],
 ];
 
+/** En vue « Tous les projets », celui dont on parle (`slug`), gardé d'une visite à l'autre ; vide tant qu'il n'est pas choisi. */
+let chosen = '';
+/** Le nom des projets, par `slug` : c'est lui qui se lit. */
+const names = new Map();
+const nameOf = (slug) => names.get(slug) || slug;
+
 export async function mount(canvas, ctx) {
-  if (ctx.scope.all && !currentChatTarget() && !await chooseProject(canvas, ctx)) return;
-  converse(canvas, ctx);
+  if (!ctx.scope.all) { converse(canvas, ctx, ctx.host.project); return; }
+  const { projects = [] } = await ctx.api.projects();
+  if (ctx.signal.aborted) return;
+  for (const { slug, name } of projects) names.set(slug, name || slug);
+  if (projects.length === 1) chosen = projects[0].slug;
+  if (chosen && names.has(chosen)) converse(canvas, ctx, chosen);
+  else chooseProject(canvas, ctx, projects);
 }
 
-/** En vue « Tous les projets », un seul est concerné : la personne le choisit. Vrai si la conversation peut commencer. */
-async function chooseProject(canvas, ctx) {
-  const { projects = [] } = await ctx.api.projects();
-  if (ctx.signal.aborted) return false;
-  if (projects.length === 1) { setChatTarget(projects[0].slug); return true; }
-  const pick = (slug) => { setChatTarget(slug); converse(canvas, ctx); };
+/** Un seul projet est concerné : la personne le choisit. Deux projets du même nom se distinguent par leur dossier. */
+function chooseProject(canvas, ctx, projects) {
   const mascot = createMascot(ctx.signal);
+  const twins = (name) => projects.filter((project) => (project.name || project.slug) === name).length > 1;
+  const choices = projects.map(({ slug, path }) => el('button', {
+    type: 'button', class: 'btn', text: twins(nameOf(slug)) ? `${nameOf(slug)} (${path || slug})` : nameOf(slug), on: { click: () => goTo(ctx, slug) },
+  }));
   canvas.replaceChildren(el('section', { class: 'as', 'data-view': 'home', 'aria-label': 'Assistant' },
     el('div', { class: 'as-face' }, mascot.element),
     el('div', { class: 'as-hello' }, el('h2', { text: projects.length ? 'On parle de quel projet ?' : 'Il n’y a pas encore de projet ici.' })),
     el('div', { class: 'as-starters' }, ...(projects.length
-      ? projects.map(({ slug, name }) => el('button', { type: 'button', class: 'btn', text: name || slug, on: { click: () => pick(slug) } }))
+      ? choices
       : [el('button', { type: 'button', class: 'btn pri', text: 'Ajouter un projet', on: { click: () => ctx.goto('projets') } })]))));
-  return false;
 }
 
-function converse(canvas, ctx) {
+/** Passe à la conversation d'un autre projet ; vide : le choisir. Celle qu'on quitte continue. */
+function goTo(ctx, slug) {
+  chosen = slug;
+  ctx.goto('assistant', {});
+}
+
+function converse(canvas, ctx, project) {
+  const session = sessionOf(project);
   const mascot = createMascot(ctx.signal);
   const stage = createStage(mascot.element);
-  const who = createWho({ onChange: draw });
-  const composer = createComposer({ session, readOnly: () => ctx.host.readOnly, onActivity: draw });
-  const asks = createAsks({ inOwnWords: composer.aim });
-  const history = createHistory({ session, billing: who.billing });
+  const who = createWho({ session, onChange: draw });
+  const composer = createComposer({ session, readOnly: () => ctx.host.readOnly, onActivity: draw, onRefused: () => who.glance() });
+  const asks = createAsks({ session, inOwnWords: composer.aim, onSettled: takeFocus });
+  const history = createHistory({ session });
+  const again = sheet({ title: 'On repart de zéro ?', name: 'restart', fill: restartQuestion });
 
   const review = el('button', { type: 'button', class: 'btn', text: 'Notre échange', on: { click: history.open } });
-  const restart = el('button', { type: 'button', class: 'btn', text: 'Nouvelle conversation', on: { click: startOver } });
-  const otherProject = ctx.scope.all && el('button', {
-    type: 'button', class: 'btn', text: 'Changer de projet', on: { click: () => { setChatTarget(null); ctx.goto('assistant', {}); } },
+  const restart = el('button', { type: 'button', class: 'btn', text: 'Nouvelle conversation', on: { click: again.open } });
+  const subject = ctx.scope.all && el('button', {
+    type: 'button', class: 'btn', text: `Projet : ${nameOf(project)}`, title: 'Parler d’un autre projet', on: { click: () => goTo(ctx, '') },
   });
   const hello = el('div', { class: 'as-hello' }, el('h2', { text: 'Salut. Qu’est-ce que tu voudrais faire ?' }),
     el('p', { text: 'Dis-le avec tes mots, même si c’est flou. On va y voir clair ensemble.' }));
   const starters = el('div', { class: 'as-starters' }, ...STARTERS.map(([name, text]) => el('button', {
     type: 'button', class: 'btn', text: name, on: { click: () => composer.suggest(text) },
   })));
+  const remedies = el('div', { class: 'as-starters' });
   const nobody = el('div', { class: 'as-hello' }, el('h2', { text: 'Je n’ai pas encore de voix ici.' }),
-    el('p', { text: 'Il me faut un assistant installé sur cette machine, comme Claude Code.' }), el('div', { class: 'as-starters' }));
+    el('p', { text: 'Il me faut un assistant installé sur cette machine, comme Claude Code.' }), remedies);
   const news = el('div', { class: 'as-news' });
   const foot = el('p', { class: 'as-foot', role: 'status' });
-  const root = el('section', { class: 'as', 'aria-label': 'Assistant' },
-    el('header', { class: 'as-top' }, who.pill, el('div', { class: 'as-top-more' }, otherProject || null, review, restart), news),
-    stage.face, hello, nobody, stage.text, asks.element, composer.element, starters, foot, stage.spoken, who.element, history.element);
+  // `aria-live` : la zone de travail du cockpit relirait toute la page à chaque mot ; ici, seul ce qui compte s'annonce.
+  const root = el('section', { class: 'as', 'aria-label': 'Assistant', 'aria-live': 'off' },
+    el('header', { class: 'as-top' }, who.pill, el('div', { class: 'as-top-more' }, subject || null, review, restart), news),
+    stage.face, hello, nobody, stage.text, asks.element, composer.element, starters, foot, stage.spoken,
+    who.element, history.element, again.element);
 
   let wasAnswering = false;
-  let refused = ''; // pourquoi « Nouvelle conversation » n'a pas marché
+  let refused = { why: '', during: null }; // pourquoi « Nouvelle conversation » n'a pas marché, tant que rien d'autre ne s'est dit
+
+  function restartQuestion() {
+    return [
+      el('p', { text: 'Notre échange s’efface de cette machine et je ne m’en souviendrai plus. Ce qui a changé dans tes fichiers reste.' }),
+      el('div', { class: 'as-ask-answers' },
+        el('button', { type: 'button', class: 'btn pri', text: 'Effacer et recommencer', on: { click: startOver } }),
+        el('button', { type: 'button', class: 'btn', text: 'Garder', on: { click: again.close } })),
+    ];
+  }
 
   async function startOver() {
-    refused = '';
-    try { await ctx.api.chatNew(); } catch (error) { refused = `Je n’ai pas pu recommencer : ${error.message}`; }
+    again.close();
+    try {
+      await session.chat.chatNew();
+    } catch (error) { refused = { why: `Je n’ai pas pu recommencer : ${error.message}`, during: lastExchange(session.state.thread) }; }
     draw();
+    takeFocus();
+  }
+
+  /** Au clavier, on retrouve le champ ; sur un téléphone, il ne s'ouvre pas tout seul. */
+  function takeFocus() {
+    if (matchMedia('(pointer: fine)').matches) composer.focus();
   }
 
   function footText({ thread, lost }) {
     if (lost) return 'Je ne capte plus le cockpit. Je réessaie…';
-    if (refused) return refused;
+    if (refused.why && refused.during === lastExchange(thread)) return refused.why;
     if (ctx.host.readOnly) return 'Lecture seule : tu peux relire notre échange, pas m’écrire.';
     const limit = limitNotice(thread.limits);
     if (limit) return limit;
@@ -88,45 +125,66 @@ function converse(canvas, ctx) {
   /** Toute la page à partir de l'état : chaque changement, et chaque seconde pendant une réponse. */
   function draw() {
     const { state } = session;
-    const { thread } = state;
+    const { thread, lost } = state;
     const at = Date.now();
     const exchange = lastExchange(thread);
     const texts = exchange ? passages(exchange) : [];
-    const seconds = exchange && exchange.startedAt ? (at - exchange.startedAt) / 1000 : 0;
+    const seconds = waitedFor(thread, at);
     const missing = who.isMissing() && !exchange;
+    const others = elsewhere(session);
 
     root.dataset.view = exchange ? (needsReading(texts) ? 'reading' : 'call') : 'home';
     hello.hidden = Boolean(exchange) || missing;
     starters.hidden = hello.hidden || ctx.host.readOnly;
     nobody.hidden = !missing;
-    if (missing) nobody.lastElementChild.replaceChildren(...who.absent());
+    if (missing) fillWhenNew(remedies, who.absence(), who.absent);
     composer.element.hidden = missing || ctx.host.readOnly;
-    review.hidden = thread.exchanges.length < 2;
-    news.replaceChildren(...(thread.pilot && thread.pilot.count ? [remarkWithLink(pilotDecided(thread.pilot.count), 'Voir lesquelles', thread.pilot.journal)] : []));
+    review.hidden = !exchange;
     restart.hidden = !exchange || ctx.host.readOnly;
+    fillWhenNew(news, [thread.pilot, others], () => [
+      ...(thread.pilot && thread.pilot.count ? [remarkWithLink(pilotDecided(thread.pilot.count), 'Voir lesquelles', thread.pilot.journal)] : []),
+      ...others.map(({ project: slug, signal }) => el('p', { class: 'as-remark' }, `${sayElsewhere({ project: nameOf(slug), signal })} `,
+        el('button', { type: 'button', class: 'as-link', text: 'Y aller', on: { click: () => goTo(ctx, slug) } }))),
+    ]);
 
     who.render(thread);
-    stage.render(thread, { texts, seconds, at, billing: who.billing() });
+    stage.render(thread, { texts, seconds, at, lost });
     composer.render(state);
-    asks.render(thread, () => !composer.typing());
+    asks.render(thread, mayTakeFocus);
     foot.textContent = footText(state);
 
-    mascot.set(moodOf(thread, { typing: composer.typing(), recording: composer.recording(), seconds, now: at }));
+    mascot.set(lost ? 'sleep' : moodOf(thread, { typing: composer.typing(), recording: composer.recording(), seconds, now: at }));
     if (wasAnswering && !thread.busy && exchange && exchange.stop === 'end_turn') mascot.set('joy', 900);
     wasAnswering = thread.busy;
   }
 
+  /** Une demande qui arrive prend le focus, sauf si la personne écrit, ou travaille ailleurs dans le cockpit. */
+  function mayTakeFocus() {
+    const { activeElement } = document;
+    return !composer.typing() && (activeElement === document.body || root.contains(activeElement));
+  }
+
+  /** Une lettre tapée hors du champ y va, au lieu de déclencher un raccourci du cockpit : « non » s'écrit, il n'agit pas. */
+  function catchTyping(event) {
+    const letter = event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey;
+    const here = event.target === document.body || root.contains(event.target);
+    if (!letter || !here || composer.element.hidden || event.target.closest('input, textarea, select, dialog')) return;
+    event.stopPropagation();
+    composer.focus();
+  }
+
   canvas.replaceChildren(root);
   mascot.set('welcome', 2600);
-  const unsubscribe = session.subscribe(draw);
+  const stopWatching = watchSessions(draw);
   const clock = setInterval(() => { if (session.state.thread.busy) draw(); }, 1000);
+  document.addEventListener('keydown', catchTyping, { capture: true, signal: ctx.signal });
   ctx.signal.addEventListener('abort', () => {
-    unsubscribe();
+    stopWatching();
     clearInterval(clock);
     composer.release();
     session.leave();
   }, { once: true });
-  session.enter(ctx.scope.all ? currentChatTarget() : ctx.host.project);
-  who.refresh();
-  if (matchMedia('(pointer: fine)').matches) composer.focus();
+  session.enter();
+  who.glance();
+  takeFocus();
 }

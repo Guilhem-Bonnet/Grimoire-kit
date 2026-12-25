@@ -8,6 +8,8 @@ export const LONG_THOUGHT_S = 12;
 const VERBS = {
   read: ['Je lis', 'lire'],
   edit: ['Je modifie', 'modifier'],
+  create: ['J’écris', 'créer'],
+  replace: ['J’écris', 'remplacer tout le contenu de'],
   delete: ['Je supprime', 'supprimer'],
   move: ['Je déplace', 'déplacer'],
   search: ['Je cherche', 'chercher'],
@@ -21,8 +23,18 @@ function objectOf(call) {
   const given = call.rawInput || {};
   if (call.kind === 'fetch') return given.url ? siteOf(given.url) : quoted(given.query);
   if (call.kind === 'search') return quoted(given.pattern || given.query);
-  const path = call.locations && call.locations[0] ? call.locations[0].path : '';
-  return path ? path.split('/').at(-1) : '';
+  const diffs = diffsOf(call);
+  const paths = [...new Set((diffs.length ? diffs : call.locations || []).map((place) => place.path).filter(Boolean))];
+  return paths.length > 1 ? `${paths.length} fichiers` : (paths[0] || '').split(/[\\/]/).at(-1);
+}
+
+const diffsOf = (call) => (Array.isArray(call.content) ? call.content.filter((item) => item.type === 'diff') : []);
+
+/** Une écriture ne dit pas d'elle-même si elle retouche, crée ou remplace : `oldText` absent, le fichier n'existait pas. */
+function natureOf(call) {
+  if (call.replaces) return 'replace';
+  const diffs = diffsOf(call);
+  return call.kind === 'edit' && diffs.length && diffs.every((diff) => diff.oldText == null) ? 'create' : call.kind;
 }
 
 const quoted = (text) => (text ? `« ${text} »` : '');
@@ -32,12 +44,12 @@ function siteOf(url) {
 }
 
 function sentence(call, form) {
-  const verbs = VERBS[call.kind];
+  const nature = natureOf(call);
+  const verbs = VERBS[nature];
   if (!verbs) return '';
-  const object = objectOf(call);
-  if (call.kind === 'execute' || call.kind === 'think') return verbs[form];
-  const bare = { read: 'un fichier', edit: 'un fichier', delete: 'un fichier', move: 'un fichier', search: 'dans le projet', fetch: 'une page web' };
-  return `${verbs[form]} ${object || bare[call.kind]}`;
+  if (nature === 'execute' || nature === 'think') return verbs[form];
+  const bare = { search: 'dans le projet', fetch: 'une page web' };
+  return `${verbs[form]} ${objectOf(call) || bare[nature] || 'un fichier'}`;
 }
 
 /** « Je lis notes.md » : ce qu'il est en train de faire. */
@@ -72,24 +84,36 @@ const STOPS = {
 /** Pourquoi la réponse s'est arrêtée ; vide si elle est complète. */
 export const stopped = (reason) => STOPS[reason] || '';
 
-/** Le pilote a tranché à la place de la personne, qui l'avait autorisé. */
-export const pilotDecided = (count) => (count > 1 ? `En ton absence, le pilote a pris ${count} décisions.` : 'En ton absence, le pilote a pris une décision.');
+/** Le pilote automatique a tranché à la place de la personne, qui l'avait autorisé. */
+export const pilotDecided = (count) => `En ton absence, le pilote automatique a pris ${count > 1 ? `${count} décisions` : 'une décision'}.`;
 
-/** L'assistant propose de changer le pilote : lui ne le peut pas. */
-export const pilotGesture = (wish) => (wish === 'on' ? 'Pour activer le pilote, il me faut ton accord.' : 'Pour couper le pilote, il me faut ton accord.');
+/** L'assistant propose de changer le pilote automatique : lui ne le peut pas. */
+export const pilotGesture = (wish) => `Pour ${wish === 'on' ? 'activer' : 'couper'} le pilote automatique, il me faut ton accord.`;
+
+/** Une question du pilote automatique : de quel travail elle vient, et pourquoi il ne répond pas lui-même. */
+export function askedFor({ task_title: task, why, kept }) {
+  return [task && `Pour la tâche « ${task} ».`, why, kept && `Je te le demande parce que : ${kept}.`].filter(Boolean);
+}
+
+/** Une autre conversation qui a quelque chose à dire pendant qu'on est sur celle-ci. */
+export function sayElsewhere({ project, signal }) {
+  const says = { waiting: 'attend ta réponse', answering: 'répond encore', done: 'a répondu', stopped: 's’est arrêté' };
+  return `L’assistant de « ${project} » ${says[signal]}.`;
+}
 
 export function duration(ms) {
   const seconds = Math.max(0, Math.round(ms / 1000));
   return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, '0')}`;
 }
 
-/** Ce qu'une réponse a coûté : durée, jetons, et qui paie (`billing` : `quota`, `api` ou vide si on l'ignore). */
-export function bill(exchange, billing) {
+/** Ce qu'une réponse a coûté : durée, jetons, et qui paie, quand on le sait. */
+export function bill({ startedAt, endedAt, tokens, cost, billing }) {
   const facts = [];
-  if (exchange.startedAt !== null && exchange.endedAt !== null) facts.push(duration(exchange.endedAt - exchange.startedAt));
-  if (exchange.tokens) facts.push(`${exchange.tokens.toLocaleString('fr-FR')} jetons`);
-  if (exchange.tokens && billing === 'quota') facts.push('compris dans ton abonnement');
-  if (exchange.cost && billing === 'api') facts.push(`payé à l’usage : ${money(exchange.cost)}`);
+  if (startedAt !== null && endedAt !== null) facts.push(duration(endedAt - startedAt));
+  if (tokens) facts.push(`${tokens.toLocaleString('fr-FR')} jetons`);
+  if (tokens && billing === 'quota') facts.push('compris dans ton abonnement');
+  if (billing === 'overage') facts.push(`en plus de ton abonnement${cost ? ` : ${money(cost)}` : ''}`);
+  if (cost && billing === 'api') facts.push(`payé à l’usage : ${money(cost)}`);
   return facts.join(' · ');
 }
 
@@ -99,9 +123,11 @@ function money(dollars) {
 
 const WINDOWS = { five_hour: 'de 5 heures', seven_day: 'de la semaine', seven_day_opus: 'de la semaine pour Opus', seven_day_sonnet: 'de la semaine pour Sonnet' };
 
-/** La limite d'utilisation, seulement quand elle compte : bientôt atteinte ou atteinte. Vide sinon. */
-export function limitNotice(limits) {
-  if (!limits || !limits.status || limits.status === 'allowed') return '';
+/** La limite d'utilisation, seulement quand elle compte : bientôt atteinte ou atteinte. Vide sinon, ou une fois passée. */
+export function limitNotice(limits, now = Date.now()) {
+  if (!limits || (limits.resets_at && limits.resets_at * 1000 <= now)) return '';
+  if (limits.overage) return 'Ton abonnement est épuisé : ce que je fais maintenant se paie en plus.';
+  if (!limits.status || limits.status === 'allowed') return '';
   const name = `limite ${WINDOWS[limits.window] || 'd’utilisation'}`;
   const back = limits.resets_at ? `, retour ${momentOf(limits.resets_at)}` : '';
   if (limits.status === 'rejected') return `Tu as atteint ta ${name}${back}.`;
@@ -123,8 +149,8 @@ export function modelName(id) {
   return `${family[0].toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ''}`;
 }
 
-/** Une réponse courte se dit en grand ; une longue, une liste ou du code se lisent en colonne. */
+/** Une réponse courte se dit en grand ; une longue, en plusieurs passages, une liste ou du code se lisent en colonne. */
 export function needsReading(texts) {
   const whole = texts.join('\n\n');
-  return whole.length > 320 || /^(#{1,3} |```|[-*] |\d+\. |\|)/m.test(whole);
+  return whole.length > 320 || texts.length > 3 || /^(#{1,3} |```|[-*] |\d+\. |\|)/m.test(whole);
 }

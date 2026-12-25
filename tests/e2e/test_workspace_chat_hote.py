@@ -171,7 +171,7 @@ def test_un_hote_mort_choisi_explicitement_echoue_dans_le_fil_avec_la_cause_et_l
         note = page.locator(".chat-note.is-error").filter(has_text="npm install -g @github/copilot")
         note.first.wait_for(timeout=60_000)
         text = note.first.inner_text()
-        assert "sélecteur « Hôte »" in text
+        assert "choisissez un autre assistant" in text
         expect(page.locator(".chat")).to_have_attribute("aria-busy", "false")
         _capture(page, "chat-hote-02-echec-demarrage")
     finally:

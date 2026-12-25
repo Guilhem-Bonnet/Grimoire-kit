@@ -384,13 +384,22 @@ n'a rien écrit ; la page le dit. Le serveur est celui du chat (section suivante
 |---|---|
 | `thread.js` | les événements du serveur deviennent un état ; aucun DOM |
 | `phrases.js` | les mots de l'assistant : ce qu'il fait, ce qu'il demande, ce que ça a coûté ; aucun DOM |
-| `session.js` | le flux, unique ; un message écrit pendant une réponse attend son tour ; quitter la page ne coupe rien |
+| `session.js` | une conversation par projet, la même à chaque visite ; le flux n'est ouvert que s'il sert ; un message écrit pendant une réponse part à sa fin, ou revient dans le champ si elle est arrêtée |
 | `mascot.js` | la goutte et son humeur, déduite de l'état ; ses mouvements sont dans `assistant.css` |
 | `stage.js`, `asks.js`, `composer.js`, `who.js`, `history.js` | la scène, les demandes, la saisie, « Qui répond ? », « Notre échange » |
 
 `spaces/assistant.js` les assemble et redessine tout à partir de l'état. Une réponse courte s'affiche en grand (`call`),
-une longue se lit en colonne (`reading`). Une demande montre l'action exacte et prend le focus sur sa carte, jamais sur un
-bouton. Preuves : `tests/js/assistant_*.test.mjs`, `tests/e2e/test_workspace_assistant.py` (faux `claude`, aucun modèle).
+une longue se lit en colonne (`reading`). Preuves : `tests/js/assistant_*.test.mjs`, `tests/e2e/test_workspace_assistant.py` (faux `claude`, aucun modèle).
+
+Trois règles protègent la personne, dans `asks.js`, `session.js` et `who.js` :
+
+- **Un accord ne part pas par accident.** Une demande montre l'action exacte et prend le focus sur sa carte, jamais sur un
+  bouton. Une carte qui arrive n'écoute pas pendant 0,7 s, un double clic ne compte qu'une fois, et l'accord reste grisé
+  tant que la fin du détail n'est pas passée à l'écran. Une décision réservée à la personne se confirme.
+- **Rien d'écrit ne se perd, rien ne part ailleurs.** Un message part au projet affiché, ou revient dans le champ avec la
+  raison ; il ne devient jamais une consigne sans que la personne l'ait choisi.
+- **Regarder ne lance rien.** La page lit ce que le serveur sait déjà (`chat/hosts?quick=1`) ; les assistants installés ne
+  sont essayés qu'en ouvrant « Qui répond ? ».
 
 ## Chat de l'orchestrateur (ACP2)
 

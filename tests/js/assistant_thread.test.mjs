@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { apply, createThread, doneSteps, isSpeaking, isWaiting, lastExchange, passages, remarksOf, runningStep } from '../../web/workspace/assistant/thread.js';
+import { apply, createThread, doneSteps, isSpeaking, isWaiting, lastExchange, passages, remarksOf, runningStep, waitedFor } from '../../web/workspace/assistant/thread.js';
 
 /** Rejoue `events` à la suite ; chacun arrive une seconde après le précédent. */
 function play(events, { thread = createThread(), hello = { thread: 'a', seq: 0 } } = {}) {
@@ -36,6 +36,13 @@ test('un message qui n’ouvre pas de tour (consigne, décision) ne le dit pas o
   assert.equal(play([{ type: 'user', text: 'oui' }]).busy, false);
 });
 
+test('un assistant qui démarre dira son modèle : celui d’avant ne vaut plus', () => {
+  const thread = play([{ type: 'ready' }, update('current_model_update', { model: 'grand' })]);
+  assert.equal(thread.model, 'grand');
+  apply(thread, { seq: 9, type: 'ready' }, 9000);
+  assert.equal(thread.model, '');
+});
+
 test('une action coupe la phrase : la suite est un nouveau passage', () => {
   const thread = play([user('va'), said('Je regarde.'), update('tool_call', { toolCallId: 't1', kind: 'read' }), said('Voilà.')]);
   assert.deepEqual(passages(lastExchange(thread)), ['Je regarde.', 'Voilà.']);
@@ -48,6 +55,31 @@ test('une action suit son cours, et seules les actions finies se comptent', () =
   apply(thread, { seq: 9, ...update('tool_call_update', { toolCallId: 't1', status: 'completed' }) }, 9000);
   assert.equal(runningStep(lastExchange(thread)), null);
   assert.equal(doneSteps(lastExchange(thread))[0].call.kind, 'read');
+});
+
+test('une action interrompue avec la réponse reste dans la liste, et le dit', () => {
+  const thread = play([user('va'), update('tool_call', { toolCallId: 't1', kind: 'execute', status: 'in_progress' }), end('cancelled')]);
+  assert.equal(doneSteps(lastExchange(thread))[0].call.status, 'interrupted');
+});
+
+test('chaque réponse garde qui l’a payée, même si l’abonnement s’épuise en route', () => {
+  const thread = play([user('un'), { type: 'turn_started', billing: 'quota' }, update('usage_update', { tokens: {} }), end(),
+    user('deux'), { type: 'turn_started', billing: 'quota' }, update('usage_update', { tokens: {}, overage: true }), end()]);
+  assert.deepEqual(thread.exchanges.map(({ billing }) => billing), ['quota', 'overage']);
+});
+
+test('l’attente ne compte ni ses mots, ni le temps où c’est lui qui attend la personne', () => {
+  const thread = play([user('va'), said('Alors'), { type: 'permission', request_id: 1, tool_call: {}, options: [] }]);
+  assert.equal(waitedFor(thread, 90000), 0);
+  apply(thread, { seq: 9, type: 'permission_resolved', request_id: 1 }, 90000);
+  assert.equal(waitedFor(thread, 95000), 5);
+});
+
+test('les réponses laissées par les agents restent entières et séparées', () => {
+  const thread = play([{ type: 'user', text: 'range' }, { type: 'reply', text: 'Je range.' }, { type: 'reply', text: 'C’est rangé.' }],
+    { hello: { thread: 'a', seq: 3 } });
+  assert.deepEqual(passages(lastExchange(thread)), ['Je range.', 'C’est rangé.']);
+  assert.equal(lastExchange(thread).stop, 'answered', 'relue plus tard, elle ne passe pas pour coupée');
 });
 
 test('un événement déjà vu ne compte pas deux fois (page reconnectée)', () => {

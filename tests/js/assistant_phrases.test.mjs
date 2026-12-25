@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { bill, doing, limitNotice, modelName, needsReading, preparing, stopped, wants } from '../../web/workspace/assistant/phrases.js';
+import { askedFor, bill, doing, limitNotice, modelName, needsReading, preparing, sayElsewhere, stopped, wants } from '../../web/workspace/assistant/phrases.js';
 
 const at = (path) => ({ locations: [{ path }] });
 
@@ -13,6 +13,16 @@ test('ce qu’il fait et ce qu’il demande, par nature d’action', () => {
   assert.equal(doing({ kind: 'edit' }), 'Je modifie un fichier');
   assert.equal(wants({ kind: 'execute', title: 'Lister les fichiers' }), 'Je voudrais lancer cette commande');
   assert.equal(wants({ kind: 'delete', ...at('a.txt') }), 'Je voudrais supprimer a.txt');
+});
+
+test('créer, retoucher et remplacer un fichier ne se demandent pas pareil', () => {
+  const write = (oldText, more = {}) => ({ kind: 'edit', content: [{ type: 'diff', path: 'docs/notes.md', oldText, newText: 'b' }], ...more });
+  assert.equal(wants(write(null)), 'Je voudrais créer notes.md');
+  assert.equal(wants(write('a')), 'Je voudrais modifier notes.md');
+  assert.equal(wants(write('a', { replaces: true })), 'Je voudrais remplacer tout le contenu de notes.md');
+  assert.equal(wants(write(null, { replaces: true })), 'Je voudrais remplacer tout le contenu de notes.md');
+  const several = { kind: 'edit', content: ['a.py', 'b.py'].map((path) => ({ type: 'diff', path, oldText: 'x', newText: 'y' })) };
+  assert.equal(wants(several), 'Je voudrais modifier 2 fichiers');
 });
 
 test('un outil inconnu garde son nom, une question se pose telle quelle', () => {
@@ -29,10 +39,29 @@ test('avant de répondre, il arrive, relit ou réfléchit', () => {
 
 test('le coût dit la durée, les jetons et qui paie', () => {
   const exchange = { startedAt: 0, endedAt: 72000, tokens: 1200, cost: 0.034 };
-  assert.match(bill(exchange, 'quota'), /^1 min 12 · 1\s200 jetons · compris dans ton abonnement$/);
-  assert.match(bill(exchange, 'api'), /payé à l’usage : 0,03 \$$/);
-  assert.match(bill({ ...exchange, cost: 0.001 }, 'api'), /moins de 0,01 \$$/);
-  assert.equal(bill({ startedAt: null, endedAt: null, tokens: 0, cost: null }, 'quota'), '');
+  assert.match(bill({ ...exchange, billing: 'quota' }), /^1 min 12 · 1\s200 jetons · compris dans ton abonnement$/);
+  assert.match(bill({ ...exchange, billing: 'overage' }), /1\s200 jetons · en plus de ton abonnement : 0,03 \$$/);
+  assert.match(bill({ ...exchange, billing: 'api' }), /payé à l’usage : 0,03 \$$/);
+  assert.match(bill({ ...exchange, billing: 'api', cost: 0.001 }), /moins de 0,01 \$$/);
+  assert.match(bill({ ...exchange, billing: '' }), /jetons$/);
+  assert.equal(bill({ startedAt: null, endedAt: null, tokens: 0, cost: null, billing: 'quota' }), '');
+});
+
+test('une limite passée ne se dit plus, un abonnement dépassé toujours', () => {
+  const limits = { status: 'rejected', window: 'five_hour', resets_at: 100 };
+  assert.match(limitNotice(limits, 99000), /^Tu as atteint/);
+  assert.equal(limitNotice(limits, 100000), '');
+  assert.match(limitNotice({ status: 'allowed', overage: true }), /se paie en plus/);
+});
+
+test('une question du pilote dit de quel travail elle vient et pourquoi elle se pose', () => {
+  assert.deepEqual(askedFor({ task_title: 'Publier', why: 'La version est prête.', kept: 'publication' }),
+    ['Pour la tâche « Publier ».', 'La version est prête.', 'Je te le demande parce que : publication.']);
+  assert.deepEqual(askedFor({}), []);
+});
+
+test('une autre conversation se dit par son projet', () => {
+  assert.equal(sayElsewhere({ project: 'recettes', signal: 'waiting' }), 'L’assistant de « recettes » attend ta réponse.');
 });
 
 test('la limite ne se dit que quand elle compte', () => {
@@ -60,4 +89,5 @@ test('une réponse longue, une liste ou du code se lisent en colonne', () => {
   assert.equal(needsReading(['Deux choses :\n- la première\n- la seconde']), true);
   assert.equal(needsReading(['Lance :\n\n```\nmake\n```']), true);
   assert.equal(needsReading(['mot '.repeat(100)]), true);
+  assert.equal(needsReading(['a', 'b', 'c', 'd']), true, 'aucun passage ne se cache');
 });

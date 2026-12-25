@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from grimoire.acp import AcpClient, AcpError, ClaudeCliClient, PermissionRequest, open_client, probe_agent
-from grimoire.acp.claude_events import lasting_grants, permission_options
+from grimoire.acp.claude_events import Translator, lasting_grants, permission_options
 from grimoire.acp.client import in_plain_sight
 from grimoire.acp.process import STDERR_SHOWN
 
@@ -212,6 +212,35 @@ def test_la_reponse_de_la_personne_revient_telle_quelle(
     answer = claude.answers()[0]["response"]
     assert answer["behavior"] == behavior and ("updatedPermissions" in answer) is (kind == "allow_always")
     assert f"Permission reçue : {behavior}" in _text(seen)
+
+
+def test_un_fichier_remplace_montre_ce_qu_il_perd(client: ClaudeCliClient, tmp_path: Path) -> None:
+    asked: list[PermissionRequest] = []
+    list(client.prompt("permission", on_permission=_choose("reject_once", asked)))
+    notes = client.cwd / "notes.md"
+    notes.write_text("une vie de notes\n", encoding="utf-8")
+    list(client.prompt("permission", on_permission=_choose("reject_once", asked)))
+    created, replaced = (request.tool_call for request in asked)
+    assert "replaces" not in created and created["content"][0]["oldText"] is None
+    assert replaced["replaces"] is True and replaced["content"][0]["oldText"] == "une vie de notes\n"
+
+
+@pytest.mark.parametrize("hidden", ["ailleurs", "binaire", "enorme"])
+def test_un_fichier_remplace_qui_ne_se_montre_pas_se_dit(tmp_path: Path, hidden: str) -> None:
+    project = tmp_path / "projet"
+    project.mkdir()
+    target = (tmp_path if hidden == "ailleurs" else project) / "cible"
+    target.write_bytes({"ailleurs": b"secret", "binaire": b"\xff\xfe\x00", "enorme": b"a" * 200_001}[hidden])
+    call = Translator(project.resolve()).tool_call("Write", {"file_path": str(target), "content": "neuf"}, "t")
+    assert call["replaces"] is True and call["content"][0]["oldText"] is None
+
+
+def test_au_dela_de_l_abonnement_chaque_reponse_le_dit(tmp_path: Path) -> None:
+    translator = Translator(tmp_path)
+    (included,) = translator.updates({"type": "result"})
+    (limits,) = translator.updates({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "isUsingOverage": True}})
+    (extra,) = translator.updates({"type": "result"})
+    assert "overage" not in included and limits["overage"] is True and extra["overage"] is True
 
 
 def test_la_demande_porte_la_vraie_commande_et_toujours_n_accorde_que_ce_qu_il_nomme(

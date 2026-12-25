@@ -357,6 +357,6 @@ def test_l_echec_du_demarrage_dit_la_cause_le_geste_de_reparation_et_termine_le_
     finally:
         gen.close()
     assert "introuvable" in error["message"] and "npm install -g opencode-ai" in error["message"]
-    assert "sélecteur « Hôte »" in error["message"]
+    assert "choisissez un autre assistant" in error["message"]
     assert ended["stop_reason"] == "error"
     assert [e for e in events if e["type"] == "error"] == [error], "le même message n'est pas répété"

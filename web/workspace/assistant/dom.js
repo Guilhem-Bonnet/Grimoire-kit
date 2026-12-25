@@ -1,3 +1,5 @@
+// Les briques de la page « Assistant » : un élément, un morceau de page qui ne se redessine que s'il change, une fenêtre.
+
 /** Un élément : `text` est son texte, `on` ses écouteurs, une propriété `false` ou nulle est omise, le reste est attribut. */
 export function el(tag, { text, on = {}, ...attributes } = {}, ...children) {
   const node = document.createElement(tag);
@@ -10,27 +12,49 @@ export function el(tag, { text, on = {}, ...attributes } = {}, ...children) {
   return node;
 }
 
+/**
+ * Remplit `node` avec les éléments de `make()`, seulement si `facts` a changé : redessiner ferait perdre le focus et le texte
+ * sélectionné.
+ */
+export function fillWhenNew(node, facts, make) {
+  const key = JSON.stringify(facts);
+  if (node.dataset.facts === key) return;
+  node.dataset.facts = key;
+  node.replaceChildren(...make());
+}
+
 /** Une remarque de l'assistant, et la page où la suite se passe. */
 export const remarkWithLink = (text, link, href) => el('p', { class: 'as-remark' }, `${text} `, el('a', { class: 'as-link', href, text: link }));
 
 /**
  * Une fenêtre par-dessus la page : le navigateur garde le focus dedans, Échap et un clic à côté la ferment.
- * `fill()` rend son contenu à chaque ouverture.
+ * `fill()` rend son contenu à chaque ouverture ; un élément marqué `data-key` garde le focus quand le contenu change.
  */
 export function sheet({ title, name, fill }) {
   const body = el('div', { class: 'as-sheet-body' });
-  const close = el('button', { type: 'button', class: 'btn', text: 'Fermer', on: { click: () => dialog.close() } });
+  const close = () => dialog.close();
   const heading = el('h2', { class: 'as-sheet-title', id: `as-${name}-title`, text: title });
   const dialog = el('dialog', { class: `as-sheet as-${name}`, 'aria-labelledby': heading.id },
-    el('div', { class: 'as-sheet-in' }, el('header', { class: 'as-sheet-top' }, heading, close), body));
-  dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
-  const refill = async () => { body.replaceChildren(...await fill()); };
+    el('div', { class: 'as-sheet-in' },
+      el('header', { class: 'as-sheet-top' }, heading, el('button', { type: 'button', class: 'btn', text: 'Fermer', on: { click: close } })), body));
+
+  let outside = false; // un texte sélectionné jusqu'au bord finit à côté : ce n'est pas un clic à côté
+  dialog.addEventListener('pointerdown', (event) => { outside = event.target === dialog; });
+  dialog.addEventListener('click', (event) => { if (outside && event.target === dialog) close(); });
+
+  async function refill() {
+    const content = await fill();
+    const held = body.contains(document.activeElement) ? document.activeElement.dataset.key : '';
+    body.replaceChildren(...content);
+    if (held) body.querySelector(`[data-key="${CSS.escape(held)}"]`)?.focus();
+  }
+
   return {
     element: dialog,
     body,
     refill,
-    async open() { await refill(); dialog.showModal(); },
-    close: () => dialog.close(),
+    close,
+    async open() { await refill(); if (!dialog.open) dialog.showModal(); },
     isOpen: () => dialog.open,
   };
 }
