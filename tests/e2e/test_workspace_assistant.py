@@ -342,6 +342,22 @@ def test_en_vue_tous_les_projets_chacun_garde_sa_conversation(page: Page, cockpi
     assert "lent, pour les recettes" in cockpit.messages("recettes")
 
 
+def test_en_vue_tous_les_projets_l_atelier_demande_lequel(page: Page, cockpit: Cockpit) -> None:
+    """Sans projet choisi, il montrait les documents d'un projet au hasard et refusait tout ce qu'on y écrivait."""
+
+    def switched_on(route: Route) -> None:
+        route.fulfill(response=(answer := route.fetch()), json={**answer.json(), "atelier": True})
+
+    page.route("**/api/workspace/features*", switched_on)
+    page.goto(f"{cockpit.url}/workspace/index.html?scope=all#atelier")
+    expect(page.get_by_text("Dans quel projet ?")).to_be_visible()
+    _capture(page, "9c-atelier-quel-projet")
+    page.locator(".at-projects").get_by_role("button", name="voyages").click()
+    expect(page).to_have_url(re.compile(r"project=voyages.*#atelier"))
+    expect(page.locator(".at-page")).to_be_visible()
+    expect(page.locator(".at-projects")).to_have_count(0)
+
+
 def test_le_modele_se_change_dans_la_conversation(page: Page) -> None:
     page.locator(".as-who").click()
     choice = page.get_by_role("dialog", name="Qui répond ?")

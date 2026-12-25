@@ -250,7 +250,7 @@ def test_ce_qui_est_ecrit_pour_un_projet_ne_passe_pas_a_l_autre(page_globale: Pa
 def test_le_chantier_de_l_atelier_n_est_pas_prete_a_un_autre_projet(
     page_globale: Page, served_globale: dict[str, object]
 ) -> None:
-    """En vue globale l'Atelier montre le projet servi : son chantier ne se dit ni ne part à un autre."""
+    """En vue globale, l'Atelier demande d'abord le projet : son chantier ne se dit ni ne part à un autre."""
     roots = served_globale["roots"]
     for name in ("alpha", "beta"):
         context = roots[name] / "project-context.yaml"  # type: ignore[index]
@@ -261,14 +261,15 @@ def test_le_chantier_de_l_atelier_n_est_pas_prete_a_un_autre_projet(
     open_scope_all(page, "#flotte")
     _talk_to(page, "projet-beta")
     page.evaluate("(slug) => window.GrimoireWorkspace.goto('atelier', { chantier: slug })", slug)
+    page.locator(".at-projects").get_by_role("button", name="projet-alpha").click()
     expect(page.locator("#canvas")).to_contain_text("Refaire la page des photos", timeout=15_000)
     page.evaluate("() => window.GrimoireWorkspace.goto('assistant')")
-    expect(page.get_by_role("button", name="Projet : projet-beta")).to_be_visible()
-    expect(page.locator(".as-about")).to_be_hidden()
-    _talk_to(page, "projet-alpha")  # le projet que l'Atelier affiche : là, le chantier se dit et part
     expect(page.locator(".as-about")).to_contain_text("Refaire la page des photos")
     page.locator(".as-input").fill("rends-la plus rapide")
     with page.expect_request(lambda r: "/chat/send" in r.url) as sent:
         page.locator(".as-input").press("Enter")
     assert "project=projet-alpha" in sent.value.url
     assert sent.value.post_data_json["chantier"]["slug"] == slug
+    open_scope_all(page, "#flotte")
+    _talk_to(page, "projet-beta")
+    expect(page.locator(".as-about")).to_be_hidden()

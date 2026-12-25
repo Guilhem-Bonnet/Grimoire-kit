@@ -12,6 +12,7 @@ import { elsewhere, sessionOf, watchSessions } from '../assistant/session.js';
 import { createStage } from '../assistant/stage.js';
 import { lastExchange, limitsOf, passages, waitedFor } from '../assistant/thread.js';
 import { createWho } from '../assistant/who.js';
+import { projectButtons } from '../project_choice.js';
 
 /** Des débuts de phrase : ils remplissent le champ, la personne complète et envoie. */
 const STARTERS = [
@@ -36,18 +37,14 @@ export async function mount(canvas, ctx) {
   else chooseProject(canvas, ctx, projects);
 }
 
-/** Un seul projet est concerné : la personne le choisit. Deux projets du même nom se distinguent par leur dossier. */
+/** Un seul projet est concerné : la personne le choisit. */
 function chooseProject(canvas, ctx, projects) {
   const mascot = createMascot(ctx.signal);
-  const twins = (name) => projects.filter((project) => (project.name || project.slug) === name).length > 1;
-  const choices = projects.map(({ slug, path }) => el('button', {
-    type: 'button', class: 'btn', text: twins(nameOf(slug)) ? `${nameOf(slug)} (${path || slug})` : nameOf(slug), on: { click: () => goTo(ctx, slug) },
-  }));
   canvas.replaceChildren(el('section', { class: 'as', 'data-view': 'home', 'aria-label': 'Assistant' },
     el('div', { class: 'as-face' }, mascot.element),
     el('div', { class: 'as-hello' }, el('h2', { text: projects.length ? 'On parle de quel projet ?' : 'Il n’y a pas encore de projet ici.' })),
     el('div', { class: 'as-starters' }, ...(projects.length
-      ? choices
+      ? projectButtons(projects, (slug) => goTo(ctx, slug))
       : [el('button', { type: 'button', class: 'btn pri', text: 'Ajouter un projet', on: { click: () => ctx.goto('projets') } })])),
     el('p', { class: 'as-foot' }))); // vide : sa place garde le choix au milieu de la page, comme l'accueil
 }
@@ -198,13 +195,16 @@ function converse(canvas, ctx, project) {
     return !composer.typing() && (activeElement === document.body || root.contains(activeElement));
   }
 
-  /** Une lettre tapée hors du champ y va, au lieu de déclencher un raccourci du cockpit : « non » s'écrit, il n'agit pas. « ? » ouvre l'aide, comme ailleurs. */
+  /**
+   * Une lettre tapée hors du champ y va, au lieu de déclencher un raccourci du cockpit : « non » s'écrit, il n'agit pas.
+   * En plein appel il n'y a pas de champ : elle ne fait rien. « ? » ouvre l'aide, comme ailleurs.
+   */
   function catchTyping(event) {
     const letter = event.key.length === 1 && !' ?'.includes(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey;
     const here = event.target === document.body || root.contains(event.target);
     if (!letter || !here || composer.element.hidden || event.target.closest('input, textarea, select, dialog')) return;
     event.stopPropagation();
-    composer.focus();
+    if (composer.canWrite()) composer.focus();
   }
 
   canvas.replaceChildren(root);
