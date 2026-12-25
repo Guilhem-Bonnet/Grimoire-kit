@@ -43,7 +43,7 @@ _MAX_EXPANSIONS = 64
 def _sample(glob: str) -> str:
     """Un nom concret qu'attrape le glob d'une famille (``**/*.pem`` → ``x.pem``)."""
     name = glob.removeprefix("**/").replace("/**", "/x")
-    return re.sub(r"\[![^]]+\]", "l", name).replace("*", "x")
+    return re.sub(r"\[![^]]+\]", "l", name).replace("*", "x").replace("?", "x")
 
 
 #: Un nom de secret par glob de famille, dérivé des familles : il suit leur liste.

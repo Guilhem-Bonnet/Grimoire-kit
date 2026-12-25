@@ -567,7 +567,7 @@ des noms de secrets tirés des familles protégées et à des fichiers ordinaire
 (un fichier source Python, `README.md`, `package.json`…). Il est refusé s'il attrape un nom de
 secret sans attraper aucun fichier ordinaire : `.env.*` ou `*.{pem,p12}` le
 sont, `**/*`, `*.py` ou `*.json` restent permis. Un gabarit (`.env.example`,
-`.env.sample`…) se lit : il donne le nom des variables, sans valeur. La garde ne lit
+`.env.sample`…) se lit : c'est un fichier versionné, sans secret. La garde ne lit
 jamais le motif de contenu d'un `Grep` : chercher `\.env` dans le code reste
 permis. Le matcher de la garde Copilot inclut ces outils. Celui de Claude Code
 ne change pas : sous Claude Code, la table de permissions applique les refus

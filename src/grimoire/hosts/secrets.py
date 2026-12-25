@@ -44,7 +44,7 @@ class SecretRule:
     """Gitignore-style globs for a host's declarative permission table."""
 
 
-#: Gabarits versionnés d'un fichier d'environnement : les noms des variables, aucune valeur. Liste fermée,
+#: Gabarits d'un fichier d'environnement : des fichiers versionnés, sans secret. Liste fermée,
 #: comparée au suffixe entier (``.env.examples`` n'en est pas un).
 DOTENV_TEMPLATE_SUFFIXES: tuple[str, ...] = ("example", "sample", "template", "dist", "default", "defaults", "schema")
 
@@ -57,14 +57,16 @@ _DOTENV_VARIANT_PATTERN = (
 
 def _dotenv_variant_globs() -> tuple[str, ...]:
     """Tout ``.env.<suffixe>`` sauf ce qui commence par les trois mêmes lettres qu'un gabarit : une liste de refus
-    n'a pas d'exception. Un voisin (``.env.sampler``) échappe donc à la table, pas à la regex."""
+    n'a pas d'exception. Un voisin (``.env.sampler``) échappe donc à la table, seule garde du ``Read`` sous Claude
+    Code : la regex ne le refuse que pour Bash et les autres hôtes."""
     starts = {suffix[:3] for suffix in DOTENV_TEMPLATE_SUFFIXES}
     globs = []
     for size in range(3):
         for head in sorted({start[:size] for start in starts}):
             following = "".join(sorted({start[size] for start in starts if start.startswith(head)}))
             globs.append(f"**/.env.{head}[!{following}]*")
-    return (*globs, "**/.env.*.local")
+    # Noms d'une ou deux lettres, et tout nom à deux suffixes : aucun n'est un gabarit.
+    return (*globs, "**/.env.?", "**/.env.??", "**/.env.*.*")
 
 
 _DOTENV_VARIANT_GLOBS = _dotenv_variant_globs()

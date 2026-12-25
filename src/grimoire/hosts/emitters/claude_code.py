@@ -88,7 +88,8 @@ _DEFAULT_MAX_TURNS = 30
 #: Tool families the declarative permission table covers *in full*, so a host
 #: that has one gains nothing from also spawning a hook process for them. Only
 #: ``secret`` qualifies: every credential family is expressed as a deny glob
-#: (see :mod:`grimoire.hosts.secrets`). ``execute`` is deliberately absent — its
+#: (see :mod:`grimoire.hosts.secrets`, except neighbours of a dotenv template
+#: such as ``.env.examples``, readable there). ``execute`` is deliberately absent — its
 #: ask-list is a shortlist of the most common destructive commands, while the
 #: decision checks a broader set of shapes the table cannot express.
 #:
@@ -584,8 +585,8 @@ def _settings_merge(surface: ProjectSurface, launcher: HookLauncher = BARE) -> J
                 # elle reste.
                 if bucket == "deny":
                     for old, new in RETIRED_SECRET_GLOBS.items():
-                        if f"Read(./{old})" in merged and f"Read(./{new})" not in merged:
-                            merged.remove(f"Read(./{old})")
+                        if f"Read(./{new})" not in merged:
+                            merged = [rule for rule in merged if rule != f"Read(./{old})"]
                 for rule in rules:
                     if rule not in merged:
                         merged.append(rule)
