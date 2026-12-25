@@ -18,7 +18,7 @@ un point de vue, pas quand elle demande une exécution.
 | Arbitrage de conception, compromis structurant | dispatcher l'architecte |
 | Revue adverse, second avis sur une conclusion | dispatcher une persona distincte de celle qui a produit la conclusion |
 | Travail long, isolable, à contexte volumineux | dispatcher pour isoler le contexte |
-| Plusieurs volets indépendants | dispatcher en parallèle, un volet par persona |
+| Plusieurs volets indépendants | un volet par persona ; en parallèle seulement si le réglage `agents.delegation` le permet |
 
 Un second avis rendu par la persona qui a produit la première réponse n'est pas
 un second avis.

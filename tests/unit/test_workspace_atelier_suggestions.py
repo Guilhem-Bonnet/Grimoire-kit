@@ -20,11 +20,11 @@ BRAINSTORM = "02-brainstorm.md"
 
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
-    (tmp_path / "project-context.yaml").write_text(CONTEXT, encoding="utf-8")
+    (tmp_path / "project-context.yaml").write_text(CONTEXT, encoding="utf-8", newline="\n")
     workspace_post(tmp_path, f"{P}features", {"atelier": True})
     workspace_post(tmp_path, f"{P}atelier/chantiers", {"titre": "Un"})
     path = tmp_path / "_grimoire/cadrage/un" / BRAINSTORM
-    path.write_text(path.read_text(encoding="utf-8") + "\n- Une piste\n- Une autre\n", encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8") + "\n- Une piste\n- Une autre\n", encoding="utf-8", newline="\n")
     return tmp_path
 
 
@@ -52,7 +52,7 @@ def _deposit(root: Path, texte: str = "- Une piste, précisée", **extra: Any) -
 
 
 def test_flag_off_every_suggestion_route_is_404(tmp_path: Path) -> None:
-    (tmp_path / "project-context.yaml").write_text(CONTEXT, encoding="utf-8")
+    (tmp_path / "project-context.yaml").write_text(CONTEXT, encoding="utf-8", newline="\n")
     assert _post(tmp_path, "", {"block_id": "brainstorm.x", "texte": "a"})[0] == 404
     assert _post(tmp_path, "/sug-1", {"decision": "accept"})[0] == 404
     with pytest.raises(FileNotFoundError):
@@ -133,7 +133,7 @@ def test_reject_keeps_the_file_and_records_the_reason(project: Path) -> None:
 def test_block_changed_since_deposit_is_409_and_perimee(project: Path) -> None:
     made = _deposit(project)
     path = project / "_grimoire/cadrage/un" / BRAINSTORM
-    path.write_text(path.read_text(encoding="utf-8").replace("- Une piste\n", "- Une piste modifiée ailleurs\n"))
+    path.write_text(path.read_text(encoding="utf-8").replace("- Une piste\n", "- Une piste modifiée ailleurs\n"), encoding="utf-8", newline="\n")
     changed = path.read_bytes()
     # La lecture le dit déjà, sans rien écrire.
     assert workspace_get(project, f"{P}atelier/chantiers/un/suggestions", {})["suggestions"][0]["etat"] == "perimee"
@@ -147,7 +147,7 @@ def test_block_changed_since_deposit_is_409_and_perimee(project: Path) -> None:
 def test_another_block_changing_does_not_stale_the_suggestion(project: Path) -> None:
     made = _deposit(project)
     path = project / "_grimoire/cadrage/un" / BRAINSTORM
-    path.write_text(path.read_text(encoding="utf-8").replace("- Une autre\n", "- Une autre, changée\n"))
+    path.write_text(path.read_text(encoding="utf-8").replace("- Une autre\n", "- Une autre, changée\n"), encoding="utf-8", newline="\n")
     assert _post(project, f"/{made['id']}", {"decision": "accept"})[0] == 200
 
 
@@ -194,9 +194,9 @@ def test_principal_chantier_takes_suggestions(project: Path) -> None:
 
 def test_store_load_tolerates_damage(tmp_path: Path) -> None:
     assert store.load(tmp_path) == []
-    (tmp_path / store.FILENAME).write_text("{pas du json", encoding="utf-8")
+    (tmp_path / store.FILENAME).write_text("{pas du json", encoding="utf-8", newline="\n")
     assert store.load(tmp_path) == []
-    (tmp_path / store.FILENAME).write_text(json.dumps({"suggestions": "non"}), encoding="utf-8")
+    (tmp_path / store.FILENAME).write_text(json.dumps({"suggestions": "non"}), encoding="utf-8", newline="\n")
     assert store.load(tmp_path) == []
     good = {"id": "a", "phase": "brief", "block_id": "brief.x", "block_fingerprint": "f", "avant": "", "texte": "t",
             "motif": "", "posture": "explorer", "auteur": "agent", "date": "d", "extra": 1}

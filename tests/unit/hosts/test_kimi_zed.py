@@ -403,7 +403,7 @@ def test_grimoire_up_real_cli_writes_kimi_and_zed_and_keeps_user_files(governed:
             [sys.executable, "-m", "grimoire", "up", str(governed)],
             env=env,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=300,
             check=False,
         )

@@ -11,9 +11,9 @@
     "grimoire task answer GAO-choisir-base-001 sqlite",
     "grimoire task show GAO-choisir-base-001"
   ],
-  "kit_version": "3.122.0",
-  "recorded_at": "2026-11-26T19:35:59Z",
-  "output_sha256": "a5fa2a83d2e651b66b7f87b597675085555cc28f15208ab9b9e92ee03ff8187d",
+  "kit_version": "3.137.0",
+  "recorded_at": "2026-12-25T01:34:50Z",
+  "output_sha256": "d193951eac2632ac005d2ecfb785d5de49530705b9ce78cab77fcb7fa7acf6b7",
   "frames": [
     {
       "kind": "run",
@@ -37,7 +37,7 @@
       "kind": "run",
       "command": "grimoire task show GAO-choisir-base-001",
       "exit_code": 0,
-      "output": "GAO-choisir-base-001 — Choisir base\n  état    : waiting (board : blocked)\n  accepte : le choix est tranche par un humain\n  vérifiabilité : V2 — Au moins un critère ne nomme ni verdict mécanique reconnu ni revue reconnue —\nou la tâche n'a aucun critère : sa vérifiabilité reste à démontrer.\n  modèle recommandé : aucun conseillé pour un sous-agent — omets le paramètre model, il garde celui\nde la session (palier : session)\n    - le choix est tranche par un humain → non reconnu\n      fait tomber en V2 : reformulez en verdict mécanique (test, lint, code de sortie, fichier\nattendu) ou en revue par le relecteur, par exemple « pytest tests/unit/... passe » ou « `<commande>`\nretourne 0 »\n  usage   : none\n  données : classe non déclarée (aucun fournisseur externe)\n  porté par : cli"
+      "output": "GAO-choisir-base-001 — Choisir base\n  état    : waiting (board : blocked)\n  accepte : le choix est tranche par un humain\n  vérifiabilité : V2 — Au moins un critère ne nomme ni verdict mécanique reconnu ni revue reconnue —\nou la tâche n'a aucun critère : sa vérifiabilité reste à démontrer.\n  modèle recommandé : aucun conseillé pour un sous-agent — omets le paramètre model, il garde celui\nde la session (palier : session)\n  agents : un seul agent ; plusieurs seulement pour des tâches indépendantes\n    - le choix est tranche par un humain → non reconnu\n      fait tomber en V2 : reformulez en verdict mécanique (test, lint, code de sortie, fichier\nattendu) ou en revue par le relecteur, par exemple « pytest tests/unit/... passe » ou « `<commande>`\nretourne 0 »\n  usage   : none\n  données : classe non déclarée (aucun fournisseur externe)\n  porté par : cli"
     },
     {
       "kind": "run",
@@ -49,7 +49,7 @@
       "kind": "run",
       "command": "grimoire task show GAO-choisir-base-001",
       "exit_code": 0,
-      "output": "GAO-choisir-base-001 — Choisir base\n  état    : ready (board : ready)\n  accepte : le choix est tranche par un humain\n  vérifiabilité : V2 — Au moins un critère ne nomme ni verdict mécanique reconnu ni revue reconnue —\nou la tâche n'a aucun critère : sa vérifiabilité reste à démontrer.\n  modèle recommandé : aucun conseillé pour un sous-agent — omets le paramètre model, il garde celui\nde la session (palier : session)\n    - le choix est tranche par un humain → non reconnu\n      fait tomber en V2 : reformulez en verdict mécanique (test, lint, code de sortie, fichier\nattendu) ou en revue par le relecteur, par exemple « pytest tests/unit/... passe » ou « `<commande>`\nretourne 0 »\n  usage   : none\n  données : classe non déclarée (aucun fournisseur externe)\n  porté par : cli\n  consignes de l'orchestrateur :\n    - [directive, human, non lue] cli, <date> : Réponse à « Quelle base de données ? » :\nsqlite  dir-<hex>"
+      "output": "GAO-choisir-base-001 — Choisir base\n  état    : ready (board : ready)\n  accepte : le choix est tranche par un humain\n  vérifiabilité : V2 — Au moins un critère ne nomme ni verdict mécanique reconnu ni revue reconnue —\nou la tâche n'a aucun critère : sa vérifiabilité reste à démontrer.\n  modèle recommandé : aucun conseillé pour un sous-agent — omets le paramètre model, il garde celui\nde la session (palier : session)\n  agents : un seul agent ; plusieurs seulement pour des tâches indépendantes\n    - le choix est tranche par un humain → non reconnu\n      fait tomber en V2 : reformulez en verdict mécanique (test, lint, code de sortie, fichier\nattendu) ou en revue par le relecteur, par exemple « pytest tests/unit/... passe » ou « `<commande>`\nretourne 0 »\n  usage   : none\n  données : classe non déclarée (aucun fournisseur externe)\n  porté par : cli\n  consignes de l'orchestrateur :\n    - [directive, human, non lue] cli, <date> : Réponse à « Quelle base de données ? » :\nsqlite  dir-<hex>"
     }
   ]
 }

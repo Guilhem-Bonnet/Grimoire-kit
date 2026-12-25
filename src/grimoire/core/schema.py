@@ -318,6 +318,15 @@ def _agents_schema() -> dict[str, Any]:
                 "default": [],
                 "description": "Custom agent identifiers.",
             },
+            "delegation": {
+                "type": "string",
+                "enum": ["demander", "auto", "jamais"],
+                "default": "demander",
+                "description": (
+                    "Parallel sub-agents: propose and wait for a yes (demander), "
+                    "launch on its own (auto) or never (jamais)."
+                ),
+            },
             "freshness_threshold_days": {
                 "type": "integer",
                 "minimum": 1,

@@ -56,6 +56,7 @@ def project(tmp_path: Path, isolated_registry: dict, monkeypatch: pytest.MonkeyP
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))  # Path.home() sous Windows
     monkeypatch.delenv("GRIMOIRE_TASK_ID", raising=False)
     register_engine(EngineSpec("fake", "tts", "Faux TTS", f"{__name__}:FakeTTS"))
     register_engine(EngineSpec("fake", "stt", "Faux STT", f"{__name__}:FakeSTT", ("json",)))

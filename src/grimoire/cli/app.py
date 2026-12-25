@@ -487,7 +487,7 @@ def doctor(
     if cfg and cfg.agents.archetype:
         _record("archetype", passed=True, detail=f"Archetype configured: {cfg.agents.archetype}")
 
-    # 4ter. Tarifs de coût : une table datée depuis plus de 90 jours est signalée
+    # 4ter. Tarifs de coût : une table datée depuis plus de 120 jours est signalée
     # (avertissement, sans échec : le coût reste un ordre de grandeur).
     from datetime import date as _date
 

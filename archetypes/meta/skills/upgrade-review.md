@@ -1,6 +1,6 @@
 <!-- ARCHETYPE: meta — Adaptez les {{placeholders}} à votre projet via project-context.yaml -->
 ---
-description: "Revue de mise à jour : lire, expliquer et recommander ce qu'un `grimoire upgrade-flow run` a laissé en attente (checkpoint destructif, propositions d'override/mémoire/besoins-hôtes) — jamais appliquer. À utiliser après un `up`/`upgrade-flow run` qui s'est arrêté avant son terme, ou dès qu'une proposition attend une décision."
+description: "Mise à jour restée en attente après `up` ou `upgrade-flow run` : lire et recommander, jamais appliquer."
 tools: ["read", "execute"]
 ---
 

@@ -846,8 +846,9 @@ export const api = {
   // propositions (overrides/mémoire/besoins), vérification. Disponible sur
   // les deux hôtes : `confirm: false` (par défaut) s'arrête après l'aperçu
   // (`report.preview`, jamais réécrit) ; `confirm: true` lance le flow
-  // complet, mécanique, arrêté au checkpoint final (`report.report`,
-  // `report.proposals` — jamais décidé à la place de qui que ce soit).
+  // complet, mécanique (`report.report`, `report.proposals`). Il ne s'arrête
+  // au checkpoint final que s'il y a quelque chose à retirer (`report.removals`),
+  // jamais décidé à la place de qui que ce soit.
   // `project` est le slug ciblé (portefeuille) ; omis, la cible est le
   // projet déjà servi par l'atelier.
   updateProject: (project, confirm = false) =>

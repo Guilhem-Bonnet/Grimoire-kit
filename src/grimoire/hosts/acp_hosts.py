@@ -142,7 +142,7 @@ FAIL_TTL_SECONDS = 120.0
 #: ``(commande, dossier) -> None`` ; lève :class:`AcpError` si ``initialize`` ne répond pas (même contrat que ``doctor``).
 Probe = Callable[[tuple[str, ...], Path], None]
 
-# ``(commande, exécutable résolu, date de l'exécutable) -> (instant, utilisable, raison)`` : un exécutable remplacé ou
+# ``(commande, exécutable résolu, (date, taille)) -> (instant, utilisable, raison)`` : un exécutable remplacé ou
 # réinstallé change la clé, donc la sonde est refaite. Gardé en mémoire du processus : jamais écrit sur disque.
 _PROBES: dict[tuple[object, ...], tuple[float, bool, str]] = {}
 #: Ce que l'agent a annoncé (modèles, paiement) à sa dernière sonde réussie, par commande.
@@ -197,9 +197,10 @@ def acp_usable(
         return True, ""
     launcher = shutil.which(command[0]) or command[0]
     try:
-        stamp = Path(launcher).stat().st_mtime_ns
+        info = Path(launcher).stat()
+        stamp = (info.st_mtime_ns, info.st_size)  # la date seule est trop grossière sous Windows
     except OSError:
-        stamp = 0
+        stamp = (0, 0)
     key = (command, launcher, stamp)
     now = clock()
     with _PROBES_LOCK:

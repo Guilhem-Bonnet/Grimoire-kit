@@ -550,6 +550,8 @@ class ProjectSurface:
     hooks: tuple[HookSpec, ...] = ()
     permissions: PermissionSpec = field(default_factory=PermissionSpec)
     mcp_servers: tuple[McpServerSpec, ...] = ()
+    delegation: str = "demander"
+    """``agents.delegation`` : quand lancer des sous-agents en parallèle."""
     governed: bool = False
     """True when the project is enrolled in the agentic standard. Governance
     hooks are only emitted for enrolled projects: a blocking gate on a project

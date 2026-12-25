@@ -316,9 +316,11 @@ const KNOWN_MEMORY_KEYS: &[&str] = &[
 const KNOWN_AGENTS_KEYS: &[&str] = &[
     "archetype",
     "custom_agents",
+    "delegation",
     "entry",
     "freshness_threshold_days",
 ];
+const DELEGATION_MODES: &[&str] = &["demander", "auto", "jamais"];
 const KNOWN_PROPOSALS_KEYS: &[&str] = &["threshold"];
 const KNOWN_SOURCE_KEYS: &[&str] = &["assist"];
 const KNOWN_SOURCE_ASSIST_KEYS: &[&str] = &["model", "allow_lan"];
@@ -740,6 +742,21 @@ fn agents_schema() -> Value {
                         ("uniqueItems", Value::Bool(true)),
                         ("default", Value::List(vec![])),
                         ("description", s("Custom agent identifiers.")),
+                    ]),
+                ),
+                (
+                    "delegation",
+                    obj(vec![
+                        ("type", s("string")),
+                        ("enum", value_str(DELEGATION_MODES)),
+                        ("default", s("demander")),
+                        (
+                            "description",
+                            s(
+                                "Parallel sub-agents: propose and wait for a yes (demander), \
+                                 launch on its own (auto) or never (jamais).",
+                            ),
+                        ),
                     ]),
                 ),
                 (
@@ -1303,6 +1320,16 @@ fn validate_agents(section: &Value, errors: &mut Vec<RawError>) {
             errors.push(err(
                 "agents.freshness_threshold_days",
                 "'agents.freshness_threshold_days' must be a positive integer (days).",
+            ));
+        }
+    }
+
+    if let Some(v) = field(section, "delegation") {
+        let valid = matches!(v, Value::Str(m) if DELEGATION_MODES.contains(&m.as_str()));
+        if !valid {
+            errors.push(err(
+                "agents.delegation",
+                "'agents.delegation' must be one of: demander, auto, jamais.",
             ));
         }
     }

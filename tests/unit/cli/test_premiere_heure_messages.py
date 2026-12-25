@@ -37,6 +37,7 @@ def _flat(output: str) -> str:
 def _hermetic(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("GRIMOIRE_NO_COCKPIT", "1")
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))  # Path.home() sous Windows
     monkeypatch.delenv("GRIMOIRE_TASK_ID", raising=False)
     monkeypatch.setattr("grimoire.cli.cmd_up.run_env_checks", lambda target: [])
 

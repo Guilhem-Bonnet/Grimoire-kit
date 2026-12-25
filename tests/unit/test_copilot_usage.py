@@ -306,6 +306,7 @@ def test_flotte_ignore_journal_ancien_et_illisible(project: Path, logs: Path, mo
     assert view["sessions"] == [] and view["totals"]["ignored"] == 1
 
 
+@pytest.mark.skipif(os.name != "posix", reason="chmod(0) ne retire pas la lecture sous Windows")
 def test_flotte_project_toutes_racines_la_plus_profonde_gagne_et_journal_illisible_ecarte(
     project: Path, logs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

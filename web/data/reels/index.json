@@ -13,9 +13,9 @@
       "id": "decision-humaine-attestee",
       "title": "Décision humaine attestée",
       "summary": "L'agent pose une question ; seule la réponse du canal humain rend la tâche.",
-      "kit_version": "3.122.0",
-      "recorded_at": "2026-11-26T19:35:59Z",
-      "output_sha256": "a5fa2a83d2e651b66b7f87b597675085555cc28f15208ab9b9e92ee03ff8187d"
+      "kit_version": "3.137.0",
+      "recorded_at": "2026-12-25T01:34:50Z",
+      "output_sha256": "d193951eac2632ac005d2ecfb785d5de49530705b9ce78cab77fcb7fa7acf6b7"
     },
     {
       "id": "supersession",
