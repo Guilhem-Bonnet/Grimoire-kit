@@ -182,19 +182,24 @@ def test_une_proposition_repair_sans_substitution_n_offre_pas_accepter(
 def test_accepter_une_proposition_repair_avec_substitution_corrige_le_fichier(
     workspace: Page, real_project: Path
 ) -> None:
+    from grimoire.core import layout
+    from grimoire.proposals import create_manual_proposal
+
+    # Un vrai fichier du kit, cité à son ancienne place : la seule correction que Grimoire accepte d'écrire.
+    kit = layout.kit_dir(real_project)
+    moved = min(kit.rglob("*.md")).relative_to(kit).as_posix()
+    old, new = f"{layout.LEGACY_KIT_ROOTS[0]}/{moved}", f"{layout.KIT_DIR}/{moved}"
     fixture = real_project / "docs" / "_coverage_repair_fixture_e2e.md"
     fixture.parent.mkdir(parents=True, exist_ok=True)
-    fixture.write_text("Voir dead-target-v2 pour le détail.\n", encoding="utf-8")
-
-    from grimoire.proposals import create_manual_proposal
+    fixture.write_text(f"Voir {old} pour le détail.\n", encoding="utf-8")
 
     create_manual_proposal(
         real_project,
         slug="repair-e2e-with-sub",
         specialty=REPAIR_WITH_SUB_SPECIALTY,
         artifact_type="repair",
-        carrier_reason="substitution évidente : dead-target-v2 -> dead-target-v3",
-        artifact_ref="docs/_coverage_repair_fixture_e2e.md:1 → dead-target-v2",
+        carrier_reason=f"substitution évidente : {old} -> {new}",
+        artifact_ref=f"docs/_coverage_repair_fixture_e2e.md:1 → {old}",
     )
 
     _open_piloter(workspace)
@@ -206,7 +211,7 @@ def test_accepter_une_proposition_repair_avec_substitution_corrige_le_fichier(
         "(specialty) => !Array.from(document.querySelectorAll('.pl-prop-row')).some((r) => r.textContent.includes(specialty))",
         arg=REPAIR_WITH_SUB_SPECIALTY,
     )
-    assert fixture.read_text(encoding="utf-8") == "Voir dead-target-v3 pour le détail.\n"
+    assert fixture.read_text(encoding="utf-8") == f"Voir {new} pour le détail.\n"
 
 
 def test_une_migration_override_en_revue_dit_quoi_faire_a_la_main(
