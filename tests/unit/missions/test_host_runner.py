@@ -716,6 +716,20 @@ def test_un_init_ecrit_juste_avant_la_mort_du_processus_est_lu(tmp_path: Path) -
     assert host.resolve(None, tmp_path, "12", "n", log=log) == SID
 
 
+def test_la_relecture_apres_la_mort_ne_reprend_pas_un_ancien_lancement(tmp_path: Path) -> None:
+    log = tmp_path / "w.jsonl"
+    log.write_text(json.dumps({"type": "init", "session_id": "99999999-9999-9999-9999-999999999999"}) + "\n", encoding="utf-8")
+    since = log.stat().st_size
+
+    def dies(_pid: int) -> bool:
+        with log.open("a", encoding="utf-8") as out:
+            out.write(json.dumps({"type": "init", "session_id": SID}) + "\n")
+        return False
+
+    host = GeminiWorkerHost(alive=dies, resolve_attempts=1)
+    assert host.resolve(None, tmp_path, "12", "n", log=log, since=since) == SID
+
+
 def test_une_identite_illisible_compte_pour_mort() -> None:
     def broken(_pid: int) -> str:
         raise OSError("illisible")
