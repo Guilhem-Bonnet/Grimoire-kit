@@ -10,7 +10,9 @@ import contextlib
 import http.client
 import io
 import json
+import os
 import shlex
+import subprocess
 import sys
 import webbrowser
 from collections.abc import Iterator
@@ -114,6 +116,17 @@ def _cockpit_answers(port: int) -> bool:
     return isinstance(listed, list) and [p.get("path") for p in listed] == [p.get("path") for p in load_registry()]
 
 
+def _hangs(state: dict[str, Any]) -> bool:
+    """Le cockpit que ``cockpit stop`` connaît tourne encore, mais ne répond pas."""
+    if os.name != "posix" or not cmd_cockpit._port_alive(int(state.get("port", 0))):
+        return False
+    try:
+        said = subprocess.run(["ps", "-o", "command=", "-p", str(state.get("pid", 0))], capture_output=True, text=True, check=False)
+    except OSError:  # pas de ``ps`` : image minimale
+        return False
+    return "cockpit serve" in said.stdout
+
+
 def _free_port(port: int) -> int:
     if not cmd_cockpit._port_alive(port):
         return port
@@ -127,9 +140,13 @@ def _free_port(port: int) -> int:
 
 def _open_cockpit(root: Path, port: int, *, listed: bool) -> tuple[str, bool]:
     """Démarre le cockpit s'il ne tourne pas et y ajoute le projet : l'adresse de sa page, et si ``cockpit stop`` l'arrête."""
-    known = int((cmd_cockpit._read_state() or {}).get("port", 0))
+    state = cmd_cockpit._read_state() or {}
+    known = int(state.get("port", 0))
     running = next((p for p in (known, port) if p and _cockpit_answers(p)), None)
     if running is None:
+        if _hangs(state):  # un second prendrait sa place dans l'état, et ``cockpit stop`` ne le trouverait plus
+            typer.echo("Le cockpit déjà lancé ne répond pas. Tape « grimoire cockpit stop », puis relance.")
+            raise typer.Exit(1)
         port = _free_port(port)
     elif running != port:
         typer.echo(f"Le cockpit tourne déjà sur le port {running}.")

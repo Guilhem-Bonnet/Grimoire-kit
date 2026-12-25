@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import signal
+import subprocess
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -287,6 +288,33 @@ def test_a_dead_cockpit_state_is_replaced(machine: Machine, project: Path) -> No
     assert result.exit_code == 0, result.output
     assert machine.opened == [_url()]
     assert project_registry.read_state()["port"] == 8420
+
+
+@pytest.mark.skipif(os.name != "posix", reason="la ligne de commande d'un processus se lit avec ps")
+@pytest.mark.parametrize(("command", "hung"), [("cockpit serve", True), ("autre programme", False)])
+def test_a_cockpit_that_no_longer_answers_is_not_doubled(
+    machine: Machine, project: Path, command: str, hung: bool
+) -> None:
+    """Un second cockpit prendrait sa place dans l'état : ``cockpit stop`` ne trouverait plus le premier."""
+    process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", *command.split()])
+    try:
+        project_registry.write_state({"pid": process.pid, "port": 8420, "url": "http://127.0.0.1:8420/"})
+        machine.others.add(8420)
+
+        result = _start(str(project), "-y")
+
+        state = project_registry.read_state()
+    finally:
+        process.kill()
+        process.wait(10)
+    if hung:
+        assert result.exit_code == 1, result.output
+        assert "Le cockpit déjà lancé ne répond pas. Tape « grimoire cockpit stop », puis relance." in result.output
+        assert machine.spawned == [] and machine.opened == []
+        assert state["pid"] == process.pid
+    else:
+        assert result.exit_code == 0, result.output
+        assert machine.opened == [_url(port=8421)]
 
 
 @pytest.mark.parametrize(

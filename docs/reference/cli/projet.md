@@ -30,7 +30,7 @@ grimoire start [DOSSIER] [OPTIONS]
   termine à la commande suivante, sans reposer la question.
 - **Sans terminal** et sans `-y`, rien n'est écrit et la commande sort en erreur.
 - **Tableau de bord** : s'il tourne déjà, le projet y est ajouté et son port est
-  conservé. Si le port est pris par un autre programme, ou par le tableau de bord
+  conservé ; s'il ne répond plus, la commande le dit. Si le port est pris par un autre programme, ou par le tableau de bord
   d'un autre compte, la commande en prend un libre et le dit.
 - **Arrêt** : `grimoire cockpit stop`.
 
