@@ -126,3 +126,14 @@
 .pl-up-formula { margin-left: auto; font-family: var(--mono); font-size: var(--t-min); color: var(--ink2); white-space: nowrap; }
 .pl-up-formula b { color: var(--rub); font-weight: 500; }
 [data-focused="true"] { border-radius: var(--r); background: var(--acc-soft); box-shadow: 0 0 0 2px var(--acc); }
+
+/* Le haut de la fiche : où en est-on, en mots simples (apercu.js). */
+.pl-apercu { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); }
+.pl-etat { margin: 0; font-size: 18px; line-height: 26px; font-weight: 600; overflow-wrap: anywhere; }
+.pl-etat[hidden], .pl-ligne[hidden] { display: none; }
+.pl-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.pl-taches { height: auto; min-height: var(--hit); white-space: normal; text-align: left; }
+/* Détails éteints, un inspecteur qui n'a que des détails ne prend pas de place. */
+:root[data-technical="off"][data-atelier="off"] #panel-inspector:has(.pl-insp-block):not(:has(.pl-insp-block:not(.tech-only))) {
+  display: none;
+}

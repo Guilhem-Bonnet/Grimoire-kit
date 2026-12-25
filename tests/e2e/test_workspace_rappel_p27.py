@@ -34,6 +34,8 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Browser, Page
 
+from .details_techniques import ouvrir_avance
+
 APPEAR_MS = 30_000
 TASK_TITLE = "Mettre à jour le Qdrant partagé du poste"
 QUIET_TITLE = "Relire la charte des icônes du cockpit"
@@ -145,6 +147,7 @@ def served_rappel(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str
 @pytest.fixture
 def rappel(browser: Browser, served_rappel: dict[str, str]) -> Iterator[tuple[Page, dict[str, str]]]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="light")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -252,11 +255,11 @@ def test_l_inspecteur_montre_la_lecture_memoire_servie(rappel: tuple[Page, dict[
     live = block.locator(f".rc-item[data-id='{srv['new']}']")
     assert live.locator(".badge[data-state='live']").inner_text() == "actuelle"
 
-    # L'ordre de P11 tient : gates, transition, critères, preuves, session, puis la mémoire servie.
+    # L'ordre de P11 tient : critères, gates, transition, preuves, session, puis la mémoire servie.
     assert page.evaluate(
         """() => {
             const root = document.querySelector('#inspector-body');
-            const order = ['[data-role="gates"]', '[data-role="acceptance-block"]', '[data-role="evidence-block"]',
+            const order = ['[data-role="acceptance-block"]', '[data-role="gates"]', '[data-role="evidence-block"]',
                            '[data-role="session-block"]', '[data-role="recall-receipt"]'].map((s) => root.querySelector(s));
             return order.every((node, i) => i === 0 || (order[i - 1].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING));
         }"""
@@ -318,7 +321,8 @@ def _open_rappel(page: Page, srv: dict[str, str], suffix: str = "") -> None:
 def test_savoir_rappel_rend_le_recu_et_le_rejoue(rappel: tuple[Page, dict[str, str]]) -> None:
     page, srv = rappel
     _open_rappel(page, srv)
-    tabs = [t.strip() for t in page.locator("#section-tabs .tab").all_inner_texts()]
+    ouvrir_avance(page)
+    tabs = [t.strip() for t in page.locator("#section-tabs [role='tab']").all_inner_texts()]
     assert "Rappel" in tabs and tabs.index("Rappel") == tabs.index("Santé") + 1
 
     head = page.locator("[data-role='receipt-head']")

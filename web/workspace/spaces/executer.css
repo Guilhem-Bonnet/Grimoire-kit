@@ -16,17 +16,19 @@
 }
 .ex-col { flex: 1 0 240px; max-width: 340px; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .ex-col-head { padding: 6px 2px; position: sticky; top: 0; z-index: 2; background: var(--e2); }
-.ex-more { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 var(--sp-3); border: 1px dashed var(--line); border-radius: var(--r); background: transparent; color: var(--ink2); font-size: var(--t-s); cursor: pointer; }
-.ex-more:hover { background: var(--hover); }
+button.ex-more { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 var(--sp-3); border: 1px dashed var(--line); border-radius: var(--r); background: transparent; color: var(--ink2); font-size: var(--t-s); cursor: pointer; }
+button.ex-more:hover { background: var(--hover); }
 .ex-more:focus-visible, .ex-older-row:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .ex-older { display: flex; flex-direction: column; gap: 4px; }
 .ex-older[hidden] { display: none; }
 .ex-older-row { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r); background: var(--e2); color: var(--ink); font-size: var(--t-s); text-align: left; cursor: pointer; min-width: 0; }
 .ex-older-row:hover { background: var(--hover); }
-.ex-older-row > .ex-older-title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-older-row > .ex-older-title { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
 .ex-older-row > time { flex: none; color: var(--ink3); font-size: var(--t-min); }
 .ex-col-title { font-size: var(--t-s); font-weight: 600; color: var(--ink); display: flex; align-items: center; gap: 6px; }
-.ex-col-title > .mono { color: var(--rub); font-weight: 600; }
+.ex-col-title > .mono { color: var(--ink2); font-weight: 600; }
+.ex-col-title > .mono:empty, .ex-tab > .mono:empty { display: none; }
+.ex-col-title > .btn { margin-left: auto; }
 .ex-col-title .ico { width: 16px; height: 16px; color: var(--ink2); }
 .ex-col-gate { font-size: var(--t-min); color: var(--ink3); margin-top: 2px; }
 .ex-col-body { display: flex; flex-direction: column; gap: 6px; min-height: 60px; }
@@ -45,10 +47,7 @@
 /* P74 : badge de type (code / design / doc / infra / autre) — pastille + mot, jamais la couleur seule. */
 .ex-type { display: inline-flex; align-items: center; gap: 5px; }
 .ex-type .ex-type-sw { width: 8px; height: 8px; border-radius: 2px; background: var(--type-tone, var(--ink3)); flex: none; }
-/* P74 : l'âge situé de la carte — un fait nommé, élidé s'il manque de place. */
-.ex-card .ex-card-age { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.ex-card-owner { display: inline-flex; align-items: center; gap: 4px; }
-.ex-card-owner > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-card-owner { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .ex-card:hover { background: var(--hover); }
 .ex-card[aria-current="true"] { background: var(--acc-soft); box-shadow: inset 0 0 0 1px var(--acc); }
 .ex-card-top { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
@@ -62,7 +61,7 @@
 .ex-ring .ok { stroke: var(--ok-mark); }
 .ex-ring .bad { stroke: var(--bad-mark); }
 .ex-ring .todo { stroke: var(--ink3); opacity: 0.4; }
-.ex-card-title { font-size: var(--t-s); font-weight: 500; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ex-card-title { font-size: var(--t-s); font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
 .ex-card-flag { display: block; max-width: 100%; }
 .ex-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
 .ex-head .space-title { margin: 0; }
@@ -104,31 +103,20 @@
 .ex-kv { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: var(--t-s); overflow-wrap: anywhere; }
 .ex-event { font-size: var(--t-min); color: var(--ink2); padding: 2px 0; }
 .ex-card-meta { font-size: var(--t-s); color: var(--ink2); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
-/* Sur la carte (artboard Travail), une ligne par fait : rien ne se casse au
-   milieu d'un mot ou d'un identifiant — ce qui déborde s'élide, le texte
-   entier reste au survol. */
-.ex-card .ex-card-meta { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
-.ex-card .ex-card-meta > * { flex: none; }
 /* P69v2 : la dernière entrée du fil d'activité — une seule ligne, élidée. */
 .ex-card-feed { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .ex-card-feed .ex-card-feed-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-/* P74 : la ligne « ouverte par … · dans <colonne> depuis … » — mêmes règles
-   de tenue qu'une méta de carte (une ligne, élision, texte entier au survol). */
-.ex-card-who { font-size: var(--t-s); color: var(--ink2); display: flex; align-items: center; gap: 4px 6px; }
-.ex-card .ex-card-who { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
-.ex-card .ex-card-who > * { flex: none; }
-.ex-card .ex-card-who > .ex-card-owner { flex: 0 1 auto; min-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
-.ex-card .ex-card-who > .ex-card-age { flex: 0 3 auto; min-width: 8ch; overflow: hidden; text-overflow: ellipsis; }
+.ex-card-who { font-size: var(--t-s); color: var(--ink2); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.ex-card-facts { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.ex-card-kind, .ex-card-level { display: inline-flex; align-items: center; gap: 4px 6px; }
 .ex-card-flags { display: flex; flex-wrap: wrap; gap: 4px; }
 .ex-card .ex-session { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; color: var(--ink2); font-family: inherit; font-size: var(--t-min); }
 .ex-card .ex-session > * { flex: none; }
 .ex-card .ex-session code { border: 0; background: none; padding: 0; color: var(--ink); word-break: normal; }
 .ex-card .ex-session .ex-session-lbl { display: none; }
 .ex-card .ex-facts > * { white-space: nowrap; }
-.ex-card .ex-wait { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; min-width: 0; }
-.ex-card .ex-wait > * { flex: none; }
-.ex-card .ex-wait > .lbl { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.ex-card .ex-wait.flag > span:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ex-card .ex-wait { flex-wrap: nowrap; align-items: flex-start; }
+.ex-card .ex-wait > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .ex-card-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .ex-card-next { font-size: var(--t-min); color: var(--ink2); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
 /* P59 : un libellé d'action ne se casse jamais ; faute de place, ce sont les boutons qui passent à la ligne. */
@@ -139,7 +127,9 @@
 .ex-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: var(--t-min); }
 .ex-cost { font-size: var(--t-min); }
 .ex-presence { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: var(--t-s); color: var(--ink2); }
-.ex-presence .ex-presence-word { font-weight: 600; color: var(--ink); }
+.ex-presence { flex-wrap: nowrap; align-items: flex-start; }
+.ex-presence[data-role="presence-detail"] { flex-wrap: wrap; }
+.ex-presence .ex-presence-word { font-weight: 600; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
 .ex-presence.acc .glyph { color: var(--acc); }
 .ex-presence.warn .glyph { color: var(--warn); }
 .ex-presence-sub { flex: 1 0 100%; font-size: var(--t-min); color: var(--ink2); padding-left: 22px; }

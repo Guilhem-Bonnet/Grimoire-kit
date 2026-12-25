@@ -72,10 +72,10 @@ entries:
     doc: ""
 
   - id: inspecteur
-    nom: Inspecteur
+    nom: Détail
     définition: >-
-      Le panneau droit : les propriétés, la validation, le coût et les preuves
-      de ce qui est sélectionné sur la toile.
+      Le panneau de droite : les propriétés, la validation, le coût et les
+      preuves de ce qui est sélectionné sur la page.
     raccourci: "4"
     termes: [panneau, toile, porte-de-preuve]
     doc: ""

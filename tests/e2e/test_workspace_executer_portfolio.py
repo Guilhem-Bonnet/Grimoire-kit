@@ -243,6 +243,7 @@ def portfolio_page(browser: Browser, served_portfolio: dict[str, object]) -> Ite
     """La coque, ciblée sur le projet A — le portefeuille se choisit ensuite."""
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     context.grant_permissions(["clipboard-read", "clipboard-write"])
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     page = context.new_page()
     slugs = served_portfolio["slugs"]
     page.goto(f"{served_portfolio['url']}/workspace/index.html?project={slugs['a']}#a-traiter", wait_until="domcontentloaded")
@@ -256,6 +257,7 @@ def portfolio_page(browser: Browser, served_portfolio: dict[str, object]) -> Ite
 @pytest.fixture
 def own_page(browser: Browser, own_portfolio: dict[str, object]) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     page = context.new_page()
     slugs = own_portfolio["slugs"]
     page.goto(f"{own_portfolio['url']}/workspace/index.html?project={slugs['a']}#a-traiter", wait_until="domcontentloaded")
@@ -368,11 +370,11 @@ def test_une_transition_gatee_depuis_le_portefeuille_ecrit_dans_le_ledger_du_bon
     inspector = page.locator("#inspector-body")
     inspector.get_by_text(served_portfolio["task_b"], exact=True).wait_for()
     assert inspector.locator("button", has_text="Écriture désactivée").count() == 0
-    gate = inspector.locator(".ex-gate-row").filter(has_text="→ Prête").first
+    gate = inspector.locator(".ex-gate-row[data-target='ready']").first
     gate.wait_for()
     _capture(page, "05-portefeuille-porte-projet-b-avant")
-    gate.locator("button", has_text="Réaliser").dispatch_event("click")
-    inspector.get_by_text("→ En cours").first.wait_for()
+    gate.locator("[data-role='transition']").dispatch_event("click")
+    inspector.locator(".ex-gate-row[data-target='in_progress']").first.wait_for()
     _capture(page, "06-portefeuille-porte-projet-b-apres")
 
     roots = served_portfolio["roots"]

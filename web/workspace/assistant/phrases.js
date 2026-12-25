@@ -1,6 +1,7 @@
 // Les mots de l'assistant : ce qu'il fait, ce qu'il demande, ce que ça a coûté. Des phrases simples, à la première
 // personne. Aucun DOM : chaque phrase se teste.
 
+import { tokensText } from '../depenses_logic.js';
 import { VOICE_OFF } from '../voice.js';
 
 /** Au-delà, la question est grosse, et il le dit. */
@@ -181,6 +182,18 @@ export function modelName(id) {
   if (!found) return id || '';
   const [, family, major, minor] = found;
   return `${family[0].toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ''}`;
+}
+
+/** Ce qui se dit quand aucun assistant n'est là, et le remède. */
+export const NOBODY = {
+  title: 'Je n’ai personne pour te répondre ici.',
+  remedy: 'Il me faut un assistant installé sur cette machine, comme Claude Code.',
+};
+
+/** La ligne du bas au repos : ce qui se passe, et ce que ça a coûté aujourd'hui (rien tant que rien n'a été consommé). */
+export function restLine({ voice = false, tokens = 0 }) {
+  const idle = `Je ne démarre que quand tu m’écris${voice ? ' ou me parles' : ''}.`;
+  return tokens > 0 ? `${idle} Aujourd’hui : ${tokensText(tokens)}.` : idle;
 }
 
 /** Une réponse courte se dit en grand ; une longue, en plusieurs passages, une liste ou du code se lisent en colonne. */

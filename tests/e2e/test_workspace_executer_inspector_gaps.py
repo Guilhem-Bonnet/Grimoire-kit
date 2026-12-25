@@ -115,6 +115,7 @@ def served_inspector(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple
 @pytest.fixture
 def exec_page(browser: Browser, served_inspector: tuple[str, Path, str]) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     page = context.new_page()
     page.goto(f"{served_inspector[0]}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
@@ -206,7 +207,7 @@ def test_bloquer_sans_raison_est_refuse_et_ne_bouge_pas_la_tache(
     _, root, task_id = served_inspector
     _select_blockable(exec_page)
 
-    exec_page.locator("#inspector-body button", has_text="Réaliser : bloquer").click()
+    exec_page.locator("#inspector-body .ex-gate-row[data-target='blocked'] [data-role='transition']").click()
 
     exec_page.wait_for_function(
         "() => document.querySelector('#inspector-body .ex-refusal')?.textContent.includes('reason')"
@@ -222,7 +223,7 @@ def test_bloquer_avec_une_raison_passe_la_tache_en_bloquee(
     _select_blockable(exec_page)
 
     exec_page.locator("#inspector-body [data-role='block-reason']").fill(_BLOCK_REASON)
-    exec_page.locator("#inspector-body button", has_text="Réaliser : bloquer").click()
+    exec_page.locator("#inspector-body .ex-gate-row[data-target='blocked'] [data-role='transition']").click()
 
     exec_page.wait_for_function("() => document.querySelector('#inspector-body')?.textContent.includes('transition :')")
     assert "blocked" in _status_of(root, task_id)

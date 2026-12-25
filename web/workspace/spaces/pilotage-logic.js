@@ -26,23 +26,24 @@ export function pauseMeta(flag) {
 /**
  * Les gestes proposés pour un état, dans l'ordre d'affichage. `scope` : 'project' (fiche) ou 'row' (Flotte).
  * Une pause de la machine ne se lève que depuis « Tous les projets » : la fiche le dit au lieu de proposer un geste
- * qui toucherait tous les projets.
+ * qui toucherait tous les projets. `tech` : le geste ne se voit qu'avec les détails techniques.
  */
-export function availableGestures(state, scope = 'project') {
+export function availableGestures(state, scope = 'project', { running = false } = {}) {
   if (!state) return [];
   const out = [];
+  const stop = { id: 'hold', label: 'Tout arrêter', icon: 'stop', tech: !running };
   const mine = state.pause && state.pause.project;
   if (mine) {
     out.push({ id: 'resume', label: 'Reprendre', icon: 'play' });
-    if (mine.mode !== 'hold' && scope === 'project') out.push({ id: 'hold', label: 'Arrêter net', icon: 'stop' });
+    if (mine.mode !== 'hold' && scope === 'project') out.push(stop);
   } else if (!(state.pause && state.pause.machine)) {
     out.push({ id: 'drain', label: 'Mettre en pause', icon: 'hourglass' });
-    if (scope === 'project') out.push({ id: 'hold', label: 'Arrêter net', icon: 'stop' });
+    if (scope === 'project') out.push(stop);
   }
   if (scope === 'project' && state.breaker) {
     out.push(state.breaker.open
       ? { id: 'reset', label: 'Autoriser de nouveau les lancements', icon: 'refresh' }
-      : { id: 'trip', label: 'Bloquer les lancements', icon: 'bolt', quiet: true });
+      : { id: 'trip', label: 'Bloquer les lancements', icon: 'bolt', quiet: true, tech: true });
   }
   return out;
 }

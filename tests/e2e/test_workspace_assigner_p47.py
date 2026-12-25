@@ -149,6 +149,7 @@ def p47_url(p47_project: Path, tmp_path_factory: pytest.TempPathFactory) -> Iter
 @pytest.fixture
 def page(browser: Browser, p47_url: str) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="light")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     opened = context.new_page()
     opened.goto(f"{p47_url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     opened.wait_for_selector("body[data-ready='1']", timeout=30_000)

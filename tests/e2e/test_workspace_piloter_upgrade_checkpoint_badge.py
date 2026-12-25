@@ -33,6 +33,7 @@ pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais
 from playwright.sync_api import Browser, Page
 
 from .conftest import open_scope_all
+from .details_techniques import avec_details_techniques
 
 #: Le petit programme qui fabrique l'état — deux nodes, `project-upgrade`
 #: comme id de blueprint (jamais le vrai blueprint du registre, inutilement
@@ -171,6 +172,7 @@ def checkpoint_badge_workspace(browser: Browser, served_upgrade_checkpoint: tupl
     served, _slug = served_upgrade_checkpoint
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
+    avec_details_techniques(page)
     page.goto(f"{served}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     try:

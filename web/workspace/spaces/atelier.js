@@ -94,7 +94,7 @@ function testBanner(ctx) {
 function widthToggle(ctx) {
   const button = el('button', 'at-btn at-width', 'Pleine largeur', { type: 'button', 'data-role': 'atelier-largeur' });
   const paint = () => button.setAttribute('aria-pressed', String(atelierIsWide()));
-  button.title = 'Replier ou rouvrir l’inspecteur et le dock pour donner toute la largeur au document';
+  button.title = 'Replier ou rouvrir le détail et le dock pour donner toute la largeur au document';
   button.addEventListener('click', () => { setAtelierWide(!atelierIsWide()); paint(); });
   paint();
   if (typeof MutationObserver === 'function') {

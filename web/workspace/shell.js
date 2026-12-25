@@ -104,12 +104,12 @@ const SPACES = [
     landing: 'memoire',
     sections: [
       { id: 'memoire', module: 'memoire', label: 'Recherche', skeleton: 'results' },
-      { id: 'sante', module: 'sante', label: 'Santé', skeleton: 'kpi' },
+      { id: 'sante', module: 'sante', label: 'Santé', advanced: true, skeleton: 'kpi' },
       // Le reçu de rappel (P27) : ce que la mémoire a servi aux agents, rejouable.
-      { id: 'rappel', module: 'rappel', label: 'Rappel', skeleton: 'results' },
+      { id: 'rappel', module: 'rappel', label: 'Rappel', advanced: true, skeleton: 'results' },
       // La carte 3D (P81) : tout le graphe du projet, rendu sur le GPU.
-      { id: 'carte', module: 'carte', label: 'Carte 3D', skeleton: 'kpi' },
-      { id: 'journal', module: 'observer', label: 'Journal', skeleton: 'table' },
+      { id: 'carte', module: 'carte', label: 'Carte 3D', advanced: true, skeleton: 'kpi' },
+      { id: 'journal', module: 'observer', label: 'Journal', advanced: true, skeleton: 'table' },
     ] },
   { id: 'configuration', label: 'Réglages', icon: 'i-space-configuration', term: 'configuration',
     // On arrive sur « Modèles » ; `advanced` range une rubrique dans le groupe « Avancé », replié par défaut.
@@ -209,7 +209,7 @@ const RAIL = [
     icon: 'i-space-savoir' },
   { key: '3', id: 'evidence',  label: 'Preuves', term: 'evidence-pack',
     icon: 'i-ui-files' },
-  { key: '4', id: 'inspector', label: 'Inspecteur', term: 'inspecteur',
+  { key: '4', id: 'inspector', label: 'Détail', term: 'inspecteur',
     icon: 'i-ui-panel-right' },
   { key: '5', id: 'dock',      label: 'Dock', term: 'dock',
     icon: 'i-ui-dock' },
@@ -1969,6 +1969,7 @@ function segment(el, items, active, onPick) {
       button.append(count);
     }
     button.dataset.value = item.id || item;
+    if (item.className) button.className = item.className;
     // Un segment désactivé n'est jamais pressé : la vue active d'un espace
     // vide se lit à l'état vide de la toile, pas à un bouton inerte allumé.
     button.setAttribute('aria-pressed', String(!item.disabled && (item.id || item) === active));
@@ -3023,7 +3024,7 @@ function displayItems() {
   return [{
     section: 'Affichage',
     label: on ? "Masquer les panneaux d'atelier" : "Afficher les panneaux d'atelier",
-    hint: 'Rail, explorateur, inspecteur, dock',
+    hint: 'Rail, explorateur, détail, dock',
     command: '⇧⌘L',
     run: toggleAtelier,
   }];

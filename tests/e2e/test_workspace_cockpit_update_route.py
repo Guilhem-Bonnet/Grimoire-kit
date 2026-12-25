@@ -21,7 +21,16 @@ rebrancher sur les parcours qui ont cassé.
 
 from __future__ import annotations
 
+import pytest
 from playwright.sync_api import Page
+
+from .details_techniques import avec_details_techniques
+
+
+@pytest.fixture
+def cockpit_workspace(cockpit_workspace: Page) -> Page:
+    return avec_details_techniques(cockpit_workspace)
+
 
 
 def _goto(page: Page, space: str) -> None:

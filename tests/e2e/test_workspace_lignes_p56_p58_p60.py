@@ -48,6 +48,7 @@ ACTIVE = "() => { const a = document.activeElement; return a ? (a.dataset.task |
 def page(browser: Browser) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme="light", reduced_motion="reduce")
     context.grant_permissions(["clipboard-read", "clipboard-write"])
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     shot = context.new_page()
     try:
         yield shot
@@ -283,6 +284,7 @@ def test_p56_les_lignes_de_la_flotte_et_d_a_traiter_ont_leurs_actions(page: Page
 def test_p56_sur_ecran_tactile_les_actions_sont_visibles_sans_survol(browser: Browser, served_inbox: dict[str, str]) -> None:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme="light", reduced_motion="reduce", has_touch=True)
     try:
+        context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
         page = context.new_page()
         session = context.new_cdp_session(page)
         session.send(
@@ -321,6 +323,7 @@ _FOCUS_CONTRAST = """(sel) => {
 def test_p56_l_indicateur_de_focus_de_la_ligne_tient_3_pour_1(browser: Browser, served_inbox: dict[str, str], scheme: str) -> None:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme=scheme, reduced_motion="reduce")
     try:
+        context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
         page = context.new_page()
         _travail(page, served_inbox)
         page.keyboard.press("j")
@@ -425,6 +428,7 @@ def test_captures_de_relecture_p56_p58_p60(browser: Browser, served_inbox: dict[
     for scheme, word in (("light", "clair"), ("dark", "sombre")):
         context = browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme=scheme, reduced_motion="reduce")
         try:
+            context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
             page = context.new_page()
             # Ligne active au clavier, actions révélées.
             _travail(page, served_inbox)
@@ -465,6 +469,7 @@ def test_captures_de_relecture_p56_p58_p60(browser: Browser, served_inbox: dict[
         # Écran tactile : actions visibles sans survol.
         context = browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme=scheme, reduced_motion="reduce", has_touch=True)
         try:
+            context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
             page = context.new_page()
             context.new_cdp_session(page).send(
                 "Emulation.setEmulatedMedia",

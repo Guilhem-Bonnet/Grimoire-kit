@@ -31,6 +31,7 @@ pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais
 from playwright.sync_api import Browser, Page
 
 from .conftest import open_scope_all
+from .details_techniques import avec_details_techniques, ouvrir_filtres
 
 #: Terme distinctif présent dans la mémoire du seul projet A — choisi assez
 #: rare pour ne matcher ni du bruit, ni l'autre projet.
@@ -141,6 +142,7 @@ def memory_fleet_workspace(browser: Browser, served_memory_fleet: tuple[str, str
     served, slug_a, _slug_b = served_memory_fleet
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
+    avec_details_techniques(page)
     page.goto(f"{served}/workspace/index.html?project={slug_a}#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     try:
@@ -170,13 +172,14 @@ def test_memoire_s_ouvre_sur_la_recherche_sans_onglets_de_vue(memory_fleet_works
     page.wait_for_selector(".kn-searchbar input[type='search']")
     _settled(page)
     assert page.locator("#view-seg button:visible").count() == 0
-    assert "entrée" in page.locator(".kn-summary").inner_text()
+    assert "souvenir" in page.locator(".kn-summary").inner_text()
 
 
 def test_switching_to_all_projects_offers_a_multiple_project_filter(memory_fleet_workspace: Page) -> None:
     page = memory_fleet_workspace
     open_scope_all(page, "#savoir/memoire")
     _goto(page, "memoire")
+    ouvrir_filtres(page)
     page.wait_for_selector(".kn-filters")
     _settled(page)
     projects = page.locator(".kn-filters fieldset").nth(2).locator("input[type='checkbox']")

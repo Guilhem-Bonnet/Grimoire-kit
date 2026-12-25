@@ -61,11 +61,11 @@ TITLES = {
     "none": "Documenter le couloir de reprise",
 }
 WORDS = {
-    "working": "Au travail",
-    "silent": "Silencieuse",
-    "resume": "À reprendre",
+    "working": "En cours, dernier signe",
+    "silent": "Sans nouvelles",
+    "resume": "Interrompue, reprend",
     "blocked": "Bloquée",
-    "none": "Sans agent",
+    "none": "Personne n’y travaille",
 }
 
 
@@ -175,6 +175,7 @@ def _open(browser: Browser, url: str, *, scheme: str = "light", width: int = 144
     context = browser.new_context(
         viewport={"width": width, "height": 900}, reduced_motion="reduce", color_scheme=scheme
     )  # type: ignore[arg-type]
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     page = context.new_page()
     page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
@@ -224,11 +225,11 @@ def test_une_carte_de_chaque_etat_montre_une_seule_ligne_d_etat_sans_les_mention
 
 def test_la_ligne_dit_l_age_et_la_tentative(page: Page) -> None:
     working = _card(page, "working").locator("[data-role='presence']").inner_text()
-    assert re.search(r"Au travail\s*·\s*il y a \d+ s", working), working
+    assert re.search(r"En cours, dernier signe\s*il y a \d+ s", working), working
     silent = _card(page, "silent").locator("[data-role='presence']").inner_text()
-    assert re.search(r"Silencieuse\s*·\s*rien depuis \d+ min", silent), silent
-    assert "reprise auto dans" in silent
-    resume = _card(page, "resume").locator("[data-role='presence']").inner_text()
+    assert re.search(r"Sans nouvelles depuis \d+ min", silent), silent
+    assert "reprise auto dans" in _card(page, "silent").locator("[data-role='presence-detail']").inner_text()
+    resume = _card(page, "resume").locator("[data-role='presence-detail']").inner_text()
     assert "tentative 1 sur 3" in resume, resume
 
 

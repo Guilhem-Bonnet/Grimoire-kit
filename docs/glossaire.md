@@ -18,7 +18,7 @@ Une des six entrées de la barre du haut, d'Assistant à Réglages, chacune avec
 
 Raccourci : `⌘1 … ⌘5`
 
-Termes liés : [Toile](#toile), [Inspecteur](#inspecteur), [Dock](#dock)
+Termes liés : [Toile](#toile), [Détail](#inspecteur), [Dock](#dock)
 
 ## Toile {: #toile }
 
@@ -32,7 +32,7 @@ La colonne d'icônes de 44 px qui ouvre les panneaux latéraux sans jamais les �
 
 Raccourci : `1 … 5`
 
-Termes liés : [Panneau](#panneau), [Explorateur](#explorateur), [Inspecteur](#inspecteur)
+Termes liés : [Panneau](#panneau), [Explorateur](#explorateur), [Détail](#inspecteur)
 
 ## Panneau {: #panneau }
 
@@ -50,9 +50,9 @@ Raccourci : `1`
 
 Termes liés : [Panneau](#panneau), [Projet](#projet)
 
-## Inspecteur {: #inspecteur }
+## Détail {: #inspecteur }
 
-Le panneau droit : les propriétés, la validation, le coût et les preuves de ce qui est sélectionné sur la toile.
+Le panneau de droite : les propriétés, la validation, le coût et les preuves de ce qui est sélectionné sur la page.
 
 Raccourci : `4`
 

@@ -31,10 +31,11 @@
 // api.memoryDelete, api.memoryGesture, api.projects.
 
 import { FOURTH_SPACE } from '../glossary.js';
-import { badge, icon, listNav, monogram, toType, undoToast } from '../shell.js';
+import { badge, icon, listNav, monogram, spaceHead, toType, undoToast } from '../shell.js';
 import { formatScore } from '../score.js';
 import { parseCodeProjection } from './code-projection.js';
 import { INVERSE_GESTURE, historyList, openGesture, undoGesture } from './memoire-gestes.js';
+import { activeFilters, memoryCount, souvenirTitle } from './memoire-logic.js';
 
 function el(tag, className, text, attrs) {
   const node = document.createElement(tag);
@@ -83,6 +84,11 @@ const byHuman = (items) => items
   .sort((a, b) => humanRank(a.entry) - humanRank(b.entry) || a.i - b.i)
   .map((x) => x.entry);
 const HIDDEN_PROJECTIONS = ['code', 'task'];
+const DEFAULT_TYPES = TYPES.filter((t) => !t.off).map((t) => t.id);
+const INTRO = 'Ce que Grimoire retient de ce projet : décisions, pièges, habitudes. '
+  + 'L’assistant s’en sert pour ne pas te reposer les mêmes questions.';
+// Le choix d'ouvrir les filtres tient d'une visite à l'autre, le temps de la page.
+let filtersOpen = false;
 const KINDS = [
   { id: 'souvenir', label: 'Souvenirs' },
   { id: 'projection', label: 'Projections' },
@@ -178,7 +184,7 @@ export async function mount(root, ctx) {
     q: String(params.q || ''),
     projects: [],
     selected: new Set(),
-    types: new Set(wantedTypes.length ? wantedTypes : TYPES.filter((t) => !t.off).map((t) => t.id)),
+    types: new Set(wantedTypes.length ? wantedTypes : DEFAULT_TYPES),
     kinds: new Set(KINDS.map((k) => k.id)),
     period: 'all',
     includeSuperseded: false,
@@ -206,7 +212,7 @@ export async function mount(root, ctx) {
   if (ctx.signal.aborted) return;
 
   const wrap = el('div', 'kn-wrap');
-  const filters = el('nav', 'kn-filters', null, { 'aria-label': 'Filtres' });
+  const filters = el('nav', 'kn-filters', null, { id: 'kn-filters', 'aria-label': 'Filtres' });
   const main = el('main', 'kn-main');
   wrap.append(filters, main);
   root.replaceChildren(wrap);
@@ -218,22 +224,30 @@ export async function mount(root, ctx) {
   input.value = state.q;
   label.append(el('span', 'sr-only', 'Rechercher dans la mémoire'), input);
   const formulaHost = el('span');
-  searchbar.append(label, formulaHost);
+  const filterToggle = el('button', 'btn kn-filter-toggle', 'Filtrer', { type: 'button', 'aria-controls': 'kn-filters' });
+  const showFilters = () => {
+    filters.hidden = !filtersOpen;
+    wrap.dataset.filters = filtersOpen ? 'open' : 'closed';
+    filterToggle.setAttribute('aria-expanded', String(filtersOpen));
+  };
+  filterToggle.addEventListener('click', () => { filtersOpen = !filtersOpen; showFilters(); });
+  showFilters();
+  searchbar.append(label, filterToggle, formulaHost);
   const summary = el('p', 'kn-summary', null, { role: 'status' });
   const results = el('section', 'kn-card', null, { 'aria-label': 'Résultats' });
   // P58 : j / k parcourent les résultats, le détail suit ; Entrée le rouvre.
   listNav(results, { rows: '.kn-res', onMove: (row) => row.click() });
-  const notes = el('div', 'kn-notes');
+  const notes = el('div', 'kn-notes tech-only');
   const more = el('button', 'btn kn-more', 'Plus d’entrées', { type: 'button' });
   more.hidden = true;
   // Projections de code et de tâche décochées d'office : « +N projections » les rend.
-  const projMore = el('button', 'btn kn-proj-more', null, { type: 'button' });
+  const projMore = el('button', 'btn kn-proj-more tech-only', null, { type: 'button' });
   projMore.hidden = true;
   projMore.addEventListener('click', () => {
     for (const t of HIDDEN_PROJECTIONS) state.types.add(t);
     refresh();
   });
-  main.append(searchbar, summary, projMore, results, notes, more);
+  main.append(spaceHead(FOURTH_SPACE.label, INTRO), searchbar, summary, projMore, results, notes, more);
 
   const command = () => (state.q ? `grimoire memory search "${state.q}"` : 'grimoire memory list');
   const drawFormula = () => {
@@ -316,6 +330,11 @@ export async function mount(root, ctx) {
     });
 
     filters.append(typeSet, kindSet, projectSet, periodSet, ...superseded);
+    const active = activeFilters({
+      types: state.types, defaultTypes: DEFAULT_TYPES, kinds: state.kinds.size, allKinds: KINDS.length,
+      projects: state.selected.size, allProjects: state.projects.length, period: state.period, superseded: state.includeSuperseded,
+    });
+    filterToggle.textContent = active ? `Filtrer (${active})` : 'Filtrer';
   };
 
   // ── Lecture : une page par projet, ou la recherche de flotte ─────────────
@@ -465,7 +484,7 @@ export async function mount(root, ctx) {
       body.append(el('span', 'kn-mono kn-codemeta', `${code.file}:${code.lines.replace('-', '–')}`));
       if (code.signature) body.append(el('span', 'kn-mono kn-sig', code.signature));
     } else {
-      body.append(el('span', 'kn-title', entry.title || entry.text || '(entrée vide)'));
+      body.append(el('span', 'kn-title', souvenirTitle(entry)));
       if (entry.excerpt) body.append(el('span', 'kn-excerpt', entry.excerpt));
     }
     const src = el('span', 'kn-src');
@@ -473,7 +492,7 @@ export async function mount(root, ctx) {
     const stateNode = el('span', sup.state === 'live' ? 'kn-state' : 'kn-state kn-state-old', stateText(entry));
     stateNode.dataset.state = sup.state || 'live';
     src.append(
-      el('span', 'kn-path', sourceLabel(entry)), el('span', 'kn-sep', '·'),
+      el('span', 'kn-path tech-only', sourceLabel(entry)), el('span', 'kn-sep tech-only', '·'),
       projectChip(entry), el('span', 'kn-sep', '·'), stateNode,
     );
     body.append(src);
@@ -494,11 +513,12 @@ export async function mount(root, ctx) {
   const drawResults = () => {
     const n = state.items.length;
     const sort = state.q
-      ? (allScope && visibleProjects().length > 1 ? 'triés par rang fusionné entre projets' : 'triés par pertinence')
-      : 'dans l’ordre du store';
-    const noun = state.q ? plural(n, 'résultat', 'résultats') : plural(n, 'entrée', 'entrées');
-    const masked = state.filteredOut ? ` · ${plural(state.filteredOut, 'masquée par les filtres', 'masquées par les filtres')}` : '';
-    summary.textContent = `${noun} sur ${scopeLabel()} · ${sort}${masked}`;
+      ? (allScope && visibleProjects().length > 1 ? ' · triés par rang fusionné entre projets' : ' · triés par pertinence')
+      : '';
+    const noun = state.q ? plural(n, 'résultat', 'résultats') : memoryCount(n);
+    const masked = state.filteredOut ? ` · ${plural(state.filteredOut, 'masqué par les filtres', 'masqués par les filtres')}` : '';
+    summary.replaceChildren(...(n || masked ? [noun, el('span', 'tech-only', ` sur ${scopeLabel()}${sort}`), masked]
+      : [el('span', 'sr-only', 'Aucun souvenir')])); // rien à l'écran, mais la fin de la lecture s'annonce
     const unseen = HIDDEN_PROJECTIONS.filter((t) => !state.types.has(t))
       .reduce((sum, t) => sum + (state.counts.type[t] || 0), 0);
     projMore.hidden = !unseen;
@@ -512,7 +532,10 @@ export async function mount(root, ctx) {
     } else if (!n) {
       results.replaceChildren(state.q
         ? ctx.empty('Recherche', `Aucun résultat pour « ${state.q} ».`, command(), undefined, { compact: true, art: 'i-empty-search' })
-        : ctx.empty(FOURTH_SPACE.label, state.filteredOut ? 'Aucune entrée ne passe ces filtres.' : 'La mémoire est vide.', command(), undefined, { compact: true, art: 'i-empty-memory' }));
+        : state.filteredOut || unseen
+          ? ctx.empty('Rien à montrer', 'Rien ne passe ces filtres. Le bouton « Filtrer » permet de les changer.', command(), undefined, { compact: true, art: 'i-empty-memory' })
+          : ctx.empty('Rien encore', 'Grimoire n’a encore rien retenu ici. Raconte une décision à l’assistant et demande-lui de la retenir.',
+            command(), { label: 'Parler à l’assistant', run: () => ctx.goto('assistant') }, { compact: true, art: 'i-empty-memory' }));
     } else {
       results.replaceChildren(...state.items.map(row));
     }
@@ -580,7 +603,7 @@ export async function mount(root, ctx) {
     const head = el('div', 'kn-head');
     const badges = el('span', 'kn-badges');
     badges.append(badge(type.label, type.tone), badge(st.label, st.tone));
-    const title = entry.title || entry.text || '(entrée vide)';
+    const title = entry.title || entry.text || '';
     const text = String(entry.text || '').trim();
     // Le titre est la première phrase : le corps reprend la suite, pas tout le texte.
     const rest = !title.endsWith('…') && text.startsWith(title) ? text.slice(title.length).trim() : text;
@@ -595,7 +618,7 @@ export async function mount(root, ctx) {
       box.append(head);
       if (code.source) box.append(codeBlock(code));
     } else {
-      head.append(badges, el('h2', null, title));
+      head.append(badges, el('h2', null, souvenirTitle(entry)));
       if (rest) head.append(el('p', 'kn-lead', rest));
       box.append(head);
     }
@@ -608,16 +631,17 @@ export async function mount(root, ctx) {
       if (value instanceof Node) dd.append(value); else dd.textContent = String(value);
       line.append(el('dt', null, key), dd);
       kv.append(line);
+      return line;
     };
     const when = parseDate(entry.date);
     add(entry.type === 'decision' ? 'Décidé le' : 'Écrit le', when ? DATE_LONG.format(when) : '');
     const who = entry.actor || entry.agent || (entry.userId && entry.userId !== 'global' ? entry.userId : '');
     add('Par', who ? (entry.sessionId ? `${who}, session ${entry.sessionId}` : who) : (entry.sessionId ? `session ${entry.sessionId}` : 'inconnu'));
     const replaces = sup.replaces || [];
-    add('Remplace', replaces.map((r) => r.title || r.id).join(' ; '));
+    add('Remplace', replaces.map((r) => (r.title ? souvenirTitle(r) : r.id)).join(' ; '));
     if (sup.replacedBy) {
       const chain = full && full.chain && full.chain.length ? full.chain : [sup.replacedBy];
-      add('Remplacée par', chain.map((r) => (r.found === false ? `${r.id} (introuvable)` : r.title || r.id)).join(' → '));
+      add('Remplacée par', chain.map((r) => (r.found === false ? `${r.id} (introuvable)` : r.title ? souvenirTitle(r) : r.id)).join(' → '));
     }
     if (entry.taskRef) {
       const link = el('button', 'kn-linkish', entry.taskRef, { type: 'button' });
@@ -626,9 +650,11 @@ export async function mount(root, ctx) {
     }
     add('Source', sourceLabel(entry));
     const fresh = entry.provenance && (entry.provenance.fraicheur_libelle || entry.freshness);
-    add('Fraîcheur', fresh ? `${fresh}${entry.provenance.fraicheur_raison ? ` — ${entry.provenance.fraicheur_raison}` : ''}` : '');
+    const freshRow = add('Fraîcheur', fresh ? `${fresh}${entry.provenance.fraicheur_raison ? ` — ${entry.provenance.fraicheur_raison}` : ''}` : '');
+    // Seule une alerte (souvenir périmé, source disparue) concerne tout le monde.
+    if (freshRow && !/périmé|disparue/.test(fresh)) freshRow.classList.add('tech-only');
     add('Projet', projectChip(entry));
-    add('Nature', entry.kind === 'projection' ? 'projection régénérable' : 'souvenir');
+    add('Nature', entry.kind === 'projection' ? 'projection régénérable' : 'souvenir')?.classList.add('tech-only');
     if (state.q && entry.fleetScore != null) {
       const shown = formatScore(entry.score, entry.scoreKind);
       add('Classement', `rang ${entry.projectRank} dans son projet · ${shown.text}`);
@@ -746,7 +772,7 @@ const gesture = (kind, row) => {
     });
     if (history) box.append(history);
 
-    const equiv = el('div', 'kn-equiv');
+    const equiv = el('div', 'kn-equiv tech-only');
     equiv.append(el('p', 'kn-eyebrow', 'Équivalent'), formula(`grimoire memory show ${entry.id}`));
     box.append(equiv);
 

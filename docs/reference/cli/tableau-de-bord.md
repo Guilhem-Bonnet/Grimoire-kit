@@ -59,7 +59,7 @@ lancement hors de tout projet Grimoire, nomme `grimoire cockpit scan <racine>`.
 | `grimoire cockpit open` | Ouvrir le cockpit en cours d'exécution dans le navigateur |
 
 `serve`, `start` et `open` ouvrent `workspace/index.html` — la même coque que
-`grimoire serve`, avec le niveau Flotte et le sélecteur de projet en plus
+`grimoire serve`, avec la page Projets et le sélecteur de projet en plus
 (`?project=<slug>`). `portfolio.html` (et les autres pages historiques
 partagées avec l'atelier) reste servie mais redirige vers l'espace
 correspondant ; `?legacy=1` sur l'ancienne URL l'ouvre sans redirection. Voir
@@ -122,9 +122,9 @@ utiliser la forme longue : `python -m grimoire.tools.forge_server`.
 de la coque qui les remplace ; ajouter `?legacy=1` à l'URL sert encore
 l'ancienne page, sans redirection.
 
-#### Source : IntelliSense déterministe (issue 280)
+#### Fichiers : IntelliSense déterministe (issue 280)
 
-L'éditeur de l'espace Source colorie le frontmatter, les blocs `<agent>`/
+L'éditeur de la page Fichiers (Réglages, « Avancé ») colorie le frontmatter, les blocs `<agent>`/
 `<activation>`/`<step>`, les placeholders (`{project-root}`, `{{…}}`) et les
 identifiants d'agents, de patterns et de workflows, sans dépendance ni
 bundler (surcouche par recouvrement sur la `<textarea>`, voir
@@ -141,7 +141,7 @@ le survol d'un identifiant lié à une entrée du glossaire ouvre la même bulle
 servi en lecture seule sur les deux hôtes — voir le tableau des routes dans
 `web/workspace/README.md`.
 
-#### Source : suggestions par modèle local (issue 280, voie 2)
+#### Fichiers : suggestions par modèle local (issue 280, voie 2)
 
 Derrière cette IntelliSense déterministe, jamais à sa place : un petit
 modèle local (Ollama) peut proposer du *texte* — compléter une clause
@@ -185,16 +185,18 @@ déjà résident (issue #450).
 
 ### Projets de la machine
 
-Le bouton de projet, en haut de la barre latérale, ouvre le sélecteur. Trois
-entrées, parce qu'il y a trois situations :
+Dans la vue de travail, le bouton de projet, en haut de l'écran, choisit le
+projet affiché : un seul, ou « Tous les projets ». La liste vient du registre
+partagé avec `grimoire cockpit`. Elle se modifie dans **Projets**, puis
+« Ajouter ou retirer » :
 
-| Entrée | Ce qu'elle fait |
+| Bouton | Ce qu'il fait |
 | --- | --- |
-| Liste | Les projets déjà connus de la machine (registre partagé avec `grimoire cockpit`). Un clic re-route le serveur sur le projet choisi. |
-| Parcourir | Navigation dossier par dossier depuis `$HOME`, ou chemin absolu collé. Les projets sont signalés au passage. |
-| Scanner | Parcours borné d'une racine (profondeur 4 par défaut). Le scan **propose** : rien n'est enrôlé sans sélection explicite. |
+| Ajouter un projet existant… | Ajoute le dossier dont le chemin est écrit. |
+| Scanner un dossier… | Parcourt une racine (profondeur 4 par défaut). Le scan **propose** : rien n'est ajouté sans un clic. |
+| Purger les entrées mortes… | Retire les projets dont le dossier a disparu. |
 
-Le projet servi est enrôlé au registre à l'ouverture, s'il porte un marqueur
+Le projet servi est ajouté au registre à l'ouverture, s'il porte un marqueur
 (`.git`, `project-context.yaml`, `_grimoire/`). Ouvrir un projet n'écrit rien
 dans son arbre : registre et couche de données vivent sous
 `~/.grimoire/`. Purger les entrées mortes : `grimoire cockpit prune`.

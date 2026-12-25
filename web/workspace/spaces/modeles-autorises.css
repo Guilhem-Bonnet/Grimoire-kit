@@ -36,3 +36,8 @@
 .ma-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .ma-wrap input:focus-visible, .ma-wrap button:focus-visible, .ma-why summary:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 @container canvas (max-width: 720px) { .ma-wrap { padding: var(--sp-3); } .ma-card, .ma-usage { padding: var(--sp-3); } }
+
+/* La partie simple (modeles-simple.js) et le détail, qui garde les mêmes espacements. */
+.ma-tech { display: flex; flex-direction: column; gap: var(--sp-4); }
+.ma-assistant { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.ma-who { margin: 0; font-weight: 600; overflow-wrap: anywhere; }

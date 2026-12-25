@@ -36,6 +36,7 @@ import time
 from playwright.sync_api import Browser, Page, Route
 
 from .conftest import throttle_cpu
+from .details_techniques import avec_details_techniques
 
 
 def _instrument_api(page: Page) -> list[tuple[str, float]]:
@@ -59,6 +60,7 @@ def _open_sheet(browser: Browser, served: str, slug: str) -> tuple[list[str], fl
     """Ouvre la fiche depuis la Flotte ; rend (URL d'API, démarrage en ms, montage en ms, coquilles restantes)."""
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
+    avec_details_techniques(page)
     throttle_cpu(page)
     try:
         # Depuis P31, choisir B dans la Flotte change la portée (rechargement) ;
@@ -107,7 +109,7 @@ def test_fiche_piloter_un_seul_appel_sheet_et_interactive_en_rapport_a_la_machin
         # puis les agents, puis les propositions, chacune par sa section — plus la capacité, que son panneau lit
         # lui-même. Jamais une cascade : pas un appel de plus, pas un de la fiche entière.
         sections = sorted(u.split("sections=")[1].split("&")[0] for u in sheet_calls if "sections=" in u)
-        assert sections == sorted(["agents", "proposals", "health%2Cmemory%2CsetupRun%2CupgradeRuns%2CflowRuns%2Cname"]), (
+        assert sections == sorted(["agents", "proposals", "health%2Cmemory%2CsetupRun%2CupgradeRuns%2CflowRuns%2Cname%2CtaskCounts"]), (
             f"les trois sections de la fiche attendues, ni plus ni moins — {urls}"
         )
         assert len(sheet_calls) == 3, f"trois appels à /api/workspace/sheet attendus au premier rendu — {urls}"
@@ -147,6 +149,7 @@ def _load_flotte(browser: Browser, served: str) -> tuple[list[str], int, float, 
     """
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
+    avec_details_techniques(page)
     throttle_cpu(page)
     try:
         fleet_calls: list[str] = []
@@ -206,6 +209,7 @@ def test_la_flotte_ne_retient_jamais_sa_table_pour_la_lecture_d_attention(
     served, _slug_a, _slug_b, _slug_c = served_cockpit_triple
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
+    avec_details_techniques(page)
     throttle_cpu(page)
     held: list[Route] = []
     released = {"now": False}
@@ -246,6 +250,7 @@ def test_aucune_lecture_d_attention_ne_dispute_le_serveur_a_la_flotte(
     served, _slug_a, _slug_b, _slug_c = served_cockpit_triple
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
+    avec_details_techniques(page)
     throttle_cpu(page)
     events: list[tuple[str, float]] = []
     page.on("request", lambda req: events.append(("attention", time.monotonic())) if "/api/workspace/attention" in req.url else None)
@@ -287,6 +292,7 @@ def test_refresh_de_la_flotte_ne_double_jamais_les_appels_en_vol(
     served, _slug_a, _slug_b, _slug_c = served_cockpit_triple
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
+    avec_details_techniques(page)
     throttle_cpu(page)
     try:
         page.goto(f"{served}/workspace/index.html?scope=all#flotte", wait_until="domcontentloaded")

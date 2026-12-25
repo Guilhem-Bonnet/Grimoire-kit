@@ -104,6 +104,7 @@ def served(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, Any]]
 @pytest.fixture
 def page(browser: Browser) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="light")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     shot = context.new_page()
     errors: list[str] = []
     shot.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -166,7 +167,7 @@ def test_un_refus_de_realiser_survit_a_un_dessin_deja_en_vol(page: Page, served:
     _wait_held(page, held)
 
     # Pendant ce temps, l'utilisateur tente « Réaliser : bloquer » sans raison : refus.
-    page.locator("#inspector-body button", has_text="Réaliser : bloquer").click()
+    page.locator("#inspector-body .ex-gate-row[data-target='blocked'] [data-role='transition']").click()
     page.locator("#inspector-body .ex-refusal").wait_for(timeout=30_000)
     page.evaluate("() => { window.__feedback = document.querySelector(\"[data-role='transition-feedback']\"); }")
 
@@ -183,7 +184,7 @@ def test_un_refus_de_realiser_survit_a_un_dessin_deja_en_vol(page: Page, served:
 
     # Un autre choix de tâche, ou un nouveau geste, l'efface : il ne colle pas.
     page.locator("#inspector-body [data-role='block-reason']").fill("raison posée")
-    page.locator("#inspector-body button", has_text="Réaliser : bloquer").click()
+    page.locator("#inspector-body .ex-gate-row[data-target='blocked'] [data-role='transition']").click()
     page.wait_for_function("() => !document.querySelector('#inspector-body .ex-refusal')", timeout=30_000)
 
 

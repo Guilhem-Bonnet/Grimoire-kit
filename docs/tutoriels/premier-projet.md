@@ -167,11 +167,11 @@ grimoire doctor
 
 ### Détecter vos projets existants
 
-Pour recenser les projets d'une machine et les enrôler dans le cockpit :
+Pour recenser les projets d'une machine et les ajouter au cockpit :
 
 ```bash
 grimoire cockpit scan ~/dev            # crawl récursif (profondeur 4 par défaut)
-grimoire cockpit scan ~/dev --yes      # enrôle tous les projets Grimoire détectés
+grimoire cockpit scan ~/dev --yes      # ajoute tous les projets Grimoire détectés
 ```
 
 Les dépôts git non initialisés sont listés avec la suggestion `grimoire up <path>`.
@@ -318,8 +318,8 @@ comme un échec.
 - Exemples rejouables (sans modèle, vérifiés en CI) : `examples/blueprint-minimal/` et
   `examples/blueprint-web-pipeline/` — `bash examples/<nom>/replay.sh` ; sources dans
   `registry/blueprints/`
-- L'atelier visuel reste disponible via `grimoire cockpit serve` (qui s'ouvre sur le
-  projet courant et sert aussi le cockpit multi-projets)
+- L'éditeur visuel reste disponible : `grimoire cockpit serve` (qui s'ouvre sur le
+  projet courant et sert aussi le cockpit multi-projets), puis Réglages, « Avancé », Parcours
 
 Chaque erreur de validation indique le chemin JSON fautif, la valeur attendue et
 la remédiation ; une extension manquante à la compilation affiche la commande

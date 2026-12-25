@@ -36,6 +36,8 @@ pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais
 
 from playwright.sync_api import Browser, Page
 
+from .details_techniques import avec_details_techniques
+
 _FABRICATE_CHECKPOINTED_RUN = """
 import io
 import json
@@ -239,6 +241,7 @@ def test_the_review_button_is_absent_with_nothing_pending(
     served, _slug = served_idle_project
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
+    avec_details_techniques(page)
     try:
         _open_project(page, served, "projet-review-idle")
         page.wait_for_selector(".pl-actions")
@@ -256,6 +259,7 @@ def test_the_review_button_appears_with_a_pending_proposal(
         permissions=["clipboard-read", "clipboard-write"],
     )
     page = context.new_page()
+    avec_details_techniques(page)
     try:
         _open_project(page, served, "projet-review-proposal")
         btn = page.locator("button", has_text="Revoir dans l'IDE")
@@ -282,6 +286,7 @@ def test_the_review_button_appears_with_a_pending_checkpoint_and_names_the_run(
         permissions=["clipboard-read", "clipboard-write"],
     )
     page = context.new_page()
+    avec_details_techniques(page)
     try:
         _open_project(page, served, "projet-review-checkpoint")
         btn = page.locator("button", has_text="Revoir dans l'IDE")
@@ -314,6 +319,7 @@ def test_the_review_button_falls_back_to_manual_copy_when_the_clipboard_is_unava
     served, _slug = served_pending_proposal_project
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
+    avec_details_techniques(page)
     page.add_init_script(
         "Object.defineProperty(navigator, 'clipboard', { value: "
         "{ writeText: () => Promise.reject(new Error('denied')) }, configurable: true });"

@@ -23,6 +23,8 @@ from __future__ import annotations
 
 from playwright.sync_api import Browser, Page
 
+from .details_techniques import avec_details_techniques
+
 
 def _sheet_requests(page: Page) -> list[str]:
     """Écoute et rend la liste live des requêtes `/api/workspace/sheet` observées."""
@@ -46,6 +48,7 @@ def test_le_changement_de_projet_n_interroge_que_le_projet_cible(
     served, _slug_a, slug_b, _slug_c = served_cockpit_triple
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
+    avec_details_techniques(page)
     try:
         page.goto(f"{served}/workspace/index.html?scope=all#flotte", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
@@ -92,6 +95,7 @@ def test_revenir_sur_la_flotte_sert_le_cache_dans_la_fenetre_de_60s(
     served = served_cockpit_triple[0]
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
+    avec_details_techniques(page)
     try:
         page.goto(f"{served}/workspace/index.html?scope=all#flotte", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)

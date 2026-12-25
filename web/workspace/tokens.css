@@ -253,7 +253,7 @@
   /* ── Chrome : hauteurs fixées par la spec §3 ──────────────────────────── */
   --h-app: 52px;
   --h-doc: 40px;
-  --h-status: 26px;
+  --h-status: 28px;
   --w-rail: 44px;
   /* Densité confortable : le rail porte ses libellés, donc il s'élargit — le plancher
      typographique ne se négocie pas contre une largeur de chrome. */

@@ -34,6 +34,8 @@ pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais
 
 from playwright.sync_api import Browser, Page
 
+from .details_techniques import ouvrir_avance
+
 _SEED = r"""
 from pathlib import Path
 from grimoire.core.config import GrimoireConfig
@@ -145,7 +147,8 @@ def test_le_segmente_de_savoir_et_l_entree_par_la_recherche(sante: tuple[Page, d
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     page.wait_for_function("() => window.GrimoireWorkspace.module === 'memoire'")
 
-    tabs = [t.strip() for t in page.locator("#section-tabs .tab").all_inner_texts()]
+    ouvrir_avance(page)
+    tabs = [t.strip() for t in page.locator("#section-tabs [role='tab']").all_inner_texts()]
     assert tabs == ["Recherche", "Santé", "Rappel", "Carte 3D", "Journal"]
 
     page.locator("#section-tabs [data-section='sante']").click()

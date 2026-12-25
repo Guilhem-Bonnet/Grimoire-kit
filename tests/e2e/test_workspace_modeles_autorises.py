@@ -27,6 +27,7 @@ from grimoire.missions import mandate as md
 from grimoire.providers import direct_use_settings as ds
 
 from .conftest import _alive, _free_port, _wait_ready
+from .details_techniques import avec_details_techniques
 
 pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais e2e ignoré")
 
@@ -134,6 +135,7 @@ def models_page(browser: Browser, served_models: tuple[str, Path]) -> Iterator[P
     (root / "_grimoire" / "standard" / "llm-provider-registry.yaml").write_text(REGISTRY, encoding="utf-8")
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce", color_scheme="dark")
     page = context.new_page()
+    avec_details_techniques(page)
     page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
     page.evaluate("() => window.GrimoireWorkspace.goto('modeles')")
@@ -186,7 +188,7 @@ def test_la_page_liste_les_modeles_detectes_avec_leur_etat_et_l_encart_vide(mode
 
     extra = _model(page, "ollama:mistral:7b")
     expect(extra).to_contain_text("Détecté, non configuré")
-    expect(extra.get_by_role("button", name="Ajouter mistral:7b au registre du projet")).to_be_visible()
+    expect(extra.get_by_role("button", name="Inscrire mistral:7b dans le projet, sans l’autoriser")).to_be_visible()
     for usage in ("conversation", "brainstorm", "redaction", "autres"):
         expect(_usage(page, usage)).to_be_visible()
         expect(_usage(page, usage).locator("[data-role='decision']")).to_contain_text("sans modèle")
@@ -270,20 +272,20 @@ def test_retirer_le_dernier_modele_remet_l_encart_sans_modele(models_page: Page,
 def test_ajouter_un_modele_detecte_passe_par_la_cle_de_controle(models_page: Page) -> None:
     page = models_page
     extra = _model(page, "ollama:mistral:7b")
-    extra.get_by_role("button", name="Ajouter mistral:7b au registre du projet").click()
+    extra.get_by_role("button", name="Inscrire mistral:7b dans le projet, sans l’autoriser").click()
     dialog = page.locator("dialog.pi-dialog")
     expect(dialog).to_contain_text("rien ne sort de la machine")
     dialog.locator("input[type='password']").fill(_key())
     dialog.get_by_role("button", name="Ajouter").click()
     expect(page.locator("dialog.pi-dialog")).to_have_count(0)
     expect(_model(page, "ollama:mistral:7b")).not_to_contain_text("Détecté, non configuré")
-    expect(_model(page, "ollama:mistral:7b").get_by_role("button", name="Ajouter mistral:7b au registre du projet")).to_have_count(0)
+    expect(_model(page, "ollama:mistral:7b").get_by_role("button", name="Inscrire mistral:7b dans le projet, sans l’autoriser")).to_have_count(0)
     # Remis dans le registre pour que les autres tests retrouvent « détecté, non configuré » : la page se relit.
 
 
 def test_verifier_maintenant_relit_l_etat_sur_geste_explicite(models_page: Page) -> None:
     page = models_page
-    page.get_by_role("button", name="Vérifier maintenant").click()
+    page.get_by_role("button", name="Actualiser").click()
     sub = page.locator("[data-role='modeles-autorises'] .space-sub")
     expect(sub).to_contain_text("Relu à")
     expect(sub).to_contain_text("aucune clé transmise")

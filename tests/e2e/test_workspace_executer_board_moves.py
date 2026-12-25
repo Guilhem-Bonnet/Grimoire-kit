@@ -143,6 +143,7 @@ def served_board_moves(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str
 @pytest.fixture
 def board_page(browser: Browser, served_board_moves: str) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    context.add_init_script("localStorage.setItem('grimoire.workspace.technical-details', 'on')")  # détails techniques : ce test les vérifie
     page = context.new_page()
     page.goto(f"{served_board_moves}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
@@ -164,7 +165,7 @@ def _card(page: Page, title: str):
 def test_une_carte_en_cours_propose_revue_et_bloquer_jamais_bloquee_comme_suite(board_page: Page) -> None:
     card = _card(board_page, "Tâche en cours")
     moves = card.locator("[data-role='next-moves']").inner_text()
-    assert "→ Revue" in moves
+    assert "→ À vérifier" in moves
     assert "Bloquer…" in moves
     assert "→ Bloquée" not in board_page.locator(".ex-board").inner_text()
 

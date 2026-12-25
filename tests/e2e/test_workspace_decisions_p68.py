@@ -290,6 +290,7 @@ def test_une_preuve_attendue_au_libelle_long_ne_deborde_pas_de_sa_pastille(works
     tid = TaskService(real_project).add(
         "Note de cadrage à preuve longue", ("critère",), owner="amelia", actor="t", expected_evidence=(LONG_EVIDENCE,),
     ).task.id
+    workspace.evaluate("() => { localStorage.setItem('grimoire.workspace.technical-details', 'on'); document.documentElement.dataset.technical = 'on'; }")
     workspace.evaluate("(id) => window.GrimoireWorkspace.goto('travail', { task: id })", tid)
     block = workspace.locator("#inspector-body [data-role='evidence-block']")
     block.wait_for()

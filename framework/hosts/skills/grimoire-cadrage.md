@@ -119,4 +119,7 @@ l'entretien est fini. Ne pas le prolonger pour le plaisir de creuser.
 
 1. Des exigences priorisées, chacune avec son critère d'acceptation vérifiable,
    soumises à la MOA pour validation.
-2. Une fois validées : `grimoire cadrage plan` pour en tirer les tâches.
+2. Avant de planifier, relire toutes les exigences ensemble. Si deux ne peuvent
+   pas être vraies en même temps, les citer côte à côte, proposer une
+   correction, et laisser la MOA trancher.
+3. Une fois validées : `grimoire cadrage plan` pour en tirer les tâches.

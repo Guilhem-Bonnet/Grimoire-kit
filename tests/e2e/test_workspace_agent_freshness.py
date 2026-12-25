@@ -31,9 +31,17 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page
 
+from .details_techniques import avec_details_techniques
+
 pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais e2e ignoré")
 
 AGENT = "concierge"
+
+
+@pytest.fixture
+def workspace(workspace: Page) -> Page:
+    return avec_details_techniques(workspace)
+
 
 
 def _age_agent_definition(project_root: Path, agent: str, *, days_ago: int) -> None:
