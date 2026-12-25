@@ -19,11 +19,11 @@ from grimoire.cli._lazy import LazyTyperGroup
 
 #: Order here is the order rendered in the condensed panel.
 _FIRST_HOUR_COMMANDS: tuple[tuple[str, str], ...] = (
-    ("init", "Créer ou enrôler un projet — détection de stack, agents déployés."),
-    ("up", "Tout enchaîner en une commande — init, identité, standard, doctor."),
-    ("doctor", "Diagnostiquer la santé du projet — config, structure, agents."),
-    ("flow", "Lancer et suivre un flow gouverné — le reçu de preuve d'une tâche."),
-    ("cockpit", "Ouvrir le tableau de bord — projets, activité, mises à jour."),
+    ("start", "Installer Grimoire dans ce dossier s'il n'y est pas, et l'ouvrir."),
+    ("task", "Ajouter une tâche, la suivre, la terminer."),
+    ("doctor", "Vérifier que tout marche, et dire quoi réparer."),
+    ("update", "Mettre à jour Grimoire."),
+    ("cockpit", "Ouvrir ou arrêter le tableau de bord."),
 )
 
 
@@ -56,8 +56,8 @@ def _render_condensed_help(group: LazyTyperGroup, ctx: Any) -> None:
     hidden = total - len(_FIRST_HOUR_COMMANDS)
     out.print(
         Padding(
-            f"[dim]Autres commandes ({hidden})[/dim] — mémoire, standard, dispatch, "
-            "hôtes, propositions, blueprints, tâches, outils…\n"
+            f"[dim]Autres commandes ({hidden})[/dim] : mémoire, contrôle des preuves, "
+            "assistants, outils…\n"
             "  [bold]grimoire --help --all[/bold]     Tout afficher "
             f"({total} commandes)\n"
             "  [bold]grimoire COMMAND --help[/bold]   Aide d'une commande précise",

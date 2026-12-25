@@ -47,6 +47,7 @@ from grimoire.cli.init_questions import (
 )
 from grimoire.core.archetype_resolver import ArchetypeResolver, ResolvedArchetype
 from grimoire.core.expertises import detect_expertises
+from grimoire.core.layout import INSTALLING
 from grimoire.core.scaffold import ProjectScaffolder, ScaffoldPlan, ScaffoldResult
 from grimoire.core.scanner import ScanResult, StackScanner
 from grimoire.hosts.detection import enabled_host_ids
@@ -1166,7 +1167,8 @@ def run_init(
 
     # Check existing project
     config_file = target / "project-context.yaml"
-    if config_file.exists() and not force:
+    installing = target / INSTALLING
+    if config_file.exists() and not force and not installing.exists():
         if fmt == "json":
             typer.echo(json.dumps({"ok": False, "error": "project-context.yaml already exists"}, indent=2))
         else:
@@ -1368,10 +1370,13 @@ def run_init(
         return
 
     # Phase 6: Execute
+    installing.parent.mkdir(parents=True, exist_ok=True)
+    installing.touch()
     result = scaffolder.execute(plan)
     surfaces = sync_host_surfaces(target)
     if not surfaces.ok:
         console.print(f"[yellow]![/yellow] {surfaces.warning}")
+    installing.unlink(missing_ok=True)
 
     qdrant_docker_started = False
     qdrant_docker_message = ""

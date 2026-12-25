@@ -99,8 +99,8 @@ def test_un_claude_md_utilisateur_n_est_pas_ecrase(tmp_path: Path) -> None:
 
     result = apply_plan(_plan(project), project)
 
-    assert "CLAUDE.md" in result.skipped
-    assert result.conflicts["CLAUDE.md"] == "foreign"
+    assert result.preserved == ["CLAUDE.md"]
+    assert result.ok
     assert target.read_text(encoding="utf-8") == USER_RULES
 
 

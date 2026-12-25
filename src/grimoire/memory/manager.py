@@ -25,6 +25,7 @@ from typing import Any, cast
 
 from grimoire.core.config import GrimoireConfig
 from grimoire.core.exceptions import GrimoireMemoryError
+from grimoire.memory import qdrant_home
 from grimoire.memory.backends.base import BackendStatus, MemoryBackend, MemoryEntry
 from grimoire.memory.gestures import MemoryGesturesMixin
 from grimoire.memory.hot import HotMemoryStatus, RedisHotMemory
@@ -158,26 +159,14 @@ def _create_backend(config: GrimoireConfig, project_root: Path | None = None) ->
         memory_dir.mkdir(parents=True, exist_ok=True)
         return TantivyMemoryBackend(memory_dir / f"{mem.collection_prefix}_tantivy")
 
-    if backend_id == _BACKEND_QDRANT_LOCAL:
+    if backend_id in (_BACKEND_QDRANT_LOCAL, _BACKEND_QDRANT_SERVER):
         from grimoire.memory.backends.qdrant import QdrantBackend
 
-        kwargs: dict[str, Any] = {"collection": mem.collection_prefix}
+        kwargs: dict[str, Any] = _embedding_kwargs(mem)
         if mem.embedding_model:
             kwargs["embedding_model"] = mem.embedding_model
-        kwargs.update(_embedding_kwargs(mem))
-        return QdrantBackend(**kwargs)
-
-    if backend_id == _BACKEND_QDRANT_SERVER:
-        from grimoire.memory.backends.qdrant import QdrantBackend
-
-        kwargs = {
-            "collection": mem.collection_prefix,
-            "qdrant_url": mem.qdrant_url,
-        }
-        if mem.embedding_model:
-            kwargs["embedding_model"] = mem.embedding_model
-        kwargs.update(_embedding_kwargs(mem))
-        return QdrantBackend(**kwargs)
+        url = mem.qdrant_url if backend_id == _BACKEND_QDRANT_SERVER else ""
+        return qdrant_home.open_store(QdrantBackend, url, root, mem.collection_prefix, **kwargs)
 
     if backend_id == _BACKEND_WEAVIATE_SERVER:
         from grimoire.memory.backends.weaviate import WeaviateBackend
@@ -201,15 +190,12 @@ def _create_backend(config: GrimoireConfig, project_root: Path | None = None) ->
     if backend_id == _BACKEND_OLLAMA:
         from grimoire.memory.backends.ollama import OllamaBackend
 
-        kwargs = {"collection": mem.collection_prefix}
+        kwargs = {}  # OllamaBackend embeds over HTTP: the local-engine options do not apply.
         if mem.ollama_url:
             kwargs["ollama_url"] = mem.ollama_url
-        if mem.qdrant_url:
-            kwargs["qdrant_url"] = mem.qdrant_url
         if mem.embedding_model:
             kwargs["embedding_model"] = mem.embedding_model
-        # OllamaBackend embeds over HTTP: the local-engine options do not apply.
-        return OllamaBackend(**kwargs)
+        return qdrant_home.open_store(OllamaBackend, mem.qdrant_url, root, mem.collection_prefix, **kwargs)
 
     raise GrimoireMemoryError(f"Unknown memory backend: {backend_id}")
 
@@ -228,12 +214,6 @@ def store_identity(config: GrimoireConfig, project_root: Path | None = None) -> 
     memory_dir = root / "_grimoire" / "_memory"
     prefix = mem.collection_prefix
 
-    def _qdrant_location(url: str) -> str:
-        url = url or os.environ.get("GRIMOIRE_QDRANT_URL", "")
-        if url:
-            return url.rstrip("/")
-        return str(Path(os.environ.get("GRIMOIRE_QDRANT_PATH", "./qdrant_data")).resolve())
-
     if backend_id == _BACKEND_LOCAL:
         return str(memory_dir / f"{prefix}.json"), prefix
     if backend_id == _BACKEND_LEXICAL:
@@ -241,9 +221,9 @@ def store_identity(config: GrimoireConfig, project_root: Path | None = None) -> 
     if backend_id == _BACKEND_TANTIVY:
         return str(memory_dir / f"{prefix}_tantivy"), prefix
     if backend_id == _BACKEND_QDRANT_LOCAL:
-        return _qdrant_location(""), prefix
+        return qdrant_home.location("", root, prefix)[1].rstrip("/"), prefix
     if backend_id in (_BACKEND_QDRANT_SERVER, _BACKEND_OLLAMA):
-        return _qdrant_location(mem.qdrant_url), prefix
+        return qdrant_home.location(mem.qdrant_url, root, prefix)[1].rstrip("/"), prefix
     if backend_id == _BACKEND_WEAVIATE_SERVER:
         return mem.weaviate_url.rstrip("/"), mem.weaviate_collection or prefix
     if backend_id == _BACKEND_MEMPALACE:
