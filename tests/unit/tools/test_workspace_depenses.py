@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import threading
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -381,6 +382,7 @@ def test_cap_is_what_admission_counts(tmp_path: Path) -> None:
         "status": "lower_bound",
         "reached": True,
         "holds_on_unknown": False,
+        "closed": "",
         "error": "",
     }
 
@@ -454,6 +456,20 @@ def test_a_timer_whose_tool_cannot_be_counted_says_why_nothing_starts(
     (standard / "capacity.yaml").write_text("quota:\n  tokens_per_day: 1000\n", encoding="utf-8")
     for project in ("", "*"):
         assert "ne sait pas compter les jetons de gemini" in _view(root, project=project)["launches"]["sentence"]
+
+
+@pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="droits POSIX, sans super-utilisateur")
+def test_a_closed_project_does_not_take_the_page_of_the_others_down(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    roots = [_project(tmp_path, name) for name in ("alpha", "beta")]
+    _register(*roots)
+    monkeypatch.setattr(workspace_depenses.workspace_pilotage, "_timer_view", lambda _root: {"installed": True})
+    closed = roots[1] / "_grimoire" / "standard"
+    closed.mkdir(parents=True, exist_ok=True)
+    closed.chmod(0)
+    try:
+        assert {row["slug"] for row in _view(roots[0], project="*")["projects"]} == {"alpha", "beta"}
+    finally:
+        closed.chmod(0o755)
 
 
 def test_running_counts_live_kit_and_claimed_sessions(tmp_path: Path) -> None:

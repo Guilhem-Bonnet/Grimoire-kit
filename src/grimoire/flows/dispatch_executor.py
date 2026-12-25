@@ -597,8 +597,9 @@ class DispatchExecutor:
             has_structured_acceptance=contract.has_structured_acceptance,
             verifiability_warning=contract.verifiability_warning,
         )
-        if earlier.tiers:  # le bilan d'un node repris compte aussi ce qu'il avait payé avant d'être retenu ; note soldée
-            self._service.ledger.append_event(_HELD_EVENT, task_id, "task", self._actor, _HeldCascade().to_dict())
+        if earlier.tiers:  # le bilan d'un node repris compte aussi ce qu'il avait payé avant d'être retenu
+            if any(a.verdict in ("green", "red") for a in report.attempts):  # sans verdict, la prochaine reprise repart d'ici
+                self._service.ledger.append_event(_HELD_EVENT, task_id, "task", self._actor, _HeldCascade().to_dict())
             cost = earlier.cost + report.cost
             tiers = (*earlier.tiers, *(a.tier for a in report.attempts))
             outcome = replace(outcome, attempts=len(tiers), escalations=_escalations(tiers), cost_usd=cost.usd,

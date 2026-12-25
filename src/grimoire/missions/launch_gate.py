@@ -21,7 +21,7 @@ import hashlib
 import os
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -32,7 +32,7 @@ from grimoire.missions.breaker import read_breaker
 from grimoire.missions.liveness import DEFAULT_ACTIVE_WINDOW
 from grimoire.missions.pause import home_root, read_pause
 from grimoire.missions.quota_usage import kit_call_refusal
-from grimoire.missions.schemas import LedgerEvent, MissionTask, TaskState
+from grimoire.missions.schemas import LedgerEvent, MissionTask
 from grimoire.missions.service import TaskService
 from grimoire.missions.usage_rules import SESSION_EVENTS, UNREAD_HOSTS, launch_session_key
 
@@ -40,8 +40,6 @@ __all__ = ["Journals", "LaunchHeldError", "day_use", "find_journals", "launch_re
            "uncounted_tool"]
 
 _LIFT = " Pour lever : une personne le fait dans le cockpit, avec la clé de contrôle."
-#: Les états d'une tâche où sa session peut encore écrire. Un état inconnu en fait partie.
-_OPEN = (TaskState.CLAIMED, TaskState.RUNNING, TaskState.NEEDS_VERIFICATION, TaskState.WAITING, TaskState.UNKNOWN)
 
 
 class LaunchHeldError(GrimoireError):
@@ -57,18 +55,14 @@ class LaunchHeldError(GrimoireError):
 
 @dataclass(slots=True)
 class Journals:
-    """Les journaux d'un projet : ``(session d'origine, chemin)``, et les dossiers fermés.
+    """Les journaux d'un projet : ``(session d'origine, chemin)``, et ce qui ne se parcourt pas (droit, lien).
 
-    ``refused`` : quelque chose y est entré depuis. ``quiet`` : rien de neuf ne se voit, mais un journal déjà là
-    peut avoir grossi sans changer la date du dossier.
+    ``closed`` : par session, ou par dossier de projet, le dossier à rouvrir. Sa date ne dit rien : un journal déjà là
+    peut grossir sans la changer.
     """
 
     journals: list[tuple[str, Path]] = field(default_factory=list)
-    refused: set[str] = field(default_factory=set)
-    quiet: set[str] = field(default_factory=set)
-
-    def closed(self, name: str, folder: Path, cutoff: float) -> None:
-        (self.refused if _touched(folder, cutoff) else self.quiet).add(name)
+    closed: dict[str, Path] = field(default_factory=dict)
 
 
 def _entries(folder: Path) -> list[os.DirEntry[str]] | None:
@@ -82,23 +76,19 @@ def _entries(folder: Path) -> list[os.DirEntry[str]] | None:
         return None
 
 
-def _children(session: os.DirEntry[str]) -> list[os.DirEntry[str]] | None:
-    """Les journaux des sous-agents d'une session ; ``None`` : fermés en lecture, ou derrière un lien (jamais parcouru)."""
-    subagents = Path(session.path) / "subagents"
-    try:
+def _children(session: os.DirEntry[str]) -> tuple[list[os.DirEntry[str]], Path | None]:
+    """Les journaux des sous-agents d'une session, et le dossier qui les cache : fermé, ou un lien (jamais parcouru)."""
+    own = Path(session.path)
+    subagents = own / "subagents"
+    entries: list[os.DirEntry[str]] | None = None
+    with contextlib.suppress(OSError):
         if session.is_symlink() or subagents.is_symlink():
-            return None if subagents.is_dir() else []
-        return _entries(subagents) if session.is_dir() else []
-    except OSError:
-        return None
-
-
-def _touched(folder: Path, cutoff: float) -> bool:
-    """Un fichier est entré dans ce dossier fermé depuis *cutoff* : sa date, sinon celle du dossier qui le cache."""
-    for seen in (folder, folder.parent):
-        with contextlib.suppress(OSError):
-            return seen.lstat().st_mtime >= cutoff
-    return True
+            entries = None if subagents.is_dir() else []
+        else:
+            entries = _entries(subagents) if session.is_dir() else []
+    if entries is not None:
+        return entries, None
+    return [], own if session.is_symlink() or not os.access(own, os.X_OK) else subagents
 
 
 def _recent(entry: os.DirEntry[str], cutoff: float) -> bool:
@@ -110,33 +100,31 @@ def _recent(entry: os.DirEntry[str], cutoff: float) -> bool:
 
 def find_journals(directories: list[Path], cutoff: float) -> Journals:
     """Les journaux modifiés depuis *cutoff*. Les dossiers de sous-agents sont tous regardés : un parent peut être
-    immobile depuis la veille pendant que ses sous-agents travaillent. Un dossier fermé où rien n'est entré depuis
-    *cutoff* est mis à part (``quiet``) : l'appelant sait si sa session peut encore y écrire."""
+    immobile depuis la veille pendant que ses sous-agents travaillent."""
     found = Journals()
     for directory in directories:
         entries = _entries(directory)
         if entries is None:
-            found.closed(str(directory), directory, cutoff)
+            found.closed[str(directory)] = directory
         for entry in entries or ():
             if entry.name.endswith(".jsonl"):
                 if _recent(entry, cutoff):
                     found.journals.append((entry.name.removesuffix(".jsonl"), Path(entry.path)))
                 continue
-            children = _children(entry)
-            if children is None:
-                found.closed(entry.name, Path(entry.path) / "subagents", cutoff)
-            for child in children or ():
+            children, closed = _children(entry)
+            if closed is not None:
+                found.closed[entry.name] = closed
+            for child in children:
                 if child.name.startswith("agent-") and child.name.endswith(".jsonl") and _recent(child, cutoff):
                     found.journals.append((entry.name, Path(child.path)))
     return found
 
 
-def _live_sessions(
-    home: Path, launches: dict[str, LedgerEvent], now: datetime, may_write: Callable[[LedgerEvent, float], bool]
-) -> dict[str, int | None]:
-    """Les jetons du jour lus dans les journaux des sessions de *launches* (``None`` : journal illisible).
+def _live_sessions(home: Path, launches: dict[str, LedgerEvent], now: datetime) -> tuple[dict[str, int | None], str]:
+    """Les jetons du jour lus dans les journaux des sessions de *launches* (``None`` : journal illisible), et le premier
+    de leurs dossiers qui ne se parcourt pas (``""`` : aucun).
 
-    *launches* : par session, son événement de lancement. *may_write* : cette session a pu écrire depuis une date.
+    *launches* : par session, son événement de lancement.
     """
     # Import tardif : la lecture des journaux vit avec le cockpit, qui importe lui-même ``missions``.
     from grimoire.tools import workspace_fleet_live as fleet
@@ -172,11 +160,12 @@ def _live_sessions(
             continue
         used = sum(u.input + u.output + u.cache_read + u.cache_write for u in journal.usage.values())
         seen[key] = (seen.get(key) or 0) + used
-    for name in (*found.refused, *found.quiet):  # un dossier jamais parcouru (lien, droit) : consommation inconnue
-        for key in (key_of(name), *(key for key, folder in places.items() if str(folder) == name)):
-            if key and (name in found.refused or may_write(launches[key], cutoff)):
-                seen[key] = None
-    return seen
+    closed = ""
+    for name, folder in found.closed.items():  # consommation inconnue, jusqu'à ce qu'une personne rende l'accès
+        for key in (key_of(name), *(key for key, place in places.items() if str(place) == name)):
+            if key:
+                seen[key], closed = None, closed or str(folder)
+    return seen, closed
 
 
 def day_use(root: Path, now: datetime) -> admission.TokenUse:
@@ -185,16 +174,8 @@ def day_use(root: Path, now: datetime) -> admission.TokenUse:
     service = TaskService(home)
     events = service.ledger.list_events() if service.has_ledger else []
     launches = {launch_session_key(event)[0]: event for event in events if event.event_type in SESSION_EVENTS}
-    latest = {event.event_type: event.id for event in events if event.event_type in SESSION_EVENTS}
-
-    def may_write(launch: LedgerEvent, cutoff: float) -> bool:
-        """Partie depuis *cutoff*, ou encore attendue : sa tâche est en cours (sans tâche : la dernière de son rôle)."""
-        if not launch.created_at or launch.created_at >= datetime.fromtimestamp(cutoff, UTC).isoformat():
-            return True
-        task = service.ledger.get_task(launch.entity_id)
-        return latest[launch.event_type] == launch.id if task is None else task.status in _OPEN
-
-    return admission._consumed_today(events, now, _live_sessions(home, launches, now, may_write) if launches else {})
+    live, closed = _live_sessions(home, launches, now) if launches else ({}, "")
+    return replace(admission._consumed_today(events, now, live), closed=closed)
 
 
 def _reset_when(now: datetime) -> str:
@@ -212,7 +193,14 @@ def reached_message(tokens_per_day: int, now: datetime) -> str:
     )
 
 
-def unknown_message(now: datetime) -> str:
+def unknown_message(now: datetime, closed: str = "") -> str:
+    """*closed* : le dossier que Grimoire ne peut pas lire. Demain n'y changerait rien : le geste est de le rouvrir."""
+    if closed:
+        return (
+            f"Grimoire ne peut pas lire {closed} (dossier fermé, ou lien, qu'il ne suit jamais) : la consommation du jour est "
+            "inconnue, et la limite du jour retient les lancements. Rends-lui l'accès, ou retire la limite dans le cockpit, "
+            "page Dépenses."
+        )
     return (
         "Consommation du jour inconnue : la limite du jour retient les lancements. Elle repart de zéro "
         f"{_reset_when(now)}, heure de cette machine. Pour continuer avant : retire la limite dans le cockpit, page Dépenses."
@@ -240,12 +228,17 @@ def _uncounted_host(capacity: admission.Capacity, host: str) -> str:
 
 def uncounted_tool(root: Path) -> str:
     """Pourquoi l'outil choisi pour travailler sur les tâches ne part pas sous la limite du jour (``""`` : il part)."""
-    from grimoire.missions.orchestrator_policy import load_orchestrator_policy  # tardif : le lanceur importe ce module
+    # Tardifs : le lanceur importe ce module.
+    from grimoire.missions.orchestrator_policy import load_orchestrator_policy
+    from grimoire.missions.worker_host import OPENCODE_HOST
 
     policy = load_orchestrator_policy(root).policy
     if policy is None or not policy.worker.enabled:
         return ""
-    return _uncounted_host(admission.load_capacity(root), policy.worker.host)
+    why = _uncounted_host(admission.load_capacity(root), policy.worker.host)
+    if why and policy.worker.host == OPENCODE_HOST:  # :func:`uncounted_refusal` les laisse passer
+        why += " Les tâches sensibles, ou qu'aucun contrôle automatique ne juge, partent sur Claude Code et sont comptées."
+    return why
 
 
 def uncounted_refusal(root: Path) -> Callable[[MissionTask], str] | None:
@@ -294,11 +287,12 @@ def launch_refusal(root: Path, *, task_id: str = "", now: datetime | None = None
         if uncounted := _uncounted_host(capacity, host):
             return uncounted
         if not capacity.unlimited:
-            reached, unknown = limit_state(capacity, day_use(home, moment))
+            used = day_use(home, moment)
+            reached, unknown = limit_state(capacity, used)
             if reached:
                 return reached_message(int(capacity.tokens_per_day), moment)
             if unknown:
-                return unknown_message(moment)
+                return unknown_message(moment, used.closed)
         return kit_call_refusal(home, now=moment)
     except PermissionError as exc:
         return (

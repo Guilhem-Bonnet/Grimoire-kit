@@ -397,11 +397,15 @@ class TokenUse:
     status: str
     #: Les sessions du jour dont le kit n'a pas pu lire la consommation (``status: partial`` : ``tokens`` est ce qui est connu).
     unknown_sessions: int = 0
+    #: Le premier dossier de journaux que le kit n'a pas le droit de lire, ou un lien : l'accès rendu débloque, pas demain.
+    closed: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"tokens": self.tokens, "status": self.status}
         if self.unknown_sessions:
             out["unknown_sessions"] = self.unknown_sessions
+        if self.closed:
+            out["closed"] = self.closed
         return out
 
 
@@ -709,7 +713,8 @@ def _quota_refusal(
         if capacity.on_unknown == ON_UNKNOWN_COUNT_KNOWN or not autonomous:
             return None  # ``count_known`` : le connu seul compte, réglage explicite du projet
         what = "inconnue" if used.tokens is None or used.status == "unknown" else f"partiellement inconnue ({used.unknown_sessions} session(s) sans chiffre)"
-        return defer("unknown", f"consommation du jour {what} sous un quota fini")
+        where = f" : {used.closed} ne se lit pas" if used.closed else ""
+        return defer("unknown", f"consommation du jour {what} sous un quota fini{where}")
     return None
 
 

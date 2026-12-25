@@ -283,6 +283,19 @@ class ReviewStage:
                         REVIEW_HALTED_EVENT, task_id, "task", REVIEWER_ACTOR, {"task_id": task_id, "session": short}
                     )
 
+    def _expire_orphans(self) -> None:
+        """Arrête au délai le relecteur d'une entrée en revue dépassée (sa tâche est repassée au travail, puis en revue) :
+        plus rien ne le juge, et il garderait sa place."""
+        for task_id in self._review_task_ids():
+            task = self._service.ledger.get_task(task_id)
+            if task is None or task.status is not TaskState.NEEDS_VERIFICATION:
+                continue
+            judged, entered = self._verdicts(task_id), self._entered_review_at(task_id)
+            for review in self._events(task_id, REVIEW_LAUNCHED_EVENT):
+                if review.id not in judged and review.created_at < entered and self._timed_out(review):
+                    self._record_judged(task, review, "timeout", 0, {"ci": "", "ci_detail": "non lue : tâche remise en revue depuis"})
+                    self._stop(review)
+
     def _open_reviews(self) -> int:
         """Les relecteurs encore au travail : relectures lancées, pas encore jugées ni rendues, sur des tâches en revue ;
         plus les relecteurs abandonnés dont l'arrêt n'est pas confirmé (sur toute tâche) : le WIP du relecteur."""
@@ -318,6 +331,7 @@ class ReviewStage:
         if not self._policy.reviewer.enabled:
             return ()
         self._retry_halts()
+        self._expire_orphans()
         outcomes: list[ReviewOutcome] = []
         # Les tâches du tick d'abord, puis celles faites à la main (#994, sous mandat actif seulement).
         launched = launched_sessions(self._service)

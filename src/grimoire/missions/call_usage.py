@@ -1,8 +1,12 @@
 """Les jetons d'un appel de modèle que Grimoire lance lui-même (#1532) : comptés, sinon estimés, jamais « inconnus ».
 
-Deux formes de compte sont lues dans la réponse JSON (sa dernière ligne, si elle arrive en flux) : le ``usage`` de
-Claude et un ``usage.total_tokens``. Sans compte, l'estimation est d'un jeton pour trois caractères de consigne et de
-réponse, arrondie au-dessus.
+Deux comptes sont lus, le ``usage`` de Claude et un ``usage.total_tokens``, dans trois formes de réponse :
+
+- un seul JSON : son compte fait foi, même nul ;
+- un flux (un événement JSON par ligne) : le compte de sa dernière ligne ;
+- du texte puis une ligne JSON : le plus grand du compte et de l'estimation, car rien ne dit ce que ce texte a coûté.
+
+Sans compte, l'estimation est d'un jeton pour trois caractères de consigne et de réponse, arrondie au-dessus.
 """
 
 from __future__ import annotations
@@ -47,27 +51,23 @@ def _count(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
 
 
-def _answer(stdout: str) -> Any:
-    """La réponse JSON : toute la sortie, sinon la dernière ligne d'un flux (un événement par ligne, le bilan à la fin).
-
-    Un texte qui se termine par une ligne JSON n'est pas un flux : sa première ligne n'est pas un événement.
-    """
+def _json(text: str) -> dict[str, Any] | None:
+    """L'objet JSON que *text* contient en entier, ou ``None``."""
     try:
-        return json.loads(stdout)
-    except ValueError:
-        lines = stdout.strip().split("\n")
-        return json.loads(lines[-1]) if isinstance(json.loads(lines[0]), dict) else None
-
-
-def declared_tokens(stdout: str) -> CallTokens | None:
-    """Le compte que la réponse JSON déclare sous ``usage`` ; ``None`` : aucun compte lisible."""
-    try:
-        usage: Any = _answer(stdout)["usage"]
-        if (total := _count(usage.get("total_tokens"))) is not None:
-            return CallTokens(total, 0)
-        counts = {name: _count(usage[name]) for name in _CLAUDE_FIELDS if name in usage}
-    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        value = json.loads(text)
+    except (ValueError, RecursionError):
         return None
+    return value if isinstance(value, dict) else None
+
+
+def _declared(answer: dict[str, Any] | None) -> CallTokens | None:
+    """Le compte que la réponse déclare sous ``usage`` ; ``None`` : aucun compte lisible."""
+    usage = (answer or {}).get("usage")
+    if not isinstance(usage, dict):
+        return None
+    if (total := _count(usage.get("total_tokens"))) is not None:
+        return CallTokens(total, 0)
+    counts = {name: _count(usage[name]) for name in _CLAUDE_FIELDS if name in usage}
     if not {"input_tokens", "output_tokens"} & set(counts) or None in counts.values():
         return None
     output = counts.get("output_tokens") or 0
@@ -101,15 +101,18 @@ def call_tokens(provider_type: str, failure_kind: str | None, prompt: str, stdou
     """Ce qu'un appel a coûté en jetons. Un fournisseur local ne compte pas."""
     if provider_type == "local":
         return CallTokens(0, 0)
-    declared = declared_tokens(stdout)  # avant le motif d'échec : un appel raté peut avoir coûté
-    if declared is not None and (declared.total or "\n" not in stdout.strip()):  # un flux coupé peut porter un bilan nul
+    text = stdout.strip()
+    whole = _json(text)
+    stream = whole is None and _json(text.split("\n", 1)[0]) is not None
+    declared = _declared(whole or _json(text.rsplit("\n", 1)[-1]))  # avant le motif d'échec : un appel raté peut avoir coûté
+    if declared is not None and whole is not None:
         return declared
-    if failure_kind in _NOTHING_GENERATED:
-        return CallTokens(0, 0)
-    if failure_kind == "error" and not stdout.strip():  # binaire absent, panne avant toute réponse
-        return CallTokens(0, 0)
     # Réponse sans compte, ou délai dépassé : la consigne est partie, elle est estimée avec ce qui est revenu.
-    return CallTokens(_estimate(prompt), _estimate(stdout), estimated=True)
+    guess = CallTokens(_estimate(prompt), _estimate(stdout), estimated=True)
+    if declared is not None and declared.total:  # un compte nul derrière d'autres lignes : appel coupé avant son bilan
+        return declared if stream or declared.total >= guess.total else guess
+    nothing = failure_kind in _NOTHING_GENERATED or (failure_kind == "error" and not text)  # binaire absent, forfait épuisé
+    return CallTokens(0, 0) if nothing and not stream else guess
 
 
 def record_host_call(

@@ -432,6 +432,26 @@ def test_un_relecteur_arrete_sans_recu_ne_garde_pas_la_place(tmp_path: Path, vu:
     assert TaskService(root).require(a).status is TaskState.NEEDS_VERIFICATION
 
 
+def test_une_relecture_que_plus_rien_ne_juge_rend_sa_place_au_delai(tmp_path: Path) -> None:
+    """Le worker reprend sa tâche puis la rend pendant la relecture : l'ancien relecteur, resté au travail, s'arrête au délai."""
+    root, host = tm.make_projet(tmp_path), FakeHost()
+    policy = root / tm.POLICY
+    policy.write_text(policy.read_text(encoding="utf-8").replace("reviewer:\n      enabled: true\n      wip: 3\n",
+                                                                 "reviewer:\n      enabled: true\n"), encoding="utf-8")
+    host.repo = tm.REPO
+    tid, _ = tm.launch_and_work(root, host)
+    tm.tick(root, host)
+    [ancien] = [agent["id"] for agent in host.bg if str(agent["name"]).startswith("grimoire-review-")]
+    ledger = TaskService(root).ledger
+    ledger.transition_task(tid, TaskState.RUNNING, actor_id="worker")
+    ledger.transition_task(tid, TaskState.NEEDS_VERIFICATION, actor_id="worker")
+    lancees = len(host.of("claude", "--bg"))
+    run_tick(root, apply=True, exec_=host, now=datetime.now(UTC) + timedelta(minutes=10))
+    assert len(host.of("claude", "--bg")) == lancees and ancien not in host.stopped  # il travaille encore : sa place tient
+    run_tick(root, apply=True, exec_=host, now=datetime.now(UTC) + timedelta(hours=2, minutes=15))
+    assert ancien in host.stopped and len(host.of("claude", "--bg")) == lancees + 1
+
+
 def test_un_relecteur_au_travail_n_est_pas_arrete_faute_de_recu(tmp_path: Path) -> None:
     root, host = tm.make_projet(tmp_path), FakeHost()
     host.repo = tm.REPO
@@ -618,7 +638,7 @@ def lance(root: Path) -> tuple[Path, str]:
 
 @pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="droits POSIX, sans super-utilisateur")
 @pytest.mark.parametrize("quoi", ["projet", "session", "sous-agents", "lien"])
-def test_un_dossier_de_journaux_ferme_rend_ses_sessions_illisibles(tmp_path: Path, quoi: str) -> None:
+def test_un_dossier_de_journaux_ferme_est_nomme_et_retient_jusqu_a_ce_qu_on_le_rouvre(tmp_path: Path, quoi: str) -> None:
     root = make_repo(tmp_path)
     cwd, session = lance(root)
     path = journal(cwd, session, 10, sub="1")
@@ -626,22 +646,26 @@ def test_un_dossier_de_journaux_ferme_rend_ses_sessions_illisibles(tmp_path: Pat
     capacity(root, "quota:\n  tokens_per_day: 1000\n")
     mode = closed.stat().st_mode
     if quoi == "lien":
-        closed = path.parent.rename(tmp_path / "ailleurs")
-        path.parent.symlink_to(closed)
+        closed.rename(tmp_path / "ailleurs")
+        closed.symlink_to(tmp_path / "ailleurs")
     else:
         closed.chmod(0)
     try:
         assert launch_gate.day_use(root, datetime.now(UTC)).status == "unknown"
-        assert "inconnue" in launch_gate.launch_refusal(root)
-        # Trois jours plus tard, rien n'y est entré ; mais un journal déjà là peut grossir sans que rien ne se voie.
-        plus_tard = datetime.now(UTC) + timedelta(days=3)
-        assert "inconnue" in launch_gate.launch_refusal(root, now=plus_tard)
-        # Sa tâche n'est plus en cours : cette vieille session ne ferme plus la journée.
         (tid,) = launched_sessions(TaskService(root))
         TaskService(root).transition(tid, TaskState.BLOCKED, "t", "mise de côté")
-        assert launch_gate.launch_refusal(root, now=plus_tard) == ""
+        # Un journal déjà là peut grossir sans que rien ne se voie : ni la date ni l'état de la tâche ne rouvrent la journée.
+        for plus_tard in (timedelta(0), timedelta(days=3)):
+            moment = datetime.now(UTC) + plus_tard
+            for dit in (launch_gate.launch_refusal(root, now=moment), page.depenses_view(root, now=moment)["launches"]["sentence"]):
+                assert str(closed) in dit and "Rends-lui l'accès" in dit, dit
+                assert "repart de zéro" not in dit  # demain n'y changerait rien
     finally:
+        if quoi == "lien":
+            closed.unlink()
+            (tmp_path / "ailleurs").rename(closed)
         closed.chmod(mode)
+    assert launch_gate.launch_refusal(root) == ""
 
 
 @pytest.mark.parametrize("compte", [-5, "5000", 2.5])
@@ -762,12 +786,15 @@ def test_une_reponse_en_flux_porte_son_compte_sur_sa_derniere_ligne() -> None:
     flux = "\n".join([json.dumps({"type": "assistant", "texte": "x" * 900}), CLAUDE_JSON]) + "\n"
     assert call_tokens("hosted", None, "consigne", flux).payload() == {"tokens": 1200}
     assert call_tokens("hosted", None, "consigne", flux + "fin").estimated  # la dernière ligne n'est pas un bilan
-    texte = call_tokens("hosted", None, "consigne", "x" * 3000 + "\n" + CLAUDE_JSON)
-    assert texte.estimated and texte.total > 1000  # un texte qui finit par une ligne JSON n'est pas un flux
+    texte = call_tokens("hosted", None, "consigne", "x" * 9000 + "\n" + CLAUDE_JSON)
+    assert texte.estimated and texte.total > 3000  # un texte qui finit par une ligne JSON n'est pas un flux
+    phrase = call_tokens("hosted", None, "consigne", "Connexion établie.\n" + json.dumps({"usage": {"total_tokens": 900_000}}))
+    assert phrase.payload() == {"tokens": 900_000}  # une phrase avant le bilan ne le cache pas
     nul = json.dumps({"usage": {"input_tokens": 0, "output_tokens": 0}})
     assert call_tokens("hosted", "error", "consigne", nul).total == 0
-    coupe = call_tokens("hosted", "error", "consigne", json.dumps({"type": "assistant", "texte": "x" * 900}) + "\n" + nul)
-    assert coupe.estimated and coupe.total > 300  # du texte est revenu : un bilan nul ne dit pas qu'il était gratuit
+    for echec in ("error", "quota", "overloaded"):
+        coupe = call_tokens("hosted", echec, "consigne", json.dumps({"type": "assistant", "texte": "x" * 900}) + "\n" + nul)
+        assert coupe.estimated and coupe.total > 300  # du texte est revenu : un bilan nul ne dit pas qu'il était gratuit
 
 
 @pytest.mark.parametrize("modele", ["faux-5-2", "faux-5.2"])
@@ -850,6 +877,14 @@ def test_le_worker_d_un_hote_sans_journal_est_refuse_avant_de_partir(tmp_path: P
 
 
 OPENCODE = "      host: opencode\n      provider: deepseek\n      tier: cheap\n      sensitive_route: strong\n"
+
+
+def test_sous_une_limite_la_page_dit_que_des_taches_d_opencode_partent_sur_claude_code(tmp_path: Path) -> None:
+    root = make_repo(tmp_path)
+    tw.write_policy(root, OPENCODE)
+    capacity(root, "quota:\n  tokens_per_day: 1000\n")
+    dit = launch_gate.uncounted_tool(root)
+    assert "ne sait pas compter les jetons d’opencode" in dit and "partent sur Claude Code" in dit
 
 
 def test_une_tache_que_son_outil_ferait_refuser_ne_prend_pas_la_place_de_la_suivante(tmp_path: Path) -> None:
@@ -1143,6 +1178,23 @@ def test_une_cascade_reprise_et_finie_ne_laisse_rien_a_la_suivante(tmp_path: Pat
     lift(tmp_path)
     CliRunner().invoke(app, ["-o", "json", "flow", "resume", first["run_id"], *base])
     assert len(payes(tmp_path, tid)) == 2 and _HeldCascade.read(TaskService(tmp_path), tid) == _HeldCascade()
+
+
+def test_une_reprise_sans_verdict_ne_repaie_pas_le_palier_deja_paye(tmp_path: Path) -> None:
+    """Forfait épuisé à la reprise : personne n'est appelé, et la reprise d'après repart du même palier."""
+    from grimoire.providers.state import record_success, record_suspension
+
+    first, tid, base = flow_retenu(tmp_path)
+    lift(tmp_path)
+    reprise = ["-o", "json", "flow", "resume", first["run_id"], *base]
+    record_suspension(tmp_path, "faux", until=datetime.now(UTC) + timedelta(hours=1), source="message")
+    CliRunner().invoke(app, reprise)
+    assert len(payes(tmp_path, tid)) == 1
+    record_success(tmp_path, "faux")
+    result = CliRunner().invoke(app, reprise)
+    assert [p["tier"] for p in payes(tmp_path, tid)] == ["mid", "strong"], result.output
+    [node] = json.loads(result.output)["nodes"]
+    assert (node["attempts"], node["cost_usd"]) == (2, 0.5), result.output
 
 
 @pytest.mark.parametrize("geste", ["annulée", "reprise par claire"])

@@ -190,6 +190,7 @@ def _cap_view(root: Path, now: datetime) -> dict[str, Any]:
             "status": "unknown",
             "reached": False,
             "holds_on_unknown": False,
+            "closed": "",
             "error": _CAP_ERROR,
         }
     counted = admission.TokenUse(None, "unknown")
@@ -203,6 +204,7 @@ def _cap_view(root: Path, now: datetime) -> dict[str, Any]:
         "status": status,
         "reached": reached,
         "holds_on_unknown": holds,
+        "closed": counted.closed,
         "error": "",
     }
 
@@ -227,9 +229,16 @@ def _blocked(by: str, sentence: str, *, mode: str = "", author: str = "") -> dic
     return {"allowed": False, "blocked_by": by, "sentence": sentence, "mode": mode, "author": author}
 
 
+def _uncounted_tool(root: Path) -> str:
+    """:func:`~grimoire.missions.launch_gate.uncounted_tool` ; un projet dont les réglages sont fermés ne cache pas les autres."""
+    with contextlib.suppress(OSError):
+        return launch_gate.uncounted_tool(root)
+    return ""
+
+
 def _allowed(*roots: Path) -> dict[str, Any]:
     """Rien ne bloque : la phrase dit si quelque chose peut partir seul, comme la page Projets (minuterie posée ou non)."""
-    held = [launch_gate.uncounted_tool(root) for root in roots if workspace_pilotage._timer_view(root)["installed"]]
+    held = [_uncounted_tool(root) for root in roots if workspace_pilotage._timer_view(root)["installed"]]
     if not held:
         sentence = "Rien ne se lance tout seul pour l'instant : Grimoire attend tes demandes."
     else:  # une minuterie dont l'outil est retenu partout ne lance rien : la page dit pourquoi
@@ -294,7 +303,7 @@ def depenses_view(
         mine = _Sum()
         last_at: dict[str, str] = {}
         found = find_journals(directories, cutoff)
-        ignored.update((root.slug, name) for name in found.refused)
+        ignored.update((root.slug, name) for name in found.closed)
         for session, path in found.journals:
             journal = fleet.read_day_journal(path, day)
             if journal.unreadable:
@@ -367,7 +376,7 @@ def depenses_view(
         elif cap["reached"]:
             launches["sentence"] = launch_gate.reached_message(cap["tokens_per_day"], moment)
         elif cap["holds_on_unknown"]:
-            launches["sentence"] = launch_gate.unknown_message(moment)
+            launches["sentence"] = launch_gate.unknown_message(moment, cap["closed"])
     return {
         "day_start": day_start.isoformat(),
         "resets_at": (day_start + timedelta(days=1)).isoformat(),
