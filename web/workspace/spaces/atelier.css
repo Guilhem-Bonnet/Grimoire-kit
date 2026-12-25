@@ -258,7 +258,7 @@
 .at-cm-orphans p { margin: 0; }
 /* Lot 5 : la barre de l'assistant (sticky, toujours au même endroit) et « Challenger ce bloc ». */
 .at-asst-main { display: flex; flex-direction: column; gap: var(--sp-2); flex: 1; min-width: 0; }
-/* La mascotte de l'assistant (fonction en test) : le même slime d'encre que celui du chat, posé à côté de la barre. */
+/* La mascotte de l'assistant (fonction en test) : le slime d'encre, posé à côté de la barre. */
 /* Une vignette de 40 px, la légende à côté : la mascotte ne prend plus la place du contenu. */
 .at-mascotte { display: flex; flex-flow: row wrap; align-items: center; gap: var(--sp-1) var(--sp-2); flex: none; max-width: 100%; }
 .at-mascotte-btn { position: relative; display: block; flex: none; padding: 0; border: 1px solid var(--line); border-radius: var(--r); background: none; cursor: pointer; }

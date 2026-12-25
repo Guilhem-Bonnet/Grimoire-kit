@@ -21,7 +21,7 @@
  */
 export const MODES = ['off', 'listen', 'transcribe', 'review', 'think', 'speak', 'ask'];
 
-/** Niveau (0..1, comme `levelFromSamples`) à partir duquel on tient pour de la parole. */
+/** Niveau (0..1, voir `sampleLevel` dans `conversation.js`) à partir duquel on tient pour de la parole. */
 export const SPEECH_LEVEL = 0.08;
 /** Silence qui clôt une phrase après avoir parlé. */
 export const END_SILENCE_MS = 1400;

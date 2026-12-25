@@ -1,4 +1,4 @@
-// Le mode conversation de la mascotte (chat d'un projet et Atelier) : parler sans clavier, quand le vocal est actif.
+// Le mode conversation de la mascotte de l'Atelier : parler sans clavier, quand le vocal est actif.
 //
 // Un geste explicite l'ouvre (le bouton « Converser » ou Alt+Maj+V) ; ensuite la boucle est écoute (la dictée
 // existante, `voice.js`) → texte dicté dans la saisie → ENVOI PAR LA PERSONNE (clic ou Entrée : rien n'est envoyé
@@ -60,7 +60,7 @@ function bindShortcut() {
   });
 }
 
-/** Ce que le chat et l'Atelier montrent du mode : un bouton, « Micro ouvert », l'état annoncé, et pourquoi le vocal manque. */
+/** Ce que l'Atelier montre du mode : un bouton, « Micro ouvert », l'état annoncé, et pourquoi le vocal manque. */
 function buttonView() {
   const element = document.createElement('div');
   element.className = 'conv';

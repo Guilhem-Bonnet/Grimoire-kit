@@ -1,6 +1,6 @@
 """Atelier de spec : la mascotte incarne l'assistant du cadrage (#1197, assistant #1409, mascotte #1408), navigateur réel.
 
-Le drapeau ``cockpit.test_features.mascotte`` allume le même composant que celui du chat ; ici il reflète l'assistant :
+Le drapeau ``cockpit.test_features.mascotte`` allume la mascotte ; ici elle reflète l'assistant du cadrage :
 « au repos », « réfléchit » (requête à l'agent en cours), « attend ta réponse » (question), « une suggestion en attente »
 (avec compteur), « erreur de l'assistant ». Un clic met la barre de l'assistant au premier plan sur ce qui attend. Le
 vocal n'est pas requis ; actif, un bouton lit la question avec la synthèse du navigateur, sans route nouvelle.

@@ -1,17 +1,13 @@
-// La logique pure de la mascotte du chat (le « slime d'encre », #1197, vocal #1343) : machine d'états des
-// actions, ressort des formes, lissage des niveaux, décision de faire tourner la boucle de rendu.
-//
-// La mascotte est la présence de l'assistant dans le chat, avec ou sans voix : elle vit sur les états du fil
-// (réfléchit, écrit, question en attente, livré) ; avec le vocal, l'écoute et la parole s'y ajoutent.
+// La logique pure de la mascotte (le « slime d'encre », #1197, vocal #1343) : l'état à montrer, le ressort des
+// formes, le lissage des niveaux, la décision de faire tourner la boucle de rendu.
 //
 // Rien ici ne touche à WebGL, au DOM ni à l'audio : ce fichier se teste sous Node (`tests/js/mascotte.test.mjs`).
 // Le rendu est dans `mascotte.js` ; le lanceur (`mascotte_anchor.js`) et l'Atelier (`atelier-mascotte.js`) la branchent.
 
 /**
  * Les formes du prototype, dans l'ordre des poids du shader (`u_w[i]`). `label` : ce que dit le libellé visible.
- * `propose` (une suggestion de l'assistant de l'Atelier attend la personne) est branché par l'Atelier seulement ;
- * `delegue` et `attend` (sous-agents, workers) existent dans le shader mais ne sont pas branchés : aucun événement
- * du chat ni de l'Atelier ne les dit.
+ * `propose` : une suggestion de l'assistant de l'Atelier attend la personne. `ecrit`, `livre`, `delegue` et `attend`
+ * existent dans le shader, mais aucun événement ne les dit aujourd'hui.
  */
 export const ACTIONS = {
   repos: { i: 0, label: 'au repos' },
@@ -27,7 +23,7 @@ export const ACTIONS = {
 };
 export const SHAPE_COUNT = 10;
 
-/** Les actions que `setAction` accepte : celles que le fil du chat (ou le vocal) sait dire. */
+/** Les actions que `setAction` accepte. */
 export const WIRED_ACTIONS = ['repos', 'ecoute', 'reflechit', 'parle', 'ecrit', 'propose', 'question', 'livre'];
 /** Les actions que seul le vocal commande. */
 export const VOCAL_ACTIONS = ['ecoute', 'parle'];
@@ -62,49 +58,12 @@ export function labelFor(action) {
   return `Mascotte : ${captionFor(action)}`;
 }
 
-/**
- * Ce que la mascotte doit montrer, d'après les faits du chat. Priorités, de la plus forte à la plus faible :
- * 1. `recording` : la personne parle dans le micro (la dictée) : « écoute » ;
- * 2. `playing` : un message vocal se lit : « parle » ;
- * 3. `waiting` : une question ou une demande de permission attend la personne (nombre en attente) : « question »,
- *    et elle y reste tant qu'il en reste une ; elle prime sur tout ce que fait le fil ;
- * 4. `writing` : l'orchestrateur produit du texte ou modifie des fichiers : « écrit » ;
- * 5. `busy` : un tour est en cours sans sortie visible : « réfléchit » ;
- * 6. `delivered` : un tour vient de se finir bien : « livre », un court instant ;
- * sinon « repos ». Un nouveau tour (`busy`) l'emporte sur `delivered`.
- */
-export function pickAction({
-  recording = false, playing = false, waiting = 0, writing = false, busy = false, delivered = false,
-} = {}) {
-  if (recording) return 'ecoute';
-  if (playing) return 'parle';
-  if (waiting > 0) return 'question';
-  if (writing) return 'ecrit';
-  if (busy) return 'reflechit';
-  if (delivered) return 'livre';
-  return 'repos';
-}
-
-/**
- * Le tour qui finit a-t-il « livré » ? Seulement une fin normale (`end_turn`), pas un arrêt demandé, un refus
- * ni une erreur, et pas un tour rejoué à la reconnexion.
- */
-export function deliversOn(stopReason, replayed = false) {
-  return !replayed && stopReason === 'end_turn';
-}
-
-/** Un appel d'outil qui modifie des fichiers (types ACP `edit`, `delete`, `move`), encore en cours. */
-const WRITING_KINDS = new Set(['edit', 'delete', 'move']);
-export function isWritingCall({ kind, status } = {}) {
-  return WRITING_KINDS.has(kind) && status !== 'completed' && status !== 'failed';
-}
-
 /** Entre deux objets, il se ramasse d'abord en sphère : jamais un fondu direct d'une forme à l'autre. */
 export function needsVia(previous, next) {
   return previous !== next && !SPHERE.has(previous) && !SPHERE.has(next);
 }
 
-/** Vrai pour une action que `setAction` accepte (celles que le fil ou le vocal commandent). */
+/** Vrai pour une action que `setAction` accepte. */
 export function isWiredAction(name) {
   return WIRED_ACTIONS.includes(name);
 }
@@ -140,42 +99,6 @@ export function stepWeights(w, wv, target, dt, { via = false, visc = 1 } = {}) {
     speed += Math.abs(wv[i]);
   }
   return speed;
-}
-
-/** Les bornes (indices de bins) des huit bandes de fréquence, pour un taux d'échantillonnage donné. */
-const BAND_HZ = [94, 188, 328, 563, 938, 1547, 2578, 4219, 7031];
-export function bandEdges(sampleRate, binCount) {
-  const nyquist = sampleRate / 2;
-  const edges = [];
-  for (let b = 0; b < BAND_HZ.length; b++) {
-    let bin = Math.round((BAND_HZ[b] / nyquist) * binCount);
-    if (b > 0) bin = Math.max(bin, edges[b - 1] + 1);
-    edges.push(Math.min(bin, binCount - (BAND_HZ.length - b)));
-  }
-  // Les bornes restent strictement croissantes même quand le spectre est court.
-  for (let b = 1; b < edges.length; b++) edges[b] = Math.max(edges[b], edges[b - 1] + 1);
-  return edges;
-}
-
-/** Les huit bandes (0..1) d'un spectre en octets (`getByteFrequencyData`). */
-export function bandsFromSpectrum(spectrum, edges, out = new Float32Array(8)) {
-  for (let b = 0; b < 8; b++) {
-    const from = edges[b];
-    const to = Math.max(from + 1, edges[b + 1]);
-    let acc = 0;
-    for (let i = from; i < to && i < spectrum.length; i++) acc += spectrum[i];
-    const avg = acc / (to - from) / 255;
-    out[b] = clamp01((avg - 0.12) / 0.55);
-  }
-  return out;
-}
-
-/** Le niveau (0..1) d'une fenêtre temporelle (`getFloatTimeDomainData`) : valeur efficace, amplifiée. */
-export function levelFromSamples(samples) {
-  if (!samples || samples.length === 0) return 0;
-  let sum = 0;
-  for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
-  return Math.min(1, Math.sqrt(sum / samples.length) * 5);
 }
 
 /** Lissage exponentiel indépendant du rythme d'images : monte vite (`up`), redescend plus doucement (`down`). */
