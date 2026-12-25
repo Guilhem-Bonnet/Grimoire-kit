@@ -36,7 +36,6 @@ from rich.console import Console
 from rich.table import Table
 
 from grimoire.cli.cockpit_http import (
-    DRAIN_LIMIT,
     CountingReader,
     gzip_body,
     send_json,
@@ -317,6 +316,12 @@ class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
         cast(CountingReader, self.rfile).consumed = 0
         return ok
 
+    def _declared_length(self) -> int:
+        """La longueur annoncée du corps (0 sans en-tête) ; -1 si elle est vide, illisible ou contradictoire."""
+        announced = {value.strip() for value in self.headers.get_all("Content-Length") or ["0"]}
+        value = announced.pop() if len(announced) == 1 else ""
+        return int(value) if value.isascii() and value.isdigit() else -1
+
     def _drain_unread_body(self) -> None:
         """Lit le reste du corps déclaré avant toute réponse (#857).
 
@@ -326,11 +331,8 @@ class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
         ``Content-Length`` et ignoré, jamais interprété.
         """
         rfile = cast(CountingReader, self.rfile)
-        try:
-            declared = int(self.headers.get("Content-Length") or 0)
-        except (ValueError, TypeError):
-            declared = -1
-        remaining = min(declared - rfile.consumed, DRAIN_LIMIT)
+        declared = self._declared_length()
+        remaining = min(declared - rfile.consumed, MAX_BODY_BYTES)
         if remaining > 0:
             with contextlib.suppress(OSError, ValueError):
                 rfile.read(remaining)
@@ -391,14 +393,11 @@ class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
         # ``finally`` reste pour les chemins qui ne répondent pas ou qui écrivent pendant leur réponse.
         if self._mutating:
             _forget_live_reads()
-        super().send_response(code, message)
-
-    def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
-        # Même contrat pour les refus de ``http.server`` lui-même (501, 404
-        # statique) : le corps en vol est consommé avant de répondre.
+        # Toute réponse passe ici, page statique et refus de ``http.server`` (501, 404) compris : le corps en vol est
+        # lu avant. ``command`` est vide quand la ligne de requête elle-même est illisible.
         if self.command and hasattr(self, "headers"):
             self._drain_unread_body()
-        super().send_error(code, message, explain)
+        super().send_response(code, message)
 
     # ── Lectures : registre + API projet, repli statique ──────────────────
 
@@ -598,10 +597,7 @@ class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
 
     def _read_body(self) -> bytes | None:
         """Le corps, ou ``None`` une fois le refus parti. Au-delà de ``MAX_BODY_BYTES`` il est jeté sans être gardé."""
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            length = -1
+        length = self._declared_length()
         if length > MAX_BODY_BYTES:
             discard_body(self.rfile, length)
             self._send_json(413, {"ok": False, "error": f"trop volumineux : {MAX_BODY_BYTES >> 20} Mio au plus"})
