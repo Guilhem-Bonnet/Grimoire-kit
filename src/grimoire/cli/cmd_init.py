@@ -1120,6 +1120,10 @@ def validate_init_flags(archetype: str, backend: str, memory_profile: str) -> No
         raise typer.Exit(1)
 
 
+#: Présent le temps d'une installation : s'il reste, elle s'est arrêtée en route et se reprend sans ``--force``.
+INSTALLING = Path("_grimoire") / ".installation.lock"
+
+
 def run_init(
     ctx: typer.Context,
     target: Path,
@@ -1166,7 +1170,8 @@ def run_init(
 
     # Check existing project
     config_file = target / "project-context.yaml"
-    if config_file.exists() and not force:
+    installing = target / INSTALLING
+    if config_file.exists() and not force and not installing.exists():
         if fmt == "json":
             typer.echo(json.dumps({"ok": False, "error": "project-context.yaml already exists"}, indent=2))
         else:
@@ -1368,10 +1373,13 @@ def run_init(
         return
 
     # Phase 6: Execute
+    installing.parent.mkdir(parents=True, exist_ok=True)
+    installing.touch()
     result = scaffolder.execute(plan)
     surfaces = sync_host_surfaces(target)
     if not surfaces.ok:
         console.print(f"[yellow]![/yellow] {surfaces.warning}")
+    installing.unlink(missing_ok=True)
 
     qdrant_docker_started = False
     qdrant_docker_message = ""

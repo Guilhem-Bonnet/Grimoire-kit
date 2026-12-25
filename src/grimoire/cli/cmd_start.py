@@ -15,14 +15,18 @@ import sys
 import webbrowser
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
 from grimoire.cli import cmd_cockpit
-from grimoire.cli.cmd_init import run_init
+from grimoire.cli.cmd_init import INSTALLING, run_init
+from grimoire.core.fsio import locked
 from grimoire.tools import memory_setup
-from grimoire.tools.project_registry import slug_for_path
+from grimoire.tools.project_registry import load_registry, slug_for_path, state_file
+
+#: Secondes d'attente derrière un autre ``start`` : le temps d'une installation et d'un démarrage.
+_WAIT_S = 180.0
 
 
 def _has_terminal() -> bool:
@@ -47,15 +51,18 @@ def _too_wide(folder: Path) -> bool:
     return folder == home or folder in home.parents or folder.parent == folder
 
 
+def _installed(place: Path) -> bool:
+    """Installé, même à moitié : un ``project-context.yaml`` seul peut être celui d'un autre outil."""
+    return (place / "project-context.yaml").is_file() and (place / "_grimoire").is_dir()
+
+
 def _project_root(folder: Path) -> tuple[Path, bool]:
     """La racine du projet, et s'il est déjà installé."""
-    from grimoire.cli.app import _find_config_quiet
-
-    config = _find_config_quiet(folder)
-    if config is not None:
-        return config.parent, True
-    # Un dossier personnel suivi par git n'est pas la racine des projets qu'il contient.
-    inside = (p for p in (folder, *folder.parents) if not _too_wide(p))
+    # Le dossier personnel, même installé ou suivi par git, n'est pas la racine des projets qu'il contient.
+    inside = [p for p in (folder, *folder.parents) if not _too_wide(p)]
+    for place in inside:
+        if _installed(place):
+            return place, not (place / INSTALLING).exists()
     return next((p for p in inside if (p / ".git").exists()), folder), False
 
 
@@ -63,29 +70,48 @@ def _agreed(root: Path, folder: Path, yes: bool) -> bool:
     if _too_wide(root):
         typer.echo("Place-toi dans le dossier de ton projet, puis relance.")
         raise typer.Exit(1)
+    if _installed(root):
+        typer.echo(f"L'installation de {root} s'était arrêtée avant la fin : je la termine.")
+        return True
+    if (root / "project-context.yaml").exists():
+        typer.echo(f"{root / 'project-context.yaml'} existe déjà, sans le dossier _grimoire/.")
+        typer.echo("S'il vient de Grimoire, lance « grimoire up » dans ce dossier. Sinon, renomme-le, puis relance.")
+        raise typer.Exit(1)
     typer.echo(f"Grimoire va s'installer dans {root}.")
-    typer.echo("Un dossier _grimoire/ et quelques fichiers de réglages seront ajoutés, rien n'est supprimé.")
+    typer.echo("Un dossier _grimoire/ et quelques fichiers de réglages seront ajoutés ou complétés, rien n'est supprimé.")
     if yes:
         return True
     if not _has_terminal():
         where = "" if folder == Path.cwd() else f" {shlex.quote(str(folder))}"
         typer.echo(f"Pour confirmer, tape : grimoire start{where} -y")
         raise typer.Exit(1)
-    answer = typer.prompt("Installer Grimoire ici ? [O/n]", default="", show_default=False, prompt_suffix=" ")
+    try:
+        answer = typer.prompt("Installer Grimoire ici ? [O/n]", default="", show_default=False, prompt_suffix=" ")
+    except typer.Abort:  # Ctrl+C ou Ctrl+D
+        typer.echo()
+        return False
     return answer.strip().lower() in {"", "o", "oui", "y", "yes"}
 
 
-def _cockpit_answers(port: int) -> bool:
-    """Un cockpit répond sur *port* : un autre programme peut occuper le même."""
-    link = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+def _ask(port: int, route: str) -> dict[str, Any]:
+    link = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
     try:
-        link.request("GET", "/api/status")
+        link.request("GET", route)
         said = json.load(link.getresponse())
     except (OSError, ValueError, http.client.HTTPException):
-        return False
+        return {}
     finally:
         link.close()
-    return isinstance(said, dict) and said.get("host") == "cockpit"
+    return said if isinstance(said, dict) else {}
+
+
+def _cockpit_answers(port: int) -> bool:
+    """Le cockpit de cette personne répond sur *port* : un autre programme, ou le cockpit d'un autre
+    compte, peut occuper le même. Le sien lit le même registre de projets."""
+    if _ask(port, "/api/status").get("host") != "cockpit":
+        return False
+    listed = _ask(port, "/api/projects").get("projects")
+    return isinstance(listed, list) and [p.get("path") for p in listed] == [p.get("path") for p in load_registry()]
 
 
 def _free_port(port: int) -> int:
@@ -105,6 +131,8 @@ def _open_cockpit(root: Path, port: int, *, listed: bool) -> tuple[str, bool]:
     running = next((p for p in (known, port) if p and _cockpit_answers(p)), None)
     if running is None:
         port = _free_port(port)
+    elif running != port:
+        typer.echo(f"Le cockpit tourne déjà sur le port {running}.")
     with _quiet(), contextlib.chdir(root):
         if running is None:
             cmd_cockpit._clear_state()  # laissé par un cockpit mort, il ferait croire que celui-ci tourne
@@ -119,33 +147,51 @@ def _open_cockpit(root: Path, port: int, *, listed: bool) -> tuple[str, bool]:
     return f"http://127.0.0.1:{running or port}/workspace/index.html{query}#assistant", running in (None, known)
 
 
-def start(
-    ctx: typer.Context,
-    folder: Annotated[
-        Path, typer.Argument(metavar="[DOSSIER]", exists=True, file_okay=False, help="Dossier du projet.")
-    ] = Path(),
-    yes: Annotated[bool, typer.Option("--yes", "-y", help="Installer sans demander.")] = False,
-    no_open: Annotated[bool, typer.Option("--no-open", help="Ne pas ouvrir le navigateur.")] = False,
-    port: Annotated[int, typer.Option("--port", "-p", help="Port local du cockpit.")] = 8420,
-) -> None:
-    """Install Grimoire here if needed, then open the cockpit on this project.
-
-    [dim]Examples:[/dim]
-      [cyan]grimoire start[/cyan]                Dans le dossier de ton projet
-      [cyan]grimoire start ../mon-projet -y[/cyan]  Sans question
-    """
-    folder = folder.resolve()
-    root, installed = _project_root(folder)
+def _install_and_open(ctx: typer.Context, root: Path, port: int) -> tuple[str, bool]:
+    """Le travail d'un seul ``start`` à la fois : installer s'il le faut encore, puis ouvrir."""
     listed = slug_for_path(root) is not None  # avant l'installation, qui l'inscrit
-    if not installed:
-        if not _agreed(root, folder, yes or bool((ctx.obj or {}).get("yes"))):
-            typer.echo("Rien n'a été installé.")
-            return
+    if not _project_root(root)[1]:  # un autre ``start`` a pu finir pendant la question
         ctx.obj = {**(ctx.obj or {}), "yes": True, "output": "text"}
         with _quiet(), memory_setup.without_docker():
             run_init(ctx, root)
         typer.echo(f"Grimoire est installé dans {root}.")
-    url, stoppable = _open_cockpit(root, port, listed=listed)
+    return _open_cockpit(root, port, listed=listed)
+
+
+def start(
+    ctx: typer.Context,
+    folder: Annotated[Path, typer.Argument(metavar="[DOSSIER]", help="Dossier du projet.")] = Path(),
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Installer sans demander.")] = False,
+    no_open: Annotated[bool, typer.Option("--no-open", help="Ne pas ouvrir le navigateur.")] = False,
+    port: Annotated[int, typer.Option("--port", "-p", help="Port local du cockpit.")] = 8420,
+) -> None:
+    """Installer Grimoire ici si besoin, puis ouvrir le cockpit sur ce projet.
+
+    [cyan]grimoire start[/cyan]                     Dans le dossier de ton projet
+    [cyan]grimoire start ../mon-projet -y[/cyan]    Sans question
+    """
+    folder = folder.expanduser().resolve()
+    if not folder.is_dir():
+        typer.echo(f"Ce dossier n'existe pas : {folder}")
+        raise typer.Exit(1)
+    root, installed = _project_root(folder)
+    if installed and root != folder:
+        typer.echo(f"Ce dossier fait partie du projet {root}. Pour en faire un projet à part : grimoire init .")
+    if not installed and not _agreed(root, folder, yes or bool((ctx.obj or {}).get("yes"))):
+        typer.echo("Rien n'a été installé.")
+        return
+    try:
+        with locked(state_file().with_name("start"), timeout=_WAIT_S):  # deux lancements se suivent
+            url, stoppable = _install_and_open(ctx, root, port)
+    except SystemExit:  # Ctrl+C, tel que le gestionnaire de signaux de la CLI le rend
+        typer.echo("Relance la même commande : elle reprendra où elle en était.")
+        raise
+    except TimeoutError:
+        typer.echo("Un autre « grimoire start » travaille encore. Réessaie dans un instant.")
+        raise typer.Exit(1) from None
+    except PermissionError as exc:
+        typer.echo(f"Je n'ai pas le droit d'écrire dans {exc.filename or root}.")
+        raise typer.Exit(1) from None
     if not no_open:
         webbrowser.open(url)
     typer.echo(f"Cockpit : {url}")

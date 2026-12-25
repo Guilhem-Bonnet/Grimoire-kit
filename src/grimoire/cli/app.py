@@ -2692,8 +2692,7 @@ def is_online() -> bool:
 
 def _handle_signal(signum: int, _frame: Any) -> None:
     """Handle SIGINT/SIGTERM — print message and exit cleanly."""
-    sig_name = signal.Signals(signum).name
-    console.print(f"\n[yellow][!] Interrupted ({sig_name})[/yellow]")
+    console.print("\n[yellow]Interrompu.[/yellow]")
     raise SystemExit(128 + signum)
 
 

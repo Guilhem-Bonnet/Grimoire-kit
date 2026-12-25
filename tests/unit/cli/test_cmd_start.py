@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import os
+import signal
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -11,8 +14,10 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from grimoire.cli import cmd_cockpit, cmd_start
+from grimoire.cli import app as cli_app
+from grimoire.cli import cmd_cockpit, cmd_init, cmd_start
 from grimoire.cli.app import app
+from grimoire.core.fsio import locked
 from grimoire.tools import memory_setup, project_registry
 
 pytestmark = pytest.mark.covers("cli:start", level="integration")
@@ -172,6 +177,7 @@ def test_from_a_subfolder_uses_the_installed_project(
     machine: Machine, project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (project / "project-context.yaml").write_text("project:\n  name: mon-projet\n", encoding="utf-8")
+    (project / "_grimoire").mkdir()
     sub = project / "src" / "deep"
     sub.mkdir(parents=True)
     monkeypatch.chdir(sub)
@@ -181,6 +187,7 @@ def test_from_a_subfolder_uses_the_installed_project(
     assert result.exit_code == 0, result.output
     assert machine.spawned == [(8420, project)]
     assert machine.opened == [_url()]
+    assert f"Ce dossier fait partie du projet {project}" in result.output
     assert not (sub / "_grimoire").exists()
     assert Path.cwd() == sub
 
@@ -283,33 +290,48 @@ def test_a_dead_cockpit_state_is_replaced(machine: Machine, project: Path) -> No
 
 
 @pytest.mark.parametrize(
-    ("said", "expected"),
-    [(b'{"host": "cockpit"}', True), (b'{"host": "forge"}', False), (b"[]", False), (b"<html>", False), (None, False)],
-    ids=["cockpit", "atelier", "liste", "page", "fermé"],
+    ("said", "theirs", "expected"),
+    [
+        (b'{"host": "cockpit"}', ["/moi/projet"], True),
+        (b'{"host": "cockpit"}', ["/quelqu-un/projet"], False),
+        (b'{"host": "cockpit"}', None, False),
+        (b'{"host": "forge"}', ["/moi/projet"], False),
+        (b"[]", ["/moi/projet"], False),
+        (b"<html>", ["/moi/projet"], False),
+        (None, None, False),
+    ],
+    ids=["le-sien", "autre-compte", "faux", "atelier", "liste", "page", "fermé"],
 )
-def test_only_a_cockpit_is_taken_for_one(said: bytes | None, expected: bool) -> None:
+def test_only_the_cockpit_of_this_person_is_taken_for_one(
+    monkeypatch: pytest.MonkeyPatch, said: bytes | None, theirs: list[str] | None, expected: bool
+) -> None:
+    monkeypatch.setattr(cmd_start, "load_registry", lambda: [{"path": "/moi/projet"}])
+    projects = b"{}" if theirs is None else json.dumps({"projects": [{"path": p} for p in theirs]}).encode()
+
     class Reply(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             self.send_response(200)
             self.end_headers()
-            self.wfile.write(said or b"")
+            self.wfile.write(projects if self.path == "/api/projects" else said or b"")
 
         def log_message(self, *args: Any) -> None:
             pass
 
     server = HTTPServer(("127.0.0.1", 0), Reply)
     port = server.server_port
-    thread = threading.Thread(target=server.handle_request)
+    thread = threading.Thread(target=server.serve_forever)
     if said is None:
         server.server_close()
     else:
         thread.start()
 
-    assert cmd_start._cockpit_answers(port) is expected
-
-    if said is not None:
-        thread.join(5)
-        server.server_close()
+    try:
+        assert cmd_start._cockpit_answers(port) is expected
+    finally:
+        if said is not None:
+            server.shutdown()
+            thread.join(5)
+            server.server_close()
 
 
 def test_port_option(machine: Machine, project: Path) -> None:
@@ -366,3 +388,155 @@ def test_cockpit_that_does_not_start_is_shown(
     assert result.exit_code == 1
     assert "n'a pas démarré" in result.output
     assert machine.opened == []
+    assert project_registry.read_state() == {}
+
+
+def _cut_during_install(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ctrl+C une fois les fichiers posés, avant les réglages des assistants."""
+
+    def _cut(_root: Path) -> None:
+        cli_app._handle_signal(signal.SIGINT, None)
+
+    monkeypatch.setattr(cmd_init, "sync_host_surfaces", _cut)
+
+
+def test_an_interrupted_install_is_finished_without_asking_again(machine: Machine, project: Path) -> None:
+    mine = project / ".github" / "copilot-instructions.md"
+    mine.parent.mkdir()
+    mine.write_text("# à moi\n", encoding="utf-8")
+    (project / ".claude").mkdir()
+    with pytest.MonkeyPatch.context() as patch:
+        _cut_during_install(patch)
+        cut = _start(str(project), "-y")
+    assert cut.exit_code == 130, cut.output
+    assert "Interrompu.\n" in cut.output
+    assert "Relance la même commande" in cut.output
+    assert (project / "project-context.yaml").is_file()
+    assert not (project / ".claude" / "agents").exists()
+    assert machine.spawned == []
+
+    result = _start(str(project))
+
+    assert result.exit_code == 0, result.output
+    assert "s'était arrêtée avant la fin" in result.output
+    assert (project / ".claude" / "agents").is_dir()
+    assert mine.read_text(encoding="utf-8") == "# à moi\n"
+    assert not (project / cmd_init.INSTALLING).exists()
+    assert "s'était arrêtée" not in _start(str(project)).output
+
+
+def test_init_also_finishes_an_interrupted_install(project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GRIMOIRE_COCKPIT_HOME", str(tmp_path / "cockpit"))
+    init = ["init", str(project), "--backend", "local", "--no-cockpit"]
+    with pytest.MonkeyPatch.context() as patch:
+        _cut_during_install(patch)
+        assert runner.invoke(app, init).exit_code != 0
+    assert (project / cmd_init.INSTALLING).is_file()
+
+    assert runner.invoke(app, init).exit_code == 0
+    assert not (project / cmd_init.INSTALLING).exists()
+    assert runner.invoke(app, init).exit_code == 1, "un projet complet n'est jamais réinstallé sans --force"
+
+
+def test_a_context_from_another_tool_is_not_an_install(machine: Machine, project: Path) -> None:
+    context = project / "project-context.yaml"
+    context.write_text("name: autre-outil\n", encoding="utf-8")
+
+    result = _start(str(project), "-y")
+
+    assert result.exit_code == 1
+    assert "existe déjà, sans le dossier _grimoire/" in result.output
+    assert [p.name for p in project.iterdir()] == ["project-context.yaml"]
+    assert machine.spawned == []
+
+
+def test_an_installed_home_does_not_swallow_its_projects(
+    machine: Machine, project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    (tmp_path / "project-context.yaml").write_text("project:\n  name: maison\n", encoding="utf-8")
+    (tmp_path / "_grimoire").mkdir()
+
+    result = _start(str(project), "-y")
+
+    assert result.exit_code == 0, result.output
+    assert (project / "project-context.yaml").is_file()
+    assert machine.opened == [_url()]
+
+
+def test_the_cockpit_is_known_before_it_answers(machine: Machine, project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ctrl+C pendant l'attente : ``cockpit stop`` doit pouvoir arrêter celui qui vient de partir."""
+
+    def _cut(_seconds: float) -> None:
+        cli_app._handle_signal(signal.SIGINT, None)
+
+    monkeypatch.setattr(cmd_cockpit, "_spawn_detached", lambda cmd: 4242)
+    monkeypatch.setattr(cmd_cockpit.time, "sleep", _cut)
+
+    result = _start(str(project), "-y")
+
+    assert result.exit_code == 130, result.output
+    assert project_registry.read_state()["pid"] == 4242
+    stopped: list[int] = []
+    monkeypatch.setattr(cmd_cockpit, "_terminate", lambda pid: bool(stopped.append(pid) or True))
+    assert runner.invoke(app, ["cockpit", "stop"]).exit_code == 0
+    assert stopped == [4242]
+
+
+def test_two_starts_follow_each_other(machine: Machine, project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cmd_start, "_WAIT_S", 0.1)
+
+    with locked(project_registry.state_file().with_name("start")):
+        result = _start(str(project), "-y")
+
+    assert result.exit_code == 1
+    assert "Un autre « grimoire start » travaille encore" in result.output
+    assert list(project.iterdir()) == []
+
+
+def test_an_install_finished_by_another_start_is_not_redone(
+    machine: Machine, project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _terminal(monkeypatch)
+
+    def _answer(*_args: Any, **_kwargs: Any) -> str:
+        assert runner.invoke(app, ["init", str(project), "--backend", "local"]).exit_code == 0
+        return "o"
+
+    monkeypatch.setattr(cmd_start.typer, "prompt", _answer)
+    monkeypatch.setattr(cmd_start, "run_init", lambda *_a: pytest.fail("installé deux fois"))
+
+    result = _start(str(project))
+
+    assert result.exit_code == 0, result.output
+    assert machine.opened == [_url()]
+
+
+@pytest.mark.skipif(sys.platform == "win32" or not hasattr(os, "geteuid") or os.geteuid() == 0, reason="droits POSIX")
+def test_a_folder_that_cannot_be_written_is_said(machine: Machine, project: Path) -> None:
+    project.chmod(0o555)
+    try:
+        result = _start(str(project), "-y")
+    finally:
+        project.chmod(0o755)
+
+    assert result.exit_code == 1
+    assert f"Je n'ai pas le droit d'écrire dans {project}" in result.output
+    assert machine.spawned == []
+
+
+def test_a_missing_folder_is_said(machine: Machine, tmp_path: Path) -> None:
+    result = _start(str(tmp_path / "nulle-part"), "-y")
+
+    assert result.exit_code == 1
+    assert "Ce dossier n'existe pas" in result.output
+
+
+def test_leaving_the_question_installs_nothing(machine: Machine, project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _terminal(monkeypatch)
+
+    result = _start(str(project), input="")  # Ctrl+D
+
+    assert result.exit_code == 0, result.output
+    assert "Rien n'a été installé." in result.output
+    assert list(project.iterdir()) == []

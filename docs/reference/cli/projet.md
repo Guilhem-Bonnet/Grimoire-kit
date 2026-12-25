@@ -22,15 +22,17 @@ grimoire start [DOSSIER] [OPTIONS]
 | `--no-open` | Ne pas ouvrir le navigateur | `false` |
 | `--port, -p` | Port local du tableau de bord | `8420` |
 
-Le projet est celui dont la configuration est trouvée en remontant depuis
-`DOSSIER`, sinon la racine git, sinon `DOSSIER`. Un projet déjà installé n'est
-pas réécrit. L'installation est celle d'`init` en mode express, à une différence
-près : elle ne démarre ni Docker ni aucun service. Sans terminal interactif et
-sans `-y`, rien n'est écrit et la commande sort en erreur ; le dossier
-personnel, ses parents et la racine du disque sont refusés. Si le tableau de
-bord tourne déjà, le projet y est ajouté et son port est conservé. Si un autre
-programme occupe le port, la commande en prend un libre et le dit. Arrêt :
-`grimoire cockpit stop`.
+- **Quel projet** : le premier installé (`project-context.yaml` et `_grimoire/`)
+  en remontant depuis `DOSSIER`, sinon la racine git, sinon `DOSSIER`. Le dossier
+  personnel, ses parents et la racine du disque ne sont jamais un projet.
+- **Installation** : celle d'`init` en mode express, sans Docker ni aucun service.
+  Un projet déjà installé n'est pas réécrit. Une installation interrompue se
+  termine à la commande suivante, sans reposer la question.
+- **Sans terminal** et sans `-y`, rien n'est écrit et la commande sort en erreur.
+- **Tableau de bord** : s'il tourne déjà, le projet y est ajouté et son port est
+  conservé. Si le port est pris par un autre programme, ou par le tableau de bord
+  d'un autre compte, la commande en prend un libre et le dit.
+- **Arrêt** : `grimoire cockpit stop`.
 
 ### `grimoire init`
 
