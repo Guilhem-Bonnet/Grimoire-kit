@@ -1231,7 +1231,9 @@ async function askProject(ctx, root) {
   if (ctx.signal.aborted) return;
   const choices = el('div', 'at-actions at-projects');
   choices.append(...projectButtons(projects, (slug) => ctx.scope.set(slug, location.hash)));
-  root.replaceChildren(page(ctx, ctx.empty('Dans quel projet ?', 'Un chantier appartient à un seul projet : choisis-le pour lire et écrire ses documents.'), choices));
+  const question = ctx.empty('Dans quel projet ?', 'Un chantier appartient à un seul projet : choisis-le pour lire et écrire ses documents.');
+  question.append(choices);
+  root.replaceChildren(page(ctx, question));
 }
 
 export async function mount(root, ctx) {
