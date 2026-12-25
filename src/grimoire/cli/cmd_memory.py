@@ -849,12 +849,14 @@ def memory_bench(
 def memory_remember(
     ctx: typer.Context,
     text: str = typer.Argument(..., help="Text to remember."),
-    type_: str = typer.Option(..., "--type", "-t", help="Memory type: shared-context | decisions | agent-learnings | failures | stories."),
-    agent: str = typer.Option(..., "--agent", "-a", help="Emitting agent tag."),
+    type_: str = typer.Option("shared-context", "--type", "-t", help="Memory type: shared-context | decisions | agent-learnings | failures | stories."),
+    agent: str = typer.Option("cli", "--agent", "-a", help="Emitting agent tag."),
     tags: str = typer.Option("", "--tags", help="Comma-separated tags."),
     source: str = typer.Option("", "--source", help="Where the fact comes from: a file path (path or path:line), task:<id>, session:<id>, commit:<sha>. Omitted: free text, never reported up to date."),
 ) -> None:
     """Typed idempotent memory write — same text + agent never duplicates.
+
+    The text alone is enough: ``--type shared-context --agent cli`` by default.
 
     SDK equivalent of the legacy `mem0-bridge.py remember` agent protocol
     (deterministic UUID5 on project + agent + text).
