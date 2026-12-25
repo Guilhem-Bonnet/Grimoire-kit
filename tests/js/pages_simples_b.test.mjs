@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { kitPhrase, phraseEtat, phraseTaches } from '../../web/workspace/spaces/apercu-logic.js';
 import { availableGestures } from '../../web/workspace/spaces/pilotage-logic.js';
-import { activeFilters, memoryCount } from '../../web/workspace/spaces/memoire-logic.js';
+import { activeFilters, memoryCount, souvenirTitle } from '../../web/workspace/spaces/memoire-logic.js';
 import { autorisations, isAuthorized, localModels, searchOnly } from '../../web/workspace/spaces/modeles-logic.js';
 import { restLine } from '../../web/workspace/assistant/phrases.js';
 
@@ -54,6 +54,15 @@ test('« Tout arrêter » et « Bloquer les lancements » sont techniques tant q
   assert.equal(availableGestures(pilotage(), 'project').find((g) => g.id === 'hold').label, 'Tout arrêter');
   const open = availableGestures(pilotage({ breaker: { open: true } }), 'project').find((g) => g.id === 'reset');
   assert.ok(!open.tech, 'débloquer reste visible');
+});
+
+test('le souvenir d’une tâche commence par son nom, pas par son identifiant', () => {
+  const said = (title) => souvenirTitle({ title });
+  assert.equal(said('Tâche GAO-photo-001 (Photo du pain) bloquée : Il manque la photo'), '« Photo du pain » bloquée : Il manque la photo');
+  assert.equal(said('Leçon de GAO-soupe-002 (Ajouter une soupe (froide)) : la servir à la fin'), '« Ajouter une soupe (froide) » : la servir à la fin');
+  assert.equal(said('Tâche ménagère : ranger la cuisine'), 'Tâche ménagère : ranger la cuisine');
+  assert.equal(souvenirTitle({ text: 'On sale à la fin.' }), 'On sale à la fin.');
+  assert.equal(souvenirTitle({}), '(entrée vide)');
 });
 
 test('la Mémoire compte des souvenirs, et les groupes de filtres changés', () => {

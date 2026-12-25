@@ -35,7 +35,7 @@ import { badge, icon, listNav, monogram, spaceHead, toType, undoToast } from '..
 import { formatScore } from '../score.js';
 import { parseCodeProjection } from './code-projection.js';
 import { INVERSE_GESTURE, historyList, openGesture, undoGesture } from './memoire-gestes.js';
-import { activeFilters, memoryCount } from './memoire-logic.js';
+import { activeFilters, memoryCount, souvenirTitle } from './memoire-logic.js';
 
 function el(tag, className, text, attrs) {
   const node = document.createElement(tag);
@@ -484,7 +484,7 @@ export async function mount(root, ctx) {
       body.append(el('span', 'kn-mono kn-codemeta', `${code.file}:${code.lines.replace('-', '–')}`));
       if (code.signature) body.append(el('span', 'kn-mono kn-sig', code.signature));
     } else {
-      body.append(el('span', 'kn-title', entry.title || entry.text || '(entrée vide)'));
+      body.append(el('span', 'kn-title', souvenirTitle(entry)));
       if (entry.excerpt) body.append(el('span', 'kn-excerpt', entry.excerpt));
     }
     const src = el('span', 'kn-src');
@@ -603,7 +603,7 @@ export async function mount(root, ctx) {
     const head = el('div', 'kn-head');
     const badges = el('span', 'kn-badges');
     badges.append(badge(type.label, type.tone), badge(st.label, st.tone));
-    const title = entry.title || entry.text || '(entrée vide)';
+    const title = entry.title || entry.text || '';
     const text = String(entry.text || '').trim();
     // Le titre est la première phrase : le corps reprend la suite, pas tout le texte.
     const rest = !title.endsWith('…') && text.startsWith(title) ? text.slice(title.length).trim() : text;
@@ -618,7 +618,7 @@ export async function mount(root, ctx) {
       box.append(head);
       if (code.source) box.append(codeBlock(code));
     } else {
-      head.append(badges, el('h2', null, title));
+      head.append(badges, el('h2', null, souvenirTitle(entry)));
       if (rest) head.append(el('p', 'kn-lead', rest));
       box.append(head);
     }
@@ -638,10 +638,10 @@ export async function mount(root, ctx) {
     const who = entry.actor || entry.agent || (entry.userId && entry.userId !== 'global' ? entry.userId : '');
     add('Par', who ? (entry.sessionId ? `${who}, session ${entry.sessionId}` : who) : (entry.sessionId ? `session ${entry.sessionId}` : 'inconnu'));
     const replaces = sup.replaces || [];
-    add('Remplace', replaces.map((r) => r.title || r.id).join(' ; '));
+    add('Remplace', replaces.map((r) => (r.title ? souvenirTitle(r) : r.id)).join(' ; '));
     if (sup.replacedBy) {
       const chain = full && full.chain && full.chain.length ? full.chain : [sup.replacedBy];
-      add('Remplacée par', chain.map((r) => (r.found === false ? `${r.id} (introuvable)` : r.title || r.id)).join(' → '));
+      add('Remplacée par', chain.map((r) => (r.found === false ? `${r.id} (introuvable)` : r.title ? souvenirTitle(r) : r.id)).join(' → '));
     }
     if (entry.taskRef) {
       const link = el('button', 'kn-linkish', entry.taskRef, { type: 'button' });
