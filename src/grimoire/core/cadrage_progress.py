@@ -84,12 +84,12 @@ def _page_marked(root: Path, report: dict[str, Any], phase: Any) -> set[str]:
 
 def _summary(etat: str, vides: int, unknown: int, covered: int, total: int, on_page: int = 0) -> str:
     if vides == 0 and on_page:  # plus aucun point à faire, mais des rubriques écartées par la page restent à confirmer
-        return f"Plus aucun point au gabarit ; {on_page} rubrique{'s' if on_page > 1 else ''} sans objet à confirmer."
+        return f"Plus aucun point à compléter ; {on_page} rubrique{'s' if on_page > 1 else ''} sans objet à confirmer."
     if etat == "a-cadrer":
         return "À cadrer : rien n’est encore rempli."
     if etat == "en-cours":
-        head = f"Cadrage en cours : {covered} angle{'s' if covered > 1 else ''} sur {total} couvert{'s' if covered > 1 else ''}" if total else "Cadrage en cours"
-        return f"{head} ; {_points(vides)} au gabarit."
+        head = f"En cours : {covered} sujet{'s' if covered > 1 else ''} sur {total} abordé{'s' if covered > 1 else ''}" if total else "En cours"
+        return f"{head} ; {_points(vides)} à compléter."
     if etat == "cadre":
         return f"Cadré, avec {_points(vides)} à préciser."
     tail = f", dont {unknown} marqué{'s' if unknown > 1 else ''} « je ne sais pas »" if unknown else ""

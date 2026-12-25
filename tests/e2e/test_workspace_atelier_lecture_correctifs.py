@@ -162,7 +162,7 @@ def test_find_fallback_wraps_each_node_in_a_mark_and_leaves_nothing_behind(brows
         page.wait_for_function(f"(before) => ({SNAPSHOT})() === before", arg=before, timeout=APPEAR_MS)
 
 
-# ── D9 et D10 : le menu « Document » ────────────────────────────────────────
+# ── D9 et D10 : le menu « Exporter » ────────────────────────────────────────
 
 
 def test_a_click_on_print_calls_window_print_once(browser: Browser, project_on: tuple[str, Path]) -> None:

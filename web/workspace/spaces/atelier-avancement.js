@@ -54,7 +54,7 @@ export function pendingSplit(av, rubs) {
 export function avancementText(av) {
   if (!av) return '';
   if (av.etat === 'a-cadrer') return 'À cadrer';
-  if (av.etat === 'en-cours') return `En cours, ${plural(av.a_preciser, 'point', 'points')} au gabarit`;
+  if (av.etat === 'en-cours') return `En cours, ${plural(av.a_preciser, 'point', 'points')} à compléter`;
   if (av.etat === 'cadre') return `Cadré, ${plural(av.a_preciser, 'point', 'points')} à préciser`;
   return av.a_confirmer ? `Complet, dont ${av.a_confirmer} à confirmer` : 'Complet';
 }
@@ -75,7 +75,7 @@ export function phaseState(doc, phase) {
 export function progressCell(row) {
   const phases = (row.avancement && row.avancement.phases) || [];
   const done = phases.filter((p) => p.complete).length;
-  const segs = el('span', 'at-segs', null, { role: 'img', 'aria-label': `${done} phase${done > 1 ? 's' : ''} sur ${phases.length || 5} sans point au gabarit` });
+  const segs = el('span', 'at-segs', null, { role: 'img', 'aria-label': `${done} partie${done > 1 ? 's' : ''} sur ${phases.length || 5} sans rien à compléter` });
   for (let i = 0; i < 5; i += 1) segs.append(el('span', 'at-seg' + (i < done ? ' on' : '')));
   return { segs, text: avancementText(row.avancement) };
 }
@@ -91,7 +91,7 @@ export function waitingBadges(row) {
     out.push(node);
   };
   if (wait.question) add('wait-question', 'Question en cours', 'Une question de l’entretien attend ta réponse');
-  if (wait.a_valider) add('wait-validate', `${plural(wait.a_valider, 'exigence', 'exigences')} à valider`, 'Exigences Must pas encore validées côté métier, au terminal');
+  if (wait.a_valider) add('wait-validate', `${plural(wait.a_valider, 'exigence', 'exigences')} à valider`, 'Exigences indispensables (Must) pas encore validées, au terminal, par la personne qui décide');
   if (wait.decoupage) add('wait-split', `${plural(wait.decoupage, 'question', 'questions')} du découpage`, 'Le découpage a posé une question : réponds-y pour débloquer les tâches');
   return out;
 }
@@ -172,7 +172,7 @@ export function createLoopPanel(ctx) {
       if (!split.open.length && !split.na.length) return;
       const box = el('details', 'at-loop-todo', null, { 'data-role': 'avancement-detail' });
       box.append(el('summary', 'at-muted', split.open.length
-        ? `Voir les ${plural(split.count, 'point restant', 'points restants')} au gabarit`
+        ? `Voir ${split.count > 1 ? `les ${split.count} points` : 'le point'} à compléter`
         : `Voir les ${plural(split.na.length, 'rubrique marquée sans objet', 'rubriques marquées sans objet')}`));
       // Une seule bulle pour les deux listes : elle est posée sous le bouton, les listes s'y suivent dans le flux (jamais l'une sur l'autre).
       const pop = el('div', 'at-loop-pop', null, { 'data-role': 'avancement-liste' });
@@ -219,7 +219,7 @@ export function createLoopPanel(ctx) {
       setText(summary, av.resume + (marks.length && av.etat !== 'complet' ? ` (dont ${marks.join(' et ')}, comptés comme couverts)` : ''));
       summary.setAttribute('data-etat', av.etat);
       // Cette pastille compte TOUTES les rubriques encore au gabarit, facultatives comprises : le résumé « Ce qu’il me reste à faire » ne compte que le nécessaire.
-      summary.title = 'Toutes les rubriques encore au gabarit, facultatives comprises. « Ce qu’il me reste à faire », en haut du document, ne compte que ce qui est nécessaire pour valider.';
+      summary.title = 'Toutes les rubriques encore vides, facultatives comprises. « Ce qu’il me reste à faire », en haut du document, ne compte que ce qui est nécessaire pour valider.';
       sections(av, doc.phases);
     }
   };

@@ -176,7 +176,7 @@ def test_parcours_de_l_assistant(
         expect(_question(page)).to_contain_text("Qui utilisera cela", use_inner_text=True)
         expect(_question(page)).to_contain_text("Utilisateurs et usage réel", use_inner_text=True)
         head = page.locator("[data-role='assistant'] .at-asst-head")
-        expect(head).to_contain_text("au gabarit", use_inner_text=True)  # l'avancement honnête, jamais « complet » avec des blocs au gabarit
+        expect(head).to_contain_text("à compléter", use_inner_text=True)  # l'avancement honnête, jamais « complet » avec des blocs au gabarit
         before = head.inner_text()
         first = _prompts(agent_log)[0]
         assert first.startswith(workspace_atelier_assistant.GESTES["demarrer"])  # la consigne fixe, choisie côté serveur
@@ -252,7 +252,12 @@ def test_parcours_de_l_assistant(
 
         # 7. La page « Assistant » dit le chantier visé.
         page.evaluate("() => window.GrimoireWorkspace.goto('assistant')")
-        expect(page.locator(".as-chantier").first).to_have_text("Chantier : Dicter une idée", timeout=APPEAR_MS)
+        expect(page.locator(".as-chantier").first).to_have_text("Document : Dicter une idée", timeout=APPEAR_MS)
+        # Le fil redit les mots des boutons ; la consigne envoyée ne se lit qu'avec les détails techniques.
+        page.get_by_role("button", name="Notre échange").click()
+        lines = page.locator(".as-past .as-you")
+        expect(lines.first).to_have_text("Toi : Démarre le cadrage.")
+        expect(page.locator(".as-past .as-sent").first).to_be_hidden()
 
     for page in _open(browser, with_agent, f"#atelier?chantier={slug}", (1024, 768)):
         page.locator("[data-role='assistant-pill']").click()  # sous 1100 px l'assistant est un tiroir, replié par défaut
@@ -285,7 +290,7 @@ def test_la_conversation_libre_porte_le_chantier_ouvert_tant_qu_on_ne_l_enleve_p
         assert f"chantier: {slug}\n" in sent
         expect(page.get_by_role("button", name="Arrêter", exact=True)).to_be_hidden(timeout=APPEAR_MS)
 
-        page.get_by_role("button", name="Enlever ce chantier de la conversation").click()
+        page.get_by_role("button", name="Enlever ce document de la conversation").click()
         expect(about).to_be_hidden()
         page.locator(".as-input").fill("Sans le chantier")
         page.locator(".as-input").press("Enter")
@@ -365,7 +370,9 @@ def test_modele_du_kit_indique_sans_cle_que_la_fonction_est_indisponible(
 def test_modele_du_kit_eteint_par_defaut_aucun_selecteur(browser: Browser, with_agent: str, on_root: tuple[Path, str]) -> None:
     _root, slug = on_root
     for page in _open(browser, with_agent, f"#atelier?chantier={slug}"):
-        expect(page.locator("[data-role='engine-note']")).to_contain_text("sans modèle du kit", use_inner_text=True)
+        note = page.locator("[data-role='engine-note']")
+        expect(note).to_contain_text("sans modèle du kit")
+        expect(note).to_be_hidden()  # un détail : l'assistant dit déjà qui répond
         block = page.locator(".at-blk", has_text="Le bouton maintenu").first
         block.hover()
         block.locator("[data-act='challenge']").click()

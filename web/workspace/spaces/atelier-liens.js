@@ -43,8 +43,8 @@ export function createRefs(ctx, hooks) {
       const rows = hooks.chantiers();
       if (!rows) return null; // la liste n'a pas pu être lue : on n'affirme rien, le texte reste tel quel
       const found = resolveChantier(value, rows);
-      if (!found) return { missing: true, title: 'chantier introuvable' };
-      return { href: atelierHash({ slug: found.slug }), title: `Ouvrir le chantier ${found.titre || found.slug}` };
+      if (!found) return { missing: true, title: 'document introuvable' };
+      return { href: atelierHash({ slug: found.slug }), title: `Ouvrir le document ${found.titre || found.slug}` };
     }
     return null;
   };

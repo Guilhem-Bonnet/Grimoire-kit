@@ -54,7 +54,7 @@ export function restSummary(reste) {
     return {
       ready: true, broken: false, items: [], tail,
       headline: 'Tout le nécessaire est rempli : le contrôle de validation passe.',
-      next: 'Étape suivante : les exigences Must se valident au terminal (côté métier, la personne qui valide), puis « Valider et découper » crée les tâches.',
+      next: 'Étape suivante : la personne qui décide valide les exigences indispensables au terminal, puis « Valider et découper » crée les tâches.',
     };
   }
   return {

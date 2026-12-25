@@ -225,7 +225,8 @@ export function createAssistant(ctx, slug, hooks) {
     } else if (m && m.enabled) {
       text = `Moteur : agent de ton outil, sans modèle. Modèle du kit indisponible : ${m.reason}.`;
     }
-    return el('p', 'at-muted at-asst-engine', text, { 'data-role': 'engine-note' });
+    // Sans modèle du kit, c'est un détail : l'assistant dit déjà qui répond.
+    return el('p', `at-muted at-asst-engine${m && m.enabled ? '' : ' tech-only'}`, text, { 'data-role': 'engine-note' });
   };
 
   // Le panneau est redessiné quand l'état de l'entretien ou la phase lue change : la réponse en cours de saisie (reprise du
@@ -250,7 +251,7 @@ export function createAssistant(ctx, slug, hooks) {
       body.append(ask, button('Ouvrir l’assistant', 'open-chat', () => ctx.goto('assistant')));
     }
     if (!v.started) {
-      body.append(el('p', null, 'Je peux t’aider à cadrer ce chantier : je pose les questions une à une, tu réponds, et le document se remplit.', { 'data-role': 'assistant-invite' }));
+      body.append(el('p', null, 'Je peux t’aider à remplir ce document : je pose les questions une à une, tu réponds, et il se remplit.', { 'data-role': 'assistant-invite' }));
       const row = el('div', 'at-asst-row');
       row.append(button('Démarrer le cadrage', 'start', () => call({ geste: 'demarrer' }, 'Cadrage lancé : la première question arrive.'), { primary: true, iconName: 'i-act-send' }));
       if (busy) { row.replaceChildren(el('span', 'at-muted', 'Grimoire prépare la première question…', { role: 'status' }), pause()); }
@@ -263,13 +264,13 @@ export function createAssistant(ctx, slug, hooks) {
       // Complet seulement si plus aucun bloc n'est resté au gabarit ; sinon on dit combien de points restent à préciser.
       const av = v.avancement;
       body.append(el('p', null, av && av.etat !== 'complet'
-        ? `Les angles obligatoires sont couverts, mais le cadrage n’est pas complet : ${avancementText(av)}. Complète les blocs restants dans le document.`
+        ? `L’essentiel est dit. Pour finir : ${avancementText(av)}. Complète ce qui reste dans le document.`
         : 'Le cadrage est complet : tous les points sont renseignés. Relis le document, puis valide et découpe quand tu es prêt.', { 'data-role': av && av.etat !== 'complet' ? 'assistant-cadre' : 'assistant-complete' }));
       return;
     }
     if (here && here.complete) {
       const next = PHASE_ORDER[PHASE_ORDER.indexOf(focus) + 1];
-      const line = el('p', null, `La phase ${PHASE_NAMES[focus] || focus} est complète.`, { 'data-role': 'assistant-phase-done' });
+      const line = el('p', null, `La partie ${PHASE_NAMES[focus] || focus} est complète.`, { 'data-role': 'assistant-phase-done' });
       body.append(line);
       if (next) line.after(button(`Passer à ${PHASE_NAMES[next]}`, 'next-phase', () => hooks.goPhase(next)));
     }
@@ -287,7 +288,7 @@ export function createAssistant(ctx, slug, hooks) {
       q.append(tags, el('p', null, v.question.text));
       body.append(q, answerForm(v));
     } else {
-      body.append(el('p', null, `L’entretien est ouvert${where ? ` : prochain angle, ${where}` : ''}.`, { 'data-role': 'assistant-open' }));
+      body.append(el('p', null, `L’entretien est ouvert${where ? ` : prochain sujet, ${where}` : ''}.`, { 'data-role': 'assistant-open' }));
       body.append(button('Reprendre', 'resume', () => call({ geste: 'reprendre' }, 'Je reprends l’entretien : la prochaine question arrive.'), { primary: true, iconName: 'i-act-next' }));
     }
   };
@@ -316,14 +317,14 @@ export function createAssistant(ctx, slug, hooks) {
     });
     const row = el('div', 'at-asst-row');
     const unknown = button(`Je ne sais pas${label}`, 'unknown', () => call({ geste: 'ne-sais-pas', angle: shown }, 'Noté comme hypothèse : la question suivante arrive.'));
-    const skip = button(`Sans objet${label}`, 'skip', () => call({ geste: 'sans-objet', angle: shown }, 'Angle écarté : la question suivante arrive.'));
+    const skip = button(`Sans objet${label}`, 'skip', () => call({ geste: 'sans-objet', angle: shown }, 'Sujet écarté : la question suivante arrive.'));
     row.append(button('Répondre', 'answer', send, { primary: true, iconName: 'i-act-send' }), unknown, skip);
     const form = el('div', 'at-asst-form');
     form.append(area, row);
     if (!shown) { // sans angle nommé, ces deux gestes ne sauraient pas ce qu'ils touchent : fermés, et on le dit
       unknown.disabled = true;
       skip.disabled = true;
-      form.append(el('p', 'at-muted', 'L’assistant n’a pas dit à quel angle se rattache sa question : « Je ne sais pas » et « Sans objet » sont indisponibles. Tu peux toujours répondre.', { 'data-role': 'assistant-noangle' }));
+      form.append(el('p', 'at-muted', 'L’assistant n’a pas dit de quel sujet parle sa question : « Je ne sais pas » et « Sans objet » sont indisponibles. Tu peux toujours répondre.', { 'data-role': 'assistant-noangle' }));
     }
     return form;
   };
@@ -416,7 +417,7 @@ export function createAssistant(ctx, slug, hooks) {
         });
         modelBox.append(go);
       }
-      modelBox.append(el('p', 'at-muted', `Jetons du jour : ${m.budget.day} sur ${m.budget.day_cap} ; ce chantier : ${m.budget.chantier} sur ${m.budget.chantier_cap}.`));
+      modelBox.append(el('p', 'at-muted', `Jetons du jour : ${m.budget.day} sur ${m.budget.day_cap} ; ce document : ${m.budget.chantier} sur ${m.budget.chantier_cap}.`));
     };
     open.addEventListener('click', (event) => {
       event.stopPropagation(); // n'ouvre pas l'édition du bloc

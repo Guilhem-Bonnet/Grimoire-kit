@@ -314,7 +314,7 @@ export function createLiveDoc(ctx, slug, { sheet, status, comments = () => 0, on
     setHelp(trace ? trace.moa : null);
     onTrace(trace);
     if (!trace || !trace.requirements.length) {
-      setText(summary, trace ? 'Aucune exigence identifiée : écris-les en « - REQ-001 [Must] : … » pour les suivre.' : '');
+      setText(summary, trace ? 'Aucune exigence pour l’instant : elles s’écrivent dans la partie « Exigences ».' : '');
       summary.title = summary.textContent;
       lockSplit(true, summary.textContent || 'État des exigences en cours de lecture.');
       return;
@@ -322,12 +322,12 @@ export function createLiveDoc(ctx, slug, { sheet, status, comments = () => 0, on
     const { must, must_validated: done } = trace.summary;
     const missing = trace.requirements.filter((r) => r.priority === 'must' && !r.validated).map((r) => r.id);
     let text = missing.length
-      ? `${plural(done, 'exigence Must validée', 'exigences Must validées')} sur ${must} : à valider d’abord ${missing.join(', ')}.`
-      : (must ? (must > 1 ? `Les ${must} exigences Must sont validées.` : 'L’exigence Must est validée.') : 'Aucune exigence Must : le découpage est possible.');
+      ? `${plural(done, 'exigence indispensable (Must) validée', 'exigences indispensables (Must) validées')} sur ${must} : à valider d’abord ${missing.join(', ')}.`
+      : (must ? (must > 1 ? `Les ${must} exigences indispensables sont validées.` : 'L’exigence indispensable est validée.') : 'Aucune exigence indispensable : le découpage est possible.');
     if (!trace.moa.declared) text += ' Personne n’est déclaré côté métier.';
     setText(summary, text);
     summary.title = summary.textContent; // la barre est compacte : le texte entier reste lisible au survol
-    lockSplit(missing.length > 0, `Valide d’abord les exigences Must : ${missing.join(', ')}.`);
+    lockSplit(missing.length > 0, `Valide d’abord les exigences indispensables (Must) : ${missing.join(', ')}.`);
   };
 
   let busy = false;
@@ -357,7 +357,7 @@ export function createLiveDoc(ctx, slug, { sheet, status, comments = () => 0, on
       const data = await ctx.api.atelierDecoupage(slug);
       if (ctx.signal.aborted) return;
       if (!data.ready) {
-        say(`Valide d’abord les exigences Must : ${data.blocked_by.map((b) => b.id).join(', ')}.`, 'warn');
+        say(`Valide d’abord les exigences indispensables (Must) : ${data.blocked_by.map((b) => b.id).join(', ')}.`, 'warn');
         setHelp(data.moa, { open: true }); // le refus vient de là : l'explication s'ouvre
         return;
       }
