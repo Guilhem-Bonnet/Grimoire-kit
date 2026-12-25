@@ -1341,3 +1341,15 @@ def test_find_orphans_archives_only_shipped_unchanged_teams_manifests(
     assert (teams / "team-ops.yaml").exists()
     assert (teams / "mon-equipe.yaml").exists()
     assert (custom / "mienne.yaml").exists()
+
+
+def test_projected_removals_passe_un_fichier_pose_sous_archive(tmp_path: Path) -> None:
+    """Une note laissée à côté des dossiers datés ne bloque pas le plan et n'y entre pas."""
+    from grimoire.tools.project_upgrade import projected_removals
+
+    orphans = tmp_path / "_archive" / "2026-01-01-pre-1.0.0" / "orphans"
+    orphans.mkdir(parents=True)
+    (orphans / "ancien.md").write_text("x", encoding="utf-8")
+    (tmp_path / "_archive" / "notes.txt").write_text("x", encoding="utf-8")
+
+    assert projected_removals(tmp_path) == ["archived:ancien.md"]

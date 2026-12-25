@@ -18,6 +18,7 @@ from typer.testing import CliRunner
 
 import grimoire.tools.project_upgrade as project_upgrade
 from grimoire.cli.app import app
+from grimoire.core.exceptions import GrimoireRuntimeError
 from grimoire.core.fsio import locked
 from grimoire.flows.engine import FlowEngine
 from grimoire.flows.executor import InteractiveNodeExecutor
@@ -191,6 +192,7 @@ def test_a_preview_leaves_nothing_waiting(tmp_path: Path, played: list[str]) -> 
     payload = json.loads(_run(tmp_path, "--dry-run", "--json").strip().splitlines()[-1])
 
     assert _engine(tmp_path).status(payload["run_id"]).current_node is None
+    assert "Aperçu terminé : rien n'a été mis à jour." in _run(tmp_path, "--dry-run")
 
 
 @pytest.mark.parametrize("change", ["contrat modifié", "fichier disparu"])
@@ -227,7 +229,7 @@ def _forbidden(path: Path) -> None:
         pytest.skip("impossible de rendre le chemin illisible ici")
 
 
-@pytest.mark.parametrize("case", ["archive interdite", "archive débranchée", "agent illisible"])
+@pytest.mark.parametrize("case", ["archive interdite", "archive débranchée", "racine débranchée", "agent illisible"])
 def test_what_cannot_be_read_keeps_the_update_waiting(
     tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
@@ -243,6 +245,11 @@ def test_what_cannot_be_read_keeps_the_update_waiting(
         dated.mkdir(parents=True)
         try:
             (dated / "orphans").symlink_to(tmp_path / "disque-absent", target_is_directory=True)
+        except OSError:
+            pytest.skip("pas de liens symboliques ici")
+    elif case == "racine débranchée":
+        try:
+            (root / "_archive").symlink_to(tmp_path / "disque-absent", target_is_directory=True)
         except OSError:
             pytest.skip("pas de liens symboliques ici")
     else:
@@ -330,3 +337,120 @@ def test_what_was_listed_then_vanished_stays_named_in_the_journal(
     _run(tmp_path)
 
     assert _decisions(tmp_path, run_id)[-1]["reason"] == "rien à retirer (plus présents : orphan:a.md)"
+
+
+# ── Ce qui survient pendant la mise à jour ────────────────────────────────────
+
+
+def _cli(root: Path, *args: str) -> Any:
+    return CliRunner().invoke(app, ["upgrade-flow", "run", "--project-root", str(root), *args])
+
+
+def _pause(root: Path, run_id: str) -> None:
+    engine = _engine(root)
+    wfi = engine._kernel.get_instance(run_id)
+    assert wfi is not None
+    engine._kernel.pause(run_id, engine._ctx_for(wfi), reason="pause hold")
+
+
+def test_an_unreadable_old_run_does_not_block_the_update(tmp_path: Path, played: list[str]) -> None:
+    broken = _left_open(tmp_path)
+    meta_path = tmp_path / "_grimoire-runtime-output" / "flows" / f"{broken}.json"
+    meta_path.write_text("{", encoding="utf-8")
+
+    payload = _run_json(tmp_path)
+
+    assert payload["run_id"] != broken
+    assert payload["stopped_at"] is None
+    assert meta_path.read_text(encoding="utf-8") == "{"
+
+
+def test_an_old_run_that_cannot_be_closed_is_named(
+    tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    older, _latest = _left_open(tmp_path), _left_open(tmp_path)
+
+    def _refuse(*_args: Any, **_kwargs: Any) -> None:
+        raise GrimoireRuntimeError("journal verrouillé")
+
+    monkeypatch.setattr(FlowEngine, "abort", _refuse)
+
+    output = _run(tmp_path)
+
+    assert "non fermée" in output and older in output and "journal verrouillé" in output
+    assert "Mise à jour terminée." in output
+
+
+def test_a_pause_landing_between_two_reads_runs_nothing(
+    tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waiting = _left_open(tmp_path)
+    _pause(tmp_path, waiting)
+    monkeypatch.setattr(FlowEngine, "hold_reason", lambda self, run_id: "")
+    monkeypatch.setattr(FlowEngine, "_hold_in_force", lambda self, wfi: "pause hold")
+
+    result = _cli(tmp_path)
+
+    assert result.exit_code == 1, result.output
+    assert "en pause" in result.output
+    assert played == []
+
+
+def test_a_hold_posed_during_the_replay_stops_before_the_next_step(
+    tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _removals(monkeypatch, ["orphan:a.md"])
+    waiting = _run_json(tmp_path)["run_id"]
+    played.clear()
+    monkeypatch.setattr(FlowEngine, "hold_reason", lambda self, run_id: "pause hold" if "preview" in played else "")
+
+    result = _cli(tmp_path, "--json")
+
+    payload = json.loads(result.output.strip().splitlines()[-1])
+    assert result.exit_code == 1, result.output
+    assert "pause hold" in payload["error"]
+    assert payload["run_id"] == waiting
+    assert payload["done"] == ["backup", "preview"] == played
+
+
+def test_a_failed_closing_is_reported_with_the_backup(
+    tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _refuse(*_args: Any, **_kwargs: Any) -> None:
+        raise GrimoireRuntimeError("journal illisible")
+
+    monkeypatch.setattr(FlowEngine, "close_if_nothing_to_remove", _refuse)
+
+    result = _cli(tmp_path, "--json")
+
+    payload = json.loads(result.output.strip().splitlines()[-1])
+    assert result.exit_code == 1, result.output
+    assert payload["error"] == "journal illisible"
+    assert payload["done"] == _MECHANICAL
+
+
+@pytest.mark.parametrize("why", ["pause hold", "node sans checkpoint"])
+def test_the_engine_closes_nothing_outside_a_free_checkpoint(
+    tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch, why: str
+) -> None:
+    run_id = _left_open(tmp_path)  # arrêtée sur `backup`, qui n'est pas un checkpoint
+    if why == "pause hold":
+        monkeypatch.setattr(FlowEngine, "_hold_in_force", lambda self, wfi: why)
+
+    assert _engine(tmp_path).close_if_nothing_to_remove(run_id) == (False, None)
+    assert _decisions(tmp_path, run_id) == []
+    assert _engine(tmp_path).status(run_id, include_contract=False).current_node == "backup"
+
+
+def test_a_pause_lifted_on_the_checkpoint_lets_it_close(
+    tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _removals(monkeypatch, ["orphan:a.md"])
+    run_id = _run_json(tmp_path)["run_id"]
+    _pause(tmp_path, run_id)
+    _removals(monkeypatch, [])
+
+    closed, _plan = _engine(tmp_path).close_if_nothing_to_remove(run_id)
+
+    assert closed
+    assert _engine(tmp_path).status(run_id).status == "completed"
