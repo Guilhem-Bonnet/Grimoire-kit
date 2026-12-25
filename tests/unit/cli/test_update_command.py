@@ -643,7 +643,7 @@ def test_undo_refuses_when_up_moved_the_project_since(tmp_path: Path, monkeypatc
 
 @pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="il faut un dossier en lecture seule")
 def test_a_failed_update_is_resumed_and_can_still_be_undone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    root, (old, _) = _installed(tmp_path, monkeypatch)
+    root, _ = _installed(tmp_path, monkeypatch)
     commands = root / ".claude/commands"
     lost = sorted(commands.glob("*.md"))[0]
     lost.unlink()
