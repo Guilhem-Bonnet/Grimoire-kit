@@ -10,11 +10,12 @@ import typer
 from rich.console import Console
 from rich.markup import escape
 
+from grimoire.cli import cmd_task
 from grimoire.cli.cmd_migrate import _prune_empty
-from grimoire.cli.cmd_orchestrate import _require_human
 from grimoire.cli.uninstall_plan import UninstallPlan, plan_uninstall
 from grimoire.cli.updater import uninstall_hint
 from grimoire.core.fsio import atomic_write
+from grimoire.missions.schemas import ORIGIN_AGENT, ORIGIN_HUMAN
 from grimoire.tools.project_registry import forget_selection_if_gone, load_registry, save_registry, slug_for_path
 from grimoire.tools.project_upgrade import archive_root, backup_project
 
@@ -75,7 +76,11 @@ def _apply(plan: UninstallPlan, *, with_data: bool) -> Path | None:
     if archive_root(root).resolve() != archive_root(root):
         console.print("[red]_archive/ est un lien : je ne copie rien hors du projet, donc je ne retire rien.[/red]")
         raise typer.Exit(1)
-    archive = backup_project(root, tuple(touched)).tarball
+    try:
+        archive = backup_project(root, tuple(touched)).tarball
+    except OSError as exc:
+        console.print(f"[red]Copie de sauvegarde impossible : {escape(str(exc))}. Rien n'a été touché.[/red]")
+        raise typer.Exit(1) from exc
     try:
         for rel, text in plan.edit.items():
             atomic_write(root / rel, text.encode("utf-8"))
@@ -95,6 +100,28 @@ def _apply(plan: UninstallPlan, *, with_data: bool) -> Path | None:
         if directory.is_dir() and directory.resolve() == directory:
             _prune_empty(directory, root)
     return archive
+
+
+def _agreed(root: Path, *, yes: bool) -> bool:
+    """Le oui de la personne, demandé une seule fois."""
+    question = "\nRetirer Grimoire de ce projet ?"
+    if (root / "_grimoire" / "standard").is_dir():
+        # Projet gouverné : un agent ne retire pas lui-même ses garde-fous, même avec ``--yes``.
+        origin = cmd_task._comment_origin(question)
+        if origin == ORIGIN_AGENT:
+            console.print(
+                "\nRien n'a été touché. Ce projet est sous contrôle : seule une personne peut en retirer Grimoire. "
+                "Lance cette commande toi-même, dans un terminal."
+            )
+            raise typer.Exit(1 if yes else 0)
+        return origin == ORIGIN_HUMAN
+    if yes:
+        return True
+    if not sys.stdin.isatty():
+        console.print("\nRien n'a été touché. Relance avec --yes pour retirer.")
+        raise typer.Exit
+    answer: str = typer.prompt(f"{question} [o/N]", default="n", show_default=False)
+    return answer.strip().lower() in ("o", "oui", "y", "yes")
 
 
 _path_arg = typer.Argument(Path(), help="Dossier du projet.")
@@ -133,17 +160,9 @@ def uninstall_command(
         _linked_warning(plan)
         return
     _preview(plan, with_data=with_data, registered=registered)
-    if not yes:
-        if not sys.stdin.isatty():
-            console.print("\nRien n'a été touché. Relance avec --yes pour retirer.")
-            return
-        answer = typer.prompt("\nRetirer ? [o/N]", default="n", show_default=False)
-        if answer.strip().lower() not in ("o", "oui", "y", "yes"):
-            console.print("Rien n'a été touché.")
-            return
-    if (root / "_grimoire" / "standard").is_dir():
-        # Projet gouverné : un agent ne retire pas lui-même ses garde-fous.
-        _require_human("Retirer Grimoire d'un projet gouverné")
+    if not _agreed(root, yes=yes):
+        console.print("Rien n'a été touché.")
+        return
     if plan_uninstall(root, with_data=with_data) != plan:
         console.print("Des fichiers ont changé entre-temps : rien n'a été touché. Relance la commande.")
         raise typer.Exit(1)

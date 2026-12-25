@@ -33,7 +33,8 @@ Sans terminal et sans `--yes`, tu n'as que l'aperçu : rien n'est touché.
 - Les liens symboliques : ils ne sont jamais suivis. S'ils mènent à une part de Grimoire, la commande le
   dit : retire-la à la main avant d'enlever l'outil.
 
-Dans un projet gouverné (`_grimoire/standard/`), seul un humain dans un terminal peut confirmer le retrait.
+`grimoire up` met le projet sous contrôle (`_grimoire/standard/`). La question est alors posée même avec
+`--yes`, et seule une personne, dans un terminal, peut y répondre : un agent ne retire pas ses garde-fous.
 
 ## À faire avant, si tu t'en es servi
 

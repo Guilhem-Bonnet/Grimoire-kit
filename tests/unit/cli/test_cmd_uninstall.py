@@ -7,14 +7,15 @@ import re
 import subprocess
 import tarfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
 
-from grimoire.cli import cmd_task, updater
+from grimoire.cli import cmd_task, cmd_uninstall, updater
 from grimoire.cli.app import app
 from grimoire.hosts.sync import sync_host_surfaces
-from grimoire.missions.schemas import ORIGIN_HUMAN
+from grimoire.missions.schemas import ORIGIN_HUMAN, ORIGIN_UNVERIFIED
 from grimoire.tools.project_registry import load_registry, register_project
 
 runner = CliRunner()
@@ -344,6 +345,7 @@ def test_an_agent_cannot_remove_a_governed_project(project: Path, monkeypatch: p
     result = runner.invoke(app, ["uninstall", str(project), "--yes", "--with-data"])
 
     assert result.exit_code == 1
+    assert "seule une personne" in result.output
     assert _tree(project) == before
 
 
@@ -378,7 +380,7 @@ def test_claude_settings_created_by_the_kit_leave_entirely(tmp_path: Path) -> No
 def test_a_human_can_remove_a_governed_project(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _install(project, "claude")
     (project / "_grimoire/standard").mkdir()
-    monkeypatch.setattr(cmd_task, "_comment_origin", lambda: ORIGIN_HUMAN)
+    monkeypatch.setattr(cmd_task, "_comment_origin", lambda _question: ORIGIN_HUMAN)
 
     _uninstall(project, "--with-data")
 
@@ -391,3 +393,189 @@ def test_a_link_to_a_file_of_the_project_is_not_reported(project: Path) -> None:
     (project / "CLAUDE.md").symlink_to("AGENTS.md")
 
     assert "pas entièrement retiré" not in _uninstall(project)
+
+
+def test_a_no_in_a_governed_project_touches_nothing(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(project, "claude")
+    (project / "_grimoire/standard").mkdir()
+    asked: list[str] = []
+    monkeypatch.setattr(cmd_task, "_comment_origin", lambda question: asked.append(question) or ORIGIN_UNVERIFIED)
+    before = _tree(project)
+
+    assert "Rien n'a été touché" in _uninstall(project)
+
+    assert len(asked) == 1
+    assert "note" not in asked[0]
+    assert _tree(project) == before
+
+
+@pytest.mark.parametrize(("answer", "leaves"), [("o\n", True), ("\n", False), ("n\n", False)])
+def test_the_question_is_asked_once_in_a_terminal(project: Path, monkeypatch: pytest.MonkeyPatch, answer: str, leaves: bool) -> None:
+    _install(project, "claude")
+    monkeypatch.setattr(cmd_uninstall, "sys", SimpleNamespace(stdin=SimpleNamespace(isatty=lambda: True)))
+
+    result = runner.invoke(app, ["uninstall", str(project)], input=answer)
+
+    assert result.exit_code == 0, result.output
+    assert (project / "_grimoire/kit").exists() is not leaves
+
+
+def test_files_changed_during_the_question_are_not_touched(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(project, "claude")
+    skill = next((project / ".claude/skills").rglob("SKILL.md"))
+
+    def edit_then_agree(_root: Path, *, yes: bool) -> bool:
+        skill.write_text(skill.read_text(encoding="utf-8") + "à moi\n", encoding="utf-8")
+        return yes
+
+    monkeypatch.setattr(cmd_uninstall, "_agreed", edit_then_agree)
+
+    result = runner.invoke(app, ["uninstall", str(project), "--yes"])
+
+    assert result.exit_code == 1
+    assert "entre-temps" in result.output
+    assert skill.read_text(encoding="utf-8").endswith("à moi\n")
+    assert (project / "_grimoire/kit").is_dir()
+
+
+def test_an_archive_behind_a_link_stops_everything(project: Path, tmp_path: Path) -> None:
+    _install(project, "claude")
+    outside = tmp_path / "ailleurs"
+    outside.mkdir()
+    (project / "_archive").symlink_to(outside)
+    before = _tree(project)
+
+    result = runner.invoke(app, ["uninstall", str(project), "--yes"])
+
+    assert result.exit_code == 1
+    assert "_archive/ est un lien" in result.output
+    assert _tree(project) == before
+    assert not list(outside.iterdir())
+
+
+def test_without_a_copy_nothing_leaves(project: Path) -> None:
+    _install(project, "claude")
+    (project / "_archive").write_text("un fichier à moi\n", encoding="utf-8")
+    before = _tree(project)
+
+    result = runner.invoke(app, ["uninstall", str(project), "--yes"])
+
+    assert result.exit_code == 1
+    assert "Copie de sauvegarde impossible" in result.output
+    assert _tree(project) == before
+
+
+def test_a_failure_halfway_says_where_the_copy_is(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(project, "claude")
+
+    def refuse(*_args: object) -> None:
+        raise PermissionError("lecture seule")
+
+    monkeypatch.setattr(cmd_uninstall, "atomic_write", refuse)
+
+    result = runner.invoke(app, ["uninstall", str(project), "--yes"])
+
+    assert result.exit_code == 1
+    assert "Retrait interrompu : lecture seule" in result.output
+    [archive] = (project / "_archive").rglob("grimoire-state*.tar.gz")
+    assert archive.name in result.output
+    assert (project / "_grimoire/kit").is_dir()
+
+
+def test_the_home_folder_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(Path, "home", classmethod(lambda _cls: tmp_path))
+
+    result = runner.invoke(app, ["uninstall", str(tmp_path), "--yes"])
+
+    assert result.exit_code == 1
+    assert "dossier personnel" in result.output
+
+
+def test_a_second_run_says_what_is_left(project: Path) -> None:
+    _install(project, "claude")
+    skill = next((project / ".claude/skills").rglob("SKILL.md"))
+    skill.write_text(skill.read_text(encoding="utf-8") + "à moi\n", encoding="utf-8")
+    _uninstall(project)
+
+    output = _uninstall(project)
+
+    assert "Rien à retirer" in output
+    assert "--with-data" in output
+    assert skill.relative_to(project).as_posix() in output
+
+
+def test_what_the_kit_cannot_read_stays_and_is_named(project: Path) -> None:
+    _install(project, "claude")
+    latin = "# réglages\n".encode("latin-1")
+    broken = {
+        ".mcp.json": b'{"mcpServers": {"grimoire": {"command": "grimoire-mcp"}}, // moi\n}',
+        "CLAUDE.md": latin + (project / "CLAUDE.md").read_bytes(),
+    }
+    for rel, data in broken.items():
+        (project / rel).write_bytes(data)
+    context = project / "project-context.yaml"
+    context.write_text(context.read_text(encoding="utf-8").replace("\nhosts:", "\nhosts:\n  preserve: [.claude/README.md]"), encoding="utf-8")
+
+    output = _uninstall(project)
+
+    assert {rel: (project / rel).read_bytes() for rel in broken} == broken
+    assert (project / ".claude/README.md").is_file()
+    for line in (".mcp.json : illisible", "CLAUDE.md : illisible", ".claude/README.md : déclaré à toi"):
+        assert line in output
+
+
+def test_a_broken_context_keeps_more_not_less(project: Path) -> None:
+    _install(project, "claude")
+    (project / "project-context.yaml").write_text("projet: [cassé\n", encoding="utf-8")
+
+    _uninstall(project)
+
+    settings = json.loads((project / ".claude/settings.json").read_text(encoding="utf-8"))
+    assert settings["hooks"] == {"Stop": [{"hooks": [{"type": "command", "command": "x.sh"}]}]}
+    assert (project / "src/main.py").is_file()
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("a/\n\n{kit}\nb/\n", "a/\n\nb/\n"),
+        ("{kit}", None),
+        ("a/\n", "a/\n"),
+    ],
+)
+def test_only_the_kit_section_leaves_the_gitignore(before: str, after: str | None) -> None:
+    from grimoire.cli.uninstall_plan import _strip_gitignore
+    from grimoire.core.standard_generation import GITIGNORE_SECTION
+
+    assert _strip_gitignore(before.replace("{kit}", GITIGNORE_SECTION)) == after
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "grimoire-mcp",
+        {"command": "grimoire-mcp", "args": ["--mon-option"]},
+        {"command": "grimoire-mcp", "env": {"A": "1"}},
+        {"command": ["grimoire-mcp", "--mon-option"]},
+        {"command": "mon-grimoire-mcp"},
+        {"command": "grimoire-mcp", "timeout": 3},
+    ],
+)
+def test_a_server_the_person_changed_is_theirs(entry: object) -> None:
+    from grimoire.cli.uninstall_plan import _without_kit
+
+    config = {"mcpServers": {"grimoire": entry}}
+
+    assert _without_kit(config) == config
+
+
+def test_the_pre_commit_scripts_stay_while_they_are_called(project: Path, tmp_path: Path) -> None:
+    _install(project, "claude")
+    subprocess.run(["git", "init", "-q", str(project)], check=True)
+    assert runner.invoke(app, ["hooks", "install", str(project)]).exit_code == 0
+    (project / ".git").rename(tmp_path / "git")  # plus de hooks Git, mais pre-commit appelle toujours les scripts
+
+    output = _uninstall(project)
+
+    assert ".pre-commit-config.yaml : appelle des scripts du kit" in output
+    assert (project / "_grimoire/kit/hooks/mnemo-consolidate.sh").is_file()
