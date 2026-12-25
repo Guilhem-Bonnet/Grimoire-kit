@@ -1,6 +1,8 @@
 // Les mots de l'assistant : ce qu'il fait, ce qu'il demande, ce que ça a coûté. Des phrases simples, à la première
 // personne. Aucun DOM : chaque phrase se teste.
 
+import { VOICE_OFF } from '../voice.js';
+
 /** Au-delà, la question est grosse, et il le dit. */
 export const LONG_THOUGHT_S = 12;
 
@@ -77,12 +79,38 @@ export function preparing(agent, seconds) {
   return seconds >= LONG_THOUGHT_S ? 'C’est une grosse question, je prends le temps d’y réfléchir…' : 'Je réfléchis…';
 }
 
+const CALL = {
+  transcribe: 'Je transcris', think: 'Je réfléchis', speak: 'Je te réponds', ask: 'J’attends ta réponse',
+};
+
+/** Ce qui se passe dans l'appel. `left` : les secondes avant que le message parte ; `again` : je n'ai rien compris. */
+export function onCall({ mode, left = 0, again = false, micOpen = false }) {
+  if (left) return `J’envoie dans ${left} s`;
+  if (mode !== 'listen') return CALL[mode] || '';
+  if (!micOpen) return 'J’ouvre le micro'; // le navigateur demande peut-être la permission
+  return again ? 'Je n’ai pas compris. Je t’écoute' : 'Je t’écoute';
+}
+
+const HUNG_UP = {
+  focus: 'J’ai raccroché quand tu as quitté la fenêtre : le micro ne reste pas ouvert sans toi.',
+  silence: 'J’ai raccroché : je n’entendais plus rien.',
+  dialog: 'J’ai raccroché quand une fenêtre s’est ouverte : rien ne part derrière elle.',
+};
+
+/** Pourquoi l'appel s'est fini, quand ce n'est pas la personne qui a raccroché. */
+export const hungUp = (reason) => HUNG_UP[reason] || '';
+
+/** Pourquoi « Parler » n'est pas proposé. `reason` vient du serveur : elle dit aussi quoi faire sur cette machine. */
+export const noVoice = (reason) => `Tu ne peux pas encore me parler à voix haute : ${reason.replace(/\.$/, '')}.${reason === VOICE_OFF
+  ? ' Pour l’activer, demande-moi de le faire, ou écris « interaction.mode: voice » dans son fichier project-context.yaml.' : ''}`;
+
 const STOPS = {
   cancelled: 'Tu m’as arrêté.',
   interrupted: 'J’ai été coupé avant la fin. Redis-moi « continue » pour que je reprenne.',
   max_tokens: 'J’ai atteint la longueur maximale d’une réponse. Dis-moi « continue » pour la suite.',
   max_turn_requests: 'J’ai fait beaucoup d’étapes d’un coup, je m’arrête là. Dis-moi « continue » pour la suite.',
   refusal: 'Je ne peux pas répondre à cette demande.',
+  error: 'Je me suis arrêté sur une erreur.',
   noted: 'C’est noté.',
   left: 'J’ai laissé ton message aux agents. Leur réponse s’affichera ici.',
 };
@@ -96,9 +124,9 @@ export const pilotDecided = (count) => `En ton absence, le pilote automatique a 
 /** L'assistant propose de changer le pilote automatique : lui ne le peut pas. */
 export const pilotGesture = (wish) => `Pour ${wish === 'on' ? 'activer' : 'couper'} le pilote automatique, il me faut ton accord.`;
 
-/** Une question du pilote automatique : de quel travail elle vient, et pourquoi il ne répond pas lui-même. */
-export function askedFor({ task_title: task, why, kept }) {
-  return [task && `Pour la tâche « ${task} ».`, why, kept && `Je te le demande parce que : ${kept}.`].filter(Boolean);
+/** Une question du pilote automatique : de quel travail elle vient, pourquoi il ne répond pas lui-même, et ce qu'il choisirait. */
+export function askedFor({ task_title: task, why, kept, recommended }) {
+  return [task && `Pour la tâche « ${task} ».`, why, kept && `Je te le demande parce que : ${kept}.`, recommended && `Recommandé : ${recommended}`].filter(Boolean);
 }
 
 /** Une autre conversation qui a quelque chose à dire pendant qu'on est sur celle-ci. */

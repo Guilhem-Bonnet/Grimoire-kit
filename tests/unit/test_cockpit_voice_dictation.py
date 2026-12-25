@@ -6,7 +6,6 @@ aucun job de CI : ce garde-fou les fait passer par pytest, avec `node --test`.
 
 from __future__ import annotations
 
-import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -30,12 +29,9 @@ def test_voice_input_js(name: str) -> None:
 
 
 def test_chat_commits_the_dictation_only_after_a_successful_send() -> None:
-    source = (ROOT / "web" / "workspace" / "chat.js").read_text(encoding="utf-8")
+    source = (ROOT / "web" / "workspace" / "assistant" / "composer.js").read_text(encoding="utf-8")
     assert "consumeDictation" not in source
-    submit = source[source.index("async function submit()") :]
-    submit = submit[: submit.index("form.addEventListener")]
-    sends = [m.start() for m in re.finditer(r"await api\.chatSend\(", submit)]
-    commits = [m.start() for m in re.finditer(r"voice\.commitDictation\(\)", submit)]
-    assert len(sends) == 2 and len(commits) == 2
-    for send, commit in zip(sends, commits, strict=True):
-        assert send < commit and "catch" not in submit[send:commit]
+    post = source[source.index("async function post(sent)") : source.index("async function stopAnswer()")]
+    sent, committed = post.index("await done;"), post.index("voice.commitDictation()")
+    assert sent < committed and "catch" not in post[sent:committed]
+    assert source.count("voice.commitDictation()") == 1  # un seul engagement : message et réponse passent par `post`

@@ -102,7 +102,7 @@ entries:
   - id: orchestrateur
     nom: Orchestrateur
     définition: >-
-      L'agent de l'hôte (Claude Code d'abord), lancé dans le dossier du projet : le chat du dock
+      L'agent de l'hôte (Claude Code d'abord), lancé dans le dossier du projet : la page « Assistant »
       lui relaie un tour humain, et c'est lui qui agit, avec ses permissions.
     raccourci: ""
     termes: [dock]

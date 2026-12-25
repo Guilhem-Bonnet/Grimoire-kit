@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  askedFor, bill, doing, isNamed, limitNotice, modelName, needsReading, preparing, sayElsewhere, stopped, wants,
+  askedFor, bill, doing, hungUp, isNamed, limitNotice, modelName, needsReading, noVoice, onCall, preparing, sayElsewhere, stopped, wants,
 } from '../../web/workspace/assistant/phrases.js';
 
 const at = (path) => ({ locations: [{ path }] });
@@ -46,6 +46,30 @@ test('avant de répondre, il arrive, relit ou réfléchit', () => {
   assert.match(preparing('ready', 40), /grosse question/);
 });
 
+test('en appel, il dit où on en est', () => {
+  assert.equal(onCall({ mode: 'listen' }), 'J’ouvre le micro');
+  assert.equal(onCall({ mode: 'listen', micOpen: true }), 'Je t’écoute');
+  assert.equal(onCall({ mode: 'listen', micOpen: true, again: true }), 'Je n’ai pas compris. Je t’écoute');
+  assert.equal(onCall({ mode: 'transcribe' }), 'Je transcris');
+  assert.equal(onCall({ mode: 'review', left: 3 }), 'J’envoie dans 3 s');
+  assert.equal(onCall({ mode: 'think' }), 'Je réfléchis');
+  assert.equal(onCall({ mode: 'speak' }), 'Je te réponds');
+  assert.equal(onCall({ mode: 'ask' }), 'J’attends ta réponse');
+  assert.equal(onCall({ mode: 'off' }), '');
+});
+
+test('il dit pourquoi il a raccroché, sauf quand c’est la personne', () => {
+  assert.match(hungUp('focus'), /quitté la fenêtre/);
+  assert.match(hungUp('silence'), /n’entendais plus rien/);
+  assert.equal(hungUp('stop'), '');
+  assert.equal(hungUp('escape'), '');
+});
+
+test('sans la voix, la raison du serveur suffit : elle dit aussi quoi faire', () => {
+  assert.equal(noVoice('le mode vocal est éteint'), 'Tu ne peux pas encore me parler à voix haute : le mode vocal est éteint.');
+  assert.equal(noVoice('ouvrez un projet.'), 'Tu ne peux pas encore me parler à voix haute : ouvrez un projet.');
+});
+
 test('le coût dit la durée, les jetons et qui paie', () => {
   const exchange = { startedAt: 0, endedAt: 72000, tokens: 1200, cost: 0.034 };
   assert.match(bill({ ...exchange, paidBy: 'quota' }), /^1 min 12 · 1\s200 jetons · compris dans ton abonnement$/);
@@ -66,6 +90,7 @@ test('une limite passée ne se dit plus, un abonnement dépassé toujours', () =
 test('une question du pilote dit de quel travail elle vient et pourquoi elle se pose', () => {
   assert.deepEqual(askedFor({ task_title: 'Publier', why: 'La version est prête.', kept: 'publication' }),
     ['Pour la tâche « Publier ».', 'La version est prête.', 'Je te le demande parce que : publication.']);
+  assert.deepEqual(askedFor({ recommended: 'attendre' }), ['Recommandé : attendre']);
   assert.deepEqual(askedFor({}), []);
 });
 

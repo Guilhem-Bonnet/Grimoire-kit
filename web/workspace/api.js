@@ -71,29 +71,11 @@ class ApiError extends Error {
 }
 export { ApiError };
 
-// Le chat en portée « Tous les projets » : la seule cible ambiante tolérée est celle que la personne a CHOISIE dans
-// le sélecteur du chat (`setChatTarget`), et elle ne vaut que pour les routes `chat/…` — jamais pour une autre
-// écriture. Sans choix, aucune route de chat ne reçoit de projet et les écritures sont refusées plus bas.
-let chatTarget = null;
-
-/** Fixe (ou efface, `null`) le projet que le chat de la vue globale vise. Sans effet hors portée globale. */
-export function setChatTarget(slug) { chatTarget = slug || null; }
-export function currentChatTarget() { return chatTarget; }
-
-function withChatTarget(path) {
-  const [base, query = ''] = path.split('?');
-  if (!chatTarget || !base.startsWith(WS + 'chat/')) return path;
-  const params = new URLSearchParams(query);
-  if (!params.has('project')) params.set('project', chatTarget);
-  return `${base}?${params.toString()}`;
-}
-
 function withProject(path) {
   // Portée « Tous les projets » : le projet servi n'est la cible de rien. Une
   // requête qui veut un projet le nomme elle-même ; sinon elle part sans (une
   // lecture retombe sur le repli du serveur, une écriture est refusée plus bas).
-  if (host.scopeAll) return withChatTarget(path);
-  if (!host.project) return path;
+  if (host.scopeAll || !host.project) return path;
   // N'ajoute `project` que s'il est absent : un appel qui cible déjà un AUTRE
   // projet explicitement (`agents(project)`, `proposals(project)`, la Flotte
   // qui interroge chaque projet du registre l'un après l'autre) portait déjà
@@ -175,9 +157,8 @@ function untargetedError() {
 }
 
 async function request(path, options = {}) {
-  // La cible est jugée sur l'URL FINALE : celle du chat choisi dans le sélecteur y est déjà posée.
   const target = withProject(liveMark(path, options));
-  // La voix n'a pas de cible : le chat de la vue globale est texte seul, aucun appel `voice/…` n'y part (lecture ou écriture).
+  // La voix n'a pas de cible : en vue globale, l'assistant s'écrit, et aucun appel `voice/…` ne part (lecture ou écriture).
   if (host.scopeAll && host.kind === 'cockpit' && path.split('?')[0].startsWith(WS + 'voice/')) {
     throw new ApiError('Voix indisponible dans la vue « Tous les projets » : ouvrez un projet.', 400, { noTarget: true });
   }
@@ -240,27 +221,6 @@ function put(path, body) {
   return request(path, { method: 'PUT', body: JSON.stringify(body || {}) });
 }
 
-// ── Nom d'un projet du registre, pour nommer la cible dans l'UI ─────────────
-//
-// Plus de modale de confirmation nommée depuis le lot 5 (2026-11-12) : tout
-// projet enrôlé se pilote comme le projet d'ouverture. Ce cache ne sert plus
-// qu'à afficher un nom lisible (chat, bandeaux).
-const projectNames = new Map();
-
-export async function projectName(slug) {
-  if (projectNames.has(slug)) return projectNames.get(slug);
-  let name = slug;
-  try {
-    const payload = await api.projects();
-    const entry = (payload.projects || []).find((p) => p.slug === slug);
-    if (entry && entry.name) name = entry.name;
-  } catch {
-    // Le registre illisible n'empêche pas de nommer la cible : le slug suffit.
-  }
-  projectNames.set(slug, name);
-  return name;
-}
-
 /** Amorçage : résout l'hôte et le projet ciblé. À appeler une fois. */
 export async function boot() {
   const params = new URLSearchParams(location.search);
@@ -307,7 +267,7 @@ function chatRoutes(project = '') {
     return WS + 'chat/' + name + (query ? '?' + query : '');
   };
   return {
-    chatStreamUrl: (resume) => withProject(route('stream', resume ? { resume: '1' } : {})),
+    chatStreamUrl: () => withProject(route('stream')),
     /** `fallback: false` : si personne ne peut répondre, refuser au lieu d'en faire une consigne sur une tâche. */
     chatSend: (text, answerTo, { dictation = false, tokens = [], chantier = null, fallback = true } = {}) =>
       post(route('send'), {

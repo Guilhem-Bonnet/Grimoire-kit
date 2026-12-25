@@ -71,7 +71,7 @@ l'entretien se mène par messages parlés :
 - Une seule question par message, courte (quinze secondes au plus), formulée
   pour être entendue : ni liste, ni code, ni chemin de fichier, et elle se
   termine par un point d'interrogation (le cockpit l'affiche alors comme
-  question, en tête de la boîte vocale).
+  question, sur la page « Assistant »).
 - La réponse arrive transcrite : la transcription peut se tromper sur les noms
   propres et les nombres. Reformuler la réponse entendue avant de la consigner,
   et redemander si un nom ou un chiffre compte.

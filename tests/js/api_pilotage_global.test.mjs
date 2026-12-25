@@ -10,7 +10,7 @@ globalThis.fetch = async (url, options = {}) => {
 };
 globalThis.location = { search: '' };
 
-const { api, host, setChatTarget } = await import('../../web/workspace/api.js');
+const { api, host } = await import('../../web/workspace/api.js');
 const {
   authorityLine, pilotConfirmLines, pilotToggle,
 } = await import('../../web/workspace/spaces/pilotage-logic.js');
@@ -21,12 +21,10 @@ beforeEach(() => {
   host.readOnly = false;
   host.scopeAll = true;
   host.project = null;
-  setChatTarget(null);
 });
 
 afterEach(() => {
   host.scopeAll = false;
-  setChatTarget(null);
 });
 
 const writes = () => sent.filter((s) => s.options.method && s.options.method !== 'GET');
@@ -56,36 +54,19 @@ test('le chat n’a aucune cible tant que la personne n’en a pas choisi une', 
   await assert.rejects(api.chatSend('bonjour'), /Tous les projets/);
   await assert.rejects(api.chatCancel(), /Tous les projets/);
   assert.equal(writes().length, 0);
-  assert.ok(!api.chatStreamUrl(true).includes('project='));
+  assert.ok(!api.chatStreamUrl().includes('project='));
 });
 
-test('le chat vise le projet choisi, et lui seul : flux, envoi, arrêt, hôte', async () => {
-  setChatTarget('projet-b');
-  assert.ok(api.chatStreamUrl(true).includes('project=projet-b'));
-  await api.chatSend('bonjour');
-  await api.chatCancel();
-  assert.equal(writes().length, 2);
-  for (const call of writes()) assert.ok(call.url.includes('project=projet-b'), call.url);
-});
-
-test('la cible du chat ne sert à aucune autre écriture', async () => {
-  setChatTarget('projet-b');
-  await assert.rejects(api.taskAction('GAO-1', 'cancel', { reason: 'x' }), /Tous les projets/);
-  await assert.rejects(api.ideaAdd('une idée'), /Tous les projets/);
-  assert.equal(writes().length, 0);
-});
-
-test('la cible du chat ne s’applique pas hors vue globale', async () => {
+test('une conversation vise son projet, et lui seul, quoi que montre la page', async () => {
+  const chat = api.chatOf('projet-b');
+  await chat.chatSend('bonjour');
   host.scopeAll = false;
   host.project = 'projet-ouvert';
-  setChatTarget('projet-b');
-  await api.chatSend('bonjour');
-  const [call] = writes();
-  assert.ok(call.url.includes('project=projet-ouvert') && !call.url.includes('projet-b'), call.url);
+  await chat.chatCancel();
+  assert.deepEqual(writes().map(({ url }) => url.split('?')[1]), ['project=projet-b', 'project=projet-b']);
 });
 
-test('aucun appel voice/ ne part en vue globale, même avec une cible de chat choisie', async () => {
-  setChatTarget('projet-b');
+test('aucun appel voice/ ne part en vue globale', async () => {
   await assert.rejects(api.voiceConfig(), /Voix indisponible/);
   await assert.rejects(api.voiceOutbox(), /Voix indisponible/);
   await assert.rejects(api.voiceInterview(), /Voix indisponible/);

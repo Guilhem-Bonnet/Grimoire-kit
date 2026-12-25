@@ -2,8 +2,9 @@
 
 import { answersTo } from '../tool_call.js';
 import { callDetails } from '../tool_call_view.js';
-import { el } from './dom.js';
+import { el, listenButton } from './dom.js';
 import { askedFor, isNamed, wants } from './phrases.js';
+import { firstAsk } from './thread.js';
 
 /** Une carte qui vient d'arriver n'écoute pas encore : le second clic d'un double clic tomberait sur elle. */
 const ARM_MS = 700;
@@ -14,10 +15,13 @@ const UNKNOWN = {
 };
 
 /**
- * `inOwnWords(question)` : la personne préfère écrire sa réponse ; `onSettled()` : elle a répondu, et plus rien n'est demandé.
+ * `call` : ce qui se dit à voix haute ; `inOwnWords(question)` : la personne préfère écrire sa réponse ; `onSettled()` : elle a
+ * répondu, et plus rien n'est demandé.
  */
-export function createAsks({ session, inOwnWords, onSettled }) {
+export function createAsks({ session, call, inOwnWords, onSettled }) {
   const element = el('div', { class: 'as-asks' });
+  const said = el('p', { class: 'sr-only', role: 'status' }); // la demande qui arrive sans prendre le focus
+  const hear = listenButton(call);
   let waiting = { permissions: [], questions: [] };
   let shown = '';
 
@@ -39,7 +43,7 @@ export function createAsks({ session, inOwnWords, onSettled }) {
       on: { click: (event) => { if (event.detail < 2) (turn || reply)(send); } },
     }));
     const node = el('section', { class: 'as-ask', tabindex: '-1', 'aria-label': title },
-      el('h3', { class: 'as-ask-title', text: title }), what, rest,
+      el('div', { class: 'as-ask-top' }, el('h3', { class: 'as-ask-title', text: title })), what, rest,
       el('div', { class: 'as-ask-answers' }, ...buttons),
       more ? el('p', { class: 'as-ask-more', text: `Ensuite, j’ai ${more} autre${more > 1 ? 's' : ''} demande${more > 1 ? 's' : ''}.` }) : null,
       result);
@@ -79,7 +83,7 @@ export function createAsks({ session, inOwnWords, onSettled }) {
   function permissionCard({ id, call, options }, more) {
     const title = wants(call);
     const details = callDetails(call, title);
-    const answers = answersTo(options, { plain: true }).map(({ decision, name }) => ({
+    const answers = answersTo(options).map(({ decision, name }) => ({
       name, main: decision === 'allow_once', grants: decision !== 'reject', data: { 'data-decision': decision },
       send: () => session.chat.chatPermission(id, decision),
     }));
@@ -109,13 +113,14 @@ export function createAsks({ session, inOwnWords, onSettled }) {
 
   /** La première demande, et combien d'autres suivent. */
   function first() {
-    const [asked] = [...waiting.permissions, ...waiting.questions];
-    return { asked, more: waiting.permissions.length + waiting.questions.length - 1 };
+    return { asked: firstAsk(waiting), more: waiting.permissions.length + waiting.questions.length - 1 };
   }
 
   function firstCard() {
     const { asked, more } = first();
-    return waiting.permissions.length ? permissionCard(asked, more) : questionCard(asked, more);
+    const node = waiting.permissions.length ? permissionCard(asked, more) : questionCard(asked, more);
+    node.querySelector('.as-ask-top').append(hear.button);
+    return node;
   }
 
   function show(...nodes) {
@@ -125,22 +130,27 @@ export function createAsks({ session, inOwnWords, onSettled }) {
 
   return {
     element,
+    said,
     confirm,
     /** Montre la première demande ; `mayFocus()` dit si elle peut prendre le focus sans couper la personne. */
     render({ permissions, questions }, mayFocus) {
       waiting = { permissions, questions };
       const { asked, more } = first();
+      hear.show(asked && asked.voice); // l'annonce arrive juste après la demande
       const key = asked ? `${asked.key} ${more}` : '';
       if (key === shown) return;
       shown = key;
       const held = element.contains(document.activeElement);
+      said.textContent = '';
       if (!asked) {
         show();
         if (held) onSettled();
         return;
       }
-      show(firstCard());
-      if (held || mayFocus()) element.firstElementChild.focus({ preventScroll: true });
+      const node = firstCard();
+      show(node);
+      if (held || mayFocus()) node.focus({ preventScroll: true });
+      else said.textContent = node.getAttribute('aria-label');
     },
   };
 }

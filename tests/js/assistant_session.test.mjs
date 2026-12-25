@@ -85,6 +85,15 @@ test('un second message écrit pendant la réponse s’ajoute au premier, avec c
   assert.deepEqual(sent, [['un\ndeux', null, { dictation: true, tokens: ['j1', 'j2'], fallback: false }]]);
 });
 
+test('le chantier dont on parle part avec les messages qui ont attendu', async () => {
+  const chantier = { slug: 'photos' };
+  startTurn();
+  await session.say('un', { chantier });
+  await session.say('deux', { chantier });
+  endTurn();
+  assert.deepEqual(sent, [['un\ndeux', null, { chantier, fallback: false }]]);
+});
+
 test('un message en attente se reprend', async () => {
   startTurn();
   await session.say('non rien');
@@ -275,6 +284,47 @@ test('une réponse arrêtée pendant qu’on est ailleurs ne se dit pas « a ré
 test('quitter la page quand rien ne tourne ferme le flux', () => {
   session.leave();
   assert.equal(live().closed, true);
+});
+
+test('tant qu’une question attend, le flux reste ouvert, et se ferme quand elle est tranchée', () => {
+  live().push({ type: 'question', ...TARGET, text: 'Bleu ?', seq: 1 });
+  session.leave();
+  assert.equal(live().closed, false);
+  live().push({ type: 'question_resolved', ...TARGET, seq: 2 });
+  assert.equal(live().closed, true);
+});
+
+test('une question par projet visité n’épuise pas les connexions : seule la dernière conversation affichée suit la sienne', () => {
+  const [stream] = streams;
+  stream.push({ type: 'question', ...TARGET, text: 'Bleu ?', seq: 1 });
+  session.leave();
+  assert.equal(stream.closed, false);
+  newSession().enter();
+  assert.equal(stream.closed, true);
+  assert.equal(signalOf(session.state), 'waiting');
+});
+
+test('hors de la page, une demande qui attend n’ouvre jamais de flux : le serveur croirait à une visite', () => {
+  live().push({ type: 'question', ...TARGET, text: 'Bleu ?', seq: 1 });
+  session.leave();
+  visible = false;
+  session.follow();
+  visible = true;
+  session.follow();
+  assert.deepEqual([streams.length, live().closed], [1, true]);
+  session.enter();
+  session.leave();
+  live().readyState = 0; // coupé : le navigateur le rouvrirait de lui-même
+  live().handlers.error();
+  assert.deepEqual([streams.length, live().closed], [2, true]);
+});
+
+test('de retour sur la page, le flux gardé pour une demande se rouvre : le serveur redit ce que le pilote a décidé', () => {
+  const [stream] = streams;
+  stream.push({ type: 'question', ...TARGET, text: 'Bleu ?', seq: 1 });
+  session.leave();
+  session.enter();
+  assert.deepEqual([stream.closed, streams.length, live().closed], [true, 2, false]);
 });
 
 test('un onglet masqué ne garde aucune connexion ; revenu, il retrouve la fin de la réponse', () => {

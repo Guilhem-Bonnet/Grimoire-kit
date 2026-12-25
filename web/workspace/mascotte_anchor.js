@@ -1,11 +1,11 @@
 // Le lanceur de la mascotte (fonction en test « Mascotte », #1197) : un petit bouton discret, en bas à droite, présent sur
-// toutes les pages d'un projet comme en vue « Tous les projets », hors du dock. Il porte le libellé d'état de
-// l'orchestrateur et de l'assistant de l'Atelier (au repos, réfléchit, attend ta réponse avec compteur, erreur) et ouvre le
-// chat de l'orchestrateur (ou l'Atelier quand c'est son assistant qui attend).
+// toutes les pages d'un projet comme en vue « Tous les projets ». Il porte le libellé d'état de l'assistant et de celui de
+// l'Atelier (au repos, réfléchit, attend ta réponse avec compteur, erreur) et ouvre la page « Assistant » (ou l'Atelier
+// quand c'est son assistant qui attend).
 //
-// Volontairement minimal : ni cadre travaillé ni canevas WebGL (la mascotte se dessine dans le chat et dans l'Atelier ;
-// sa présence sur l'interface est en cours de refonte). Les états viennent des faits que le chat et l'assistant posent sur
-// `mascotte_bus.js` : aucune requête de plus au premier rendu. Chargé seulement si la fonction est allumée.
+// Volontairement minimal : ni cadre travaillé ni canevas WebGL (sa présence sur l'interface est en cours de refonte). Les
+// états viennent des faits que la conversation et l'Atelier posent sur `mascotte_bus.js` : aucune requête pour elle, elle
+// ne sait donc rien d'une conversation que la page n'a pas encore ouverte. Chargé seulement si la fonction est allumée.
 
 import { subscribe } from './mascotte_bus.js';
 import { anchorDestination, assistantState, mergeFacts } from './mascotte_logic.js';
@@ -19,8 +19,8 @@ function el(tag, className, text, attrs) {
 }
 
 /**
- * `hooks` : `openChat()` met le chat de l'orchestrateur au premier plan, `openAtelier(slug)` ouvre l'Atelier sur le
- * chantier, `watchChat()` branche la veille du fil (sans rien afficher). Rend `{ element, destroy() }`.
+ * `hooks` : `openChat()` ouvre la page « Assistant », `openAtelier(slug)` l'Atelier sur le chantier. Rend
+ * `{ element, destroy() }`.
  */
 export function mountMascotteAnchor(hooks) {
   const element = el('button', 'mascotte-launcher', null, { type: 'button', 'data-role': 'mascotte-anchor' });
@@ -44,7 +44,7 @@ export function mountMascotteAnchor(hooks) {
     element.dataset.action = state.action;
     count.hidden = state.count < 1;
     count.textContent = String(state.count);
-    element.setAttribute('aria-label', `${text}${state.count > 0 ? ` (${state.count} en attente)` : ''}. Ouvrir le chat de l’orchestrateur.`);
+    element.setAttribute('aria-label', `${text}${state.count > 0 ? ` (${state.count} en attente)` : ''}. Ouvrir l’assistant.`);
   }
 
   element.addEventListener('click', () => {
@@ -55,10 +55,6 @@ export function mountMascotteAnchor(hooks) {
   document.body.append(element);
   const unsubscribe = subscribe((next) => { sources = next; if (!destroyed) paint(); });
   paint();
-  // La veille du fil ne part qu'après le premier rendu de la page : elle n'ajoute rien à son chargement.
-  const later = window.requestIdleCallback ? (fn) => window.requestIdleCallback(fn, { timeout: 2500 }) : (fn) => setTimeout(fn, 1500);
-  later(() => { if (!destroyed) hooks.watchChat(); });
-
   return {
     element,
     destroy() {

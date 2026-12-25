@@ -2,44 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  ACTIONS, MOTION, SHAPE_COUNT, SLOW_FRAME_MS, VOCAL_ACTIONS, WIRED_ACTIONS, adaptScale, bandEdges, bandsFromSpectrum,
-  anchorDestination, assistantState, assistantTarget, glowTargetAt, mergeFacts, captionFor, deliversOn, frameIntervalMs, isSettled, isWiredAction, isWritingCall, labelFor, levelFromSamples,
-  needsVia, penPose, pickAction, shouldRun, smoothBands, smoothValue, stepWeights,
+  ACTIONS, MOTION, SHAPE_COUNT, SLOW_FRAME_MS, VOCAL_ACTIONS, WIRED_ACTIONS, adaptScale,
+  anchorDestination, assistantState, assistantTarget, glowTargetAt, mergeFacts, captionFor, frameIntervalMs, isSettled, isWiredAction, labelFor,
+  needsVia, penPose, shouldRun, smoothBands, smoothValue, stepWeights,
 } from '../../web/workspace/mascotte_logic.js';
-
-test('pickAction : un fait seul donne son état, sans fait le repos', () => {
-  assert.equal(pickAction({}), 'repos');
-  assert.equal(pickAction(), 'repos');
-  assert.equal(pickAction({ busy: true }), 'reflechit');
-  assert.equal(pickAction({ writing: true }), 'ecrit');
-  assert.equal(pickAction({ waiting: 1 }), 'question');
-  assert.equal(pickAction({ delivered: true }), 'livre');
-  assert.equal(pickAction({ playing: true }), 'parle');
-  assert.equal(pickAction({ recording: true }), 'ecoute');
-});
-
-test('pickAction : priorités quand plusieurs faits coexistent', () => {
-  // une question en attente prime sur tout ce que fait le fil
-  assert.equal(pickAction({ waiting: 2, busy: true, writing: true, delivered: true }), 'question');
-  assert.equal(pickAction({ waiting: 1, busy: true }), 'question');
-  // l'écriture prime sur la réflexion, qui prime sur « livré »
-  assert.equal(pickAction({ writing: true, busy: true }), 'ecrit');
-  assert.equal(pickAction({ busy: true, delivered: true }), 'reflechit', 'un nouveau tour l’emporte sur « livré »');
-  assert.equal(pickAction({ writing: true, delivered: true }), 'ecrit');
-  // la voix (vocal) : la personne qui parle, puis la parole, passent avant le fil
-  assert.equal(pickAction({ playing: true, busy: true, waiting: 1 }), 'parle');
-  assert.equal(pickAction({ recording: true, playing: true, waiting: 1, busy: true }), 'ecoute');
-  // aucune question en attente : zéro ne compte pas
-  assert.equal(pickAction({ waiting: 0, busy: true }), 'reflechit');
-});
-
-test('sans vocal (jamais recording ni playing), la mascotte vit sur les états du fil', () => {
-  const fil = [
-    [{}, 'repos'], [{ busy: true }, 'reflechit'], [{ busy: true, writing: true }, 'ecrit'],
-    [{ busy: true, waiting: 1 }, 'question'], [{ delivered: true }, 'livre'],
-  ];
-  for (const [facts, expected] of fil) assert.equal(pickAction(facts), expected);
-});
 
 test('chaque action a un libellé visible lisible et une place dans le shader', () => {
   assert.deepEqual(VOCAL_ACTIONS, ['ecoute', 'parle']);
@@ -150,23 +116,6 @@ test('« propose » arrivée est figée : plus aucune image tant que la suggesti
   assert.equal(shouldRun({ started: true, visible: true, docHidden: false, action: 'propose', settled: true, dirty: false }), false);
 });
 
-test('deliversOn : seule une fin normale vécue livre', () => {
-  assert.equal(deliversOn('end_turn'), true);
-  assert.equal(deliversOn('end_turn', true), false, 'un tour rejoué n’est pas vécu');
-  for (const reason of ['cancelled', 'error', 'refusal', 'max_tokens', undefined]) assert.equal(deliversOn(reason), false);
-});
-
-test('isWritingCall : seuls les appels qui modifient des fichiers, tant qu’ils sont en cours', () => {
-  assert.equal(isWritingCall({ kind: 'edit', status: 'in_progress' }), true);
-  assert.equal(isWritingCall({ kind: 'edit' }), true);
-  assert.equal(isWritingCall({ kind: 'delete', status: 'pending' }), true);
-  assert.equal(isWritingCall({ kind: 'move', status: 'pending' }), true);
-  assert.equal(isWritingCall({ kind: 'edit', status: 'completed' }), false);
-  assert.equal(isWritingCall({ kind: 'edit', status: 'failed' }), false);
-  for (const kind of ['read', 'search', 'execute', 'fetch', 'think', undefined]) assert.equal(isWritingCall({ kind, status: 'in_progress' }), false);
-  assert.equal(isWritingCall(), false);
-});
-
 test('penPose : une base orthonormée, la pointe près du sol', () => {
   for (const t of [0, 1.3, 7]) {
     const { tip, X, Y, Z } = penPose(t);
@@ -228,36 +177,6 @@ test('smoothBands : lisse en place vers les bandes brutes, bornées à 0..1, et 
   assert.ok(Math.abs(peak - bands[2]) < 1e-6);
   for (let i = 0; i < 600; i++) peak = smoothBands(bands, [], 1 / 60);
   assert.ok(peak < 0.01, 'sans niveau, tout s’éteint');
-});
-
-test('levelFromSamples : valeur efficace amplifiée et bornée', () => {
-  assert.equal(levelFromSamples(new Float32Array(0)), 0);
-  assert.equal(levelFromSamples(null), 0);
-  assert.equal(levelFromSamples(new Float32Array(256)), 0);
-  assert.equal(levelFromSamples(new Float32Array(256).fill(0.5)), 1);
-  const quiet = levelFromSamples(new Float32Array(256).fill(0.05));
-  assert.ok(Math.abs(quiet - 0.25) < 1e-6);
-});
-
-test('bandEdges : huit bandes strictement croissantes, quel que soit le taux d’échantillonnage', () => {
-  for (const [rate, bins] of [[48000, 512], [44100, 512], [16000, 512], [8000, 64]]) {
-    const edges = bandEdges(rate, bins);
-    assert.equal(edges.length, 9);
-    for (let i = 1; i < edges.length; i++) assert.ok(edges[i] > edges[i - 1], `${rate} Hz : ${edges}`);
-  }
-});
-
-test('bandsFromSpectrum : un spectre plat sous le seuil donne 0, un spectre plein donne 1', () => {
-  const edges = bandEdges(48000, 512);
-  const quiet = bandsFromSpectrum(new Uint8Array(512).fill(20), edges);
-  const loud = bandsFromSpectrum(new Uint8Array(512).fill(255), edges);
-  assert.ok(Array.from(quiet).every((x) => x === 0));
-  assert.ok(Array.from(loud).every((x) => x === 1));
-  const low = new Uint8Array(512);
-  low.fill(255, edges[0], edges[1]);
-  const mix = bandsFromSpectrum(low, edges);
-  assert.equal(mix[0], 1);
-  assert.equal(mix[7], 0);
 });
 
 const RESTING = {

@@ -1,4 +1,4 @@
-"""L'entretien de cadrage vu depuis la boîte vocale (#1343, lot V4) : état des angles en lecture seule.
+"""L'entretien de cadrage vu depuis le cockpit (#1343, lot V4) : état des angles en lecture seule.
 
 - :func:`interview_view` (``GET voice/interview``) : pour chaque entretien entamé, l'état de ses angles
   (ouvert, couvert, écarté). Sans entretien, une liste vide et rien d'écrit.
