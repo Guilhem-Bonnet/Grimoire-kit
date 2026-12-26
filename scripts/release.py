@@ -235,7 +235,7 @@ def redate_ceremony(repo: Path, version: str, today: str) -> None:
 
 
 def wheel_check(repo: Path, version: str) -> None:
-    """``uv build --wheel`` hors de l'arbre, venv neuf, ``grimoire --version`` et ``ceremony budget``."""
+    """``uv build --wheel`` hors de l'arbre, venv neuf sans extra : ``--version``, ``update --check``, ``ceremony budget``."""
     if shutil.which("uv") is None:
         raise ReleaseError("uv introuvable : il construit la roue et le venv de vérification")
     with tempfile.TemporaryDirectory(prefix="grimoire-release-") as tmp:
@@ -254,6 +254,9 @@ def wheel_check(repo: Path, version: str) -> None:
         if version not in shown:
             raise ReleaseError(f"la roue annonce {shown.strip()!r}, pas {version}")
         say(f"  roue {wheels[0].name} : `grimoire --version` -> {shown.strip()}")
+        # Une mise à jour cassée ne se répare pas par une mise à jour.
+        run([grimoire, "update", "--check"], work)
+        say("  `grimoire update --check` : répond sans aucun extra")
         run([grimoire, "ceremony", "budget", "--file", str(repo / CEREMONY_FILE)], repo)
         say("  `grimoire ceremony budget` : budget tenu sur la roue")
 

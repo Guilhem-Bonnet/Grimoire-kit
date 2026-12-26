@@ -33,12 +33,15 @@ import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import numpy as np
-
 from grimoire.core.fsio import atomic_write
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+
+try:
+    import numpy as np
+except ImportError:  # installation simple : l'extra ``carte`` l'apporte
+    np = None  # type: ignore[assignment]
 
 __all__ = ["GRAPH_SCHEMA_VERSION", "LAYOUT_STATS", "graph_view"]
 
@@ -313,6 +316,13 @@ def _layout_cached(
 
 def graph_view(project_root: Path) -> dict[str, Any]:
     """Charge utile de ``GET /api/workspace/memory/graph`` — tout le graphe, colonne par colonne."""
+    if np is None:
+        from grimoire.cli.updater import extras_install_hint
+
+        raise ValueError(
+            "il manque un complément à Grimoire pour dessiner la carte. Dans un terminal, lance "
+            f"« {extras_install_hint(['carte'])} », puis « grimoire cockpit stop » et « grimoire cockpit start »."
+        )
     out = _Builder()
     sources: dict[str, Any] = {}
     memory_links = _collect_memory(project_root, out, sources)

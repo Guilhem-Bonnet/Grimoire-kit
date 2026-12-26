@@ -104,3 +104,10 @@ def test_une_liste_de_taches_illisible_se_dit_en_mots_courants(tmp_path: Path, m
     view = workspace_graph.graph_view(tmp_path)
 
     assert "liste des tâches illisible : fichier tronqué" in str(view)
+
+
+def test_sans_numpy_la_carte_dit_quoi_installer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(workspace_graph, "np", None)
+
+    with pytest.raises(ValueError, match=r"grimoire-kit\[carte\]"):
+        workspace_graph.graph_view(tmp_path)

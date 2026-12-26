@@ -1283,6 +1283,7 @@ name = "grimoire-kit"
 source = { editable = "." }
 dependencies = [
     { name = "mcp", marker = "(platform_machine != 'x86' and platform_machine != 'x86_64') or (platform_machine == 'x86_64' and sys_platform != 'darwin')" },
+    { name = "packaging" },
     { name = "rich" },
     { name = "ruamel-yaml" },
     { name = "typer" },
@@ -1294,10 +1295,14 @@ all = [
     { name = "fastembed" },
     { name = "mcp" },
     { name = "neo4j" },
+    { name = "numpy" },
     { name = "ollama" },
     { name = "qdrant-client" },
     { name = "redis" },
     { name = "tantivy" },
+]
+carte = [
+    { name = "numpy" },
 ]
 dev = [
     { name = "chromadb" },
@@ -1306,6 +1311,7 @@ dev = [
     { name = "mcp" },
     { name = "mypy" },
     { name = "neo4j" },
+    { name = "numpy" },
     { name = "ollama" },
     { name = "pre-commit" },
     { name = "pytest" },
@@ -1382,9 +1388,13 @@ requires-dist = [
     { name = "neo4j", marker = "extra == 'all'", specifier = ">=5.0" },
     { name = "neo4j", marker = "extra == 'dev'", specifier = ">=5.0" },
     { name = "neo4j", marker = "extra == 'neo4j'", specifier = ">=5.0" },
+    { name = "numpy", marker = "extra == 'all'", specifier = ">=1.26" },
+    { name = "numpy", marker = "extra == 'carte'", specifier = ">=1.26" },
+    { name = "numpy", marker = "extra == 'dev'", specifier = ">=1.26" },
     { name = "ollama", marker = "extra == 'all'", specifier = ">=0.3" },
     { name = "ollama", marker = "extra == 'dev'", specifier = ">=0.3" },
     { name = "ollama", marker = "extra == 'ollama'", specifier = ">=0.3" },
+    { name = "packaging", specifier = ">=23.0" },
     { name = "pocket-tts", marker = "extra == 'voice'", specifier = ">=4.0" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4.0" },
     { name = "pymdown-extensions", marker = "extra == 'docs'", specifier = ">=10.0" },
@@ -1407,7 +1417,7 @@ requires-dist = [
     { name = "tantivy", marker = "extra == 'search'", specifier = ">=0.26" },
     { name = "typer", specifier = ">=0.12" },
 ]
-provides-extras = ["all", "dev", "docs", "mcp", "mempalace", "neo4j", "ollama", "qdrant", "redis", "search", "voice", "voice-qwen", "weaviate"]
+provides-extras = ["all", "carte", "dev", "docs", "mcp", "mempalace", "neo4j", "ollama", "qdrant", "redis", "search", "voice", "voice-qwen", "weaviate"]
 
 [[package]]
 name = "groovy"

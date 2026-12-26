@@ -1,3 +1,5 @@
+- fix(cli): `grimoire update` plantait (`No module named 'packaging'`) quand Grimoire avait été installé sans complément (`pip install grimoire-kit`). Si c'est ton cas, mets-le une fois à jour à la main : `python -m pip install --upgrade grimoire-kit` (ou `pipx upgrade grimoire-kit`, `uv tool upgrade grimoire-kit`).
+- fix(cockpit): sans le complément qu'elle demande, la carte 3D dit lequel ajouter et comment, au lieu de couper la connexion. Il s'installe avec `grimoire-kit[carte]` et fait partie de `[all]`.
 - fix(cli): `grimoire update` met à jour le Grimoire que tu viens de lancer. Lancé depuis le `.venv` d'un projet alors que `pipx` ou `uv tool` en avaient un autre, il mettait à jour l'autre, puis le projet avec l'ancienne version. Dans ce cas, mets une fois ce `.venv` à jour à la main : `python -m pip install --upgrade grimoire-kit`.
 - fix(cli): `grimoire update` marche dans un environnement créé par `uv venv`, qui n'a pas `pip`.
 - fix(upgrade): la sauvegarde d'avant mise à jour n'emporte plus les copies de travail de Claude Code (`.claude/worktrees`) : elle pouvait peser des centaines de Mo.
