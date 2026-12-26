@@ -608,15 +608,18 @@ class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
         return None
 
     def _read_json(self) -> Any:
-        """Le corps JSON (``{}`` sans corps), ou ``_BAD_BODY`` une fois le refus parti."""
+        """L'objet JSON du corps (``{}`` sans corps), ou ``_BAD_BODY`` une fois le refus parti."""
         raw = self._read_body()
         if raw is None:
             return _BAD_BODY
         try:
-            return json.loads(raw or b"{}")
-        except ValueError:
-            self._send_json(400, {"ok": False, "error": "bad json"})
-            return _BAD_BODY
+            body = json.loads(raw or b"{}")
+        except (ValueError, RecursionError):  # trop imbriqué : la connexion se coupait sans réponse
+            body = None
+        if isinstance(body, dict):
+            return body
+        self._send_json(400, {"ok": False, "error": "bad json"})
+        return _BAD_BODY
 
     def _do_post(self) -> None:
         """Le corps de ``do_POST``, appelé une fois la garde d'écriture passée."""
@@ -663,7 +666,7 @@ class _CockpitHandler(SecureHandlerMixin, SimpleHTTPRequestHandler):
         data = self._read_json()
         if data is _BAD_BODY:
             return
-        self._send_json(*registry_post(path, data if isinstance(data, dict) else {}, served=_OPENING_PATH))
+        self._send_json(*registry_post(path, data, served=_OPENING_PATH))
 
     def _post_setup(self, path: str) -> None:
         """Le wizard exécute (#171), sur un projet ENRÔLÉ résolu par le registre seul."""

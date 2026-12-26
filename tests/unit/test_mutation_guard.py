@@ -85,6 +85,13 @@ def _workspace_paths() -> list[str]:
         f"{PREFIX}proposals/p/accept",
         f"{PREFIX}proposals/p/reject",
     ]
+    paths += [f"{PREFIX}data/actions/x/{verb}" for verb in ("plan", "apply", "rollback")]
+    chantiers = f"{PREFIX}atelier/chantiers"
+    paths += [chantiers, f"{chantiers}/c/suggestions/s", f"{chantiers}/c/comments/k"]
+    paths += [
+        f"{chantiers}/c/{part}"
+        for part in ("suggestions", "comments", "assistant", "decoupage", "restore", "conversation")
+    ]
     return paths
 
 
@@ -270,6 +277,26 @@ def test_a_json_body_is_required_even_from_the_same_origin(
         )
         assert code == 415, f"{ctype} accepté"
     assert host.request("POST", "/api/projects/select", BODY, {"Origin": host.origin}) == 415
+
+
+@pytest.mark.parametrize("fixture_name", ["cockpit", "atelier"])
+@pytest.mark.parametrize(
+    "body", [b"[]", b"null", b"{", b"[" * 200_000 + b"]" * 200_000], ids=["liste", "nul", "illisible", "trop-imbrique"]
+)
+def test_a_body_that_is_not_an_object_is_refused_with_an_answer(
+    fixture_name: str, body: bytes, request: pytest.FixtureRequest
+) -> None:
+    """Sur chaque route d'écriture : la page lisait une connexion coupée, sans savoir si l'écriture était passée."""
+    host: Host = request.getfixturevalue(fixture_name)
+    routes = [("POST", path) for path in (COCKPIT_POSTS if fixture_name == "cockpit" else ATELIER_POSTS)]
+    routes += [("PUT", "/api/blueprints/x"), ("PUT", "/api/workspace/atelier/chantiers/c/blocs/b")]
+    before = host.snapshot()
+    answers = {
+        f"{method} {path}": host.request(method, f"{path}?project={host.slug}", body, {**JSON, "Origin": host.origin})
+        for method, path in routes
+    }
+    assert {route: code for route, code in answers.items() if code != 400} == {}
+    assert host.snapshot() == before
 
 
 # ── 2. L'interface légitime continue de passer ─────────────────────────────

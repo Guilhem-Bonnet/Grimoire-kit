@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import Browser, BrowserContext, Page, Route, expect
 
-from .test_workspace_assistant import Cockpit, _start_over
+from .test_workspace_assistant import Cockpit, _fresh
 from .test_workspace_assistant import cockpit as silent  # noqa: F401  (fixture réutilisée)
 from .test_workspace_chat_acp2 import _capture
 from .test_workspace_conversation import (
@@ -106,10 +106,7 @@ def _open(browser: Browser, cockpit: Cockpit, **options: Any) -> tuple[Page, Voi
     page = context.new_page()
     page.clock.install()  # elle suit l'heure, et `_later` la fait avancer d'un coup
     page.goto(f"{cockpit.url}/workspace/index.html?project=recettes")
-    expect(page.locator(".as-who")).to_contain_text("Claude Code")
-    if page.get_by_role("button", name="Nouvelle conversation").is_visible():
-        _start_over(page)
-    expect(page.locator(".as")).to_have_attribute("data-view", "home")
+    _fresh(page)
     return page, server
 
 
