@@ -67,6 +67,30 @@ def test_un_apercu_l_annonce_sans_y_toucher(project: Path) -> None:
     assert (project / COPY).is_file()
 
 
+def test_une_copie_declaree_a_la_personne_reste_en_place_et_doctor_se_tait(project: Path) -> None:
+    settings = project / "project-context.yaml"
+    text = settings.read_text(encoding="utf-8")
+    assert "\nhosts:\n" in text
+    settings.write_text(text.replace("\nhosts:\n", f'\nhosts:\n  preserve: ["{COPY}"]\n'), encoding="utf-8")
+    (project / SOURCE).unlink()
+
+    _up(project)
+
+    assert (project / COPY).is_file()
+    assert "relecteur-legal" not in _run("doctor", project).output
+
+
+def test_un_rangement_impossible_est_un_echec_dit(project: Path) -> None:
+    (project / SOURCE).unlink()
+    (project / "_archive").write_text("un fichier à moi\n", encoding="utf-8")
+
+    result = _run("up", project, "--backend", "local", "--no-cockpit")
+
+    assert result.exit_code == 1 and result.exception.__class__ is SystemExit, result.output
+    assert "impossible à ranger" in result.output
+    assert (project / COPY).is_file()
+
+
 def test_une_copie_que_la_personne_a_reprise_reste_en_place(project: Path) -> None:
     (project / SOURCE).unlink()
     copy = project / COPY

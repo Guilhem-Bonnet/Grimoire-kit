@@ -26,8 +26,8 @@ from grimoire.core.integrity import (
     _READABLE_SUFFIXES,
     _SHARED_TREES,
     _SKIPPED_DIRS,
-    _is_managed,
     _readable_files,
+    _still_the_kits,
     dead_path_references,
     integrity_checks,
     roster_incoherences,
@@ -61,6 +61,7 @@ def _reference_readable_files(project_root: Path) -> list[Path]:
         shared.update((project_root / tree).rglob("*"))
     shared -= delivered
 
+    ours = _still_the_kits(project_root)
     files: list[Path] = []
     for path in sorted(delivered | shared):
         if not path.is_file() or path.suffix not in _READABLE_SUFFIXES:
@@ -69,7 +70,7 @@ def _reference_readable_files(project_root: Path) -> list[Path]:
             continue
         if any(root in path.parents for root in nested):
             continue
-        if path in shared and not _is_managed(path):
+        if path in shared and not ours(path):
             continue
         files.append(path)
     return files

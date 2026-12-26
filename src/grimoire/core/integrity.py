@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -104,11 +104,6 @@ _DELIVERED_FILES = (
     ".pre-commit-config.yaml",
     ".github/copilot-instructions.md",
 )
-
-#: Written by the kit's host emitters into a file they regenerate. A file
-#: without it in a shared tree is the project's own — see
-#: ``hosts/emitters/base.py``.
-_MANAGED_MARKER = "grimoire:managed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,13 +204,13 @@ def _collect_tree(project_root: Path, top: Path, memo: dict[Path, int]) -> Itera
             yield here / name
 
 
-def _is_managed(path: Path) -> bool:
-    """Whether the kit regenerates this file, per the marker its emitters write."""
-    try:
-        with path.open(encoding="utf-8", errors="ignore") as handle:
-            return _MANAGED_MARKER in handle.read(2048)
-    except OSError:
-        return False
+def _still_the_kits(project_root: Path) -> Callable[[Path], bool]:
+    """Dit d'un fichier partagé si le kit en répond encore : sa marque y est, et personne ne l'a modifié ni déclaré sien."""
+    from grimoire.hosts.detection import preserved_paths
+    from grimoire.hosts.emitters.base import left_by_the_kit
+
+    hers = preserved_paths(project_root)
+    return lambda path: path.relative_to(project_root).as_posix() not in hers and left_by_the_kit(path)
 
 
 def _readable_files(project_root: Path) -> list[Path]:
@@ -228,8 +223,8 @@ def _readable_files(project_root: Path) -> list[Path]:
     one over-broad scan.
 
     What the kit ships is knowable, not guessable: whole trees it regenerates,
-    plus the files carrying its emitters' managed marker in trees it shares
-    with the project.
+    plus, in trees it shares with the project, the files it still answers for
+    (:func:`_still_the_kits`).
     """
     # Only the delivered and shared trees are listed, once, and never below an
     # excluded directory or a nested repository (worktrees of agents included):
@@ -249,13 +244,14 @@ def _readable_files(project_root: Path) -> list[Path]:
         shared.update(_collect_tree(project_root, project_root / tree, memo))
     shared -= delivered
 
+    ours = _still_the_kits(project_root)
     files: list[Path] = []
     for path in sorted(delivered | shared):
         if not path.is_file() or path.suffix not in _READABLE_SUFFIXES:
             continue
         if any(part in _SKIPPED_DIRS for part in path.relative_to(project_root).parts):
             continue
-        if path in shared and not _is_managed(path):
+        if path in shared and not ours(path):
             continue
         files.append(path)
     return files
@@ -327,16 +323,30 @@ def installed_agent_tags(project_root: Path) -> set[str]:
     return set(layout.installed_agents(project_root))
 
 
-#: Per-host agent directories a managed projection can live under, mirroring
-#: ``tools.project_upgrade._HOST_AGENT_DIRS`` — not imported from there to
-#: avoid a doctor → upgrade-flow import for what is otherwise a leaf reader.
-_HOST_AGENT_DIRS: tuple[tuple[str, str], ...] = (
+#: Où chaque assistant lit ses agents, et l'extension de leurs fichiers.
+HOST_AGENT_DIRS: tuple[tuple[str, str], ...] = (
     (".claude/agents", ".md"),
     (".cursor/agents", ".md"),
     (".codex/agents", ".md"),
     (".gemini/agents", ".md"),
     (".github/agents", ".agent.md"),
 )
+
+
+def host_copies(project_root: Path) -> dict[str, tuple[Path, ...]]:
+    """Par nom d'agent, les copies que le kit a posées chez les assistants et dont il répond encore.
+
+    Une copie que la personne a modifiée, ou qu'elle garde pour elle (``hosts.preserve``), est à elle : absente ici.
+    ``doctor`` et ``up`` lisent cette même liste, pour que l'un ne signale jamais ce que l'autre laisse en place.
+    """
+    ours = _still_the_kits(project_root)
+    copies: dict[str, tuple[Path, ...]] = {}
+    for tree, suffix in HOST_AGENT_DIRS:
+        for path in sorted((project_root / tree).glob(f"*{suffix}")):
+            if path.is_file() and ours(path):
+                name = path.name.removesuffix(suffix)
+                copies[name] = (*copies.get(name, ()), path)
+    return copies
 
 
 def referenced_agent_names(project_root: Path) -> set[str]:
@@ -349,10 +359,7 @@ def referenced_agent_names(project_root: Path) -> set[str]:
 
     - ``_grimoire/kit/agent-manifest.csv``, written by the scaffolder on
       every ``up``/``init``;
-    - any managed per-host projection (``.claude/agents/<name>.md``,
-      ``.github/agents/<name>.agent.md``, …) still carrying the kit's
-      ``grimoire:managed`` marker — unless someone has since made it their
-      own, which claims nothing on the kit's behalf.
+    - the per-host copies the kit still answers for (:func:`host_copies`).
 
     A second real upgrade-flow rejeu (three projects, 2026-09-14) found
     ``grimoire doctor`` reporting 25/25 on a project whose manifest still
@@ -360,9 +367,7 @@ def referenced_agent_names(project_root: Path) -> set[str]:
     out from under it — nothing here compared the manifest or the host
     projections against what was actually left on disk.
     """
-    from grimoire.hosts.emitters.base import left_by_the_kit
-
-    names: set[str] = set()
+    names = set(host_copies(project_root))
 
     manifest = project_root / layout.KIT_DIR / "agent-manifest.csv"
     if manifest.is_file():
@@ -376,15 +381,6 @@ def referenced_agent_names(project_root: Path) -> set[str]:
             name = line.split(",", 1)[0].strip()
             if name:
                 names.add(name)
-
-    for tree, suffix in _HOST_AGENT_DIRS:
-        directory = project_root / tree
-        if not directory.is_dir():
-            continue
-        for path in directory.glob(f"*{suffix}"):
-            if not path.is_file() or not left_by_the_kit(path):
-                continue
-            names.add(path.name[: -len(suffix)])
 
     return names
 

@@ -65,14 +65,18 @@ def _put_deleted_away(state: _UpState, target: Path, *, known: Collection[str], 
     report = find_deleted(target, known=known)
     if not report.orphans:
         return
-    if not dry_run:
-        archive_orphans(
-            target, report,
-            why="Leur agent a été supprimé du projet : voici les copies que Grimoire avait données aux assistants.",
-            take_back="Pour reprendre un agent : recopie ses consignes dans un fichier de `_grimoire/overrides/agents/`.",
-        )
     one = len(report.orphans) == 1
     copies = f"{'copie' if one else 'copies'} de {', '.join(report.names)}"
+    if not dry_run:
+        try:
+            archive_orphans(
+                target, report,
+                why="Leur agent a été supprimé du projet : voici les copies que Grimoire avait données aux assistants.",
+                take_back="Pour reprendre un agent : recopie ses consignes dans un fichier de `_grimoire/overrides/agents/`.",
+            )
+        except OSError as exc:
+            state.steps.append(StepResult("deleted_agents", "failed", f"{copies} impossible à ranger dans _archive/ : {exc}"))
+            return
     gone = "cet agent n'existe plus" if one else "ces agents n'existent plus"
     put_away = "à ranger" if dry_run else "rangée" if one else "rangées"
     detail = f"{copies} {put_away} dans _archive/ : {gone}"
@@ -123,11 +127,11 @@ def step_host_sync(state: _UpState, target: Path, *, dry_run: bool, blocked: boo
         done = counted(written, "fichier mis à jour", "fichiers mis à jour") + f" pour {names}"
         state.steps.append(StepResult("host_sync", "done", done + yours))
         state.actions.append(done)
+    elif dry_run and any(s.step in ("team", "refresh") and s.status == "planned" for s in state.steps):
+        state.steps.append(StepResult("host_sync", "planned", f"suivront ceux de Grimoire, pour {names}{yours}"))
     elif dry_run and written:
         planned = counted(written, "fichier à mettre à jour", "fichiers à mettre à jour")
         state.steps.append(StepResult("host_sync", "planned", f"{planned} pour {names}{yours}"))
-    elif dry_run and any(s.step in ("team", "refresh") and s.status == "planned" for s in state.steps):
-        state.steps.append(StepResult("host_sync", "planned", f"suivront ceux de Grimoire, pour {names}{yours}"))
     else:
         state.steps.append(StepResult("host_sync", "done", f"déjà à jour pour {names}{yours}"))
     _put_deleted_away(state, target, known={agent.name for agent in surface.agents}, dry_run=dry_run)

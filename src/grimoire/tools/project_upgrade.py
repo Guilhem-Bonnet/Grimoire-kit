@@ -889,34 +889,19 @@ class OrphanReport:
         return {"orphans": [o.to_dict() for o in self.orphans], "kept": [str(p) for p in self.kept]}
 
 
-#: Où chaque assistant garde ses copies d'agents, et comment elles y sont nommées.
-_HOST_AGENT_DIRS: tuple[tuple[str, str], ...] = (
-    (".claude/agents", ".md"),
-    (".cursor/agents", ".md"),
-    (".codex/agents", ".md"),
-    (".gemini/agents", ".md"),
-    (".github/agents", ".agent.md"),
-)
-
-
 def find_deleted(target: Path, *, known: Collection[str] = ()) -> OrphanReport:
     """Les copies posées chez les assistants pour des agents qui n'existent plus dans aucun tier (issue #510).
 
     ``host sync`` n'écrit que les agents du moment : la copie d'un agent disparu n'est plus jamais revue, et ``doctor``
-    la signale sans fin. Une copie que la personne a modifiée, ou que ``agents.custom_agents`` demande de garder, n'en
-    est pas une. *known* : des noms dont la source est ailleurs que dans les tiers.
+    la signale sans fin. Un agent que ``agents.custom_agents`` demande de garder n'en est pas un. *known* : des noms
+    dont la source est ailleurs que dans les tiers.
     """
     from grimoire.core import layout
-    from grimoire.hosts.emitters.base import left_by_the_kit
+    from grimoire.core.integrity import host_copies
 
     alive = {*layout.installed_agents(target), *_declared_agents(target), *known}
-    copies: dict[str, list[Path]] = {}
-    for tree, suffix in _HOST_AGENT_DIRS:
-        for path in sorted((target / tree).glob(f"*{suffix}")):
-            name = path.name.removesuffix(suffix)
-            if name not in alive and path.is_file() and left_by_the_kit(path):
-                copies.setdefault(name, []).append(path)
-    return OrphanReport(orphans=[OrphanAgent(name=name, paths=tuple(paths)) for name, paths in sorted(copies.items())])
+    copies = sorted(host_copies(target).items())
+    return OrphanReport(orphans=[OrphanAgent(name=name, paths=paths) for name, paths in copies if name not in alive])
 
 
 def _declared_agents(target: Path) -> set[str]:
@@ -925,14 +910,6 @@ def _declared_agents(target: Path) -> set[str]:
 
     cfg = _load_config_quiet(target)
     return set(cfg.agents.custom_agents) if cfg is not None else set()
-
-
-def agent_files(target: Path, source: Path) -> tuple[Path, ...]:
-    """Le fichier d'un agent, puis ses copies chez les assistants que personne n'a reprises."""
-    from grimoire.hosts.emitters.base import left_by_the_kit
-
-    copies = (target / tree / f"{source.stem}{suffix}" for tree, suffix in _HOST_AGENT_DIRS)
-    return (source, *(copy for copy in copies if copy != source and copy.is_file() and left_by_the_kit(copy)))
 
 
 def find_orphans(target: Path) -> OrphanReport:
@@ -952,9 +929,11 @@ def find_orphans(target: Path) -> OrphanReport:
     """
     from grimoire.cli.cmd_up import fresh_kit_agent_roster
     from grimoire.core import layout
+    from grimoire.core.integrity import host_copies
     from grimoire.core.kit_hashes import is_kit_agent, shipped_by_kit
 
     roster = fresh_kit_agent_roster(target)
+    copies = host_copies(target)
     installed = layout.installed_agents(target)
     declared = _declared_agents(target)
 
@@ -973,7 +952,7 @@ def find_orphans(target: Path) -> OrphanReport:
         if not is_kit_agent(primary_path):
             report.kept.append(primary_path)
             continue
-        report.orphans.append(OrphanAgent(name=name, paths=agent_files(target, primary_path)))
+        report.orphans.append(OrphanAgent(name=name, paths=(primary_path, *copies.get(name, ()))))
 
     # Sous-dossiers que le kit ne livre plus : copiés par une version précédente, jamais
     # élagués par `up`. Seul le tier kit est candidat, comme pour les agents.
@@ -1049,12 +1028,13 @@ def projected_removals(target: Path) -> list[str]:
     retirer ; elle ne couvre aucun retrait qu'un autre outil ferait.
     """
     from grimoire.core import layout
+    from grimoire.core.integrity import HOST_AGENT_DIRS
 
     # ``find_orphans`` passe sous silence ce qu'il ne peut pas lire : on le vérifie d'abord.
     for directory in (
         *layout.agent_dirs(target),
         *(layout.kit_dir(target) / name for name in layout.RETIRED_KIT_SUBDIRS),
-        *(target / tree for tree, _ in _HOST_AGENT_DIRS),
+        *(target / tree for tree, _ in HOST_AGENT_DIRS),
     ):
         for path in files_or_raise(directory):
             if path.is_file():

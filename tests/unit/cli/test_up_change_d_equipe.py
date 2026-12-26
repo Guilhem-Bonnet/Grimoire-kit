@@ -241,6 +241,7 @@ def test_l_apercu_compte_ce_que_le_vrai_passage_ecrit(tmp_path: Path) -> None:
 
     assert planned["refresh"].split()[0] == done["refresh"].split()[0]
     assert planned["identity"] == done["identity"]
+    assert planned["host_sync"].startswith("suivront ceux de Grimoire"), "leur nombre dépend de fichiers pas encore posés"
     assert "de l'ancienne équipe à ranger" in planned["team"]
     assert planned["team"].split(" ; ")[1].split()[0] == done["team"].split(" ; ")[1].split()[0]
 
@@ -259,21 +260,22 @@ def test_la_creation_depuis_le_cockpit_ne_change_jamais_l_equipe_d_un_projet_ins
     assert (target / "project-context.yaml").read_bytes() == before
 
 
-def test_un_changement_qui_ne_peut_pas_s_ecrire_est_un_echec_dit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from grimoire.cli import cmd_up_team
+def test_un_changement_qui_ne_peut_pas_s_ecrire_ne_range_rien(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from grimoire.tools import _common
 
-    target = _project(tmp_path, "a", "stack")
+    target = _project(tmp_path, "a", "web-app")
+    before = _files(target, "_grimoire/kit"), _files(target, ".claude/agents")
 
     def full(*_args: object) -> None:
         raise OSError("disque plein")
 
-    monkeypatch.setattr(cmd_up_team, "_write_teams", full)
-    result = runner.invoke(app, ["up", str(target), "-a", "web-app", "--no-cockpit"])
+    monkeypatch.setattr(_common, "save_yaml", full)
+    result = runner.invoke(app, ["up", str(target), "-a", "infra-ops", "--no-cockpit"], terminal_width=300)
 
     assert result.exit_code == 1
     assert "l'équipe n'a pas changé : disque plein" in result.output
-    kit = _files(target, "_grimoire/kit")
-    assert kit == _files(_project(tmp_path, "neuf", "stack"), "_grimoire/kit"), "l'ancienne équipe est remise en place"
+    assert (_files(target, "_grimoire/kit"), _files(target, ".claude/agents")) == before
+    assert not (target / "_archive").exists()
 
 
 def test_une_equipe_inconnue_est_refusee_avant_d_ecrire(tmp_path: Path) -> None:

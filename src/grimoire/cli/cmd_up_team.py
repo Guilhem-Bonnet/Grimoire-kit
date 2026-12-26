@@ -1,14 +1,15 @@
 """``grimoire up -a <équipe>`` sur un projet déjà installé : changer d'équipe d'agents.
 
 L'option n'avait d'effet qu'à la première installation : ensuite la commande répondait que tout allait bien, sans rien
-changer. Ce pas range dans ``_archive/`` ce que seule l'ancienne équipe apportait, puis écrit la nouvelle dans
-``project-context.yaml`` ; le rafraîchissement qui le suit pose ses fichiers. Rien n'est supprimé, et rien de ce que la
+changer. Ce pas écrit la nouvelle équipe dans ``project-context.yaml`` et range dans ``_archive/`` ce que seule
+l'ancienne apportait ; le rafraîchissement qui le suit pose les fichiers. Rien n'est supprimé, et rien de ce que la
 personne a écrit ne bouge. Un changement qui n'aboutit pas laisse l'ancienne équipe en place.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -31,10 +32,12 @@ def installed_teams(cfg: GrimoireConfig) -> tuple[str, ...]:
     return tuple(cfg.installed_archetypes) or (cfg.agents.archetype or "minimal",)
 
 
-def _write_teams(config_path: Path, teams: Sequence[str]) -> None:
-    """Pose *teams* dans la configuration sans toucher à ses commentaires ni au reste."""
+@contextmanager
+def _teams_written(config_path: Path, teams: Sequence[str]) -> Iterator[None]:
+    """Pose *teams* dans la configuration, sans toucher à ses commentaires ; la remet comme avant si la suite échoue."""
     from grimoire.tools._common import load_yaml_roundtrip, save_yaml
 
+    before = config_path.read_bytes()
     data = load_yaml_roundtrip(config_path)
     if not data.get("agents"):
         data["agents"] = {}
@@ -44,6 +47,11 @@ def _write_teams(config_path: Path, teams: Sequence[str]) -> None:
     else:
         data["installed_archetypes"] = list(teams)
     save_yaml(data, config_path)
+    try:
+        yield
+    except OSError:
+        config_path.write_bytes(before)
+        raise
 
 
 def _as_installed_with(target: Path, teams: Sequence[str], now: ResolvedArchetype) -> ResolvedArchetype:
@@ -70,8 +78,9 @@ def _leaving(target: Path, now: ResolvedArchetype, new: ResolvedArchetype, decla
     Restent aussi : un agent demandé par ``agents.custom_agents``, un agent que la personne a repris dans
     ``_grimoire/overrides/`` (sa version peut compter sur celle du kit), un savoir-faire qu'elle a modifié.
     """
+    from grimoire.core.integrity import host_copies
     from grimoire.core.kit_hashes import shipped_by_kit
-    from grimoire.tools.project_upgrade import OrphanAgent, OrphanReport, agent_files
+    from grimoire.tools.project_upgrade import OrphanAgent, OrphanReport
 
     left = {path for path in _kit_files(target, now) - _kit_files(target, new) if path.is_file()}
     installed = layout.installed_agents(target)
@@ -87,8 +96,9 @@ def _leaving(target: Path, now: ResolvedArchetype, new: ResolvedArchetype, decla
         path for path in left
         if path.parent.name != layout.AGENTS_SUBDIR and path.stem not in cited and shipped_by_kit(path) is not None
     ]
+    copies = host_copies(target)
     return OrphanReport(orphans=[
-        *(OrphanAgent(name=path.stem, paths=agent_files(target, path)) for path in sorted(agents)),
+        *(OrphanAgent(name=path.stem, paths=(path, *copies.get(path.stem, ()))) for path in sorted(agents)),
         *(OrphanAgent(name=path.name, paths=(path,)) for path in sorted(others)),
     ])
 
@@ -113,8 +123,8 @@ def step_team(state: _UpState, target: Path, wanted: Sequence[str], *, dry_run: 
         leaving = _leaving(target, now, new, cfg.agents.custom_agents)
         moved = sum(len(orphan.paths) for orphan in leaving.orphans)
         if not dry_run:
-            archive_orphans(target, leaving, why=f"L'équipe d'agents du projet a changé ({change}).")
-            _write_teams(target / "project-context.yaml", after)
+            with _teams_written(target / "project-context.yaml", after):
+                archive_orphans(target, leaving, why=f"L'équipe d'agents du projet a changé ({change}).")
     except (OSError, ValueError, GrimoireError) as exc:
         state.team = now  # le rafraîchissement remet ce qui aurait déjà été rangé
         state.steps.append(StepResult("team", "failed", f"l'équipe n'a pas changé : {exc}"))

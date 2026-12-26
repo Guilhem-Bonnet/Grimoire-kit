@@ -414,16 +414,9 @@ def drifted_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
     if not (root / "_grimoire" / "kit" / "agents").is_dir():
         pytest.skip(f"`grimoire init` indisponible ici : {created.stderr[-400:]}")
 
-    from grimoire.core.layout import agent_identity
-
-    kit_dir = root / KIT_AGENTS
-    candidates = [
-        p
-        for p in kit_dir.glob("*.md")
-        if not p.name.endswith(".tpl.md") and p.stem != "custom-agent" and agent_identity(p) is not None
-    ]
-    kit_path = candidates[0]
-    agent_name = kit_path.stem
+    # Toujours le même agent, et pas `concierge` : sa fiche liste les agents du projet, donc elle change avec eux.
+    agent_name = "security-auditor"
+    kit_path = root / KIT_AGENTS / f"{agent_name}.md"
     kit_text = kit_path.read_text(encoding="utf-8")
     override_dir = root / OVERRIDE_AGENTS
     override_dir.mkdir(parents=True, exist_ok=True)
