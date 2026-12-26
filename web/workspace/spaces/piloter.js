@@ -34,17 +34,18 @@
 // (`ctx.host.readOnly`) hors projet d'accueil, comme le reste de la fiche.
 
 import { FOURTH_SPACE } from '../glossary.js';
-import { renderMarkdown, truncateMarkdown } from '../markdown.js';
 import { renderApercu } from './apercu.js';
 import { kitStatus, projectToolLine } from './apercu-logic.js';
 import { renderCapacityPanel } from './capacite.js';
 import { fleetPage, viewSeg, withViewSeg } from './flotte.js';
 import { relativeAge } from './flotte-logic.js';
+import { reviewHelp, updateScreen } from './mise-a-jour.js';
+import { waitsForAnswer } from './mise-a-jour-logic.js';
 import { fieldRow, newProject, setupFields } from './nouveau-projet.js';
 import { renderFleetPilotage, renderPilotagePanel } from './pilotage.js';
-import {
-  actionStatus, badge, failureText, icon, kpiRow, listNav, setActionStatus, spaceHead, STATE_ICON, toType,
-} from '../shell.js';
+import { proposalsSection as renderProposals } from './propositions.js';
+import { runInline } from './sur-place.js';
+import { actionStatus, badge, failureText, icon, kpiRow, listNav, spaceHead, STATE_ICON, toType } from '../shell.js';
 
 
 
@@ -200,233 +201,6 @@ function loadingSection(title, label) {
   section.className = 'pl-section tech-only';
   section.setAttribute('aria-busy', 'true');
   section.append(text('h3', null, title), text('p', 'soft', label));
-  return section;
-}
-
-// ── Propositions d'artefact (#395) : à la répétition d'un non-choix ────────
-//
-// Toujours dans la fiche projet, section agents (#382) : une proposition
-// n'est rien d'autre qu'une décision différée sur un agent, un skill, ou une
-// réparation (`repair`, #502 — une référence morte que la mise à jour a
-// trouvée mais n'a pas touchée d'elle-même). Décider — accepter ou refuser —
-// fonctionne pour n'importe quel projet du registre depuis le cockpit
-// (#490) : c'est la même porte que le bouton « Mettre à jour » juste
-// au-dessus, jamais la garde `readOnly` générale de la vue de travail.
-// Accepter écrit l'artefact réel (ou applique la substitution `repair`
-// évidente) et re-fetch `agents()` pour que la table au-dessus le montre
-// aussitôt ; refuser ne fait que marquer la proposition.
-
-// ── Retour d'action sur place ───────────────────────────────────────────────
-//
-// Depuis la refonte (P62) la Console n'est plus dans la coque : un refus
-// envoyé à `ctx.dock` n'était lu par personne. Chaque action porte donc son
-// retour à côté d'elle : le bouton se désactive avec un libellé d'attente,
-// le message du serveur s'affiche en clair dans `actionStatus` (shell.js),
-// puis le bouton redevient utilisable.
-
-/**
- * Exécute `action` derrière `button` : libellé d'attente, boutons voisins
- * gelés le temps de la requête, échec affiché dans `status`. Rend `true`
- * quand l'action a abouti.
- */
-async function runInline(button, pendingLabel, status, action, siblings = []) {
-  const label = button.textContent;
-  const frozen = [button, ...siblings].map((b) => [b, b.disabled]);
-  for (const [b] of frozen) b.disabled = true;
-  button.textContent = pendingLabel;
-  button.setAttribute('aria-busy', 'true');
-  setActionStatus(status, '');
-  try {
-    await action();
-    return true;
-  } catch (error) {
-    setActionStatus(status, failureText(error), 'bad');
-    return false;
-  } finally {
-    button.textContent = label;
-    button.removeAttribute('aria-busy');
-    for (const [b, was] of frozen) b.disabled = was;
-  }
-}
-
-/** `texte avec `code`` → nœuds, les segments entre accents graves en `<code>`. */
-function withInlineCode(value) {
-  const frag = document.createDocumentFragment();
-  String(value || '').split('`').forEach((part, index) => {
-    if (!part) return;
-    frag.append(index % 2 ? Object.assign(document.createElement('code'), { textContent: part }) : document.createTextNode(part));
-  });
-  return frag;
-}
-
-// `artifact_ref` porte "<chemin>:<ligne> → <cible morte>" (même forme que
-// `_dead_reference_strings`, core/integrity.py) — jamais autre chose pour un
-// type `repair`. `indexOf` plutôt que `split(':')` : un chemin Windows aurait
-// pu porter un deuxième ':' (lecteur), même si le kit ne cible que POSIX ici.
-function parseArtifactRef(ref) {
-  const raw = String(ref || '');
-  const colon = raw.indexOf(':');
-  if (colon < 0) return null;
-  const rest = raw.slice(colon + 1);
-  const arrow = rest.indexOf(' → ');
-  if (arrow < 0) return null;
-  const line = parseInt(rest.slice(0, arrow), 10);
-  const file = raw.slice(0, colon);
-  if (!file || Number.isNaN(line)) return null;
-  return { file, line };
-}
-
-// `artifact_type` (grimoire.proposals) porte six valeurs — avant la revue
-// 2026-09, seules trois avaient un libellé et toutes partageaient le même
-// point orange (`dot('warn')`), sans distinction visuelle. `PROPOSAL_TYPE_DOT`
-// répare ça sur le vocabulaire des séries et des états déjà en place —
-// jamais la couleur seule, toujours doublée du libellé ci-dessous.
-const PROPOSAL_TYPE_LABEL = {
-  skill: 'skill',
-  repair: 'réparation',
-  agent: 'agent',
-  'memory-link': 'lien mémoire',
-  'override-migration': 'migration override',
-  'needs-hosts': 'besoins / outils',
-};
-const PROPOSAL_TYPE_DOT = {
-  skill: 's2',
-  repair: 'warn',
-  agent: 's1',
-  'memory-link': 'ok',
-  'override-migration': 'bad',
-  'needs-hosts': 's3',
-};
-
-function proposalTypeLabel(p) {
-  return PROPOSAL_TYPE_LABEL[p.artifact_type] || p.artifact_type || 'agent';
-}
-
-function proposalTypeDot(p) {
-  return PROPOSAL_TYPE_DOT[p.artifact_type] || '';
-}
-
-function proposalFacts(p) {
-  if (p.artifact_type === 'repair') {
-    // Ni compte de non-choix ni agent de repli pour une réparation — c'est
-    // un défaut de fichier, pas un manque de spécialiste. `carrier_reason`
-    // porte déjà toute l'explication (substitution trouvée, ou son absence).
-    const bits = [];
-    if (p.category) bits.push(`catégorie « ${p.category} »`);
-    if (p.carrier_reason) bits.push(p.carrier_reason);
-    return bits.join(' · ');
-  }
-  const bits = [`${fmtInt(p.count)} non-choix`];
-  if (p.category) bits.push(`catégorie « ${p.category} »`);
-  if (p.artifact_type === 'skill' && p.target_agent) bits.push(`à attacher à ${p.target_agent}`);
-  // Le porteur retenu peut différer du repli brut observé (`fallback_agent`)
-  // quand ce dernier est la persona d'entrée — `carrier_reason` explique le
-  // choix (issue #402) : « repli observé », « porteur par catégorie : X »,
-  // ou « persona d'entrée exclue, aucun porteur : agent ».
-  if (p.carrier_reason) bits.push(p.carrier_reason);
-  return bits.join(' · ');
-}
-
-// `slug` cible le projet dont cette fiche parle — jamais celui, ambiant, que
-// le cockpit sert par défaut : c'est ce que `ctx.api.proposalAction` envoie
-// désormais explicitement (#490), pour que décider une proposition sur un
-// projet de la Flotte ne touche jamais un autre projet par erreur de query
-// string ambiante.
-function renderProposalsSection(ctx, proposalsPayload, onChanged, slug) {
-  const section = document.createElement('div');
-  section.className = 'pl-section';
-  section.append(text('h3', null, 'Propositions'));
-
-  const all = proposalsPayload?.proposals || [];
-  const pending = all.filter((p) => p.status === 'pending');
-  if (!pending.length) {
-    section.replaceChildren();
-    section.hidden = true; // rien à décider : rien à montrer
-    return section;
-  }
-
-  const list = document.createElement('div');
-  list.className = 'pl-props';
-  for (const proposal of pending) {
-    const line = document.createElement('div');
-    line.className = 'pl-prop-row';
-    line.dataset.proposal = proposal.slug;
-
-    // Ligne 1 : type et nom. Ligne 2 : les faits, en secondaire.
-    const head = document.createElement('div');
-    head.className = 'pl-prop-head';
-    head.append(
-      pill(proposalTypeDot(proposal), proposalTypeLabel(proposal)),
-      text('span', 'pl-prop-name', proposal.specialty),
-    );
-    line.append(head);
-    const facts = proposalFacts(proposal);
-    if (facts) line.append(text('p', 'pl-prop-facts', facts));
-    if (proposal.use_when) line.append(text('p', 'pl-prop-facts', proposal.use_when));
-
-    // Ligne 3 : actions, puis leur retour sur place.
-    const actions = document.createElement('div');
-    actions.className = 'pl-prop-actions';
-    const status = actionStatus();
-
-    const isRepair = proposal.artifact_type === 'repair';
-    // `accept_blocker` (grimoire.proposals) : le refus qu'« Accepter »
-    // rencontrerait à coup sûr, calculé par le serveur avec le même texte
-    // que le refus réel. Dans ce cas on ne montre pas un bouton qui échoue
-    // toujours, mais ce qu'il reste à faire à la main.
-    const blocker = proposal.accept_blocker || '';
-    const decide = (button, action, pendingLabel, siblings) => runInline(button, pendingLabel, status, async () => {
-      const result = await ctx.api.proposalAction(proposal.slug, action, slug);
-      if (!result || !result.ok) throw Object.assign(new Error(result?.error || 'refus sans motif'), { status: 200 });
-      onChanged();
-    }, siblings);
-
-    const acceptBtn = blocker ? null : document.createElement('button');
-    const rejectBtn = document.createElement('button');
-    if (acceptBtn) {
-      acceptBtn.type = 'button';
-      acceptBtn.className = 'btn pri';
-      acceptBtn.textContent = 'Accepter';
-      acceptBtn.addEventListener('click', () => decide(acceptBtn, 'accept', 'Acceptation…', [rejectBtn]));
-      actions.append(acceptBtn);
-    }
-
-    rejectBtn.type = 'button';
-    rejectBtn.className = 'btn';
-    rejectBtn.textContent = 'Refuser';
-    rejectBtn.addEventListener('click', () => decide(rejectBtn, 'reject', 'Refus…', acceptBtn ? [acceptBtn] : []));
-    actions.append(rejectBtn);
-
-    if (isRepair) {
-      const ref = parseArtifactRef(proposal.artifact_ref);
-      if (ref) {
-        const openBtn = document.createElement('button');
-        openBtn.type = 'button';
-        openBtn.className = 'btn';
-        openBtn.textContent = 'Ouvrir le fichier';
-        openBtn.title = `${ref.file}:${ref.line}`;
-        openBtn.addEventListener('click', () => ctx.goto('source', { file: ref.file, line: ref.line }));
-        actions.append(openBtn);
-      }
-    }
-
-    // Ce qu'« Accepter » ne fera jamais : dit avant les actions, en clair.
-    if (blocker) {
-      const manual = document.createElement('p');
-      manual.className = 'pl-prop-manual';
-      manual.dataset.manual = 'true';
-      const lead = document.createElement('b');
-      lead.textContent = 'À faire à la main';
-      const body = document.createElement('span');
-      body.append(lead, document.createTextNode(' — '), withInlineCode(blocker));
-      manual.append(icon('info'), body);
-      line.append(manual);
-    }
-
-    line.append(actions, status);
-    list.append(line);
-  }
-  section.append(list);
   return section;
 }
 
@@ -791,268 +565,6 @@ async function renderSetupWizard(ctx, options) {
   return wrap;
 }
 
-// ── Déroulé du flow de mise à jour, nœud par nœud (issue #506) ─────────────
-//
-// `report.nodes`/`result.nodes` (project_update.py::_node_statuses) porte un
-// statut par nœud du blueprint `project-upgrade`, dans l'ordre fixe — jamais
-// déduit du texte libre `output`. Les libellés ici sont d'affichage
-// seulement ; l'identité (`node.id`) reste celle du blueprint.
-
-const NODE_LABELS = {
-  backup: 'Sauvegarde', preview: 'Aperçu', orphans: 'Orphelins', apply: 'Application',
-  overrides: 'Overrides', memory: FOURTH_SPACE.label, 'needs-hosts': 'Besoins / outils',
-  verify: 'Vérification', destructive: 'Destructif (checkpoint)',
-};
-
-const NODE_STATUS_WORD = {
-  fait: 'fait',
-  proposition: 'proposition écrite — à décider dans Propositions',
-  sauté: 'jamais atteint',
-  erreur: 'en erreur',
-  'checkpoint en attente': 'arrêté ici, jamais décidé à ta place',
-};
-
-const NODE_STATUS_DOT = {
-  fait: 'ok', proposition: 'acc', sauté: '', erreur: 'bad', 'checkpoint en attente': 'warn',
-};
-
-// Un aperçu ne joue que `backup` et `preview` : les autres étapes n'ont pas
-// « manqué », elles n'ont pas été exécutées en aperçu (P44). « Jamais atteint »
-// reste réservé à un vrai run arrêté avant elles.
-const NODE_SKIPPED_IN_PREVIEW = 'non exécutée en aperçu';
-
-function renderNodeList(nodes, { dryRun = false } = {}) {
-  // Une barre compacte (P44, maquette Mise à jour) : neuf traits de 4 px sur
-  // une seule rangée, le nom de l'étape dessous. L'état est dit en toutes
-  // lettres à qui ne voit pas la couleur (`sr-only`) et à l'infobulle.
-  const list = document.createElement('ol');
-  list.className = 'pl-steps pl-nodes';
-  list.setAttribute('aria-label', 'Étapes');
-  for (const node of nodes) {
-    const word = dryRun && node.status === 'sauté' ? NODE_SKIPPED_IN_PREVIEW : (NODE_STATUS_WORD[node.status] || node.status);
-    const item = document.createElement('li');
-    item.title = `${NODE_LABELS[node.id] || node.id} — ${word}`;
-    const bar = document.createElement('span');
-    bar.className = 'pl-step-bar';
-    bar.dataset.tone = NODE_STATUS_DOT[node.status] || '';
-    const name = text('span', 'pl-step-name', NODE_LABELS[node.id] || node.id);
-    name.append(text('span', 'sr-only', ` — ${word}`));
-    item.append(bar, name);
-    list.append(item);
-  }
-  return list;
-}
-
-//: Un rapport CLI/Rich complet peut dépasser largement cette taille ; le
-//: cockpit n'a pas besoin du journal entier pour montrer ce qui a tourné, et
-//: une UI qui charge tout gèlerait sur un gros projet. `truncateMarkdown`
-//: coupe sur une frontière de ligne et referme un bloc de code resté ouvert.
-const PREVIEW_MARKDOWN_LIMIT = 4000;
-
-// Rend `preview.md`/`report.md` (ou, à défaut, la sortie brute) en Markdown
-// structuré — titres et blocs de code, jamais un `<pre>` unique où les
-// caractères de mise en forme de la commande sous-jacente s'affichent tels
-// quels. `preview-wrap` cassait l'alignement d'un bloc de code multi-lignes
-// à chaque redimensionnement ; un bloc de code garde son défilement
-// horizontal propre (voir `.pl-markdown pre` dans les styles du module).
-function appendPreviewMarkdown(container, previewText) {
-  if (!previewText) return;
-  const { text: shown, truncated } = truncateMarkdown(previewText, PREVIEW_MARKDOWN_LIMIT);
-  const rendered = document.createElement('div');
-  rendered.className = 'pl-markdown';
-  rendered.innerHTML = renderMarkdown(shown);
-  container.append(rendered);
-  if (truncated) {
-    container.append(text('div', 'lbl', 'Aperçu tronqué — le rapport complet reste sur disque sous `_grimoire-output/upgrade/<date>/`.'));
-  }
-}
-
-// ── Écran « Mise à jour » plein canevas (P44) : lecture seule ──────────────
-//
-// Tout ce qui suit lit : le tableau de `grimoire up --dry-run` (déjà dans la
-// réponse de l'aperçu), puis `GET upgrade/changes` et `GET upgrade/diff` au
-// clic. Aucune écriture ici — la seule écriture reste le bouton de
-// confirmation existant.
-
-function htmlTable(headers, rows) {
-  const wrapper = document.createElement('div');
-  wrapper.className = 'tbl-wrap';
-  const table = document.createElement('table');
-  table.className = 'tbl';
-  const head = document.createElement('thead');
-  const headRow = document.createElement('tr');
-  for (const label of headers) headRow.append(text('th', null, label));
-  head.append(headRow);
-  const body = document.createElement('tbody');
-  for (const cells of rows) {
-    const tr = document.createElement('tr');
-    for (const cell of cells) {
-      const td = document.createElement('td');
-      td.append(cell);
-      tr.append(td);
-    }
-    body.append(tr);
-  }
-  table.append(head, body);
-  wrapper.append(table);
-  return wrapper;
-}
-
-function upCard(title, note) {
-  const card = document.createElement('section');
-  card.className = 'pl-upcard';
-  const head = document.createElement('div');
-  head.className = 'pl-upcard-h';
-  head.append(text('h3', null, title));
-  if (note) head.append(text('span', 'lbl', note));
-  card.append(head);
-  return card;
-}
-
-// Colonne de droite (P44, sans décision de checkpoint) : la lecture de
-// `up --dry-run` et des surfaces d'hôtes, en vrais tableaux.
-function renderPreviewTables(table) {
-  const card = upCard('Étapes de la mise à jour', 'grimoire up --dry-run');
-  card.classList.add('pl-preview-tables');
-  card.append(htmlTable(
-    ['Étape', 'État', 'Détail'],
-    table.steps.map((step) => [
-      document.createTextNode(step.label),
-      badge(step.statusLabel, step.tone),
-      document.createTextNode(step.detail),
-    ]),
-  ));
-  if (table.hosts && table.hosts.length) {
-    card.append(text('h4', null, 'Surfaces des outils'));
-    card.append(htmlTable(
-      ['Outil', 'Écrirait', 'Inchangé'],
-      table.hosts.map((h) => [
-        document.createTextNode(h.host),
-        document.createTextNode(String(h.wouldWrite)),
-        document.createTextNode(String(h.unchanged)),
-      ]),
-    ));
-  }
-  return card;
-}
-
-function renderDiff(unified) {
-  const pre = document.createElement('div');
-  pre.className = 'pl-diff';
-  for (const line of unified.split('\n')) {
-    if (!line) continue;
-    let kind = '';
-    if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('@@')) kind = 'hunk';
-    else if (line.startsWith('+')) kind = 'add';
-    else if (line.startsWith('-')) kind = 'del';
-    pre.append(text('span', kind, line));
-  }
-  return pre;
-}
-
-const CATEGORY_NOTE = {
-  agents: 'agents fournis par le kit',
-  kit: 'fichiers du kit sous _grimoire/',
-  copilot: 'instructions et prompts Copilot',
-  hotes: 'surfaces des outils et configuration MCP',
-  autres: 'autres fichiers du projet',
-};
-
-// Colonne de gauche : une ligne par catégorie (titre, sous-titre, compte,
-// « Diff » qui déplie les fichiers ; un clic sur un fichier charge son diff).
-function renderChangesSection(ctx) {
-  const card = upCard('Ce que la mise à jour écrirait', "rien n'est écrit en aperçu");
-  card.classList.add('pl-changes');
-  const body = document.createElement('div');
-  body.className = 'pl-cats';
-  body.append(text('div', 'lbl', 'Chargement des changements…'));
-  body.firstChild.style.padding = '12px 16px';
-  card.append(body);
-
-  ctx.api.upgradeChanges().then((view) => {
-    body.replaceChildren();
-    if (!view.categories.length) {
-      const empty = document.createElement('div');
-      empty.className = 'pl-cat-row';
-      empty.append(
-        text('span', 'pl-cat-title', `Rien à écrire (${view.unchanged} fichiers déjà à jour).`),
-        badge('inchangé', ''),
-      );
-      body.append(empty);
-      return;
-    }
-    for (const category of view.categories) {
-      const block = document.createElement('div');
-      block.className = 'pl-cat';
-      const rowEl = document.createElement('div');
-      rowEl.className = 'pl-cat-row';
-      const title = document.createElement('span');
-      title.className = 'pl-cat-title';
-      title.append(text('b', null, category.label), text('span', null, CATEGORY_NOTE[category.id] || ''));
-      const count = category.files.length;
-      const diffBtn = document.createElement('button');
-      diffBtn.type = 'button';
-      diffBtn.className = 'btn pl-cat-diff';
-      diffBtn.dataset.category = category.id;
-      diffBtn.setAttribute('aria-expanded', 'false');
-      diffBtn.textContent = 'Diff';
-      const files = document.createElement('div');
-      files.className = 'pl-cat-files';
-      files.hidden = true;
-      diffBtn.addEventListener('click', () => {
-        const open = files.hidden;
-        files.hidden = !open;
-        diffBtn.setAttribute('aria-expanded', String(open));
-      });
-      for (const file of category.files) files.append(renderFileEntry(ctx, file));
-      rowEl.append(title, badge(`${count} fichier${count > 1 ? 's' : ''}`, 'ok'), diffBtn);
-      block.append(rowEl, files);
-      body.append(block);
-    }
-  }).catch((error) => {
-    body.replaceChildren(text('div', 'lbl', `Changements indisponibles : ${error.message}`));
-  });
-  return card;
-}
-
-function renderFileEntry(ctx, file) {
-  const entry = document.createElement('div');
-  entry.className = 'pl-file';
-  const head = document.createElement('button');
-  head.type = 'button';
-  head.className = 'pl-file-head';
-  head.dataset.path = file.path;
-  head.setAttribute('aria-expanded', 'false');
-  const path = text('span', 'mono', file.path);
-  path.title = file.path;
-  head.append(
-    path,
-    badge(file.label, file.status === 'nouveau' ? 'ok' : 'warn'),
-    text('span', 'lbl', `+${file.added} −${file.removed}`),
-  );
-  const detail = document.createElement('div');
-  detail.hidden = true;
-  let loaded = false;
-  head.addEventListener('click', async () => {
-    const open = detail.hidden;
-    detail.hidden = !open;
-    head.setAttribute('aria-expanded', String(open));
-    if (!open || loaded) return;
-    loaded = true;
-    detail.replaceChildren(text('div', 'lbl', 'Chargement du diff…'));
-    try {
-      const diff = await ctx.api.upgradeDiff(file.path);
-      detail.replaceChildren(renderDiff(diff.unified));
-      if (diff.truncated) detail.append(text('div', 'lbl', 'Diff tronqué — le fichier complet reste sur disque.'));
-    } catch (error) {
-      loaded = false;
-      detail.replaceChildren(text('div', 'lbl', `Diff indisponible : ${error.message}`));
-    }
-  });
-  entry.append(head, detail);
-  return entry;
-}
-
 function renderSheet(root, ctx, slug, name, sheet, options) {
   const wrap = document.createElement('div');
   wrap.className = 'pl-sheet';
@@ -1133,33 +645,28 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
   }
   ctx.inspector.append(kitBlock);
 
-  // Après un run confirmé arrêté au checkpoint `destructive` (le seul point
-  // d'arrêt d'un flow complet, #490), le badge doit dire ce qui vient de se
-  // passer plutôt que garder le même libellé qu'avant toute action.
-  //
-  // Restes #510/#513 (validation finale de la boucle de mise à jour) :
-  // jusqu'ici purement client, ce badge ne survivait pas à une navigation
-  // Flotte → Projet — un rechargement de la fiche perdait l'information
-  // que le run précédent avait tourné jusqu'au bout sans qu'on décide du
-  // checkpoint. Il dérive donc maintenant aussi du backend, à CHAQUE rendu
-  // (voir `checkpointPendingRunId` plus bas, depuis `GET /api/workspace/
-  // flows/runs`, #513), pas seulement juste après un clic « Confirmer ».
-  function markKitCheckpointPending(runId) {
-    apercu.kit(health?.kit, { pending: true });
-    kitRow.className = 'chip pill warn';
-    kitRow.textContent = 'mis à niveau, checkpoint destructif en attente';
-    if (runId) kitRow.title = `grimoire flow status ${runId}`;
-    const kitCell = kpi.querySelector('.kpi-item .kpi-val');
-    if (kitCell) {
-      // Seul le texte changeait : la tuile gardait le titre, la nature (mot ou
-      // chiffre) et le ton de son état d'avant (#883).
-      kitCell.textContent = 'checkpoint en attente';
-      kitCell.title = 'checkpoint en attente';
-      const tile = kitCell.closest('.kpi-item');
-      if (tile) { tile.dataset.kind = 'word'; tile.dataset.tone = 'warn'; }
+  // Après une mise à jour, la fiche dit ce qui vient de se passer sans être relue.
+  const repaintKit = ({ tone, word, cell, title = '' }) => {
+    kitRow.className = `chip pill ${tone}`;
+    kitRow.textContent = word;
+    kitRow.title = title;
+    const value = kpi.querySelector('.kpi-item .kpi-val');
+    if (value) {
+      value.textContent = cell;
+      value.title = cell;
+      Object.assign(value.closest('.kpi-item').dataset, { kind: 'word', tone });
     }
     if (behindBlock) { behindBlock.remove(); behindBlock = null; }
-  }
+  };
+  const markKitUpToDate = () => {
+    apercu.kit({ ...health?.kit, scaffolded: true, upToDate: true });
+    repaintKit({ tone: 'ok', word: 'à jour', cell: 'à jour' });
+  };
+  // Lu à chaque rendu depuis les runs du projet (plus bas), pas seulement après un clic : le signal survit à un rechargement.
+  const markKitCheckpointPending = (runId) => {
+    apercu.kit(health?.kit, { pending: true });
+    repaintKit({ tone: 'warn', word: 'à jour, une décision t’attend', cell: 'décision en attente', title: `grimoire flow status ${runId}` });
+  };
 
   // Les runs `project-upgrade` de CE projet (route `flows/runs`, #513) :
   // `status`/`currentNode` viennent du kernel réel (issue #510/#513,
@@ -1169,7 +676,6 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
   // dernier : un run plus récent (une mise à jour en échec, par exemple) ne
   // décide pas à votre place celui qui attend toujours au checkpoint.
   const upgradeRuns = Array.isArray(sheet.upgradeRuns?.runs) ? sheet.upgradeRuns.runs : [];
-  const latestUpgradeRun = upgradeRuns[0] || null;
   const pendingRun = upgradeRuns.find((r) => r.status === 'checkpointed' && r.currentNode === 'destructive');
   let checkpointPendingRunId = pendingRun ? pendingRun.runId : null;
   if (checkpointPendingRunId) markKitCheckpointPending(checkpointPendingRunId);
@@ -1261,299 +767,42 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
   const updateBtn = document.createElement('button');
   updateBtn.type = 'button';
   updateBtn.className = 'btn';
-  updateBtn.textContent = 'Mettre à jour — aperçu';
-  // P44 : l'aperçu s'ouvre en plein canevas (écran `.pl-update`), pas dans
-  // l'inspecteur. `.pl-preview` reste le conteneur unique du déroulé : les
-  // parcours existants (aperçu, confirmation) le retrouvent sous ce nom.
-  const displayName = name || (ctx.scope && ctx.scope.name) || 'Projet servi';
-  const screen = document.createElement('div');
-  screen.className = 'pl-wrap pl-update';
-  screen.hidden = true;
-  const preview = document.createElement('div');
-  preview.className = 'pl-preview';
-  preview.hidden = true;
-  const backBtn = document.createElement('button');
-  backBtn.type = 'button';
-  backBtn.className = 'btn';
-  backBtn.textContent = 'Retour à la fiche';
-  // Le titre n'existe qu'à l'ouverture : une fiche qui n'a pas lancé d'aperçu
-  // ne porte aucun second `h2` au nom du projet (les parcours qui attendent
-  // « le titre du projet » n'en trouvent qu'un).
-  let screenBuilt = false;
-  // Avant la fiche : après une confirmation, la fiche (et ses Propositions) revient
-  // SOUS le déroulé, qui peut donc dire « ci-dessous » sans mentir.
-  wrap.before(screen);
-  backBtn.addEventListener('click', () => {
-    screen.hidden = true;
-    wrap.hidden = false;
+  updateBtn.textContent = 'Voir la mise à jour';
+  const update = updateScreen(ctx, {
+    slug,
+    projectName: name || (ctx.scope && ctx.scope.name) || 'Projet servi',
+    kit: health?.kit,
+    waiting: Boolean(checkpointPendingRunId),
+    onOpen: () => { wrap.hidden = true; },
+    onClose: () => { wrap.hidden = false; },
+    onResult(result) {
+      // La fiche revient sous le résultat : ses propositions y sont. Elle n'est pas relue en entier, ce qui effacerait
+      // le résultat à l'instant où il s'affiche (#506).
+      wrap.hidden = false;
+      if (waitsForAnswer(result)) {
+        checkpointPendingRunId = result.runId;
+        markKitCheckpointPending(result.runId);
+        updateReview();
+        actionsBlock.classList.remove('tech-only');
+      } else if (result.ok) {
+        markKitUpToDate();
+      }
+      // `proposals` arrive aussi quand la mise à jour a échoué après avoir écrit (#538).
+      if (result.ok || Array.isArray(result.proposals)) {
+        invalidateFleetCache();
+        refreshProposals();
+      }
+    },
   });
-  // En-tête de la maquette : fil, titre + delta de version, sous-ligne du run,
-  // badge d'attente à droite.
-  const kitInfo = health?.kit || {};
-  const versionDelta = kitInfo.upVersion && kitInfo.installed && kitInfo.upVersion !== kitInfo.installed
-    ? `${kitInfo.upVersion} → ${kitInfo.installed}`
-    : (kitInfo.installed || '');
-  const headSub = text('div', 'pl-up-sub', 'Aperçu en cours…');
-  const foot = document.createElement('footer');
-  foot.className = 'pl-up-foot';
-  foot.hidden = true;
-  const buildScreenHead = () => {
-    const title = document.createElement('h2');
-    title.className = 'space-title';
-    title.append('Mise à jour du kit');
-    if (versionDelta) title.append(' ', text('span', 'pl-up-delta', versionDelta));
-    const left = document.createElement('div');
-    left.append(text('span', 'pl-up-crumb', `Projets › ${displayName}`), title, headSub);
-    const aside = document.createElement('div');
-    aside.className = 'pl-up-aside';
-    if (checkpointPendingRunId || pendingRun) aside.append(badge('Décision en attente', 'warn'));
-    aside.append(backBtn);
-    const head = document.createElement('div');
-    head.className = 'pl-up-head';
-    head.append(left, aside);
-    return head;
-  };
-  const openScreen = () => {
-    if (!screenBuilt) {
-      screenBuilt = true;
-      screen.append(buildScreenHead(), preview, foot);
-    }
-    wrap.hidden = true;
-    screen.hidden = false;
-    const title = screen.querySelector('.space-title');
-    if (title) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
-  };
+  wrap.before(update.node);
   updateBtn.addEventListener('click', async () => {
-    ctx.dock.echo(`grimoire upgrade-flow run --dry-run${slug ? ' # ' + slug : ''}`);
-    // État « en cours » (issue #506) : le flow peut prendre jusqu'à une
-    // minute (backup + `up --dry-run` + `host sync --dry-run`) — sans ceci,
-    // l'écran passait de « cliqué » à « terminé » sans rien entre.
     updateBtn.disabled = true;
-    updateBtn.textContent = 'Aperçu en cours…';
-    openScreen();
-    preview.hidden = false;
-    preview.replaceChildren(row(dot('acc'), text('span', 'lbl', "Aperçu en cours — jusqu'à une minute…")));
-    try {
-      const report = await ctx.api.updateProject(slug, false);
-      preview.replaceChildren();
-      // L'aperçu écrit bien une sauvegarde (et son rapport `preview.md`) : le
-      // message le dit, plutôt qu'un « rien d'autre écrit » démenti par le
-      // disque. Son run est marqué aperçu et n'est compté nulle part.
-      preview.append(text('div', null, report.ok ? 'Aperçu : sauvegarde créée, aucun fichier du projet modifié.' : (report.error || 'Aperçu en échec.')));
-      const played = (report.nodes || []).filter((n) => n.status === 'fait' || n.status === 'proposition').length;
-      const when = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
-      headSub.replaceChildren(
-        'Run ', text('span', 'mono', report.runId || 'aperçu'),
-        ` · lancé le ${when} · ${played} étape${played > 1 ? 's' : ''} jouée${played > 1 ? 's' : ''} sur ${(report.nodes || []).length || 9} (aperçu).`,
-      );
-      if (report.nodes) preview.append(renderNodeList(report.nodes, { dryRun: true }));
-      const cols = document.createElement('div');
-      cols.className = 'pl-up-cols';
-      if (report.ok) cols.append(renderChangesSection(ctx));
-      if (report.previewTable) {
-        cols.append(renderPreviewTables(report.previewTable));
-      } else {
-        const fallback = upCard('Rapport de la mise à jour');
-        const inner = document.createElement('div');
-        inner.style.padding = '12px 16px';
-        appendPreviewMarkdown(inner, report.preview || report.output);
-        fallback.append(inner);
-        cols.append(fallback);
-      }
-      preview.append(cols);
-      // Pied : sauvegarde et commande équivalente — jamais de « Restaurer », qui écrit.
-      foot.replaceChildren();
-      if (report.backupPath) {
-        const backup = document.createElement('span');
-        backup.append('Sauvegarde ', text('span', 'mono', report.backupPath));
-        foot.append(backup);
-      }
-      const formula = document.createElement('span');
-      formula.className = 'pl-up-formula';
-      formula.append(text('b', null, '›'), ` grimoire upgrade-flow run --dry-run${slug ? ' # ' + slug : ''}`);
-      foot.append(formula);
-      foot.hidden = false;
-      const confirmBtn = document.createElement('button');
-      confirmBtn.type = 'button';
-      confirmBtn.className = 'btn pri';
-      confirmBtn.textContent = 'Confirmer la mise à jour';
-      confirmBtn.style.marginTop = '8px';
-      confirmBtn.addEventListener('click', async () => {
-        ctx.dock.echo(`grimoire upgrade-flow run --executor interactive${slug ? ' # ' + slug : ''}`);
-        confirmBtn.disabled = true;
-        confirmBtn.textContent = 'Mise à jour en cours…';
-        const progress = row(dot('acc'), text('span', 'lbl', "Mise à jour en cours — jusqu'à une minute, ne ferme pas cet onglet."));
-        preview.append(progress);
-        const result = await ctx.api.updateProject(slug, true).catch((error) => ({ ok: false, error: error.message }));
-        progress.remove();
-        // Sans rien à retirer, le flow se termine seul : aucun checkpoint à signaler.
-        const awaiting = result.state === 'upgraded-checkpoint-pending';
-        preview.append(text('div', 'lbl', !result.ok
-          ? ('Échec de la mise à jour' + (result.error ? ` : ${result.error}` : '.'))
-          : awaiting
-            ? "Mis à jour — le flow s'est arrêté au checkpoint final, jamais décidé à ta place."
-            : 'Mise à jour terminée.'));
-        if (awaiting && result.removals?.length) {
-          const list = document.createElement('ul');
-          for (const item of result.removals) list.append(text('li', 'mono', item.replace(/^orphan:/, '')));
-          preview.append(text('div', 'lbl', "Serait supprimé (rien ne l'est sans toi) :"), list);
-        }
-        if (awaiting && result.removalsError) {
-          preview.append(text('div', 'lbl', `Impossible de lister ce qui serait supprimé (${result.removalsError}). Corrige, puis relance.`));
-        }
-        if (result.nodes) preview.append(renderNodeList(result.nodes));
-        if (result.backupPath) preview.append(text('div', 'lbl', `Sauvegarde : ${result.backupPath}`));
-        if (result.moved?.length) {
-          const old = result.moved.length > 1 ? `${result.moved.length} anciens fichiers du kit rangés` : '1 ancien fichier du kit rangé';
-          preview.append(text('div', 'lbl', `${old} dans le dossier orphans/ de la sauvegarde.`));
-        }
-        // `proposals` est joint par le backend dès que le run les connaît —
-        // `completed`, `upgraded-checkpoint-pending` ET `upgraded-but-failed`
-        // (`project_update.py::_run_upgrade_flow`) — jamais seulement sur
-        // succès. Garder cette condition sur `result.ok` (issue #538) faisait
-        // disparaître la section Propositions ET son rafraîchissement dès
-        // qu'`apply` refusait après écriture, alors que des propositions
-        // pouvaient déjà être en attente (ou tout juste écrites par ce run
-        // avant l'échec) : `state: "upgraded-but-failed"` implique toujours
-        // `ok: false` (`_derive_state`), les deux blocs ci-dessous restaient
-        // donc systématiquement morts sur cet état précis.
-        const hasProposals = Array.isArray(result.proposals);
-        if (hasProposals && result.proposals.length) {
-          preview.append(text('div', 'lbl', `${result.proposals.length} proposition(s) en attente — voir la section Propositions ci-dessous.`));
-        }
-        confirmBtn.remove();
-        // La fiche réapparaît sous le déroulé : c'est là que vivent les Propositions.
-        wrap.hidden = false;
-        if (result.ok && !awaiting) {
-          apercu.kit({ ...health?.kit, scaffolded: true, upToDate: true });
-          kitRow.className = 'chip pill ok';
-          kitRow.textContent = 'à jour';
-          const kitCell = kpi.querySelector('.kpi-item .kpi-val');
-          if (kitCell) {
-            kitCell.textContent = 'à jour';
-            kitCell.title = 'à jour';
-            const tile = kitCell.closest('.kpi-item');
-            if (tile) { tile.dataset.kind = 'word'; tile.dataset.tone = 'ok'; }
-          }
-          if (behindBlock) { behindBlock.remove(); behindBlock = null; }
-        }
-        if (awaiting) {
-          markKitCheckpointPending(result.runId);
-          // Un run qui a quelque chose à retirer s'arrête, non décidé, au
-          // checkpoint `destructive` — le bouton « Revoir dans l'IDE » doit le
-          // refléter tout de suite, sans attendre un rechargement complet
-          // de la fiche. N'a de sens que sur un run qui a réellement atteint
-          // ce checkpoint : jamais sur `upgraded-but-failed`, dont le nœud en
-          // échec (`apply`) précède `destructive` dans le déroulé.
-          checkpointPendingRunId = result.runId;
-          actionsBlock.classList.remove('tech-only');
-        }
-        if (result.ok || hasProposals) {
-          // Le prochain retour sur la Flotte servirait sinon le blob mis
-          // en cache d'avant la mise à jour jusqu'à 60 s (issue #510 point
-          // 5). Le cache ne porte plus qu'un seul appel `/api/fleet` pour
-          // tout le registre (#541) : on l'invalide en entier, ce qui reste
-          // moins cher qu'avant (un seul appel réseau au prochain retour,
-          // pas 2×N).
-          invalidateFleetCache();
-          // Jamais `options.refresh()` ici : il redessine toute la fiche et
-          // effacerait ce déroulé à l'instant même où on vient de le montrer
-          // (constat terrain, issue #506 — « l'Inspecteur revient
-          // silencieusement à l'état initial »). Seules les propositions (et
-          // la table d'agents qu'elles peuvent alimenter) ont besoin d'une
-          // lecture fraîche ; `refreshProposals` — définie plus bas dans
-          // cette même fiche — s'en charge sans toucher au reste du DOM.
-          refreshProposals();
-        }
-      });
-      preview.append(confirmBtn);
-    } catch (error) {
-      preview.replaceChildren(text('div', 'lbl', 'refusé : ' + error.message));
-    } finally {
-      updateBtn.disabled = false;
-      updateBtn.textContent = 'Mettre à jour — aperçu';
-    }
+    try { await update.open(); } finally { updateBtn.disabled = false; }
   });
-  actionsBlock.append(updateBtn);
-
-  // ── Revoir dans l'IDE (issue #520, lot 2) ───────────────────────────────
-  //
-  // `grimoire upgrade-flow run` s'arrête volontairement, non décidé, au
-  // checkpoint `destructive` ou sur une proposition V1 — rien depuis le
-  // cockpit n'aidait jusqu'ici à ouvrir la revue de ces décisions ailleurs
-  // que par la CLI à la main. Ce bouton n'écrit jamais rien lui-même : il
-  // ne fait que préparer le texte que `/grimoire-upgrade-review` (le
-  // prompt mission pack, issue #520 lot 1) attend, et le mettre à
-  // disposition — presse-papiers si possible, affiché sinon. Aucun lien
-  // d'ouverture d'IDE : rien dans ce projet ne déclare d'éditeur ouvrable
-  // (aucun schéma `vscode://`, aucun champ de config) — inventer ce lien
-  // promettrait une action que le cockpit ne peut pas tenir.
-  //
-  // Présent dans la page seulement s'il y a un travail réel à revoir —
-  // jamais un bouton greyé sans objet, ni un bouton toujours là qui
-  // inviterait à « revoir » un projet sans rien en attente.
-  function pendingProposalSlugs(payload) {
-    return (payload?.proposals || []).filter((p) => p.status === 'pending').map((p) => p.slug);
-  }
-
-  const reviewBtn = document.createElement('button');
-  reviewBtn.type = 'button';
-  reviewBtn.className = 'btn';
-  reviewBtn.textContent = "Revoir dans l'IDE";
-  const reviewPreview = document.createElement('div');
-  // Classe distincte de `.pl-preview` (même style, voir piloter.css) :
-  // le bouton « Mettre à jour » a déjà son propre `.pl-preview` dans le même
-  // bloc d'actions — un sélecteur `.pl-preview` unique doit continuer à n'en
-  // trouver qu'un (tests e2e existants, `test_workspace_cockpit_upgrade_
-  // flow.py`).
-  reviewPreview.className = 'pl-review-preview';
-  reviewPreview.hidden = true;
-
-  let pendingSlugs = [];
-  function updateReviewButton(payload) {
-    pendingSlugs = pendingProposalSlugs(payload);
-    const hasWork = pendingSlugs.length > 0 || Boolean(checkpointPendingRunId);
-    if (hasWork) {
-      if (!reviewBtn.isConnected) actionsBlock.append(reviewBtn, reviewPreview);
-    } else {
-      reviewBtn.remove();
-      reviewPreview.remove();
-      reviewPreview.hidden = true;
-    }
-  }
-  updateReviewButton(sheet.proposals);
-
-  reviewBtn.addEventListener('click', async () => {
-    const runId = checkpointPendingRunId || latestUpgradeRun?.runId || '';
-    const toPaste = ['/grimoire-upgrade-review', runId, ...pendingSlugs].filter(Boolean).join(' ');
-    const reviewCmd = `grimoire upgrade-flow review${slug ? ' # ' + slug : ''}`;
-    ctx.dock.echo(reviewCmd);
-
-    let copied = false;
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(toPaste);
-        copied = true;
-      }
-    } catch (_error) {
-      copied = false;
-    }
-
-    reviewPreview.hidden = false;
-    reviewPreview.replaceChildren();
-    reviewPreview.append(text('div', null, copied
-      ? 'Copié dans le presse-papiers :'
-      : 'Presse-papiers indisponible — copie ce texte à la main :'));
-    const pasteCode = document.createElement('code');
-    pasteCode.className = 'mono';
-    pasteCode.textContent = toPaste;
-    reviewPreview.append(pasteCode);
-    reviewPreview.append(text('div', 'lbl', "Aucun IDE ouvrable déclaré pour ce projet — colle ce texte dans l'outil de ton choix, ou lance directement dans le projet :"));
-    const cliCode = document.createElement('code');
-    cliCode.className = 'mono';
-    cliCode.textContent = 'grimoire upgrade-flow review';
-    reviewPreview.append(cliCode);
-  });
+  const review = document.createElement('div');
+  actionsBlock.append(updateBtn, review);
+  const updateReview = () => review.replaceChildren(checkpointPendingRunId ? reviewHelp(ctx, checkpointPendingRunId) : '');
+  updateReview();
 
   ctx.inspector.append(actionsBlock);
 
@@ -1602,11 +851,10 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
     : renderAgentsTable(ctx, agentsPayload, selectedAgent, selectAgent);
   wrap.append(agentsSection);
 
-  // ── Propositions (#395) : section agents, sous la table ────────────────
+  // ── Propositions (#395), sous les agents ────────────────────────────────
   //
-  // Accepter en crée un — l'agent nouvellement écrit doit apparaître dans la
-  // table juste au-dessus sans recharger toute la fiche, donc son callback
-  // re-fetch `agents()` en plus de `proposals()`.
+  // Décider marche pour n'importe quel projet du registre (#490), pas seulement celui que le cockpit sert. Accepter peut créer
+  // un agent : la table juste au-dessus est relue en même temps que les propositions.
   let proposalsPayload = sheet.proposals;
   let proposalsSection = null;
 
@@ -1617,8 +865,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
     ]);
     proposalsPayload = freshProposals;
     agentsPayload = freshAgents;
-    updateReviewButton(proposalsPayload);
-    const freshProposalsSection = renderProposalsSection(ctx, proposalsPayload, refreshProposals, slug);
+    const freshProposalsSection = renderProposals(ctx, proposalsPayload, { slug, onChanged: refreshProposals });
     proposalsSection.replaceWith(freshProposalsSection);
     proposalsSection = freshProposalsSection;
     const freshAgentsSection = renderAgentsTable(ctx, agentsPayload, selectedAgent, selectAgent);
@@ -1628,7 +875,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
 
   proposalsSection = slow
     ? loadingSection('Propositions', 'Chargement des propositions…')
-    : renderProposalsSection(ctx, proposalsPayload, refreshProposals, slug);
+    : renderProposals(ctx, proposalsPayload, { slug, onChanged: refreshProposals });
   wrap.append(proposalsSection);
 
   // Chaque section lente se pose à son arrivée, sans redessiner le reste de la fiche. Une fiche déjà remplacée
@@ -1644,8 +891,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
     slow.proposals.then((payload) => {
       if (ctx.signal.aborted) return;
       proposalsPayload = payload;
-      updateReviewButton(proposalsPayload);
-      const fresh = renderProposalsSection(ctx, proposalsPayload, refreshProposals, slug);
+      const fresh = renderProposals(ctx, proposalsPayload, { slug, onChanged: refreshProposals });
       proposalsSection.replaceWith(fresh);
       proposalsSection = fresh;
       if (options.onProposals) options.onProposals();

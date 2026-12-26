@@ -242,12 +242,12 @@ def test_board_sans_debordement(browser: Browser, url: str, width: int) -> None:
 @pytest.mark.parametrize("width", WIDTHS)
 def test_flotte_sans_debordement(browser: Browser, url: str, width: int) -> None:
     # Fiche du projet servi, avec un checkpoint destructif en attente : la valeur la
-    # plus longue que porte une tuile KPI (« checkpoint en attente »).
+    # plus longue que porte une tuile KPI (« décision en attente »).
     context, page = _open(browser, url, width, "flotte", "piloter", ".pl-sheet .kpi-item", checkpoint=True)
     try:
         try:
             page.wait_for_function(
-                "() => [...document.querySelectorAll('.kpi-val')].some((v) => v.textContent === 'checkpoint en attente')",
+                "() => [...document.querySelectorAll('.kpi-val')].some((v) => v.textContent === 'décision en attente')",
                 timeout=8_000,
             )
         except Exception:
@@ -285,7 +285,7 @@ def test_captures(browser: Browser, url: str) -> None:
     context, page = _open(browser, url, 1024, "flotte", "piloter", ".pl-sheet .kpi-item", checkpoint=True)
     try:
         page.wait_for_function(
-            "() => [...document.querySelectorAll('.kpi-val')].some((v) => v.textContent === 'checkpoint en attente')"
+            "() => [...document.querySelectorAll('.kpi-val')].some((v) => v.textContent === 'décision en attente')"
         )
         page.screenshot(path=str(out / "fiche-kpi-1024.png"))
     finally:

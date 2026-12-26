@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import unicodedata
 from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -1165,7 +1166,9 @@ def propose_override_migrations(target: Path) -> list[Any]:
     ``convert_override`` regardless of ``status`` — it refuses (naming the
     diverging lines) exactly when the body has genuinely drifted from the
     kit's, and that refusal *is* "revue nécessaire, diff joint" here, never
-    re-derived.
+    re-derived. That refusal is worth a proposal only when the kit's
+    agent has moved since the copy was taken: a copy the person rewrote while
+    the kit's stayed put is their own agent, with nothing to review.
     """
     from grimoire.core.override_drift import OverrideConversionRefusedError, convert_override, project_override_drift
     from grimoire.proposals import create_manual_proposal
@@ -1181,6 +1184,8 @@ def propose_override_migrations(target: Path) -> list[Any]:
                 f"`grimoire agent override convert {drift.name}` suffit"
             )
         except OverrideConversionRefusedError as exc:
+            if drift.status == "fresh":
+                continue
             carrier_reason = f"revue nécessaire : {exc}"
         except FileNotFoundError:
             continue
@@ -1200,28 +1205,29 @@ def propose_override_migrations(target: Path) -> list[Any]:
 
 # ── memory (V1 proposals) ─────────────────────────────────────────────────────
 
-_WORD_RE = re.compile(r"[a-z0-9]+")
+_EMPTY_WORDS = frozenset({
+    "les", "des", "une", "sur", "par", "que", "qui", "pas", "est", "aux", "son", "ses", "pour", "dans", "avec", "sans",
+    "and", "the", "for", "with", "agent", "agents",
+})
 
 
-def _fiche_words(rel: str) -> set[str]:
-    stem = Path(rel).stem
-    return {w for w in _WORD_RE.split(stem.lower().replace("-", " ").replace("_", " ")) if w}
+def _words(text: str) -> set[str]:
+    """Whole words of three letters or more, accents dropped, minus the ones every sentence has."""
+    plain = unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode("ascii")
+    return set(re.findall(r"[a-z0-9]{3,}", plain)) - _EMPTY_WORDS
 
 
 def _carrier_for_words(project_root: Path, agents: list[Any], words: set[str], *, exclude: str = "") -> str:
-    """Exactly one declared agent whose ``use_when`` names one of *words* as a whole word, else ``""``."""
+    """Exactly one declared agent whose ``use_when`` names one of *words*, else ``""``."""
     from grimoire.hosts.collect import effective_agent_frontmatter
 
-    if not words:
-        return ""
-    candidates: list[str] = []
-    for agent in agents:
-        if exclude and agent.name == exclude:
-            continue
-        use_when = str(effective_agent_frontmatter(project_root, agent).get("use_when") or "").lower()
-        if any(re.search(rf"\b{re.escape(w)}\b", use_when) for w in words):
-            candidates.append(agent.name)
-    return candidates[0] if len(candidates) == 1 else ""
+    found = [
+        agent.name
+        for agent in agents
+        if agent.name != exclude
+        and words & _words(str(effective_agent_frontmatter(project_root, agent).get("use_when") or ""))
+    ]
+    return found[0] if len(found) == 1 else ""
 
 
 def _referenced_memory_paths(agents: list[Any]) -> set[str]:
@@ -1233,7 +1239,10 @@ def _referenced_memory_paths(agents: list[Any]) -> set[str]:
 
 
 def propose_memory_links(target: Path) -> list[Any]:
-    """One ``"memory-link"`` proposal per unreferenced memory fiche (issue #490).
+    """One ``"memory-link"`` proposal per unreferenced memory fiche that has an obvious carrier (issue #490).
+
+    No obvious carrier, no proposal: there would be nothing to accept, and an
+    unreferenced fiche is not a defect — every new project has three of them.
 
     Scope matches the migration report's own list: ``agent-learnings/*.md``,
     ``decisions-log.md``, ``failure-museum.md``, ``network-topology.md`` —
@@ -1279,8 +1288,9 @@ def propose_memory_links(target: Path) -> list[Any]:
         full_rel = fiche.relative_to(target).as_posix()
         if mem_rel in referenced or full_rel in referenced:
             continue
-        carrier = _carrier_for_words(target, agents, _fiche_words(mem_rel), exclude=entry_name)
-        carrier_reason = f"porteur par mot entier : {carrier}" if carrier else "aucun porteur plausible : à placer à la main"
+        carrier = _carrier_for_words(target, agents, _words(fiche.stem), exclude=entry_name)
+        if not carrier:
+            continue
         proposals.append(
             create_manual_proposal(
                 target,
@@ -1288,7 +1298,7 @@ def propose_memory_links(target: Path) -> list[Any]:
                 specialty=f"fiche mémoire non raccordée : {mem_rel}",
                 artifact_type="memory-link",
                 target_agent=carrier,
-                carrier_reason=carrier_reason,
+                carrier_reason=f"porteur par mot entier : {carrier}",
                 # Project-root-relative, like every real agent's `context:` entry
                 # (e.g. `_grimoire/_memory/notes-securite.md`) — `mem_rel` above is
                 # only for the human-readable slug/specialty, never for the value
@@ -1305,29 +1315,18 @@ def propose_memory_links(target: Path) -> list[Any]:
 
 
 def propose_needs_hosts(target: Path) -> list[Any]:
-    """Resolve execution needs and declared hosts; propose a declaration for whatever is missing (issue #490)."""
+    """Propose to declare the assistants found on disk when the project names none (issue #490).
+
+    A command nobody declared is not proposed: the kit never invents one, so
+    there would be nothing to accept. `grimoire needs` lists them, and the
+    check that needs one says which.
+    """
     from grimoire.core.config import GrimoireConfig
     from grimoire.core.exceptions import GrimoireConfigError
-    from grimoire.core.execution_needs import resolve_execution_needs
     from grimoire.hosts.detection import detect_enabled_hosts
     from grimoire.proposals import create_manual_proposal
 
     proposals = []
-    resolved = resolve_execution_needs(target)
-    unresolved = sorted(need_id for need_id, r in resolved.items() if not r.resolved)
-    if unresolved:
-        proposals.append(
-            create_manual_proposal(
-                target,
-                slug="needs-declare-commands",
-                specialty="besoins d'exécution non résolus",
-                artifact_type="needs-hosts",
-                carrier_reason=f"déclarer needs.commands pour : {', '.join(unresolved)}",
-                artifact_ref=",".join(unresolved),
-                category="needs-unresolved",
-            )
-        )
-
     try:
         cfg: GrimoireConfig | None = GrimoireConfig.from_yaml(target / "project-context.yaml")
     except (GrimoireConfigError, OSError):

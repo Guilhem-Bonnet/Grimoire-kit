@@ -79,20 +79,25 @@ def test_override_migration_deja_partielle_devient_resolved_au_listing(project: 
     assert count_pending(project) == 0
 
 
-def test_hosts_deja_declares_ou_besoins_deja_resolus_deviennent_resolved(project: Path) -> None:
+def test_des_assistants_deja_declares_referment_la_proposition(project: Path) -> None:
     _declare_hosts(project, ["claude", "codex"])
     _hosts_proposal(project, "claude")
-    cfg = project / "project-context.yaml"
-    cfg.write_text(cfg.read_text(encoding="utf-8") + "needs:\n  commands:\n    test-runner: pytest\n", encoding="utf-8")
-    create_manual_proposal(
-        project,
-        slug="needs-declare-commands",
-        specialty="besoins",
-        artifact_type="needs-hosts",
-        artifact_ref="test-runner",
-    )
     assert _status(project, "hosts-declare-enabled") == "resolved"
-    assert _status(project, "needs-declare-commands") == "resolved"
+
+
+@pytest.mark.parametrize(
+    ("slug", "kind", "ref"),
+    [
+        ("memory-link-decisions-log-md", "memory-link", "_grimoire/_memory/decisions-log.md"),
+        ("needs-declare-commands", "needs-hosts", "test-runner"),
+    ],
+)
+def test_une_ancienne_proposition_sans_rien_a_accepter_se_referme(project: Path, slug: str, kind: str, ref: str) -> None:
+    """Les mises à jour d'avant en écrivaient quatre par projet neuf, et la seule réponse possible était « Refuser »."""
+    create_manual_proposal(project, slug=slug, specialty="s", artifact_type=kind, artifact_ref=ref)
+    assert count_pending(project) == 0
+    assert _status(project, slug) == "resolved"
+    assert accept_proposal(project, slug)["status"] == "already-resolved"
 
 
 def test_une_condition_non_satisfaite_reste_pending(project: Path) -> None:

@@ -256,6 +256,7 @@ def upgrade_flow_propose(
     json_flag: _JSON_OPTION = False,
 ) -> None:
     """Écrit les propositions (jamais l'artefact) du nœud de jugement nommé."""
+    from grimoire.proposal_words import proposal_words
     from grimoire.tools.project_upgrade import propose_memory_links, propose_needs_hosts, propose_override_migrations
 
     handlers = {
@@ -276,7 +277,7 @@ def upgrade_flow_propose(
         console.print("[green]Rien à proposer.[/green]")
         return
     for proposal in proposals:
-        console.print(f"  {proposal.slug} — {proposal.carrier_reason}")
+        console.print(f"  {proposal.slug} : {escape(proposal_words(proposal)[0])}")
 
 
 @upgrade_flow_app.command("verify")
@@ -430,6 +431,7 @@ def upgrade_flow_review(
     `grimoire flow resume <run_id> --result <fichier.json>` restent les deux
     seules portes.
     """
+    from grimoire.proposal_words import proposal_words
     from grimoire.proposals import list_proposals
     from grimoire.tools.flow_runs import list_flow_runs
     from grimoire.tools.project_health import tool_version_gap
@@ -451,7 +453,7 @@ def upgrade_flow_review(
     waiting = next((r for r in runs if r.get("currentNode") == "destructive"), None)
     last_run = waiting or (runs[0] if runs else None)
     checkpoint_pending = waiting is not None
-    proposals = [p.to_dict() for p in list_proposals(root, sync=False) if p.status == "pending"]
+    proposals = [p for p in list_proposals(root, sync=False) if p.status == "pending"]
     checkpoint_plan = _pending_checkpoint_plan(root, last_run) if checkpoint_pending and last_run else None
 
     payload: dict[str, Any] = {
@@ -460,7 +462,7 @@ def upgrade_flow_review(
         "last_run": last_run,
         "checkpoint_pending": checkpoint_pending,
         "checkpoint_plan": checkpoint_plan,
-        "pending_proposals": proposals,
+        "pending_proposals": [p.to_dict() for p in proposals],
     }
     if _fmt(ctx, json_flag=json_flag) == "json":
         typer.echo(json.dumps(payload, ensure_ascii=False))
@@ -498,7 +500,7 @@ def upgrade_flow_review(
     else:
         console.print(f"{len(proposals)} proposition(s) en attente (`grimoire proposals accept|reject <slug>`) :")
         for p in proposals:
-            console.print(f"  - {p['slug']} — {p['artifact_type']}/{p['category']} : {p['specialty']}")
+            console.print(f"  - {p.slug} : " + escape(". ".join(proposal_words(p))))
 
 
 # ── run — drives the real flow engine ────────────────────────────────────────

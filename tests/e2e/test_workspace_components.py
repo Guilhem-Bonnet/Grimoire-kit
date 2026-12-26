@@ -39,7 +39,7 @@ def test_un_badge_trop_long_reste_sur_une_ligne(workspace: Page) -> None:
           const { badge } = await import('./shell.js');
           const box = document.createElement('div');
           box.style.width = '120px';
-          const node = badge('mis à niveau, checkpoint destructif en attente', 'warn');
+          const node = badge('à jour, une décision t’attend', 'warn');
           box.append(node);
           document.body.append(box);
           const style = getComputedStyle(node);
@@ -59,7 +59,7 @@ def test_un_badge_trop_long_reste_sur_une_ligne(workspace: Page) -> None:
     assert measured["textOverflow"] == "ellipsis"
     assert measured["height"] == 22, "une seule ligne de 22 px, jamais deux"
     assert measured["clipped"] and measured["fits"], "le texte est coupé à la largeur du conteneur"
-    assert measured["title"] == "mis à niveau, checkpoint destructif en attente"
+    assert measured["title"] == "à jour, une décision t’attend"
 
 
 @pytest.mark.parametrize("space", ["concevoir", "executer"])

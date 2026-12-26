@@ -574,6 +574,10 @@
    "version": "3.4.2",
    "path": "framework/tools/stigmergy.py"
   },
+  "22cbd372cedb55cb7dff455e2a68b2ec656775c2689951bf228c40e4de9359af": {
+   "version": "3.140.0",
+   "path": "archetypes/meta/skills/upgrade-review.md"
+  },
   "22f86af27a902290522867861efb41e27e1ce57c78437f0cc5ea297b422a5312": {
    "version": "3.6.0",
    "path": "framework/agentic-standard/profile-map.yaml"
@@ -2121,6 +2125,10 @@
   "7ff594b3c9b36dbc0428ebf089b87859e40e8d71c420462c6f6be717489a44d8": {
    "version": "3.4.2",
    "path": "archetypes/stack/agents/terraform-expert.md"
+  },
+  "803e86ff79c8093f7ca0ccdf989d35f534f7d5413ca82190d544b04fd2cfe1a0": {
+   "version": "3.140.0",
+   "path": "framework/copilot/prompts/grimoire-upgrade-review.prompt.md"
   },
   "806a15bff081dbc4a4feb64ef410f3ba4374a788a96164672a8e7de025481fa8": {
    "version": "3.4.2",

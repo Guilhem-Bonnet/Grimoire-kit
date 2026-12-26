@@ -1,0 +1,7 @@
+- feat(cockpit): l'écran « Mettre à jour Grimoire » montre ce qui va changer, un bouton, puis le résultat en quelques phrases ; les étapes et les tableaux sont rangés dans les détails techniques
+- feat(cockpit): une mise à jour ou une proposition qui demande un avis se confie à l'assistant du projet : « Demander à l'assistant » prépare la question, tu l'envoies
+- feat(maj): chaque proposition dit en mots simples ce qu'accepter ferait, avec les mêmes phrases dans le cockpit, « À traiter » et `grimoire proposals list`
+- fix(maj): un projet neuf ne reçoit plus, à sa première mise à jour, quatre ou cinq propositions que personne ne pouvait accepter ; celles déjà écrites se ferment seules
+- fix(maj): une note de la mémoire trouve l'agent dont elle parle ; la recherche découpait mal les mots et n'aboutissait jamais
+- fix(cockpit): quand il n'y a rien à mettre à jour, l'écran le dit au lieu de proposer « Mettre à jour maintenant »
+- docs(guides): « Mettre à jour un projet » tient en une page ; les étapes et les fichiers écrits passent dans la référence

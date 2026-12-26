@@ -72,21 +72,23 @@ def test_confirmer_depuis_piloter_fait_apparaitre_une_proposition(
     cockpit_upgrade_workspace: Page, served_cockpit_upgrade: tuple[str, str, Path]
 ) -> None:
     workspace = cockpit_upgrade_workspace
+    learnings = served_cockpit_upgrade[2] / "_grimoire" / "_memory" / "agent-learnings"
+    (learnings / "plantages.md").write_text("# Plantages\n\nLe service tombe la nuit.\n", encoding="utf-8")
     _goto(workspace, "piloter")
 
     # Portée « ce projet » (P31) : la Flotte ouvre directement sa fiche.
 
-    update_button = workspace.locator("button", has_text="Mettre à jour — aperçu")
+    update_button = workspace.locator("button", has_text="Voir la mise à jour")
     update_button.wait_for(state="visible", timeout=15_000)
     update_button.click()
 
     preview = workspace.locator(".pl-preview")
     preview.wait_for(state="visible", timeout=30_000)
     preview_text = preview.inner_text()
-    assert "refusé" not in preview_text, f"l'aperçu a échoué : {preview_text!r}"
+    assert "L’aperçu a échoué" not in preview_text, f"l'aperçu a échoué : {preview_text!r}"
     assert "404" not in preview_text, f"la route a répondu 404 : {preview_text!r}"
 
-    confirm_button = preview.get_by_role("button", name="Confirmer la mise à jour")
+    confirm_button = preview.get_by_role("button", name="Mettre à jour maintenant")
     confirm_button.wait_for(state="visible", timeout=15_000)
     confirm_button.click()
 
@@ -98,26 +100,33 @@ def test_confirmer_depuis_piloter_fait_apparaitre_une_proposition(
     # maintenant l'état stable ET le message transitoire, plutôt que
     # d'esquiver ce dernier comme avant.
     workspace.wait_for_function(
-        "() => document.body.innerText.includes('monitoring')",
+        "() => document.body.innerText.includes('plantages.md')",
         timeout=90_000,
     )
     section = _proposals_section(workspace)
     section.wait_for(state="visible", timeout=15_000)
-    assert "monitoring" in section.inner_text(), (
+    assert "plantages.md" in section.inner_text(), (
         "la fiche mémoire non raccordée doit apparaître comme proposition dans Piloter"
     )
 
     preview_text = preview.inner_text()
-    assert "Mise à jour terminée." in preview_text, (
+    assert "C’est fait : Grimoire est à jour dans ce projet." in preview_text, (
         "le message de confirmation doit rester affiché, pas disparaître au refresh des propositions"
     )
-    for node_label in ("Sauvegarde", "Aperçu", "Application", "Destructif"):
+    for node_label in ("Sauvegarde", "Aperçu", "Nouveaux fichiers", "Fichiers à retirer"):
         assert node_label in preview_text, f"le déroulé nœud par nœud doit nommer « {node_label} »"
     # L'agent que le kit ne livre plus est rangé, pas supprimé : l'écran le dit, il n'y a rien à décider.
-    assert "1 ancien fichier du kit rangé dans le dossier orphans/ de la sauvegarde." in preview_text
+    assert "1 ancien fichier de Grimoire rangé avec la sauvegarde." in preview_text
+    assert "1 proposition t’attend plus bas." in preview_text
     root = served_cockpit_upgrade[2]
     assert list((root / "_archive").glob("*/orphans/**/memory-keeper.md"))
-    assert "checkpoint destructif en attente" not in workspace.locator("body").inner_text()
+    assert "une décision t’attend" not in workspace.locator("body").inner_text()
+
+    # Le résultat est une carte au-dessus de la fiche ; la fermer laisse la fiche et ses propositions.
+    done = workspace.locator(".pl-update.pl-up-done")
+    done.get_by_role("button", name="Fermer").click()
+    done.wait_for(state="hidden", timeout=5_000)
+    assert section.is_visible()
 
 
 def _flow_runs(page: Page, served: str, slug: str) -> dict:
@@ -128,7 +137,7 @@ def _flow_runs(page: Page, served: str, slug: str) -> dict:
 
 def _open_project_sheet(page: Page) -> None:
     _goto(page, "piloter")
-    page.locator("button", has_text="Mettre à jour — aperçu").wait_for(state="visible", timeout=15_000)
+    page.locator("button", has_text="Voir la mise à jour").wait_for(state="visible", timeout=15_000)
 
 
 def test_un_apercu_apres_un_checkpoint_pendant_garde_le_signal_et_ne_compte_aucun_run(
@@ -136,7 +145,7 @@ def test_un_apercu_apres_un_checkpoint_pendant_garde_le_signal_et_ne_compte_aucu
 ) -> None:
     """P07 (revue UX B2) : après un run arrêté, non décidé, au checkpoint
     `destructive`, un aperçu créait un run ordinaire qui devenait « le dernier » ;
-    la pastille repassait à « aligné » et « Revoir dans l'IDE » disparaissait au rechargement.
+    la pastille repassait à « aligné » et l'aide à la décision disparaissait au rechargement.
     L'aperçu ne compte plus comme run, son message dit ce qu'il a écrit, et la
     fiche rechargée signale toujours le checkpoint.
     """
@@ -146,10 +155,15 @@ def test_un_apercu_apres_un_checkpoint_pendant_garde_le_signal_et_ne_compte_aucu
 
     workspace = cockpit_upgrade_workspace
     _open_project_sheet(workspace)
-    workspace.locator("button", has_text="Mettre à jour — aperçu").click()
+    workspace.locator("button", has_text="Voir la mise à jour").click()
     preview = workspace.locator(".pl-preview")
-    preview.get_by_text("Aperçu : sauvegarde créée, aucun fichier du projet modifié.").wait_for(timeout=90_000)
-    assert "rien d'autre écrit" not in preview.inner_text()
+    workspace.wait_for_function(
+        "() => { const c = document.querySelector('.pl-changes'); return c && !c.textContent.includes('Je compare'); }",
+        timeout=90_000,
+    )
+    assert "Aucun fichier ne change, mais la mise à jour précédente attend ta réponse." in preview.inner_text()
+    assert preview.get_by_role("button", name="La reprendre").is_visible()
+    assert "Sauvegarde" in workspace.locator(".pl-up-foot").inner_text(), "l'aperçu dit la sauvegarde qu'il a écrite"
 
     after = _flow_runs(workspace, served, slug)
     assert after["total"] == before["total"], "un aperçu n'est pas un run de flow compté"
@@ -163,8 +177,8 @@ def test_un_apercu_apres_un_checkpoint_pendant_garde_le_signal_et_ne_compte_aucu
     workspace.reload(wait_until="domcontentloaded")
     workspace.wait_for_selector("body[data-ready='1']", timeout=30_000)
     _open_project_sheet(workspace)
-    workspace.get_by_text("mis à niveau, checkpoint destructif en attente").wait_for(timeout=15_000)
-    assert workspace.locator("button", has_text="Revoir dans l'IDE").count() == 1
+    workspace.get_by_text("à jour, une décision t’attend").first.wait_for(timeout=15_000)
+    assert workspace.locator(".pl-actions [data-role='ask-review']").count() == 1
 
     # Le KPI de la fiche et la liste d'Observer : une seule source.
     kpi = workspace.locator(".kpi-item", has_text="runs de flow")
@@ -205,8 +219,8 @@ def test_un_run_plus_recent_non_checkpointe_ne_masque_pas_le_checkpoint_pendant(
         workspace.reload(wait_until="domcontentloaded")
         workspace.wait_for_selector("body[data-ready='1']", timeout=30_000)
         _open_project_sheet(workspace)
-        workspace.get_by_text("checkpoint destructif en attente").first.wait_for(timeout=15_000)
-        assert workspace.locator("button", has_text="Revoir dans l'IDE").count() == 1
+        workspace.get_by_text("à jour, une décision t’attend").first.wait_for(timeout=15_000)
+        assert workspace.locator(".pl-actions [data-role='ask-review']").count() == 1
     finally:
         newer.unlink(missing_ok=True)
 

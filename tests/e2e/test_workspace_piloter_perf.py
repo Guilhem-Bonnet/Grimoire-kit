@@ -51,7 +51,7 @@ def _instrument_api(page: Page) -> list[tuple[str, float]]:
 
 #: Même principe que pour la Flotte : « interactive » se mesure en rapport à la machine, jamais en millisecondes
 #: (le seuil fixe de 400 ms mesurait aussi la charge du runner). Le montage de la fiche, de l'ordre `goto('flotte')`
-#: au bouton « Mettre à jour » peint, est rapporté au démarrage de la même page (de `goto` à `body[data-ready]`),
+#: au bouton « Voir la mise à jour » peint, est rapporté au démarrage de la même page (de `goto` à `body[data-ready]`),
 #: qui subit la même charge. Un montage qui attend un second appel ou une lecture lente le multiplie.
 SHEET_MOUNT_MAX_RATIO = 3
 
@@ -73,7 +73,7 @@ def _open_sheet(browser: Browser, served: str, slug: str) -> tuple[list[str], fl
         seen = _instrument_api(page)
         start = time.monotonic()
         page.evaluate("() => window.GrimoireWorkspace.goto('flotte')")
-        page.wait_for_selector("button:has-text('Mettre à jour')")
+        page.wait_for_selector("button:has-text('Voir la mise à jour')")
         mount_ms = (time.monotonic() - start) * 1000
         # Un appel qui partirait après le rendu (cascade) doit aussi compter : on laisse le réseau se calmer.
         page.wait_for_load_state("networkidle")

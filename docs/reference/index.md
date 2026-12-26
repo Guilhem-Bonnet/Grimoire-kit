@@ -11,6 +11,7 @@ Ici, le texte est exact et complet, sans récit.
 - [API Python](api.md) et [API de l'observatoire](observatoire.md).
 - [Atelier de spec : le modèle optionnel du kit](atelier-modele.md).
 - [Surfaces hôtes](hotes.md) : ce que chaque hôte exécute.
+- [La mise à jour en détail](mise-a-jour-en-detail.md) : les étapes, les propositions, les fichiers écrits.
 - [Contrôles gouvernés](../standard/controles-gouvernes.md) : la liste des contrôles du standard.
 - [Référence des flows](../nodal/reference/index.md).
 - [Glossaire](../glossaire.md).

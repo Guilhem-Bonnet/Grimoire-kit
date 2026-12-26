@@ -688,15 +688,25 @@ def _sync_decision(
 # ── Résolution — la condition relue sur disque (issue #681) ─────────────────
 
 
-def _resolution_reason(root: Path, proposal: Proposal) -> str:
-    """Why a pending flow proposal's condition already holds, or ``""``.
+def _asks_nothing(proposal: Proposal) -> bool:
+    """Written by an older version with nothing to accept: a fiche no agent carries, commands nobody declared."""
+    return (proposal.artifact_type == "memory-link" and not proposal.target_agent) or (
+        proposal.artifact_type == "needs-hosts" and proposal.slug == "needs-declare-commands"
+    )
 
-    Only the ``override-migration`` and ``needs-hosts`` shapes are checked —
-    the ones whose condition is a plain fact on disk. Best-effort : an
-    unreadable config or override leaves the proposal pending, never an error.
+
+def _resolution_reason(root: Path, proposal: Proposal) -> str:
+    """Why a pending flow proposal has nothing left to decide, or ``""``.
+
+    Beyond :func:`_asks_nothing`, only the ``override-migration`` and
+    ``needs-hosts`` shapes are checked — the ones whose condition is a plain
+    fact on disk. Best-effort : an unreadable config or override leaves the
+    proposal pending, never an error.
     """
     from grimoire.core import layout
 
+    if _asks_nothing(proposal):
+        return "il n'y avait rien à accepter : Grimoire ne propose plus que ce qui se décide"
     try:
         if proposal.artifact_type == "override-migration" and proposal.target_agent:
             from grimoire.hosts.collect import parse_frontmatter
@@ -714,13 +724,6 @@ def _resolution_reason(root: Path, proposal: Proposal) -> str:
             declared = _declared_hosts(root)
             if declared is not None and set(detected) <= set(declared):
                 return f"hosts.enabled déclare déjà : {', '.join(declared) or '(vide)'}"
-        elif proposal.artifact_type == "needs-hosts" and proposal.slug == _NEEDS_HOSTS_COMMANDS_SLUG:
-            from grimoire.core.execution_needs import resolve_execution_needs
-
-            ids = [i for i in proposal.artifact_ref.split(",") if i]
-            resolved = resolve_execution_needs(root)
-            if ids and all(i in resolved and resolved[i].resolved for i in ids):
-                return f"besoins résolus : {', '.join(ids)}"
     except Exception:
         return ""
     return ""
@@ -1005,7 +1008,7 @@ def accept_blocker(proposal: Proposal) -> str:
 
     Lu sur la seule proposition, sans toucher au disque : ce sont les refus
     qui ne dépendent d'aucun état du projet (porteur absent, substitution
-    non évidente, revue humaine requise, commande impossible à déduire). Un
+    non évidente, revue humaine requise). Un
     refus qui dépend du disque (agent porteur disparu, fichier modifié
     depuis, skill déjà présent) n'est jamais prédit ici : il reste possible
     à l'acceptation et s'affiche alors tel quel.
@@ -1017,14 +1020,8 @@ def accept_blocker(proposal: Proposal) -> str:
     """
     kind = proposal.artifact_type
     if kind == "memory-link":
-        if not proposal.target_agent:
-            ref = proposal.artifact_ref or "la fiche"
-            return (
-                "aucun porteur plausible pour cette fiche — à raccorder à la main : "
-                f"ajouter `{ref}` au champ `context:` de l'agent choisi"
-            )
-        if not proposal.artifact_ref:
-            return "proposition sans fiche à raccorder (artifact_ref vide)"
+        if not (proposal.target_agent and proposal.artifact_ref):
+            return "proposition sans agent ou sans fiche à raccorder"
     elif kind == "memory-correction":
         if not proposal.artifact_ref:
             return "proposition sans demande de correction (artifact_ref vide)"
@@ -1045,15 +1042,8 @@ def accept_blocker(proposal: Proposal) -> str:
                 f"revue humaine requise avant conversion — {proposal.carrier_reason or 'diff non résumé'} "
                 f"(voir `grimoire agent override convert {proposal.target_agent} --dry-run`)"
             )
-    elif kind == "needs-hosts":
-        if proposal.slug == _NEEDS_HOSTS_COMMANDS_SLUG:
-            return (
-                "aucune commande ne peut être déduite mécaniquement pour ces besoins — "
-                f"déclare `needs.commands` à la main dans project-context.yaml pour : "
-                f"{proposal.artifact_ref or '(voir la proposition)'}"
-            )
-        if proposal.slug != _NEEDS_HOSTS_ENABLED_SLUG:
-            return f"type de proposition « needs-hosts » inconnu : {proposal.slug}"
+    elif kind == "needs-hosts" and proposal.slug != _NEEDS_HOSTS_ENABLED_SLUG:
+        return f"type de proposition « needs-hosts » inconnu : {proposal.slug}"
     return ""
 
 
@@ -1155,11 +1145,8 @@ def _accept_memory_correction(project_root: Path, proposal: Proposal) -> dict[st
 def _accept_memory_link(project_root: Path, proposal: Proposal) -> dict[str, Any]:
     """Apply a ``"memory-link"`` proposal (issue #490): add the fiche to the carrier's ``context:``.
 
-    Refused upstream (:func:`accept_blocker`) when no plausible carrier was
-    found (``target_agent`` empty) — the déclencheur's own conclusion for that case is "à placer à la main",
-    and writing to a resolved-by-guess agent instead would contradict the
-    proposal it is accepting. Never refuses for the carrier lacking an
-    override, though: when the carrier is a kit agent with no override yet,
+    Never refuses for the carrier lacking an
+    override: when the carrier is a kit agent with no override yet,
     this writes one — a **partial** override (``extends: kit``,
     ``kit_source_hash``, issue #427) carrying only the ``context:`` field,
     the same skeleton :func:`grimoire.tools.workspace_routes.
@@ -1259,13 +1246,12 @@ def _accept_repair(project_root: Path, proposal: Proposal) -> dict[str, Any]:
     }
 
 
-#: The two slugs :func:`grimoire.tools.project_upgrade.propose_needs_hosts` ever writes.
+#: The one slug :func:`grimoire.tools.project_upgrade.propose_needs_hosts` writes.
 _NEEDS_HOSTS_ENABLED_SLUG = "hosts-declare-enabled"
-_NEEDS_HOSTS_COMMANDS_SLUG = "needs-declare-commands"
 
 
 def _accept_needs_hosts(project_root: Path, proposal: Proposal) -> dict[str, Any]:
-    """Apply a ``"needs-hosts"`` proposal (issue #490): declare ``hosts.enabled``; never invent a command.
+    """Apply a ``"needs-hosts"`` proposal (issue #490): declare ``hosts.enabled``.
 
     ``hosts-declare-enabled`` has a real, mechanical value to write — the
     disk detection :func:`grimoire.hosts.detection.detect_enabled_hosts`
@@ -1274,22 +1260,13 @@ def _accept_needs_hosts(project_root: Path, proposal: Proposal) -> dict[str, Any
     guess. Written via :func:`grimoire.tools._common.load_yaml_roundtrip` /
     :func:`grimoire.tools._common.save_yaml` (grimoire-kit#430) so every
     comment in ``project-context.yaml`` survives untouched.
-
-    ``needs-declare-commands`` has no such value: an *unresolved* need is
-    unresolved precisely because neither a declaration nor a marker-based
-    detection named a command for it
-    (:mod:`grimoire.core.execution_needs` — "jamais une commande inventée à
-    partir du seul id du besoin"). Accepting it can only ever refuse, naming
-    the ids a human must fill in by hand; that refusal is not the "pas
-    d'override" refusal this issue forbids for ``memory-link``, it is the
-    kit's own doctrine against fabricating a command.
     """
     from grimoire.tools._common import load_yaml_roundtrip, save_yaml
 
     root = project_root.resolve()
     config_path = root / "project-context.yaml"
 
-    # `needs-declare-commands` et slug inconnu : refusés en amont par `accept_blocker`.
+    # Slug inconnu : refusé en amont par `accept_blocker`.
     detected = [host for host in proposal.artifact_ref.split(",") if host]
     data = load_yaml_roundtrip(config_path) if config_path.is_file() else {}
     hosts = data.get("hosts")
