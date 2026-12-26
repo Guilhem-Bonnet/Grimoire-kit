@@ -139,6 +139,8 @@ def unexploited_hints(
     forwarded to :func:`memory_upgrade_target` so this never runs a second
     probe pass (#619 review).
     """
+    from grimoire.memory import profiles as memory_profiles
+
     hints: list[CapabilityHint] = []
 
     if archetype == "minimal":

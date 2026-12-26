@@ -19,16 +19,11 @@ if TYPE_CHECKING:
     from grimoire.cli.cmd_up import _UpState
     from grimoire.cli.env_checks import EnvCheck
 
-__all__ = ["counted", "parity_gap", "render_report"]
+__all__ = ["parity_gap", "render_report"]
 
 _STATUS_STYLE = {
     "done": "green", "changed": "cyan", "planned": "cyan", "skipped": "dim", "warning": "yellow", "failed": "red",
 }
-
-
-def counted(n: int, one: str, many: str) -> str:
-    """``3 fichiers``, ``1 fichier`` : le nombre et le mot qui s'accorde avec lui."""
-    return f"{n} {one if n < 2 else many}"
 
 
 def parity_gap(host_parity: dict[str, Any]) -> str:

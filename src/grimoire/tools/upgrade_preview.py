@@ -1,13 +1,15 @@
 """Le rapport d'aperçu de mise à jour, lu en données plutôt qu'en texte de console (P44).
 
 ``preview.md`` embarque, dans des blocs de code, la sortie de ``grimoire up
---dry-run`` (un tableau Rich dessiné avec des caractères de boîte) et celle de
-``grimoire host sync --dry-run``. L'afficher tel quel dans le cockpit montrait
-ces caractères. Ce module en extrait les lignes (étape, statut, détail), traduites
-en français, que l'interface rend en vrai tableau HTML. Lecture pure.
+--dry-run --details`` (un tableau Rich dessiné avec des caractères de boîte) et
+celle de ``grimoire host sync --dry-run``. L'afficher tel quel dans le cockpit
+montrait ces caractères. Ce module en extrait les lignes (étape, statut, détail),
+que l'interface rend en vrai tableau HTML. Lecture pure.
 
-Un détail que la table de traduction ne connaît pas reste tel que la commande
-l'a écrit : on ne reformule jamais une phrase qu'on ne reconnaît pas.
+Les mots du tableau sont ici (:data:`STEP_LABELS`, :data:`STATUS_LABELS`), et
+:mod:`grimoire.cli.up_report` les affiche : la commande et l'écran disent la même
+chose. Un aperçu écrit par une version antérieure au français est encore lu :
+identifiants et statuts anglais sont reconnus, ses phrases connues traduites.
 """
 
 from __future__ import annotations
@@ -16,26 +18,37 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-__all__ = ["HostLine", "PreviewStep", "parse_preview"]
+__all__ = ["STATUS_LABELS", "STEP_LABELS", "HostLine", "PreviewStep", "parse_preview"]
 
 STEP_LABELS = {
-    "init": "Initialisation",
-    "refresh": "Rafraîchissement du kit",
-    "override_review": "Revue des overrides",
-    "identity": "Identité du projet",
-    "standard": "Standard agentique",
-    "task_unification": "Unification des tâches",
+    "init": "Installation",
+    "team": "Équipe d'agents",
+    "gitignore": "Fichiers ignorés par git",
+    "refresh": "Fichiers de Grimoire",
+    "override_review": "Tes copies d'agents",
+    "identity": "Nom et langue",
+    "standard": "Contrôle des preuves",
+    "needs": "Réglage possible",
+    "task_unification": "Tâches",
     "cadrage": "Cadrage",
-    "host_sync": "Synchronisation des hôtes",
-    "doctor": "Diagnostic",
+    "host_sync": "Fichiers des assistants",
+    "doctor": "Vérifications",
+    "prove": "Essai du contrôle",
 }
 
 STATUS_LABELS = {
     "done": ("fait", "ok"),
-    "skipped": ("ignorée", ""),
+    "changed": ("changé", "acc"),
+    "planned": ("prévu", "acc"),
+    "skipped": ("rien à faire", ""),
+    "warning": ("à regarder", "warn"),
     "failed": ("en échec", "bad"),
-    "planned": ("prévue", "acc"),
 }
+
+#: Les mots du tableau, ramenés à leur identifiant.
+_STEP_IDS = {label: step for step, label in STEP_LABELS.items()}
+_STATUS_IDS = {label: status for status, (label, _tone) in STATUS_LABELS.items()}
+_HEADERS = {("step", "status"), ("étape", "état")}
 
 _DETAILS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     (re.compile(pattern), replacement)
@@ -60,7 +73,7 @@ _HOST_COUNTS = re.compile(r"Écrirait\s+(\d+)\s*·\s*inchangé\s+(\d+)")
 
 @dataclass(frozen=True, slots=True)
 class PreviewStep:
-    """Une ligne du tableau de ``grimoire up --dry-run``, en français."""
+    """Une ligne du tableau de ``grimoire up --dry-run --details``."""
 
     id: str
     label: str
@@ -115,12 +128,12 @@ def _parse_steps(block: str) -> tuple[PreviewStep, ...]:
         if cells is None or len(cells) < 3:
             continue
         first, second, third = cells[0], cells[1], " ".join(c for c in cells[2:] if c)
-        if first.lower() == "step" and second.lower() == "status":
+        if (first.lower(), second.lower()) in _HEADERS:
             continue
         if not first and not second and rows:
             rows[-1][2] = f"{rows[-1][2]} {third}".strip()
             continue
-        rows.append([first, second, third])
+        rows.append([_STEP_IDS.get(first, first), _STATUS_IDS.get(second, second), third])
     steps = []
     for step_id, status, detail in rows:
         status_label, tone = STATUS_LABELS.get(status, (status, ""))

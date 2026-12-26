@@ -521,7 +521,7 @@ def preview_upgrade(target: Path) -> PreviewResult:
     any preexisting defect apart from a regression the upgrade itself just
     introduced.
     """
-    up_proc = _run_grimoire(["up", str(target), "--dry-run"], cwd=target)
+    up_proc = _run_grimoire(["up", str(target), "--dry-run", "--details"], cwd=target)
     host_proc = _run_grimoire(["host", "sync", "--project-root", str(target), "--dry-run"], cwd=target)
     baseline = _dead_reference_strings(target)
     other_failures = _other_doctor_failure_signatures(_doctor_checks(target) or [])
@@ -997,12 +997,14 @@ def find_orphans(target: Path) -> OrphanReport:
     return report
 
 
-def archive_orphans(target: Path, report: OrphanReport) -> list[str]:
+def archive_orphans(target: Path, report: OrphanReport, *, why: str = "") -> list[str]:
     """Move every orphan's files under ``_archive/<date>-pre-<version>/orphans/`` — never delete.
 
     Idempotent: a path already moved (a second run over the same report, or
     a report recomputed after a partial failure) is skipped rather than
     raising on an already-missing source.
+
+    *why* : ce qui a fait partir ces fichiers, quand ce n'est pas une nouvelle version du kit.
     """
     dest_root = archive_root(target) / "orphans"
     moved: list[str] = []
@@ -1019,9 +1021,9 @@ def archive_orphans(target: Path, report: OrphanReport) -> list[str]:
         readme = dest_root / "README.md"
         names = ", ".join(sorted({o.name for o in report.orphans}))
         readme.write_text(
-            f"# Agents et fichiers du kit archivés — mise à niveau du {_today()}\n\n"
-            f"Le kit installé ({_kit_version()}) ne livre plus : {names}.\n"
-            "Rangés ici par la mise à jour, jamais supprimés. Pour reprendre un agent : copie son fichier de\n"
+            f"# Agents et fichiers du kit archivés le {_today()}\n\n"
+            f"{why or f'Le kit installé ({_kit_version()}) ne livre plus ces fichiers.'} Rangés : {names}.\n"
+            "Rien n'est supprimé. Pour reprendre un agent : copie son fichier de\n"
             "`_grimoire/kit/agents/` dans `_grimoire/overrides/agents/`, puis lance `grimoire up`.\n",
             encoding="utf-8",
         )

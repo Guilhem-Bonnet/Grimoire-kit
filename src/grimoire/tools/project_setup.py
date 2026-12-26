@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 from ruamel.yaml import YAML
 
-from grimoire.cli.cmd_init import KNOWN_BACKENDS
+from grimoire.cli.install_choices import check_choices
 from grimoire.tools.ext_manager import ExtensionError, InstallResult
 from grimoire.tools.memory_setup import probe_services, without_docker
 
@@ -59,17 +59,12 @@ def build_setup_plan(
     """Prépare un projet depuis le wizard web et écrit le plan.
 
     Le plan compile vers ``grimoire up`` (moderne) : nom, user, archétype,
-    **backend mémoire** (validé contre :data:`KNOWN_BACKENDS`) et besoins
+    mémoire (vérifiée par :func:`~grimoire.cli.install_choices.check_choices`) et besoins
     éventuels. Les extensions demandées sont installées immédiatement.
     """
     archetype = str(payload.get("archetype") or "minimal")
     backend = str(payload.get("backend") or "auto")
-    if backend not in KNOWN_BACKENDS:
-        msg = (
-            f"backend mémoire inconnu : {backend} "
-            f"(attendu : {', '.join(sorted(KNOWN_BACKENDS))})"
-        )
-        raise ValueError(msg)
+    check_choices(backend=backend)
     # Défenses sur les payloads clients : `null` explicite (get renvoie None,
     # pas le défaut) et types non-listes (une string s'itèrerait caractère par
     # caractère — un `"demo"` installerait d/e/m/o).
@@ -281,7 +276,7 @@ def execute_setup_plan(
             name=name, user=user,
             archetypes=[archetype] if archetype else [],
             backend=backend, no_standard=False, needs=needs,
-            dry_run=False, no_cockpit=False, quiet=True,
+            dry_run=False, no_cockpit=False,
         )
 
     stopped = next((s.detail for s in state.steps if s.step == "init" and s.status == "failed"), None)

@@ -55,8 +55,7 @@ __all__ = [
 class Option:
     """Une réponse possible à une question.
 
-    ``texts`` ne porte que les langues autres que ``label``/``hint``
-    (l'anglais) : ``label`` et ``hint`` restent la référence de la CLI.
+    ``label`` et ``hint`` sont en anglais ; ``texts`` porte les autres langues.
     """
 
     id: str
@@ -95,7 +94,7 @@ class Question:
 STACK_QUESTION = Question(
     id="stack",
     prompt="Which technical stack does this project use?",
-    prompts={"fr": "Quelle pile technique ce projet utilise-t-il ?"},
+    prompts={"fr": "Quels langages et outils ce projet utilise-t-il ?"},
     multiple=True,
     options=(
         Option("python", "Python"),
@@ -120,16 +119,16 @@ WHO_QUESTION = Question(
     prompt="Who works on this project?",
     prompts={"fr": "Qui travaille sur ce projet ?"},
     options=(
-        Option("solo", "Just me, I know my stack", texts={"fr": ("Moi seul, je connais ma pile", "")}),
-        Option("learning", "Just me, I am learning", texts={"fr": ("Moi seul, j'apprends", "")}),
-        Option("team", "A small team of developers", texts={"fr": ("Une petite équipe de développeurs", "")}),
+        Option("solo", "Just me, I know my stack", texts={"fr": ("Juste moi, et je connais ces outils", "")}),
+        Option("learning", "Just me, I am learning", texts={"fr": ("Juste moi, et j'apprends", "")}),
+        Option("team", "A small team of developers", texts={"fr": ("Une petite équipe", "")}),
         Option(
             "team-ops", "A team with ops or platform people",
-            texts={"fr": ("Une équipe avec des profils ops ou plateforme", "")},
+            texts={"fr": ("Une équipe, dont des personnes chargées des serveurs", "")},
         ),
         Option(
             "agents", "Mostly AI agents that I supervise",
-            texts={"fr": ("Surtout des agents IA que je supervise", "")},
+            texts={"fr": ("Surtout des agents, que je supervise", "")},
         ),
     ),
 )
@@ -137,39 +136,39 @@ WHO_QUESTION = Question(
 DOMAIN_QUESTION = Question(
     id="domain",
     prompt="What is the project about?",
-    prompts={"fr": "Quel est le sujet du projet ?"},
+    prompts={"fr": "Que construit ce projet ?"},
     options=(
         Option(
             "none", "A library, a CLI, a service", "no asserted domain",
-            texts={"fr": ("Une bibliothèque, une CLI, un service", "aucun domaine affirmé")},
+            texts={"fr": ("Un programme, une bibliothèque, un service", "ou autre chose")},
         ),
         Option(
             "web", "A web application", "frontend and/or API",
-            texts={"fr": ("Une application web", "frontend et/ou API")},
+            texts={"fr": ("Un site ou une application web", "les pages, l'API ou les deux")},
         ),
         Option(
             "infra", "Infrastructure, deployment, homelab",
-            texts={"fr": ("Infrastructure, déploiement, homelab", "")},
+            texts={"fr": ("Des serveurs, une infrastructure", "")},
         ),
         Option(
             "platform", "An internal platform", "contracts between teams",
-            texts={"fr": ("Une plateforme interne", "contrats entre équipes")},
+            texts={"fr": ("Une plateforme interne", "des services partagés entre équipes")},
         ),
-        Option("creative", "Content, design, brand", texts={"fr": ("Contenu, design, marque", "")}),
+        Option("creative", "Content, design, brand", texts={"fr": ("Des contenus, un design, une marque", "")}),
         Option(
             "fixloop", "Maintenance with a certified fix loop", "TDD proofs, incidents",
-            texts={"fr": ("Maintenance avec une boucle de correction certifiée", "preuves TDD, incidents")},
+            texts={"fr": ("Des corrections de pannes", "chacune prouvée par un test")},
         ),
         Option(
             "standard", "The agentic standard itself", "traceability, evidence gates",
-            texts={"fr": ("Le standard agentique lui-même", "traçabilité, barrières de preuve")},
+            texts={"fr": ("Un projet où chaque décision se justifie", "audit, normes")},
         ),
     ),
 )
 
 QUESTIONS: tuple[Question, Question, Question] = (STACK_QUESTION, WHO_QUESTION, DOMAIN_QUESTION)
 
-#: Langue de repli, celle des libellés écrits en dur et de la CLI.
+#: Langue de repli : celle des libellés écrits en dur.
 DEFAULT_LANG = "en"
 
 
@@ -379,10 +378,10 @@ def parse_choice(q: Question, raw: str, default: Answers | None = None) -> tuple
             chosen.append(value)
     if unknown or not chosen:
         valid = ", ".join(f"{i}={oid}" for i, oid in enumerate(ids, 1))
-        msg = f"unknown answer for « {q.id} »: {', '.join(unknown) or raw!r} — valid: {valid}"
+        msg = f"Réponse inconnue : {', '.join(unknown) or raw!r}. Possible : {valid}."
         raise ValueError(msg)
     if not q.multiple and len(chosen) > 1:
-        msg = f"« {q.id} » takes one answer, got {', '.join(chosen)}"
+        msg = f"Une seule réponse ici, tu en as donné {len(chosen)} : {', '.join(chosen)}."
         raise ValueError(msg)
     # Ordre stable (celui de la question), pas celui de la frappe.
     return tuple(oid for oid in ids if oid in chosen)
@@ -405,6 +404,9 @@ def answers_from_dict(raw: dict[str, Any], default: Answers | None = None) -> An
     return Answers(stacks=stacks, who=who, domain=domain)
 
 
+_ADJUSTABLE = "Écris par exemple : outils=python,go qui=team domaine=web."
+
+
 def apply_adjustment(answers: Answers, line: str) -> Answers:
     """L'ajustement en une ligne du résumé : ``domain=web who=team stack=python,go``.
 
@@ -417,18 +419,18 @@ def apply_adjustment(answers: Answers, line: str) -> Answers:
     updated = answers
     for token in text.replace(";", " ").split():
         if "=" not in token:
-            msg = f"expected key=value, got {token!r} (keys: stack, who, domain)"
+            msg = f"Je n'ai pas compris {token!r}. {_ADJUSTABLE}"
             raise ValueError(msg)
         key, value = token.split("=", 1)
         key = key.strip().lower()
-        if key in {"stack", "stacks", "pile"}:
+        if key in {"stack", "stacks", "pile", "outils"}:
             updated = replace(updated, stacks=parse_choice(STACK_QUESTION, value, None))
         elif key in {"who", "qui"}:
             updated = replace(updated, who=parse_choice(WHO_QUESTION, value, None)[0])
         elif key in {"domain", "domaine"}:
             updated = replace(updated, domain=parse_choice(DOMAIN_QUESTION, value, None)[0])
         else:
-            msg = f"unknown key {key!r} (keys: stack, who, domain)"
+            msg = f"{key!r} ne se change pas ici. {_ADJUSTABLE}"
             raise ValueError(msg)
     return updated
 
@@ -470,10 +472,10 @@ def _recommended_expertises(stacks: tuple[str, ...], stack_skills: tuple[str, ..
     return tuple(out)
 
 
-#: La ligne de déduction du cockpit, seule sortie mise en mots (la CLI imprime
-#: son propre résumé, en anglais, indépendamment de celle-ci).
+#: Pourquoi cette équipe et ce niveau, en mots : ce que le cockpit affiche sous les réponses.
 _DEDUCTION_WORDING: dict[str, dict[str, str]] = {
     "en": {
+        "domain": "domain « {label} » → {team}",
         "ops_infra": "ops people + infra stack declared → infra-ops added",
         "no_need": "no need",
         "who": "« {label} » → {level}, standard profile {profile} ({needs})",
@@ -481,11 +483,12 @@ _DEDUCTION_WORDING: dict[str, dict[str, str]] = {
         "expertises": "expertises to attach on request: ",
     },
     "fr": {
-        "ops_infra": "profils ops + pile d'infrastructure déclarée → infra-ops ajouté",
-        "no_need": "aucun besoin",
-        "who": "« {label} » → {level}, profil du standard {profile} ({needs})",
-        "stack_skills": "skills de pile attachés à Atlas : ",
-        "expertises": "expertises à attacher sur demande : ",
+        "domain": "« {label} » : équipe {team}",
+        "ops_infra": "des serveurs à gérer, et les outils pour le faire : équipe infra-ops en plus",
+        "no_need": "",
+        "who": "« {label} » : contrôle des preuves au niveau {profile}",
+        "stack_skills": "savoir-faire donnés aux agents : ",
+        "expertises": "savoir-faire à ajouter ensuite, si tu veux : ",
     },
 }
 
@@ -507,7 +510,7 @@ def deduce(
     domain_label = next(
         (o.localized(lang)[0] for o in DOMAIN_QUESTION.options if o.id == answers.domain), answers.domain
     )
-    reasons.append(f"domain « {domain_label} » → {primary}")
+    reasons.append(words["domain"].format(label=domain_label, team=primary))
 
     if answers.who == "team-ops" and primary != "infra-ops" and _INFRA_STACKS & set(answers.stacks):
         archetypes.append("infra-ops")
@@ -588,8 +591,7 @@ def questions_payload(
 
     Ce que ``GET /api/setup/questions`` rend au cockpit : les mêmes fonctions
     que la CLI, pour que l'archétype déduit soit identique des deux côtés.
-    ``lang`` ne change que les libellés (question, option, aide, déduction) ;
-    la CLI garde l'anglais, son défaut.
+    ``lang`` ne change que les libellés (question, option, aide, déduction).
     """
     defaults = prefill(scan)
     answers = answers_from_dict(raw_answers or {}, defaults)

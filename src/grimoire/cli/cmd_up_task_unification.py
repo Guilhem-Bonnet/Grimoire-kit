@@ -16,6 +16,8 @@ if TYPE_CHECKING:
 
 __all__ = ["step_task_unification"]
 
+_ALL_THERE = "toutes les tâches du tableau y sont"
+
 
 def step_task_unification(state: _UpState, target: Path, *, dry_run: bool, blocked: bool) -> None:
     """Migre en meilleur effort un board scaffoldé sans ledger.
@@ -30,45 +32,43 @@ def step_task_unification(state: _UpState, target: Path, *, dry_run: bool, block
     plutôt que de faire échouer `up` sur un projet qu'il vient par ailleurs de
     remettre en état.
     """
-    from grimoire.cli.cmd_up import StepResult
+    from grimoire.cli.cmd_up import NOT_INSTALLED, StepResult
+    from grimoire.cli.install_report import counted
     from grimoire.core.exceptions import GrimoireError
     from grimoire.core.standard_state import is_standard_enrolled
     from grimoire.missions.task_unification import migrate_standard_tasks, tasks_unification_status
 
     if blocked:
-        state.steps.append(StepResult("task_unification", "skipped", "blocked: no project configuration"))
+        state.steps.append(StepResult("task_unification", "skipped", NOT_INSTALLED))
         return
 
     if not is_standard_enrolled(target):
-        state.steps.append(StepResult("task_unification", "skipped", "project not enrolled in the standard"))
+        state.steps.append(StepResult("task_unification", "skipped", "projet sans contrôle des preuves"))
         return
 
     status = tasks_unification_status(target)
     if not status["diverged"]:
-        state.steps.append(StepResult("task_unification", "done", "Mission Ledger already covers the board"))
+        state.steps.append(StepResult("task_unification", "done", _ALL_THERE))
         return
 
     if dry_run:
         missing = len(status["missing_in_ledger"])
         state.steps.append(StepResult(
             "task_unification", "planned",
-            f"migrate-standard would import {missing} task(s) missing from the Mission Ledger",
+            counted(missing, "tâche du tableau à reprendre", "tâches du tableau à reprendre") + " dans le registre des tâches",
         ))
         return
 
     try:
         report = migrate_standard_tasks(target)
     except (GrimoireError, OSError) as exc:
-        state.steps.append(StepResult("task_unification", "failed", f"migrate-standard error: {exc}"))
+        state.steps.append(StepResult("task_unification", "failed", f"tâches du tableau non reprises : {exc}"))
         return
 
     if report.tasks_imported:
-        state.steps.append(StepResult(
-            "task_unification", "changed",
-            f"{report.tasks_imported} task(s) migrated from task-board.yaml to the Mission Ledger "
-            f"(snapshot {report.snapshot_path} — restore with "
-            f"`grimoire task migrate-standard --restore {report.stamp}`)",
-        ))
-        state.actions.append(f"Migrated {report.tasks_imported} task(s) from task-board.yaml to the Mission Ledger")
+        taken = counted(report.tasks_imported, "tâche reprise", "tâches reprises") + " de task-board.yaml dans le registre des tâches"
+        undo = f"pour annuler : grimoire task migrate-standard --restore {report.stamp}"
+        state.steps.append(StepResult("task_unification", "changed", f"{taken} (copie dans {report.snapshot_path} ; {undo})"))
+        state.actions.append(f"{taken} ({undo})")
     else:
-        state.steps.append(StepResult("task_unification", "done", "Mission Ledger already covers the board"))
+        state.steps.append(StepResult("task_unification", "done", _ALL_THERE))

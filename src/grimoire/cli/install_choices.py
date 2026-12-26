@@ -11,9 +11,9 @@ import difflib
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 
-from grimoire.memory import profiles as memory_profiles
-
-__all__ = ["KNOWN_BACKENDS", "KNOWN_TEAMS", "TEAMS", "Team", "check_choices", "purpose_of", "split_names"]
+__all__ = [
+    "KNOWN_BACKENDS", "KNOWN_TEAMS", "TEAMS", "Team", "check_choices", "offered_teams", "purpose_of", "split_names",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +50,12 @@ def purpose_of(team_id: str) -> str:
     return next((team.purpose for team in TEAMS if team.id == team_id), "")
 
 
+def offered_teams(present: Collection[str]) -> list[Team]:
+    """Les équipes à proposer parmi *present*, dans l'ordre du catalogue ; celles qu'un projet ajoute, à la suite."""
+    ours = [team for team in TEAMS if team.id in present and not team.internal]
+    return [*ours, *(Team(name, "équipe ajoutée à ce projet") for name in present if name not in KNOWN_TEAMS)]
+
+
 def split_names(values: Iterable[str]) -> list[str]:
     """Une option répétée ou séparée par des virgules, en liste sans vide ni doublon, dans l'ordre donné."""
     return list(dict.fromkeys(part for value in values for part in (p.strip() for p in str(value).split(",")) if part))
@@ -67,6 +73,8 @@ def _refusal(what: str, given: Iterable[str], known: Collection[str], offered: I
 
 def check_choices(teams: Iterable[str] = (), backend: str = "auto", memory_profile: str = "") -> None:
     """Refuse (``ValueError``) une équipe, une mémoire ou un profil inconnu, avant que rien ne soit écrit."""
+    from grimoire.memory import profiles as memory_profiles
+
     known_profiles = {*memory_profiles.PROFILE_ORDER, *memory_profiles.ALIASES}
     refusals = (
         _refusal("Équipe d'agents inconnue (--archetype)", teams, KNOWN_TEAMS, (t.id for t in TEAMS if not t.internal)),

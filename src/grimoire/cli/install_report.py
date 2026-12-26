@@ -22,7 +22,9 @@ if TYPE_CHECKING:
 
     from grimoire.core.scanner import ScanResult
 
-__all__ = ["InstallFacts", "assistants_of", "recognised_in", "render_install", "say"]
+__all__ = [
+    "InstallFacts", "assistants_of", "counted", "named_teams", "recognised_in", "render_install", "say", "say_rows",
+]
 
 #: Les noms que ``str.capitalize`` écrirait mal.
 _SPELLING = {
@@ -67,9 +69,25 @@ def say(console: Console, text: str = "") -> None:
     console.print(text, soft_wrap=True, highlight=False)
 
 
+def say_rows(console: Console, rows: Iterable[tuple[str, list[str]]]) -> None:
+    """Des lignes « titre, valeur » alignées ; une valeur peut tenir sur plusieurs lignes."""
+    for label, lines in rows:
+        for title, line in zip([label, *[""] * (len(lines) - 1)], lines, strict=True):
+            say(console, f"  [bold]{title:<11}[/bold]{line}")
+
+
+def counted(n: int, one: str, many: str) -> str:
+    """``3 fichiers``, ``1 fichier`` : le nombre et le mot qui s'accorde avec lui."""
+    return f"{n} {one if n < 2 else many}"
+
+
+def named_teams(teams: Iterable[str]) -> str:
+    """Chaque équipe avec ce à quoi elle sert."""
+    return " + ".join(f"{team} ({purpose_of(team)})" if purpose_of(team) else team for team in teams)
+
+
 def _team_lines(facts: InstallFacts) -> list[str]:
-    known = [f"{team} ({purpose_of(team)})" if purpose_of(team) else team for team in facts.teams]
-    lines = [escape(" + ".join(known))]
+    lines = [escape(named_teams(facts.teams))]
     if facts.team_guessed:
         lines.append(
             "c'est une supposition. En changer : [cyan]grimoire up -a <équipe>[/cyan], "
@@ -107,9 +125,7 @@ def render_install(
         ]))
 
     say(console, f"\n[bold green]{escape(facts.name)} est prêt.[/bold green]\n")
-    for label, lines in rows:
-        for title, line in zip([label, *[""] * (len(lines) - 1)], lines, strict=True):
-            say(console, f"  [bold]{title:<11}[/bold]{line}")
+    say_rows(console, rows)
 
     say(console, "\nEnsuite :")
     steps = next_steps(

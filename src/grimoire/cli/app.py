@@ -22,6 +22,7 @@ from grimoire.cli._lazy import LazyCommandSpec, LazyGroupSpec, LazyTyperGroup
 from grimoire.cli._shared import _AUDIT_FILENAME, _log_operation, _phase_timings, _status_spinner, _timed_phase
 from grimoire.cli._shared import output_format as _get_fmt
 from grimoire.cli.cmd_self_update import register_self_update_commands, update_command
+from grimoire.cli.install_choices import KNOWN_BACKENDS
 from grimoire.core.config import GrimoireConfig
 from grimoire.core.exceptions import GrimoireConfigError, GrimoireError
 from grimoire.core.log import configure_logging
@@ -224,8 +225,6 @@ def version_cmd(ctx: typer.Context) -> None:
 
 
 # ── grimoire init ─────────────────────────────────────────────────────────────────
-# Flag validation lives in cmd_init.validate_init_flags, next to the catalogs it
-# checks against — this module is the one under a size ratchet.
 
 _TEMPLATE_YAML = """\
 # Grimoire Kit — Project Context
@@ -267,94 +266,39 @@ installed_archetypes: []
 _REQUIRED_DIRS = ("_grimoire", "_grimoire-output")
 _MEMORY_DIR = "_grimoire/_memory"
 
-_init_path_arg = typer.Argument(Path(), help="Project directory to initialise.")
+_init_path_arg = typer.Argument(Path(), help="Dossier du projet.")
 
 
 @app.command(rich_help_panel="Project")
 def init(
     ctx: typer.Context,
     path: Path = _init_path_arg,
-    name: str = typer.Option("", help="Project name (default: directory name)."),
-    force: bool = typer.Option(False, "--force", "-f", help="Overwrite existing config."),
-    archetype: str = typer.Option("", "--archetype", "-a", help="Agent archetype(s), comma-separated (auto-detected if omitted)."),
-    backend: str = typer.Option(
-        "auto", "--backend", "-b",
-        help=(
-            "Memory backend (auto, local, lexical, tantivy-local, qdrant-local, "
-            "qdrant-server, weaviate-server, mempalace, ollama). 'auto' never attaches "
-            "silently to a service detected on this machine (issue #496) — it applies "
-            "the richest private, consent-free composition this machine can serve "
-            "('complet' when Docker answers, 'qdrant-local' with a local embedding engine, "
-            "'lexical' otherwise) and only suggests a detected external service in the report."
-        ),
-    ),
-    dry_run: bool = typer.Option(False, "--dry-run", help="Show plan without writing."),
-    yes: bool = typer.Option(False, "--yes", "-y", help="Express mode: skip the wizard, auto-detect everything."),
-    interactive: bool = typer.Option(
-        False, "--interactive", "-i",
-        help="Force the init wizard even without a real TTY (e.g. piped stdin).",
-    ),
-    memory_profile: str = typer.Option("", "--memory-profile", "-m", help="Memory composition (lexical, standard, graphe, complet). Inferred when omitted."),
-    no_cockpit: bool = typer.Option(False, "--no-cockpit", help="Do not enrol this project in the local cockpit registry (~/.grimoire/cockpit/registry.json). Same effect as the GRIMOIRE_NO_COCKPIT env var."),
-    lite: bool = typer.Option(False, "--lite",
-        help="Deprecated — the light profile no longer exists (the installed experience is complete; the core adapts to each task). Behaves exactly like the default.",
-    ),
-    profile: str = typer.Option("", "--profile",
-        help="Deprecated. 'lite' is accepted for backward compatibility and behaves like the default; no other value is recognized.",
-    ),
-    memory_collection: str = typer.Option(
-        "", "--memory-collection",
-        help=(
-            "Nom explicite de la collection mémoire, pour un backend partagé "
-            "(qdrant-local, qdrant-server, weaviate-server). Sans cette option, la "
-            "collection est nommée d'après le projet (slug) ; l'attachement à une "
-            "collection existante et non vide exige ce drapeau."
-        ),
-    ),
-    memory_stack: str = typer.Option(
-        "", "--memory-stack",
-        help=(
-            "'up' starts (Docker) the services the recommended/chosen memory profile "
-            "needs and this machine does not yet serve. -y already gives that consent "
-            "(`complet` starts when Docker answers); --memory-stack up gives the same "
-            "consent without -y (script, CI). No other value is recognized."
-        ),
-    ),
+    name: str = typer.Option("", help="Nom du projet (par défaut, celui du dossier)."),
+    force: bool = typer.Option(False, "--force", "-f", help="Tout reprendre de zéro : project-context.yaml est réécrit."),
+    archetype: str = typer.Option("", "--archetype", "-a", help="Équipe d'agents, ou plusieurs séparées par des virgules. Sans cette option, Grimoire la choisit. La liste : grimoire registry list."),
+    backend: str = typer.Option("auto", "--backend", "-b", help=f"Où va la mémoire ({', '.join(sorted(KNOWN_BACKENDS))}). « auto » choisit d'après la machine et ne s'attache jamais à un service déjà en marche."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Dire ce qui serait écrit, sans rien écrire."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Aucune question : Grimoire choisit d'après le projet et la machine."),
+    interactive: bool = typer.Option(False, "--interactive", "-i", help="Poser les questions même sans vrai terminal."),
+    memory_profile: str = typer.Option("", "--memory-profile", "-m", help="Ce que la mémoire sait faire (lexical, standard, graphe, complet). Sans cette option, le plus complet que la machine permet."),
+    no_cockpit: bool = typer.Option(False, "--no-cockpit", help="Ne pas ajouter ce projet au tableau de bord (comme la variable GRIMOIRE_NO_COCKPIT)."),
+    lite: bool = typer.Option(False, "--lite", hidden=True),
+    profile: str = typer.Option("", "--profile", hidden=True),
+    memory_collection: str = typer.Option("", "--memory-collection", help="Nom de la collection, sur un serveur de mémoire partagé. Obligatoire pour reprendre une collection déjà remplie."),
+    memory_stack: str = typer.Option("", "--memory-stack", help="« up » : démarrer avec Docker les services dont la mémoire a besoin, comme le fait -y."),
 ) -> None:
-    """Initialise a Grimoire project — detect stack, deploy agents, scaffold.
+    """Installer Grimoire dans un projet, en répondant à quelques questions.
 
-    Without flags, launches an interactive wizard. Use [cyan]--yes[/cyan] for
-    express mode (auto-detect everything, no questions asked).
+    Avec [cyan]-y[/cyan], aucune question : Grimoire reconnaît les langages, choisit l'équipe d'agents et la mémoire la
+    plus complète que la machine permet ; si Docker répond, il en démarre les services.
 
-    Enrols the project in the local cockpit registry unless [cyan]--no-cockpit[/cyan]
-    is passed or the [cyan]GRIMOIRE_NO_COCKPIT[/cyan] env var is set — useful for a
-    throwaway project (scratch, `/tmp`, a recipe) that should not show up in
-    [cyan]grimoire cockpit[/cyan] (issue #305).
+    [cyan]grimoire up[/cyan] fait la même chose, puis demande une preuve avant de fermer une tâche.
 
-    [cyan]--lite[/cyan]/[cyan]--profile lite[/cyan] are deprecated: the light profile no
-    longer exists — the installed experience is complete, the core adapts to
-    each task by class of work. Both flags are still accepted and now behave
-    exactly like the default (a deprecation notice is printed once).
-
-    A Memory step picks the richest composition this machine can serve
-    without ever attaching to a service it merely found running (issue
-    #496): [cyan]standard[/cyan] (local vector embeddings, no server) when a local
-    embedding engine (fastembed/sentence-transformers) is installed,
-    [cyan]lexical[/cyan] otherwise. [cyan]complet[/cyan] (Weaviate + Neo4j + Redis) is picked
-    whenever Docker answers: [cyan]-y[/cyan] is the consent to start it (Docker Compose,
-    the kit's templates), and [cyan]--memory-stack up[/cyan] gives that same consent
-    without [cyan]-y[/cyan]. Without either (script, CI), [cyan]complet[/cyan] is configured
-    but nothing is started, and [cyan]grimoire doctor[/cyan] says so.
-
-    [dim]Examples:[/dim]
-      [cyan]grimoire init .[/cyan]                               Interactive wizard
-      [cyan]grimoire init . -y[/cyan]                            Express (auto-detect all) — starts `complet` if Docker answers
-      [cyan]grimoire init . -a infra-ops -b weaviate-server[/cyan]  Explicit archetype & backend
-      [cyan]grimoire init . -a web-app,infra-ops[/cyan]         Multiple archetypes
-      [cyan]grimoire init --dry-run[/cyan]                       Show plan without writing
-      [cyan]grimoire init . -y --no-cockpit[/cyan]               Express, skip cockpit enrolment
-      [cyan]grimoire init . --memory-stack up[/cyan]             Non-interactive, starts the `complet` stack without -y
-      [cyan]grimoire init . -b weaviate-server --memory-collection team-x[/cyan]  Attach to an existing shared collection
+    [cyan]grimoire init .[/cyan]                    Répondre aux questions
+    [cyan]grimoire init . -y[/cyan]                 Laisser Grimoire choisir
+    [cyan]grimoire init . -a web-app[/cyan]         Choisir l'équipe d'agents
+    [cyan]grimoire init . --dry-run[/cyan]          Voir ce qui serait écrit
+    [cyan]grimoire init . -y --no-cockpit[/cyan]    Pour un projet jetable
     """
     from grimoire.cli.cmd_init import run_init, validate_init_flags
 
@@ -362,21 +306,17 @@ def init(
 
     normalized_profile = profile.strip().lower()
     if normalized_profile and normalized_profile != "lite":
-        console.print(f"[red]Unknown init profile:[/red] {profile}")
-        console.print("Available: lite")
+        console.print(f"[red]--profile {profile} n'existe pas.[/red] Pour la mémoire : --memory-profile")
         raise typer.Exit(1)
     lite = lite or normalized_profile == "lite"
 
     if memory_stack and memory_stack != "up":
-        console.print(f"[red]Unknown --memory-stack value:[/red] {memory_stack}")
-        console.print("Available: up")
+        console.print(f"[red]--memory-stack {memory_stack} n'existe pas.[/red] La seule valeur possible : up")
         raise typer.Exit(1)
 
     if lite:
         console.print(
-            "[yellow]--lite/--profile lite is deprecated:[/yellow] the light profile no "
-            "longer exists — the installed experience is complete, the core adapts to "
-            "each task. Behaving like the default."
+            "[yellow]--lite et --profile lite ne servent plus :[/yellow] l'installation est la même avec ou sans."
         )
 
     if yes:
@@ -918,22 +858,19 @@ app.add_typer(registry_app, name="registry", rich_help_panel="Agents")
 
 @registry_app.command("list")
 def registry_list(ctx: typer.Context) -> None:
-    """List all available archetypes and agents."""
+    """Lister les équipes d'agents, et à quoi chacune sert."""
+    from grimoire.cli.install_choices import offered_teams
+    from grimoire.cli.install_report import say
     from grimoire.registry.local import LocalRegistry
     from grimoire.tools._common import find_project_root
 
     try:
         root = find_project_root()
     except FileNotFoundError:
-        console.print("[red]Not in a Grimoire project — cannot locate kit root.[/red]")
-        raise typer.Exit(1) from None
+        root = Path.cwd()  # les équipes du kit se listent aussi avant d'installer
 
     reg = LocalRegistry(root)
     archs = reg.list_archetypes()
-    if not archs:
-        console.print("[yellow]No archetypes found.[/yellow]")
-        return
-
     if _get_fmt(ctx) == "json":
         items = []
         for arch_id in archs:
@@ -944,19 +881,14 @@ def registry_list(ctx: typer.Context) -> None:
                 items.append({"archetype": arch_id, "agents": None})
         typer.echo(json.dumps(items, indent=2))
         return
+    if not archs:
+        console.print("[yellow]Aucune équipe d'agents trouvée.[/yellow]")
+        return
 
-    tbl = Table(title="Available Archetypes")
-    tbl.add_column("Archetype", style="bold")
-    tbl.add_column("Agents", justify="right")
-
-    for arch_id in archs:
-        try:
-            dna = reg.inspect_archetype(arch_id)
-            tbl.add_row(arch_id, str(len(dna.agents)))
-        except Exception:
-            tbl.add_row(arch_id, "?")
-
-    console.print(tbl)
+    say(console, "\n[bold]Équipes d'agents[/bold]\n")
+    for team in offered_teams(archs):
+        say(console, f"  [bold]{team.id:<22}[/bold]{team.purpose}")
+    say(console, "\nEn changer dans un projet : [cyan]grimoire up -a <équipe>[/cyan]. Plusieurs à la fois : web-app,infra-ops")
 
 
 @registry_app.command("search")
