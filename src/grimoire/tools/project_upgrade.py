@@ -1185,8 +1185,8 @@ def propose_override_migrations(target: Path) -> list[Any]:
             )
         except OverrideConversionRefusedError as exc:
             if drift.status == "fresh":
-                continue
-            carrier_reason = f"revue nécessaire : {exc}"
+                continue  # une proposition d'avant se ferme seule : `nothing_to_review`
+            carrier_reason = f"{'réglages à toi' if exc.same_text else 'revue nécessaire'} : {exc}"
         except FileNotFoundError:
             continue
         proposals.append(
@@ -1207,7 +1207,9 @@ def propose_override_migrations(target: Path) -> list[Any]:
 
 _EMPTY_WORDS = frozenset({
     "les", "des", "une", "sur", "par", "que", "qui", "pas", "est", "aux", "son", "ses", "pour", "dans", "avec", "sans",
-    "and", "the", "for", "with", "agent", "agents",
+    "avant", "apres", "quand", "and", "the", "for", "with", "when",
+    # Dans un projet, tout parle de cela : ces mots ne disent pas quel agent.
+    "agent", "agents", "projet", "projets", "project", "note", "notes", "tache", "taches", "travail", "fichier", "fichiers",
 })
 
 
@@ -1218,9 +1220,14 @@ def _words(text: str) -> set[str]:
 
 
 def _carrier_for_words(project_root: Path, agents: list[Any], words: set[str], *, exclude: str = "") -> str:
-    """Exactly one declared agent whose ``use_when`` names one of *words*, else ``""``."""
+    """The agent *words* name, else the only one whose ``use_when`` holds one of them, else ``""``."""
     from grimoire.hosts.collect import effective_agent_frontmatter
 
+    if not words:
+        return ""
+    named = [agent.name for agent in agents if agent.name != exclude and words == _words(agent.name)]
+    if len(named) == 1:
+        return str(named[0])
     found = [
         agent.name
         for agent in agents

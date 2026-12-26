@@ -89,6 +89,11 @@ def _tarball(outputs: dict[str, dict[str, Any]]) -> str | None:
     return (outputs.get("backup") or {}).get("tarball")
 
 
+def _undoable(outputs: dict[str, dict[str, Any]]) -> bool:
+    """``grimoire update --undo`` a de quoi revenir en arrière (faux après une relance à version égale)."""
+    return bool((outputs.get("backup") or {}).get("undoable"))
+
+
 def _moved(outputs: dict[str, dict[str, Any]]) -> list[str]:
     """Ce que cette exécution a rangé, et elle seule."""
     return (outputs.get("orphans") or {}).get("moved") or []
@@ -136,6 +141,7 @@ def _fail_run(
                 "done": list(done),
                 "failed_node": failed_node,
                 "backup_path": _tarball(outputs),
+                "undoable": _undoable(outputs),
                 "moved": moved,
             },
             ensure_ascii=False,
@@ -838,6 +844,7 @@ def upgrade_flow_run(
                             "state": "upgraded-but-failed",
                             "failing_checks": detail.get("failing_checks") or [],
                             "backup_path": backup_path,
+                            "undoable": _undoable(node_outputs),
                             "moved": _moved(node_outputs),
                             "repairs_proposed": repairs_proposed,
                             "report_path": str(report_path),
@@ -862,6 +869,7 @@ def upgrade_flow_run(
         tarball = detail.get("tarball") if node_id == "backup" and not dry_run else None
         if tarball and (seal := mark_update(root, Path(tarball), unfinished=unfinished)):
             ctx.call_on_close(seal)  # même en échec : `--undo` en a besoin
+            node_outputs[node_id] = {**detail, "undoable": True}
         if replay:
             done.append(replay.pop(0))
             continue
@@ -913,6 +921,7 @@ def upgrade_flow_run(
                 "ok": True, "run_id": run_id, "done": done, "stopped_at": stopped_at,
                 "repairs_proposed": repairs_proposed,
                 "backup_path": _tarball(node_outputs),
+                "undoable": _undoable(node_outputs),
                 "moved": _moved(node_outputs),
                 "removals": (plan or {}).get("items") or [],
                 "removals_error": (plan or {}).get("error"),

@@ -38,6 +38,11 @@ def _memory_link(proposal: Proposal) -> tuple[str, str]:
 
 def _own_copy(proposal: Proposal) -> tuple[str, str]:
     title = f"Ta copie de l'agent {proposal.target_agent}"
+    if proposal.carrier_reason.startswith("réglages à toi"):
+        return title, (
+            "Son texte est encore celui de Grimoire, mais elle porte des réglages ou des commentaires à toi. "
+            f"Pour la garder telle quelle : « grimoire agent override keep {proposal.target_agent} »."
+        )
     if accept_blocker(proposal):
         return title, "Son texte n'est plus celui de Grimoire : les deux sont à comparer."
     return title, (

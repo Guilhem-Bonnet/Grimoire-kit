@@ -68,8 +68,8 @@ acceptée, dans le cockpit ou avec `grimoire proposals accept <nom>`.
 
 | `artifact_type` | Quand elle apparaît | Accepter |
 | --- | --- | --- |
-| `override-migration` | Une copie d'agent complète, dont le texte est encore celui du kit, ou dont l'original a changé | Ne garde que les réglages (`extends: kit`). Refusé si les deux textes diffèrent : rien n'est fusionné à l'aveugle. |
-| `memory-link` | Une note de `_grimoire/_memory/` que personne ne consulte, et un seul agent dont le métier (`use_when`) la couvre | Ajoute la note au `context:` de cet agent. |
+| `override-migration` | Une copie d'agent complète dont le texte est encore celui du kit, dont l'original a changé, ou dont l'origine n'est pas notée | Ne garde que les réglages (`extends: kit`). Refusé si les deux textes diffèrent : rien n'est fusionné à l'aveugle. |
+| `memory-link` | Une note de `_grimoire/_memory/` que personne ne consulte, et qui porte le nom d'un agent, ou un mot du métier (`use_when`) d'un seul | Ajoute la note au `context:` de cet agent. |
 | `needs-hosts` | `hosts.enabled` absent de `project-context.yaml` | Écrit les assistants trouvés ; les commentaires du fichier restent. |
 | `repair` | Un défaut d'avant la mise à jour | Corrige le lien cité, si la nouvelle adresse est évidente. |
 

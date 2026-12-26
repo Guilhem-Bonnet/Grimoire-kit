@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from grimoire.core import layout
+from grimoire.core.override_drift import compute_kit_source_hash
 from grimoire.proposals import (
     accept_proposal,
     count_pending,
@@ -77,6 +78,26 @@ def test_override_migration_deja_partielle_devient_resolved_au_listing(project: 
     assert resolved.resolved_at
     assert "partiel" in resolved.resolved_reason
     assert count_pending(project) == 0
+
+
+@pytest.mark.parametrize("change", ["Corps.\nMa règle.\n", "Corps.\n"])
+def test_une_copie_que_la_personne_a_changee_n_a_plus_rien_a_revoir(project: Path, change: str) -> None:
+    """« Accepter » restait proposé, et échouait à chaque fois : la copie est devenue l'agent de la personne."""
+    kit = layout.kit_dir(project) / layout.AGENTS_SUBDIR / "dev.md"
+    mine = layout.overrides_dir(project) / layout.AGENTS_SUBDIR / "dev.md"
+    for folder in (kit.parent, mine.parent):
+        folder.mkdir(parents=True)
+    kit.write_text("---\nname: dev\n---\nCorps.\n", encoding="utf-8")
+    stamp = f'kit_source_hash: "{compute_kit_source_hash(kit)}"\n'
+    mine.write_text(f"---\n{stamp}name: dev\n---\nCorps.\n", encoding="utf-8")
+    create_manual_proposal(
+        project, slug="override-migration-dev", specialty="copie dev", artifact_type="override-migration",
+        target_agent="dev", carrier_reason="conversion sûre : copie identique",
+    )
+    assert _status(project, "override-migration-dev") == "pending"
+
+    mine.write_text(f"---\n{stamp}name: dev\nicon: à moi  # et ce commentaire\n---\n{change}", encoding="utf-8")
+    assert _status(project, "override-migration-dev") == "resolved"
 
 
 def test_des_assistants_deja_declares_referment_la_proposition(project: Path) -> None:

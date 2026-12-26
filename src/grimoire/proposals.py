@@ -709,6 +709,7 @@ def _resolution_reason(root: Path, proposal: Proposal) -> str:
         return "il n'y avait rien à accepter : Grimoire ne propose plus que ce qui se décide"
     try:
         if proposal.artifact_type == "override-migration" and proposal.target_agent:
+            from grimoire.core.override_drift import nothing_to_review
             from grimoire.hosts.collect import parse_frontmatter
 
             path = layout.overrides_dir(root) / layout.AGENTS_SUBDIR / f"{proposal.target_agent}.md"
@@ -719,6 +720,8 @@ def _resolution_reason(root: Path, proposal: Proposal) -> str:
             meta, _ = parse_frontmatter(path.read_text(encoding="utf-8"))
             if str(meta.get("extends", "")).strip().lower() == "kit":
                 return f"override « {proposal.target_agent} » déjà partiel (`extends: kit`)"
+            if nothing_to_review(root, proposal.target_agent):
+                return f"« {proposal.target_agent} » est devenu ton agent : Grimoire n'a pas changé le sien depuis"
         elif proposal.artifact_type == "needs-hosts" and proposal.slug == _NEEDS_HOSTS_ENABLED_SLUG:
             detected = [h for h in proposal.artifact_ref.split(",") if h]
             declared = _declared_hosts(root)

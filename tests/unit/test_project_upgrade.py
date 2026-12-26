@@ -739,6 +739,8 @@ def test_propose_memory_links_flags_unreferenced_fiche(upgrade_project: Path) ->
         ("dns", {"a": "Régler le DNS.", "b": "Diagnostiquer un dns."}, ""),  # deux agents : à la personne de choisir
         ("notes-sur-les-dates", {"a": "Travailler sur les images."}, ""),  # « sur », « les » : jamais un sujet
         ("dates", {"a": "Tenir des mandates."}, ""),  # un morceau de mot n'est pas un mot
+        ("notes-du-projet", {"a": "Relire les agents du projet."}, ""),  # tout, dans un projet, parle du projet
+        ("security-auditor", {"security-auditor": "Durcir.", "b": "Lancer un security scan."}, "security-auditor"),
     ],
 )
 def test_une_note_va_a_l_agent_dont_le_metier_porte_son_nom(

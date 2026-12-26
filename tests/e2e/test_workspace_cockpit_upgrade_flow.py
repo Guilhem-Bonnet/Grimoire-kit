@@ -121,12 +121,19 @@ def test_confirmer_depuis_piloter_fait_apparaitre_une_proposition(
     root = served_cockpit_upgrade[2]
     assert list((root / "_archive").glob("*/orphans/**/memory-keeper.md"))
     assert "une décision t’attend" not in workspace.locator("body").inner_text()
+    can_undo = bool(list((root / "_archive").glob("*/*.update.json")))
+    assert ("grimoire update --undo" in preview_text) is can_undo, "annuler ne se propose que s'il y a de quoi"
 
     # Le résultat est une carte au-dessus de la fiche ; la fermer laisse la fiche et ses propositions.
     done = workspace.locator(".pl-update.pl-up-done")
     done.get_by_role("button", name="Fermer").click()
     done.wait_for(state="hidden", timeout=5_000)
     assert section.is_visible()
+
+    # Rouvert dans la même fiche, l'écran parle de l'état d'après.
+    update_button.click()
+    workspace.get_by_text("Rien à faire : Grimoire est déjà à jour dans ce projet.").wait_for(timeout=90_000)
+    assert workspace.locator(".pl-update h2").count() == 1
 
 
 def _flow_runs(page: Page, served: str, slug: str) -> dict:

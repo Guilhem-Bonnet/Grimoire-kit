@@ -34,6 +34,8 @@ def _proposal(**fields: object) -> Proposal:
          "Ta copie de l'agent ops", "Accepter ne garde que tes réglages"),
         ({"artifact_type": "override-migration", "target_agent": "ops", "carrier_reason": "revue nécessaire : l. 3"},
          "Ta copie de l'agent ops", "les deux sont à comparer"),
+        ({"artifact_type": "override-migration", "target_agent": "ops", "carrier_reason": "réglages à toi : perdrait icon"},
+         "Ta copie de l'agent ops", "Son texte est encore celui de Grimoire, mais elle porte des réglages"),
         ({"artifact_type": "needs-hosts", "slug": "hosts-declare-enabled", "artifact_ref": "claude,codex,autre"},
          "Tes assistants", "Grimoire a trouvé : Claude Code, Codex, autre."),
         ({"artifact_type": "repair", "artifact_ref": "docs/a.md:3 → _bmad/a.md", "carrier_reason": MOVED},

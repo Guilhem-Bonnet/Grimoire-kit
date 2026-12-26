@@ -39,6 +39,7 @@ test('sans fichier à écrire, il n’y a rien à confirmer, sauf une version ne
   assert.match(emptyPreview(same, { categories: [] }).phrase, /^Rien à faire/);
   assert.equal(emptyPreview(same, { categories: [{ id: 'agents' }] }), null);
   assert.equal(emptyPreview({ upVersion: '3.139.0', installed: '3.140.0' }, { categories: [] }), null);
+  assert.equal(emptyPreview(same, { categories: [], assistants: ['.claude/agents/a.md'] }), null);
 });
 
 test('sans fichier à écrire, une mise à jour qui attend une réponse se reprend', () => {

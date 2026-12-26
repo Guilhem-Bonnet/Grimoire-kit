@@ -722,9 +722,9 @@ def _step_refresh(state: _UpState, target: Path, *, dry_run: bool, blocked: bool
         return
     try:
         if dry_run:
-            from grimoire.tools.upgrade_changes import changes_view
+            from grimoire.tools.upgrade_changes import pending_count
 
-            pending = changes_view(target, state.team)["total"]
+            pending = pending_count(target, state.team)
         else:
             result = refresh_kit_tier(target, state.team)
     except (OSError, GrimoireError) as exc:

@@ -34,7 +34,7 @@ export function versionChange(kit) {
  * `null` quand il y a de quoi confirmer ; une version neuve se note, même sans fichier.
  */
 export function emptyPreview(kit, changes, waiting) {
-  if (changes.categories.length || versionChange(kit).includes('→')) return null;
+  if (changes.categories.length || changes.assistants?.length || versionChange(kit).includes('→')) return null;
   return waiting
     ? { phrase: 'Aucun fichier ne change, mais la mise à jour précédente attend ta réponse.', again: 'La reprendre', optional: false }
     : { phrase: 'Rien à faire : Grimoire est déjà à jour dans ce projet.', again: 'Relancer quand même', optional: true };

@@ -25,6 +25,7 @@ __all__ = [
     "category_of",
     "changes_view",
     "diff_view",
+    "pending_count",
 ]
 
 #: Au-delà, le diff d'un fichier n'est plus un diff lisible dans une fiche :
@@ -160,12 +161,31 @@ def _pending(project_root: Path, team: ResolvedArchetype | None = None) -> tuple
     return wanted, changes, unchanged
 
 
-def changes_view(project_root: Path, team: ResolvedArchetype | None = None) -> dict[str, Any]:
-    """``GET /api/workspace/upgrade/changes`` — les changements, groupés par catégorie.
+def pending_count(project_root: Path, team: ResolvedArchetype | None = None) -> int:
+    """Combien de fichiers du kit la mise à jour écrirait. *team* : l'équipe d'après, quand la commande en change."""
+    return len(_pending(project_root, team)[1])
 
-    *team* : l'équipe que le projet aurait, quand la commande en change.
-    """
-    _, changes, unchanged = _pending(project_root, team)
+
+def _assistant_files(root: Path) -> list[str]:
+    """Les fichiers des assistants à refaire à partir des agents d'aujourd'hui (absents, ou restés à une ancienne version)."""
+    from grimoire.core.exceptions import GrimoireError
+    from grimoire.hosts import collect
+    from grimoire.hosts.emitters import emitter_for
+    from grimoire.hosts.emitters.base import apply_plans
+    from grimoire.hosts.sync import selected_host_ids
+
+    try:
+        surface = collect.build_surface(root)
+        emitters = [emitter for host in selected_host_ids(root) if (emitter := emitter_for(host))]
+        results = apply_plans([emitter.plan(surface, root) for emitter in emitters], root, dry_run=True)
+    except GrimoireError:
+        return []  # un projet que la mise à jour ne sait pas lire : c'est elle qui le dira
+    return sorted({path for result in results for path in (*result.written, *result.removed)})
+
+
+def changes_view(project_root: Path) -> dict[str, Any]:
+    """``GET /api/workspace/upgrade/changes`` — les changements, groupés par catégorie."""
+    _, changes, unchanged = _pending(project_root)
     by_category: dict[str, list[Change]] = {cat_id: [] for cat_id, _label, _note in CATEGORIES}
     for change in changes:
         by_category[category_of(change.path)].append(change)
@@ -175,6 +195,8 @@ def changes_view(project_root: Path, team: ResolvedArchetype | None = None) -> d
             for cat_id, label, note in CATEGORIES
             if by_category[cat_id]
         ],
+        # Quand le kit change, ces fichiers suivent : leur contenu n'est connu qu'après.
+        "assistants": [] if changes else _assistant_files(project_root.resolve()),
         "total": len(changes),
         "unchanged": unchanged,
     }

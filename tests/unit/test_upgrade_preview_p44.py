@@ -171,6 +171,20 @@ def test_un_projet_fraichement_initialise_n_a_pas_d_autre_changement(projet: Pat
     paths = [f["path"] for c in view["categories"] for f in c["files"]]
     assert paths == []
     assert view["unchanged"] > 0
+    assert view["assistants"] == []
+
+
+def test_un_fichier_d_assistant_a_refaire_se_voit_meme_quand_le_kit_est_a_jour(projet: Path) -> None:
+    """« Rien à faire » s'affichait, et la mise à jour recréait pourtant le fichier."""
+    delivered = sorted((projet / ".claude" / "agents").glob("*.md"))[0]
+    original = delivered.read_text(encoding="utf-8")
+    delivered.unlink()
+    try:
+        view = upgrade_changes.changes_view(projet)
+        assert view["categories"] == [] and view["assistants"] == [delivered.relative_to(projet).as_posix()]
+        assert not delivered.exists(), "la lecture n'écrit rien"
+    finally:
+        delivered.write_text(original, encoding="utf-8")
 
 
 def test_un_fichier_du_kit_modifie_est_liste_dans_sa_categorie_avec_son_diff(projet: Path) -> None:

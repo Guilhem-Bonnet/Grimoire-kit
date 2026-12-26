@@ -99,23 +99,32 @@ function fileEntry(ctx, file) {
   return el('div', { class: 'pl-file' }, head, body);
 }
 
-function categoryBlock(ctx, { id, label, note, files }) {
-  const list = el('div', { class: 'pl-cat-files' }, ...files.map((file) => fileEntry(ctx, file)));
+function categoryBlock({ id, label, note }, entries) {
+  const list = el('div', { class: 'pl-cat-files' }, ...entries);
   const see = el('button', { type: 'button', class: 'btn pl-cat-diff', 'data-category': id, 'aria-label': `Voir les fichiers : ${label}`, text: 'Voir' });
   unfold(see, list);
   return el('div', { class: 'pl-cat' },
     el('div', { class: 'pl-cat-row' },
       el('span', { class: 'pl-cat-title' }, el('b', { text: label }), el('span', { text: note })),
-      badge(`${files.length} fichier${files.length > 1 ? 's' : ''}`, 'ok'), see),
+      badge(`${entries.length} fichier${entries.length > 1 ? 's' : ''}`, 'ok'), see),
     list);
 }
+
+const ASSISTANT_FILES = { id: 'assistants', label: 'Fichiers pour tes assistants', note: 'refaits à partir de tes agents' };
+
+/** Une ligne par famille de fichiers ; ceux des assistants se recalculent, ils n'ont pas de différences à montrer. */
+const changeBlocks = (ctx, { categories, assistants = [] }) => [
+  ...categories.map((category) => categoryBlock(category, category.files.map((file) => fileEntry(ctx, file)))),
+  ...(assistants.length ? [categoryBlock(ASSISTANT_FILES, assistants.map((path) => el('div', { class: 'pl-file mono', text: path })))] : []),
+];
 
 /** Les fichiers que la mise à jour écrirait, par famille ; le contenu d'un fichier ne se lit qu'au clic. */
 function changesCard(ctx, onChanges) {
   const body = el('div', { class: 'pl-cats' }, el('div', { class: 'pl-cat-row' }, lbl('Je compare tes fichiers à la nouvelle version…')));
   ctx.api.upgradeChanges().then((view) => {
-    body.replaceChildren(...(view.categories.length
-      ? view.categories.map((category) => categoryBlock(ctx, category))
+    const blocks = changeBlocks(ctx, view);
+    body.replaceChildren(...(blocks.length
+      ? blocks
       : [el('div', { class: 'pl-cat-row' }, el('span', { class: 'pl-cat-title', text: `Rien : tes ${view.unchanged} fichiers de Grimoire sont déjà à jour.` }))]));
     onChanges(view);
   }).catch((error) => {
@@ -153,12 +162,12 @@ export function updateScreen(ctx, { slug, projectName, kit, waiting, onOpen, onC
     onClose();
   };
 
-  // Le titre n'existe qu'à la première ouverture : la fiche n'a qu'un titre tant que cet écran n'a pas servi.
+  // Refait à chaque ouverture : la version et l'attente changent après un passage. La fiche n'a qu'un titre avant la première.
   const build = () => {
     const change = versionChange(kit);
     const title = el('h2', { class: 'space-title', tabindex: '-1' }, 'Mettre à jour Grimoire', change ? ' ' : null,
       change ? el('span', { class: 'pl-up-delta', text: change }) : null);
-    node.append(
+    node.replaceChildren(
       el('div', { class: 'pl-up-head' },
         el('div', {}, el('span', { class: 'pl-up-crumb', text: `Projets › ${projectName}` }), title, run),
         el('div', { class: 'pl-up-aside' }, waiting ? badge('Une décision t’attend', 'warn') : null, button('Retour', close))),
@@ -166,7 +175,7 @@ export function updateScreen(ctx, { slug, projectName, kit, waiting, onOpen, onC
   };
 
   const show = () => {
-    if (!node.childElementCount) build();
+    build();
     onOpen();
     node.classList.remove('pl-up-done');
     node.hidden = false;
@@ -179,15 +188,17 @@ export function updateScreen(ctx, { slug, projectName, kit, waiting, onOpen, onC
     ctx.dock.echo(command('--executor interactive', slug));
     go.replaceChildren(el('p', { text: 'Mise à jour en cours, une minute au plus. Garde cette page ouverte.' }));
     const result = await ctx.api.updateProject(slug, true).catch((error) => ({ ok: false, error: error.message }));
+    waiting = waitsForAnswer(result);
+    if (result.ok) kit = { ...kit, upVersion: kit?.installed };
     const { lines, toRemove } = resultView(result);
     // La fiche revient dessous : le résultat devient sa première carte, sans l'en-tête de l'écran.
     node.classList.add('pl-up-done');
     foot.hidden = true;
     go.replaceChildren(...lines.map((text) => el('p', { text })), ...[
       toRemove.length && el('ul', {}, ...toRemove.map((path) => el('li', { class: 'mono', text: path }))),
-      waitsForAnswer(result) && reviewHelp(ctx, result.runId),
+      waiting && reviewHelp(ctx, result.runId),
       result.nodes?.length && stepBar(result.nodes),
-      result.backupPath && el('p', { class: 'lbl' }, 'Pour revenir en arrière, tape ', el('code', { class: 'mono', text: 'grimoire update --undo' }), ' dans le dossier du projet.'),
+      result.undoable && el('p', { class: 'lbl' }, 'Pour revenir en arrière, tape ', el('code', { class: 'mono', text: 'grimoire update --undo' }), ' dans le dossier du projet.'),
       el('div', {}, button('Fermer', close)),
     ].filter(Boolean));
     columns.remove();
