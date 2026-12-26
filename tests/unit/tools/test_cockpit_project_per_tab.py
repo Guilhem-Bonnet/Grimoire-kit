@@ -80,7 +80,7 @@ def test_two_tabs_read_their_own_project_without_touching_the_selection(
     l'autre).
     """
     port, _alpha, _beta = two_tabs
-    before = project_registry.read_state()
+    before = project_registry.read_preference("selected_project")
 
     for first, second in (("alpha", "beta"), ("beta", "alpha")):
         status_first, body_first = get(port, f"/api/workspace/tasks?project={first}&annotations=0")
@@ -90,7 +90,7 @@ def test_two_tabs_read_their_own_project_without_touching_the_selection(
         assert [t["title"] for t in body_first["tasks"]] == [f"Tâche de {first}"]
         assert [t["title"] for t in body_second["tasks"]] == [f"Tâche de {second}"]
 
-    assert project_registry.read_state() == before, "une lecture ne change pas la sélection"
+    assert project_registry.read_preference("selected_project") == before, "une lecture ne change pas la sélection"
 
 
 def test_a_read_without_project_keeps_the_current_fallback(
@@ -104,7 +104,7 @@ def test_a_read_without_project_keeps_the_current_fallback(
 
     assert status == 200, body
     assert [t["title"] for t in body["tasks"]] == ["Tâche de beta"]
-    assert project_registry.read_state()["selected_project"] == "beta"
+    assert project_registry.read_preference("selected_project") == "beta"
 
 
 def test_an_unknown_slug_is_refused(two_tabs: tuple[int, Path, Path]) -> None:

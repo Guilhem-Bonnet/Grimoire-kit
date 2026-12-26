@@ -1331,6 +1331,9 @@ docs = [
     { name = "mkdocstrings", extra = ["python"] },
     { name = "pymdown-extensions" },
 ]
+ecoute = [
+    { name = "faster-whisper" },
+]
 mcp = [
     { name = "mcp" },
 ]
@@ -1373,6 +1376,7 @@ requires-dist = [
     { name = "fastembed", marker = "extra == 'dev'", specifier = ">=0.8" },
     { name = "fastembed", marker = "extra == 'qdrant'", specifier = ">=0.8" },
     { name = "fastembed", marker = "extra == 'weaviate'", specifier = ">=0.8" },
+    { name = "faster-whisper", marker = "extra == 'ecoute'", specifier = ">=1.1" },
     { name = "faster-whisper", marker = "extra == 'voice'", specifier = ">=1.1" },
     { name = "hypothesis", marker = "extra == 'dev'", specifier = ">=6.100" },
     { name = "mcp", marker = "(platform_machine != 'x86' and platform_machine != 'x86_64') or (platform_machine == 'x86_64' and sys_platform != 'darwin')", specifier = ">=2.0,<3" },
@@ -1417,7 +1421,7 @@ requires-dist = [
     { name = "tantivy", marker = "extra == 'search'", specifier = ">=0.26" },
     { name = "typer", specifier = ">=0.12" },
 ]
-provides-extras = ["all", "carte", "dev", "docs", "mcp", "mempalace", "neo4j", "ollama", "qdrant", "redis", "search", "voice", "voice-qwen", "weaviate"]
+provides-extras = ["all", "carte", "dev", "docs", "ecoute", "mcp", "mempalace", "neo4j", "ollama", "qdrant", "redis", "search", "voice", "voice-qwen", "weaviate"]
 
 [[package]]
 name = "groovy"

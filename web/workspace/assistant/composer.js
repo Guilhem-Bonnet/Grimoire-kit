@@ -19,8 +19,9 @@ const HELD_GUARD_MS = 700;
  * `onRefused()` : le cockpit a refusé le message, ce que la page croit savoir de l'assistant est peut-être faux.
  * `toConfirm(question, text, send)` : cette question engage la personne, elle relit sa réponse avant qu'elle ne parte.
  * `onTrouble(text)` : une lecture à voix haute n'a pas marché (vide : tout va bien).
+ * `onFirstTalk()` : « Parler » est cliqué avant qu'on puisse parler ici.
  */
-export function createComposer({ session, readOnly, about, onActivity, onRefused, toConfirm, onTrouble }) {
+export function createComposer({ session, readOnly, about, onActivity, onRefused, toConfirm, onTrouble, onFirstTalk }) {
   const { state } = session;
   let heldAt = -HELD_GUARD_MS; // quand la personne a retenu le texte
   let step = ''; // l'étape de l'appel déjà annoncée au lecteur d'écran
@@ -37,7 +38,7 @@ export function createComposer({ session, readOnly, about, onActivity, onRefused
   const aloud = el('p', { class: 'sr-only', role: 'status' });
   const micOpen = el('span', { class: 'as-call-mic', text: 'Micro ouvert' });
   const talk = el('button', { type: 'button', class: 'btn as-call-talk', text: 'Parler', 'aria-keyshortcuts': 'Alt+Shift+V',
-    title: 'Comme au téléphone : tu parles, je te réponds (Alt+Maj+V)', on: { click: () => call.talk() } });
+    title: 'Comme au téléphone : tu parles, je te réponds (Alt+Maj+V)', on: { click: () => (call.available() ? call.talk() : onFirstTalk()) } });
   const wait = el('button', { type: 'button', class: 'btn', text: 'Attends', title: 'Garder le texte pour le corriger', on: { click: correct } });
   const cut = el('button', { type: 'button', class: 'btn', text: 'Couper', on: { click: () => call.cut() } });
   // `detail` compte les clics : le second d'un double clic sur « Parler » tombe ici, il ne raccroche pas.
@@ -154,7 +155,7 @@ export function createComposer({ session, readOnly, about, onActivity, onRefused
     wait.hidden = !line.left;
     cut.hidden = line.mode !== 'speak';
     cut.title = line.micOpen ? 'Tu peux aussi me couper en parlant' : '';
-    talk.hidden = !writing || !call.available();
+    talk.hidden = !writing || !call.offered();
     send.hidden = !writing;
     hangUp.hidden = !calling;
   }

@@ -399,6 +399,13 @@ def test_safety_n_projects_share_one_loaded_engine(counting: type[Loads], tmp_pa
     assert counting.created == 1 and counting.live == 1
 
 
+def test_safety_settings_with_keys_of_two_kinds_do_not_stop_the_engine(counting: type[Loads], tmp_path: Path) -> None:
+    """« 1: » et « a: » dans le même réglage : du YAML valide, que rien ne sait trier."""
+    for _ in range(2):
+        stt_service._engines_for(tmp_path, _settings(stt={"engine": "count", "reglages": {1: "x", "a": "y"}})).transcribe(b"x")
+    assert counting.created == 1
+
+
 def test_safety_different_settings_keep_at_most_one_engine_loaded(counting: type[Loads], tmp_path: Path) -> None:
     for model in ("tiny", "small", "tiny", "base"):
         stt_service._engines_for(tmp_path, _settings(stt={"engine": "count", "model": model})).transcribe(b"x")

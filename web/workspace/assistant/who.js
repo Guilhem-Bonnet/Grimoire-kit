@@ -2,7 +2,7 @@
 // Regarder la page ne lance aucun programme : les assistants installés ne sont essayés qu'en ouvrant ce choix.
 
 import { el, sheet } from './dom.js';
-import { limitNotice, modelName, noVoice } from './phrases.js';
+import { limitNotice, modelName, voiceStage } from './phrases.js';
 import { limitsOf } from './thread.js';
 
 const PAID_BY = { quota: 'Compris dans ton abonnement.', api: 'Payé à l’usage, avec ta clé.' };
@@ -11,10 +11,10 @@ const EFFORTS = { '': 'Par défaut', low: 'Rapide', medium: 'Normal', high: 'Pou
 const LATER = 'kanban';
 
 /**
- * `state` : ce que le serveur dit des assistants de cette machine, ou `null` tant qu'il ne l'a pas dit. `voiceMissing()` :
- * pourquoi on ne peut pas lui parler à voix haute ici, vide si on peut.
+ * `state` : ce que le serveur dit des assistants de cette machine, ou `null` tant qu'il ne l'a pas dit. `voice()` : ce qu'il
+ * dit de la voix ; `onVoice()` : la personne veut la régler.
  */
-export function createWho({ session, onChange, voiceMissing }) {
+export function createWho({ session, onChange, voice, onVoice }) {
   const { chat } = session;
   let state = null;
   let problem = '';
@@ -90,10 +90,12 @@ export function createWho({ session, onChange, voiceMissing }) {
     ];
   }
 
-  /** Sans la voix, « Parler » n'est pas là : dire pourquoi, et comment l'avoir. */
+  /** La voix se règle dans sa propre fenêtre ; ici, où elle en est. */
   function voicePart() {
-    const reason = voiceMissing();
-    return reason ? [el('h3', { text: 'Voix' }), el('p', { class: 'as-voice', text: noVoice(reason) })] : [];
+    if (!voice()) return [];
+    const isOn = voiceStage(voice()).stage === 'on';
+    const settings = el('button', { type: 'button', class: 'as-link', text: isOn ? 'Régler la voix' : 'Activer la voix', on: { click: () => { choice.close(); onVoice(); } } });
+    return [el('h3', { text: 'Voix' }), el('p', { class: 'as-voice' }, isOn ? 'Tu peux me parler à voix haute. ' : 'Tu peux aussi me parler, comme au téléphone. ', settings)];
   }
 
   function content() {
@@ -108,7 +110,7 @@ export function createWho({ session, onChange, voiceMissing }) {
       ...modelPart(),
       ...voicePart(),
       missing.length ? el('details', { class: 'as-missing' },
-        el('summary', { text: `Pas prêts sur cette machine (${missing.length})` }),
+        el('summary', { text: `Autres assistants à installer (${missing.length})` }),
         el('ul', {}, ...missing.map((host) => el('li', {}, el('strong', { text: host.display_name }), ` ${host.reason}`)))) : null,
     ].filter(Boolean);
   }

@@ -82,7 +82,7 @@ function buttonView() {
   status.className = 'conv-status';
   status.setAttribute('aria-live', 'polite');
   status.setAttribute('data-role', 'conversation-status');
-  // Vocal indisponible : le bouton reste, désactivé (`aria-disabled`, donc atteignable au clavier), avec la raison et le geste.
+  // Sans voix, le bouton reste, désactivé (`aria-disabled`, donc atteignable au clavier), avec la raison et le geste.
   const note = document.createElement('span');
   note.className = 'conv-note';
   note.id = `conv-note-${Math.random().toString(36).slice(2, 8)}`;
@@ -104,9 +104,7 @@ function buttonView() {
       if (missing) toggleButton.setAttribute('aria-describedby', note.id);
       else toggleButton.removeAttribute('aria-describedby');
       note.hidden = !missing;
-      note.textContent = missing ? `Vocal indisponible : ${missing}. `
-        + 'Pour l’activer : interaction.mode: voice dans project-context.yaml, puis installer le moteur '
-        + '(pip install \'grimoire-kit[voice]\').' : '';
+      note.textContent = missing ? `Tu ne peux pas encore parler ici : ${missing}.` : '';
     },
   };
 }

@@ -135,9 +135,23 @@ def test_stt_route_is_404_with_a_reason_when_the_extra_is_missing(served: Any, c
     status, config = _cockpit_http.get(port, CONFIG)
     if config["available"]:  # un poste de dev qui a l'extra : rien à vérifier ici
         pytest.skip("l'extra voice est installé")
-    assert status == 200 and config["available"] is False and "voice" in config["reason"]
+    assert status == 200 and config["available"] is False and "ecoute" in config["reason"]
     status, body = _cockpit_http.post(port, TRANSCRIBE, {"audio": b64(wav())})
-    assert status == 404 and "vocal indisponible" in body["error"] and "voice" in body["error"]
+    assert status == 404 and "vocal indisponible" in body["error"] and "ecoute" in body["error"]
+
+
+def test_the_voice_is_turned_on_from_the_page(served: Any, calls: Calls) -> None:
+    port, home = served(VOICE_ON.replace("mode: voice", "mode: text"))
+    before = (home / "project-context.yaml").read_text(encoding="utf-8")
+    assert _cockpit_http.get(port, CONFIG)[1]["available"] is False
+
+    status, body = _cockpit_http.post(port, "/api/workspace/voice/choice?project=home", {"on": True})
+
+    assert status == 200 and body["available"] is True and body["setup"]["chosen"] is True
+    assert _cockpit_http.get(port, CONFIG)[1]["available"] is True
+    assert _cockpit_http.post(port, TRANSCRIBE, {"audio": b64(wav())})[0] == 200
+    assert (home / "project-context.yaml").read_text(encoding="utf-8") == before
+    assert _cockpit_http.post(port, "/api/workspace/voice/choice?project=home", {"on": "oui"})[0] == 400
 
 
 def test_stt_route_is_404_when_voice_mode_is_off(served: Any, calls: Calls) -> None:

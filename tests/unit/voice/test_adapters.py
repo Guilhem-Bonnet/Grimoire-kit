@@ -5,23 +5,21 @@ from __future__ import annotations
 import io
 import os
 import wave
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, ClassVar
 
 import pytest
 
-from grimoire.voice.engines import EngineSlot, EngineUnavailableError, get_spec
+from grimoire.voice.engines import EngineSlot, EngineUnavailableError, fetch_model, get_spec
 
 # ── faster-whisper ────────────────────────────────────────────────────────────
 
 
 class FakeWhisperModel:
     instances: ClassVar[list[FakeWhisperModel]] = []
-    fail = False
 
     def __init__(self, model: str, **kwargs: Any) -> None:
-        if type(self).fail:
-            raise LocalEntryNotFoundError("snapshot not found in cache")
         self.model = model
         self.kwargs = kwargs
         self.calls: list[dict[str, Any]] = []
@@ -34,9 +32,14 @@ class FakeWhisperModel:
 
 
 @pytest.fixture
-def fake_whisper(fake_module) -> type[FakeWhisperModel]:
+def here(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tout modèle est sur cet ordinateur, dans un dossier à son nom."""
+    monkeypatch.setattr("grimoire.voice.faster_whisper_engine.find_model", lambda name: Path("cache") / name)
+
+
+@pytest.fixture
+def fake_whisper(fake_module, here) -> type[FakeWhisperModel]:
     FakeWhisperModel.instances = []
-    FakeWhisperModel.fail = False
     fake_module("faster_whisper", WhisperModel=FakeWhisperModel)
     return FakeWhisperModel
 
@@ -45,7 +48,7 @@ def test_whisper_uses_local_cache_only_by_default(fake_whisper) -> None:
     slot = EngineSlot(get_spec("stt", "faster-whisper"), {"language": "fr", "allow_download": False}, idle_unload_s=0)
     transcript = slot.run(lambda e: e.transcribe(b"\x00\x01", vocabulary=["Grimoire", " ", "cockpit"]))
     model = fake_whisper.instances[0]
-    assert model.model == "small"
+    assert model.model == str(Path("cache/small")), "le dossier trouvé, jamais le nom seul"
     assert model.kwargs == {"device": "cpu", "compute_type": "int8", "local_files_only": True}
     assert transcript.text == "Bonjour le kit."
     assert (transcript.language, transcript.duration_s) == ("fr", 1.5)
@@ -54,19 +57,27 @@ def test_whisper_uses_local_cache_only_by_default(fake_whisper) -> None:
     assert call["language"] == "fr" and call["hotwords"] == "Grimoire cockpit"
 
 
-def test_whisper_download_only_with_consent(fake_whisper) -> None:
+def test_whisper_never_downloads_when_it_loads_whatever_the_project_says(fake_whisper) -> None:
     EngineSlot(get_spec("stt", "faster-whisper"), {"allow_download": True, "model": "base"}, idle_unload_s=0).run(
         lambda e: None,
     )
-    assert fake_whisper.instances[0].kwargs["local_files_only"] is False
+    assert fake_whisper.instances[0].kwargs["local_files_only"] is True
 
 
-def test_whisper_missing_model_is_a_readable_reason(fake_whisper) -> None:
-    fake_whisper.fail = True
+@pytest.mark.parametrize(("options", "model"), [({}, "small"), ({"model": "org/modele", "device": "cuda"}, "org/modele")])
+def test_whisper_model_is_fetched_without_loading_it(fake_module, fake_whisper, options, model) -> None:
+    fetched: list[str] = []
+    fake_module("faster_whisper", WhisperModel=FakeWhisperModel, download_model=fetched.append)
+    fetch_model(get_spec("stt", "faster-whisper"), options)
+    assert fetched == [model] and fake_whisper.instances == []
+
+
+def test_whisper_missing_model_is_a_readable_reason(fake_whisper, monkeypatch) -> None:
+    monkeypatch.setattr("grimoire.voice.faster_whisper_engine.find_model", lambda _name: None)
     with pytest.raises(EngineUnavailableError) as err:
         EngineSlot(get_spec("stt", "faster-whisper"), idle_unload_s=0).run(lambda e: None)
-    assert "cache local" in err.value.reason and "voice.allow_download: true" in err.value.reason
-    assert "\n" not in err.value.reason
+    assert "« small » n'est pas téléchargé" in err.value.reason and "« Activer la voix »" in err.value.reason
+    assert "\n" not in err.value.reason and fake_whisper.instances == []
 
 
 # ── pocket-tts ────────────────────────────────────────────────────────────────
@@ -181,7 +192,7 @@ def test_pocket_other_failure_is_not_called_a_cache_miss(fake_pocket) -> None:
     assert "introuvable dans le cache" not in err.value.reason and "MemoryError" in err.value.reason
 
 
-def test_whisper_other_failure_is_not_called_a_cache_miss(fake_module) -> None:
+def test_whisper_other_failure_is_not_called_a_cache_miss(fake_module, here) -> None:
     class Boom:
         def __init__(self, *a, **k) -> None:
             raise ValueError("compute type non supporté")
@@ -189,18 +200,7 @@ def test_whisper_other_failure_is_not_called_a_cache_miss(fake_module) -> None:
     fake_module("faster_whisper", WhisperModel=Boom)
     with pytest.raises(EngineUnavailableError) as err:
         EngineSlot(get_spec("stt", "faster-whisper"), {}, idle_unload_s=0).run(lambda e: None)
-    assert "introuvable dans le cache" not in err.value.reason and "ValueError" in err.value.reason
-
-
-def test_whisper_cache_miss_keeps_its_message(fake_module) -> None:
-    class Miss:
-        def __init__(self, *a, **k) -> None:
-            raise LocalEntryNotFoundError("x")
-
-    fake_module("faster_whisper", WhisperModel=Miss)
-    with pytest.raises(EngineUnavailableError) as err:
-        EngineSlot(get_spec("stt", "faster-whisper"), {}, idle_unload_s=0).run(lambda e: None)
-    assert "introuvable dans le cache" in err.value.reason
+    assert "n'est pas téléchargé" not in err.value.reason and "ValueError" in err.value.reason
 
 
 def test_pocket_url_voice_is_refused_without_consent(fake_pocket) -> None:
@@ -208,7 +208,16 @@ def test_pocket_url_voice_is_refused_without_consent(fake_pocket) -> None:
     with pytest.raises(EngineUnavailableError) as err:
         slot.run(lambda e: None)
     assert "URL" in err.value.reason and "introuvable dans le cache" not in err.value.reason
-    assert fake_pocket.loads == [{"language": "french"}]  # refusée avant tout appel du moteur à la voix
+    assert fake_pocket.loads == [], "charger le modèle le téléchargerait : l'adresse est refusée avant"
+
+
+def test_pocket_url_voice_is_refused_later_too(fake_pocket) -> None:
+    slot = EngineSlot(get_spec("tts", "pocket-tts"), {"language": "fr"}, idle_unload_s=0)
+    seen: list[str] = []
+    slot.run(lambda e: seen.extend(e._states))
+    with pytest.raises(EngineUnavailableError, match="URL"):
+        slot.run(lambda e: e.synthesize("x", voice="https://exemple.test/v.wav"))
+    assert seen == ["estelle"]
 
 
 def test_pocket_url_voice_is_allowed_with_consent(fake_pocket) -> None:
