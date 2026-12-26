@@ -231,3 +231,24 @@ def test_separer_un_store_local_partage(tmp_path: Path) -> None:
     assert "collection_prefix: shared-alpha" in (root / "project-context.yaml").read_text()
     sans_store = _project(tmp_path / "b", "Beta", "  backend: lexical\n")
     assert not wact.plan_action(sans_store, "memory.split", {"params": {"kind": "local"}}, env=env)["ok"]
+
+
+@pytest.mark.parametrize("action", ["memory.slot", "memory.split"])
+def test_sans_grimoire_dans_le_dossier_le_plan_dit_par_ou_commencer(tmp_path: Path, action: str) -> None:
+    plan = wact.plan_action(tmp_path, action, {"params": {"kind": "qdrant"}}, env=_env([]))
+
+    assert not plan["ok"]
+    assert "lance d'abord `grimoire init`" in plan["blockers"][0]
+
+
+def test_redis_refuse_l_espace_de_tout_le_monde_et_ne_se_separe_pas(tmp_path: Path) -> None:
+    root = _project(tmp_path / "a", "Alpha", "  backend: lexical\n")
+    shared = {"kind": "redis", "location": "redis://localhost:6379", "name": "grimoire"}
+
+    slot = wact.plan_action(root, "memory.slot", {"params": shared}, env=_env([]))
+    split = wact.plan_action(root, "memory.split", {"params": {"kind": "redis"}}, env=_env([]))
+
+    assert not slot["ok"]
+    assert "choisis-en un propre au projet" in slot["blockers"][0]
+    assert not split["ok"]
+    assert "sépare-la par un espace de noms" in split["blockers"][0]

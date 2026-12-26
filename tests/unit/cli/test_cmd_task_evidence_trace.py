@@ -106,3 +106,9 @@ def test_task_trace_export_format_inconnu(projet: Path) -> None:
         ["trace-export", str(projet / "out.jsonl"), "--format", "bogus", "--project-root", str(projet)],
     )
     assert res.exit_code == 2
+
+
+def test_task_trace_export_sans_fichier_dit_quoi_ajouter(projet: Path) -> None:
+    res = runner.invoke(task_app, ["trace-export", "--format", "otel", "--project-root", str(projet)])
+    assert res.exit_code == 2
+    assert "passe le chemin de sortie" in res.output

@@ -350,3 +350,25 @@ def test_arreter_avec_confirmation(tmp_path: Path, kit: Path) -> None:
     assert docker.mutations == [["docker", "compose", "-f", "docker-compose.memory.yml", "stop"]]
     undone = wact.rollback_action(root, "stack.stop", {"run_id": result["run_id"]}, env=env)
     assert undone["ok"] and docker.status == "running"
+
+
+def test_un_plan_ne_s_applique_qu_une_fois(tmp_path: Path, kit: Path) -> None:
+    root = _project(tmp_path / "kit", "Kit")
+    env = _env(FakeDocker(root), kit)
+    plan = wact.plan_action(root, "stack.restart_policy", {"params": {"service": "qdrant", "policy": "no"}}, env=env)
+    body = {"plan_id": plan["plan_id"], "empreinte": plan["empreinte"]}
+
+    assert wact.apply_action(root, "stack.restart_policy", body, env=env)["ok"]
+    again = wact.apply_action(root, "stack.restart_policy", body, env=env)
+
+    assert not again["ok"]
+    assert "déjà été appliqué" in again["raison"]
+
+
+def test_regler_le_redemarrage_sans_conteneur_dit_de_demarrer_la_pile(tmp_path: Path, kit: Path) -> None:
+    root = _project(tmp_path / "kit", "Kit")
+    plan = wact.plan_action(root, "stack.restart_policy", {"params": {"service": "qdrant", "policy": "no"}},
+                            env=_env(FakeDocker(None), kit))
+
+    assert not plan["ok"]
+    assert "démarre d'abord la pile" in plan["blockers"][0]
