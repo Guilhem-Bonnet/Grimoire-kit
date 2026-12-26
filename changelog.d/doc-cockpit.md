@@ -1,1 +1,0 @@
-- docs(cockpit): la documentation reprend les noms de pages et de boutons affichés, le README montre la page Assistant, et le cadrage fait relire les exigences ensemble avant de planifier

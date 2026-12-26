@@ -1,1 +1,0 @@
-- feat(cockpit): Projets, Mémoire, Modèles et Assistant répondent chacune à une question en mots courants (tout va bien ou non, ce que Grimoire retient, qui te répond, ce que la journée a coûté) ; le reste s’affiche avec « Afficher les détails techniques »

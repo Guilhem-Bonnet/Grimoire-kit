@@ -1,4 +1,0 @@
-- refactor(cli): `doctor` et la route d'écriture du cockpit découpés en petites fonctions. Un contrôle de `doctor` qui lève une exception rend un échec à son nom au lieu d'interrompre le diagnostic ; un corps de requête de plus de 16 Mio est refusé (413) par toutes les routes d'écriture.
-- fix(cockpit): après une écriture refusée (page restée ouverte pendant un redémarrage, par exemple), la requête suivante de la page était cassée ; un corps refusé n'est plus vidé qu'une fois, la connexion se ferme quand il n'a pas été lu en entier, et le refus d'un gros envoi arrive toujours jusqu'à la page.
-- perf(memory): un long bloc sans espace, comme une image encodée, ne ralentit plus l'enregistrement d'un souvenir (16 000 caractères : 1,7 s avant, moins d'une milliseconde maintenant)
-- fix(cadrage): `cadrage new` refuse un nom déjà pris par un dossier qui ne diffère que par les majuscules (`Paiement` et `paiement` sont le même dossier sous Windows et macOS).

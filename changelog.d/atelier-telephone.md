@@ -1,1 +1,0 @@
-- fix(cockpit): sur téléphone, le document de l'Atelier commence une ligne plus haut. Le bouton « Pleine largeur », sans effet sur un écran étroit, n'y est plus affiché.

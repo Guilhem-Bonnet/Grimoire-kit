@@ -1,2 +1,0 @@
-- fix(cockpit): plusieurs projets qui répondent en même temps ne bloquent plus le cockpit : hors de l'écran, deux conversations au plus gardent leur connexion, les autres reprennent la leur dès qu'une réponse finit
-- fix(atelier): en vue « Tous les projets », l'Atelier demande dans quel projet travailler, au lieu d'en montrer un au hasard et de refuser ce qu'on y écrit

@@ -1,1 +1,0 @@
-- fix(cli): sous Windows, les commandes que Grimoire propose de coller (`start`, `update`, `host handoff`, `doctor`, recette, aperçu de lancement) s'écrivent avec des guillemets doubles : `cmd.exe` ne comprend pas les apostrophes d'avant
