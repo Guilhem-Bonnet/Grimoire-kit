@@ -122,10 +122,14 @@ def _plus_petit_temps(rendre: Callable[[list[TraceRecord]], str], traces: list[T
 
 
 def _croissance(rendre: Callable[[list[TraceRecord]], str]) -> float:
-    """Rapport du temps de rendu de 10 000 traces à celui de 1 000 (10 pour un rendu linéaire, 100 pour un quadratique)."""
+    """Rapport du temps de rendu de 10 000 traces à celui de 1 000 (10 pour un rendu linéaire, 100 pour un quadratique).
+
+    Le plus petit de trois rapports : une machine de CI occupée pendant tout le grand rendu en a déjà donné 33 pour un
+    rendu linéaire ; un rendu quadratique, lui, dépasse la borne à chaque mesure.
+    """
     petit = [_folded(i, cost=PRICED_COST if i % 3 else None) for i in range(1_000)]
     grand = [_folded(i, cost=PRICED_COST if i % 3 else None) for i in range(10_000)]
-    return _plus_petit_temps(rendre, grand) / _plus_petit_temps(rendre, petit)
+    return min(_plus_petit_temps(rendre, grand) / _plus_petit_temps(rendre, petit) for _ in range(3))
 
 
 #: Un rendu linéaire donne environ 10 ; la marge absorbe le bruit, un rendu quadratique donne environ 100.

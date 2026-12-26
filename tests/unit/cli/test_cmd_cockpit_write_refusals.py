@@ -4,9 +4,8 @@ Un vrai ``_CockpitHandler`` sur la loopback. Les cas à deux fautes disent quell
 garde parle la première : clé d'écriture, projet enrôlé, corps qui confirme le
 projet, puis la route. Déplacer une garde change la réponse attendue ici.
 
-``COUPEE`` fige un défaut ancien (corps JSON qui n'est pas un objet : la
-connexion est coupée sans réponse) pour qu'un découpage ne le change pas sans
-le dire.
+Un corps JSON qui n'est pas un objet, ou trop imbriqué pour être lu, reçoit le
+même refus qu'un JSON illisible : la connexion n'est jamais coupée sans réponse.
 """
 
 from __future__ import annotations
@@ -25,7 +24,8 @@ from grimoire.tools import project_registry, workspace_routes
 
 from .. import _cockpit_http
 
-COUPEE = ("connexion coupée", None)
+#: Valide pour JSON, mais au-delà de ce que Python sait empiler.
+TOO_DEEP = b"[" * 200_000 + b"]" * 200_000
 Patch = Callable[[pytest.MonkeyPatch], None]
 
 
@@ -119,10 +119,12 @@ case("select-inconnu", "/api/projects/select", {"slug": "ghost"}, UNKNOWN_PROJEC
 case("select-vide", "/api/projects/select", b"", UNKNOWN_PROJECT)
 case("select-chemin-inconnu", "/api/projects/select", {"path": "/nulle/part"}, UNKNOWN_PROJECT)
 case("select-ok", "/api/projects/select?project=home", {"slug": "foreign"}, (200, {"ok": True, "selected": "foreign"}))
-case("select-liste", "/api/projects/select", b"[]", COUPEE)
+case("select-liste", "/api/projects/select", b"[]", BAD_JSON)
+case("select-imbrique", "/api/projects/select", TOO_DEEP, BAD_JSON)
+case("select-nul", "/api/projects/select", b"null", BAD_JSON)
 case("update-inconnu", "/api/projects/update", {"project": "ghost"}, UNKNOWN_PROJECT)
 case("update-dossier-disparu", "/api/projects/update", {"project": "gone"}, UNKNOWN_PROJECT)
-case("update-liste", "/api/projects/update", b"[]", COUPEE)
+case("update-liste", "/api/projects/update", b"[]", BAD_JSON)
 
 # ── setup : projet enrôlé, puis JSON, puis confirmation, puis la route ──────
 for _route in ("/api/setup", "/api/setup/plan"):
@@ -141,7 +143,7 @@ case("create-refus-metier", "/api/projects/create", {"path": "<T>/neuf"}, _no(40
      patch=_api_raising(ValueError("non")))
 case("create-disque", "/api/projects/create", {"path": "<T>/neuf"}, _no(403, "disque"),
      patch=_api_raising(OSError("disque")))
-case("create-liste", "/api/projects/create", b"[1]", COUPEE)
+case("create-liste", "/api/projects/create", b"[1]", BAD_JSON)
 
 # ── vue de travail : cible, taille audio, JSON, confirmation, domaine ───────
 case("vue-sans-projet", "/api/workspace/command", b"{", READ_ONLY)
@@ -185,7 +187,7 @@ case("memoire-option", "/api/memory", {"action": "search", "project": "home", "q
      _no(400, "valeur d'argument refusée"))
 case("memoire-delai", "/api/memory", {"action": "search", "project": "home", "query": "x"}, _no(504, "timeout"),
      patch=_memory_timeout)
-case("memoire-liste", "/api/memory", b"[]", COUPEE)
+case("memoire-liste", "/api/memory", b"[]", BAD_JSON)
 case("route-inconnue", "/api/nulle-part", b"{", NOT_FOUND)
 case("route-inconnue-blueprint", "/api/blueprints/demo/autre", b"{", NOT_FOUND)
 
@@ -238,11 +240,8 @@ def test_refusal_is_frozen(
     if patch:
         patch(monkeypatch)
     raw = body if isinstance(body, bytes) else json.dumps(body).replace("<T>", root.as_posix()).encode()
-    try:
-        status, payload = _cockpit_http.request(port, "POST", path, data=raw, headers=headers, timeout=10)
-    except _cockpit_http.RETRIED:
-        status, payload = COUPEE
-    if expected[1] is None and expected != COUPEE:  # le message nomme des chemins de la machine
+    status, payload = _cockpit_http.request(port, "POST", path, data=raw, headers=headers, timeout=10)
+    if expected[1] is None:  # le message nomme des chemins de la machine
         payload = None
     elif payload is not None:
         payload = {k: v.replace(str(root), "<T>").replace("\\", "/") if isinstance(v, str) else v for k, v in payload.items()}

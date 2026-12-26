@@ -73,7 +73,13 @@ class _ForgeHandler(SecureHandlerMixin, BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", 0))
         if not length:
             return {}
-        return cast(dict[str, Any], json.loads(self.rfile.read(length).decode("utf-8")))
+        try:
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+        except RecursionError:  # trop imbriqué : la connexion se coupait sans réponse
+            body = None
+        if not isinstance(body, dict):
+            raise ValueError("bad json")
+        return body
 
     def _guard_host(self) -> bool:
         """Anti DNS-rebinding — s'applique à TOUTE requête, lectures comprises.
