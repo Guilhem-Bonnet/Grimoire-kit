@@ -25,8 +25,9 @@ Sans terminal et sans `--yes`, tu n'as que l'aperçu : rien n'est touché.
 ## Ce qui reste
 
 - Tes données : les réglages du projet (`project-context.yaml`), et tout ce que toi ou tes agents avez
-  écrit : la mémoire, les tâches, les preuves, le brief et le cahier des charges, tes agents maison, tes
-  plans. L'aperçu les nomme, avec leur dossier. `--with-data` les retire aussi.
+  écrit : la mémoire, les tâches, les preuves, l'historique des sessions, le brief et le cahier des
+  charges, tes agents maison, tes plans. L'aperçu les nomme, avec leur dossier. `--with-data` les retire
+  aussi.
 - Dans `.claude/settings.json`, les règles `deny` et `ask` : elles te protègent, et elles sont nommées.
   Un fichier qui n'aurait plus que les règles du kit part en entier (il reste dans l'archive).
 - Les fichiers du kit que tu as modifiés, ou posés par une ancienne version sans moyen de le savoir.

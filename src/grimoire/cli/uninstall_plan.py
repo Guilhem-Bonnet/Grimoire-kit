@@ -19,9 +19,9 @@ from grimoire.core import kit_hashes
 from grimoire.core.standard_generation import (
     GITIGNORE_MARKER,
     GITIGNORE_SECTION,
-    RUNS_DIR,
     STANDARD_GENERATION_MANIFEST,
 )
+from grimoire.core.standard_state import _CACHE_RELPATH
 from grimoire.hosts import collect
 from grimoire.hosts.emitters import base
 from grimoire.hosts.emitters.claude_code import _permission_rules
@@ -74,6 +74,8 @@ class UninstallPlan:
     """Part du kit atteinte par un lien, jamais suivi pour écrire : chemin relatif -> cible."""
     data: list[str] = field(default_factory=list)
     """Ce que la personne a écrit ou fait écrire. Gardé, sauf ``--with-data`` : alors aussi dans ``remove``."""
+    staying: list[str] = field(default_factory=list, compare=False)
+    """Tout ce qui reste dans les dossiers où le kit écrit, y compris ce qui n'a rien à voir avec lui."""
     with_data: bool = False
     directories: list[Path] = field(default_factory=list)
     """Dossiers que le kit crée même sans rien y mettre : retirés s'ils sont vides."""
@@ -339,8 +341,8 @@ def _is_data(rel: str) -> bool:
 
 
 def _is_leftover(rel: str) -> bool:
-    """Un verrou ou un état de session, que le kit refait à chaque usage."""
-    if rel.startswith(f"{RUNS_DIR.as_posix()}/"):
+    """Un verrou ou un cache, que le kit refait à chaque usage."""
+    if rel == _CACHE_RELPATH.as_posix():
         return True
     name = PurePosixPath(rel).name
     is_lock = name.startswith(".") and name.endswith((".lock", ".xlock"))
@@ -375,7 +377,8 @@ def plan_uninstall(root: Path, *, with_data: bool = False) -> UninstallPlan:
     except (OSError, ValueError):
         pass
     kit_found = False
-    for rel in sorted(set(_walk(root))):
+    seen = sorted(set(_walk(root)))
+    for rel in seen:
         path = root / rel
         ours = rel.startswith("_grimoire/kit/") or rel in expected
         if path.is_symlink() or not path.is_file():
@@ -403,9 +406,11 @@ def plan_uninstall(root: Path, *, with_data: bool = False) -> UninstallPlan:
         elif _is_data(rel):
             untouched = rel.startswith("_grimoire/standard/") and generated.get(rel) == kit_hashes.digest_of(path)
             blank_form = bool(text.strip()) and kit_hashes.shipped_by_kit(path)  # un modèle de preuve jamais rempli
+            # Les réglages ne prouvent rien : ``up`` les rend depuis ce même fichier, ils s'y ressemblent toujours.
+            settings = rel == "project-context.yaml"
             if rel.startswith("_grimoire/overrides/"):
                 plan.keep[rel] = "ta personnalisation"
-            elif as_delivered or untouched or blank_form:
+            elif not settings and (as_delivered or untouched or blank_form):
                 plan.remove.append(rel)
             else:
                 plan.data.append(rel)
@@ -461,4 +466,5 @@ def plan_uninstall(root: Path, *, with_data: bool = False) -> UninstallPlan:
         kit_found = True
     if not kit_found and not enrolled:
         return UninstallPlan(root, linked=plan.linked, with_data=with_data)
+    plan.staying = sorted(set(seen) - set(plan.remove))
     return plan

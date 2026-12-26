@@ -34,6 +34,8 @@ _FAMILIES = (
     ("_grimoire/standard/", "les tâches et leurs règles"),
     ("_grimoire-runtime-output/ledger/", "le journal des tâches"),
     ("_grimoire-output/evidence/", "les preuves"),
+    ("_grimoire-output/.runs/evidence/", "les preuves"),
+    ("_grimoire-output/.runs/", "l'historique des sessions"),
     ("_grimoire-output/planning-artifacts/", "tes plans"),
     ("_grimoire-runtime-output/planning-artifacts/", "tes plans"),
     ("", "d'autres fichiers de travail"),
@@ -79,7 +81,7 @@ def _preview(plan: UninstallPlan, *, registered: bool) -> None:
     kept = [] if plan.with_data else plan.data
     console.print(f"[bold]Retirer Grimoire de {escape(plan.root.name)}[/bold]")
     console.print("\n[bold]Ce qui part[/bold], après une copie dans _archive/")
-    for line in _by_folder(set(plan.remove) - set(plan.data), [*plan.data, *plan.keep]):
+    for line in _by_folder(set(plan.remove) - set(plan.data), plan.staying):
         console.print(f"  {escape(line)}")
     for rel in sorted(plan.edit):
         console.print(f"  {escape(rel)} : seulement la part de Grimoire")

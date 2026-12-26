@@ -64,7 +64,7 @@ def _project_schema() -> dict[str, Any]:
         "properties": {
             "name": {"type": "string", "minLength": 1, "description": "Project name."},
             "description": {"type": "string", "default": "", "description": "Short project description."},
-            "type": {"type": "string", "enum": _VALID_TYPES, "default": "webapp", "description": "Project type."},
+            "type": {"type": "string", "enum": _VALID_TYPES, "default": "generic", "description": "Project type."},
             "metaphor": {"type": "string", "default": "", "description": "Project metaphor for agents."},
             "stack": {
                 "type": "array",
