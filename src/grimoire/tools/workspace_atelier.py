@@ -379,6 +379,14 @@ def _untouched(definition: Phase, phase: dict[str, Any]) -> bool:
     return bool(phase["readable"]) and not phase["suggestions"] and not phase["comments"] and only_template(definition, phase["markdown"])
 
 
+def _talking(root: Path, slug: str) -> bool:
+    """L'assistant prépare une question sur ce document, ou attend ta réponse."""
+    from grimoire.tools.workspace_chat import _conversation
+
+    turn, question = _conversation(root).atelier_facts(slug)
+    return bool(turn["mine"]) or question is not None
+
+
 def document(root: Path, slug: str) -> dict[str, Any]:
     from grimoire.core.chantiers import list_chantiers
 
@@ -409,8 +417,8 @@ def document(root: Path, slug: str) -> dict[str, Any]:
         "chantier": _chantier_row(root, found),
         "phases": phases,
         "avancement": avancement,
-        # Rien d'écrit, de répondu ni de proposé : la page s'ouvre sur la conversation, pas sur des cases vides.
-        "vierge": avancement["etat"] == "a-cadrer" and all(map(_untouched, PHASES, phases)),
+        # Rien d'écrit, de répondu, de proposé ni de demandé : la page s'ouvre sur l'accueil, pas sur des cases vides.
+        "vierge": avancement["etat"] == "a-cadrer" and all(map(_untouched, PHASES, phases)) and not _talking(root, slug),
         "reste_a_faire": reste,  # ce qu'il manque pour valider, d'après le même critère que `cadrage check` (lecture seule)
         "taches": _safe_tasks(root, found.slug),  # ce que « Valider et découper » a créé
         "avertissements": loop.duplicate_requirements(phases),

@@ -10,6 +10,7 @@ from grimoire.core.chantiers import new_chantier
 from grimoire.tools import workspace_atelier as wa
 from grimoire.tools import workspace_atelier_comments as comments
 from grimoire.tools import workspace_atelier_suggestions as suggestions
+from grimoire.tools.workspace_chat import _conversation
 
 INTRO = "_Une page, pas plus."
 
@@ -65,6 +66,22 @@ def test_une_suggestion_en_attente_montre_le_document(brief: Path) -> None:
 
 def test_un_commentaire_montre_le_document(brief: Path) -> None:
     comments.create(brief.parents[3], "un", {"block_id": _first_block(brief), "texte": "Pourquoi maintenant ?"}, "humain")
+    assert not _vierge(brief)
+
+
+@pytest.mark.parametrize("slug", ["un", "deux"])
+def test_une_question_deja_posee_se_reprend(brief: Path, monkeypatch: pytest.MonkeyPatch, slug: str) -> None:
+    """Fermer la page puis revenir : la question en attente, pas « raconte-moi ton idée ». Un autre document ne compte pas."""
+    chat = _conversation(brief.parents[3])
+    monkeypatch.setitem(chat._questions, slug, {"text": "Qui s'en servira ?"})
+    assert _vierge(brief) is (slug == "deux")
+
+
+def test_l_assistant_au_travail_sur_ce_document_se_montre(brief: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    chat = _conversation(brief.parents[3])
+    monkeypatch.setattr(chat, "_atelier", {"slug": "un", "geste": "interroge-moi"})
+    assert _vierge(brief)  # le geste est fini : rien ne tourne
+    monkeypatch.setattr(chat, "_busy", True)
     assert not _vierge(brief)
 
 
