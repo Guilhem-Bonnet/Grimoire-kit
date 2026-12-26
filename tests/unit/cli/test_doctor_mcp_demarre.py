@@ -10,7 +10,6 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from rich.console import Console
@@ -19,7 +18,7 @@ from typer.testing import CliRunner
 from grimoire.cli import doctor_mcp
 from grimoire.cli.app import app
 from grimoire.cli.cmd_doctor import render
-from grimoire.cli.cmd_up import run_env_checks
+from grimoire.cli.cmd_up import StepResult, _UpState, run_env_checks
 from grimoire.cli.doctor_voice import apply_voice_check
 from grimoire.cli.up_report import render_report
 from grimoire.hosts.decisions.instruction_scan import MAX_BYTES, scan_instruction_files
@@ -257,8 +256,8 @@ def test_install_advice_keeps_its_brackets() -> None:
 
 def test_up_table_keeps_its_brackets() -> None:
     out = io.StringIO()
-    state = SimpleNamespace(steps=[SimpleNamespace(step="memory", status="failed", detail="grimoire-kit[qdrant]")])
+    state = _UpState(steps=[StepResult("memory", "failed", "grimoire-kit[qdrant]")])
 
-    render_report(state, [], project_name="x", dry_run=False, console=Console(file=out, width=400))
+    render_report(state, [], project_name="x", dry_run=False, console=Console(file=out, width=400), details=True)
 
     assert out.getvalue().count("grimoire-kit[qdrant]") == 2

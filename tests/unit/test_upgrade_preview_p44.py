@@ -7,18 +7,37 @@ changements sont calculés sur un projet jetable, en comparant le plan de
 
 from __future__ import annotations
 
+import io
+import itertools
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+from rich.console import Console
 
+from grimoire.cli.cmd_up import StepResult, _UpState
+from grimoire.cli.up_report import render_report
 from grimoire.tools import upgrade_changes
-from grimoire.tools.upgrade_preview import parse_preview, translate_detail
+from grimoire.tools.upgrade_preview import STATUS_LABELS, STEP_LABELS, parse_preview, translate_detail
 from grimoire.tools.workspace_routes import GET_ROUTES, PREFIX
 
-#: La sortie réelle de `grimoire up --dry-run` (Rich, sans couleur) puis de
-#: `grimoire host sync --dry-run`, telle que `preview.md` l'embarque.
+#: Le tableau de `grimoire up --dry-run --details`, sans couleur, à 80 colonnes.
+TABLE = """
+                                Étape par étape
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃  Étape                    ┃  État          ┃  Détail                         ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│  Installation             │  rien à faire  │  déjà installé                  │
+│  Fichiers de Grimoire     │  prévu         │  2 fichiers à mettre à jour     │
+│  Contrôle des preuves     │  fait          │  déjà à jour (niveau starter)   │
+│  Cadrage                  │  rien à faire  │  non demandé (--needs           │
+│                           │                │  project-discovery)             │
+│  Vérifications            │  en échec      │  1 contrôle en échec            │
+└───────────────────────────┴────────────────┴─────────────────────────────────┘
+"""
+
+#: Un aperçu écrit par une version antérieure à la 3.141 : `preview.md` reste dans le projet, on le lit encore.
 PREVIEW = """# Aperçu de mise à niveau
 
 ## `grimoire up --dry-run`
@@ -54,13 +73,43 @@ Cursor
 BOX_CHARS = "│─┌└├┐┘┤┬┴┼┃━┏┓┗┛┡┩╇"
 
 
-def test_le_tableau_de_up_devient_des_lignes_francaises_sans_caractere_de_boite() -> None:
+def test_le_tableau_de_up_devient_des_lignes_sans_caractere_de_boite() -> None:
+    table = parse_preview(f"# Aperçu\n\n```\n{TABLE}```\n")
+    assert table is not None
+    rows = [(s["id"], s["label"], s["status"], s["statusLabel"], s["detail"]) for s in table["steps"]]
+    assert rows == [
+        ("init", "Installation", "skipped", "rien à faire", "déjà installé"),
+        ("refresh", "Fichiers de Grimoire", "planned", "prévu", "2 fichiers à mettre à jour"),
+        ("standard", "Contrôle des preuves", "done", "fait", "déjà à jour (niveau starter)"),
+        ("cadrage", "Cadrage", "skipped", "rien à faire", "non demandé (--needs project-discovery)"),
+        ("doctor", "Vérifications", "failed", "en échec", "1 contrôle en échec"),
+    ]
+    assert [s["tone"] for s in table["steps"]] == ["", "acc", "ok", "", "bad"]
+    assert not [c for c in BOX_CHARS if c in repr(table)]
+
+
+def test_ce_que_up_affiche_est_ce_que_l_ecran_relit() -> None:
+    """Les deux bouts partagent les mots : une étape ou un état nouveau doit passer d'un bout à l'autre."""
+    out = io.StringIO()
+    pairs = zip(STEP_LABELS, itertools.cycle(STATUS_LABELS), strict=False)
+    state = _UpState(steps=[StepResult(step, status, f"détail {step}") for step, status in pairs])
+    render_report(state, [], project_name="x", dry_run=True, console=Console(file=out, width=80), details=True)
+
+    table = parse_preview(f"```\n{out.getvalue()}```\n")
+
+    assert table is not None
+    assert [(s["id"], s["status"], s["detail"]) for s in table["steps"]] == [
+        (s.step, s.status, s.detail) for s in state.steps
+    ]
+
+
+def test_un_ancien_apercu_en_anglais_se_lit_encore_en_francais() -> None:
     table = parse_preview(PREVIEW)
     assert table is not None
     steps = {s["id"]: s for s in table["steps"]}
-    assert steps["refresh"]["statusLabel"] == "prévue"
+    assert steps["refresh"]["statusLabel"] == "prévu"
     assert steps["refresh"]["detail"] == "rafraîchirait l'étage kit"
-    assert steps["refresh"]["label"] == "Rafraîchissement du kit"
+    assert steps["refresh"]["label"] == "Fichiers de Grimoire"
     # Une cellule repliée sur deux lignes est rejointe, pas coupée.
     assert steps["init"]["detail"] == "projet déjà initialisé (project-context.yaml présent)"
     assert steps["host_sync"]["detail"].startswith("synchroniserait les surfaces d'hôtes (.claude/,")

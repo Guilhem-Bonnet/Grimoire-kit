@@ -30,6 +30,7 @@ import sys
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "web" / "data" / "reels"
@@ -256,7 +257,7 @@ def record(reel: dict, version: str) -> dict:
             args = step[1].format(*task_ids)
             code, out = (_grimoire_human if step[0] == "human" else _grimoire)(root, env, args)
             if args.startswith("task add"):
-                task_ids += re.findall(r"\bOK (GAO-[\w-]+?-\d{3})\b", out)
+                task_ids += [t["id"] for t in _json(root, env, "task", "list") if t["id"] not in task_ids]
             frames.append({"kind": "run", "command": f"grimoire {args}", "exit_code": code, "output": out})
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -276,18 +277,18 @@ def record(reel: dict, version: str) -> dict:
     }
 
 
+def _json(root: Path, env: dict[str, str], *args: str) -> Any:
+    """La réponse d'une commande en données : les identifiants se lisent là, jamais dans le texte affiché."""
+    proc = subprocess.run(
+        [*_CLI, "-o", "json", *args], cwd=root, env=env, capture_output=True, text=True, check=False
+    )
+    return json.loads(proc.stdout)
+
+
 def _supersede(root: Path, env: dict[str, str], old_word: str, new_word: str) -> tuple[int, str]:
     """Remplace la décision qui porte *old_word* par celle qui porte *new_word* (vrais identifiants)."""
-    proc = subprocess.run(
-        [*_CLI, "-o", "json", "memory", "list"],
-        cwd=root,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
     try:
-        entries = json.loads(proc.stdout)["entries"]
+        entries = _json(root, env, "memory", "list")["entries"]
         old = next(e["id"] for e in entries if old_word in json.dumps(e, ensure_ascii=False))
         new = next(e["id"] for e in entries if new_word in json.dumps(e, ensure_ascii=False))
     except (ValueError, KeyError, StopIteration):

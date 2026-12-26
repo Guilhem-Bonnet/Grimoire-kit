@@ -210,7 +210,9 @@ La tâche passe `ready` sans exigence validée, même en mode `block` :
 
 ```text
 $ grimoire task add "Incident : les mails de rappel ne partent plus" -a "pytest tests/test_envoi.py passe" --nature incident --ready
-OK GAO-incident-les-001 — Incident : les mails de rappel ne partent plus (ready)
+Tâche ajoutée : GAO-incident-les-001 (prête)
+  Incident : les mails de rappel ne partent plus
+  Fini quand « pytest tests/test_envoi.py passe » : une commande peut le vérifier ; donne-la avec --check et Grimoire la lancera.
 ```
 
 L'exemption demande que le titre se lise lui-même comme un incident : une nature déclarée seule n'exempte pas (le gate le dit, avec la marche à suivre). Tant qu'aucune exigence n'est rattachée à l'incident, le cockpit affiche **Post-mortem dû** : une fois le service rétabli, l'orchestrateur mène l'entretien complet et rédige l'exigence, la MOA la valide, puis recette.

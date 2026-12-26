@@ -43,7 +43,7 @@ def test_the_readme_command_works_in_a_new_project(
     result = runner.invoke(app, command)
 
     assert result.exit_code == 0, result.output
-    assert "OK remembered [shared-context]" in result.output
+    assert "C'est noté" in result.output
     text = command[-1]
     recalled = runner.invoke(app, ["-o", "json", "memory", "recall", "SQLite volume"])
     assert [(e["text"], e["metadata"]["type"], e["metadata"]["agent"]) for e in json.loads(recalled.output)] == [

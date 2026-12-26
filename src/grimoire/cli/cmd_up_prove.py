@@ -387,7 +387,7 @@ def run_prove(target: Path, *, started: float) -> ProveReport:
         report.notes.append(
             "projet non gouverné avant la preuve : board et ledger ont été ouverts le temps de l'expérience, "
             "puis retirés ; en session réelle le hook répond « projet non gouverné » et ne scaffolde rien "
-            "(`grimoire standard init` pour adopter le standard)"
+            "avant la première tâche (`grimoire task add`)"
         )
     report.hooks = proofs
     return report
@@ -414,6 +414,9 @@ def run_prove_step(
 
     report = run_prove(target, started=started)
     if report.ok:
+        state.proved = "se déclenche à l'ouverture d'une session"
+        if report.notes:  # projet encore sans tâche : le hook y reste silencieux
+            state.proved += " ; il commence avec ta première tâche (grimoire task add)"
         state.steps.append(StepResult(
             "prove", "done",
             " ; ".join([

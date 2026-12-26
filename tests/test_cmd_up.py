@@ -7,35 +7,40 @@ from pathlib import Path
 
 import pytest
 
-from grimoire.cli.cmd_init import (
-    _ARCHETYPE_INFO,
-    _ARCHETYPE_KEYS,
-    ARCHETYPE_CATALOG,
-    KNOWN_ARCHETYPES,
-)
+from grimoire.cli.install_choices import KNOWN_TEAMS, TEAMS
 
-# ── Archetype catalog (single source of truth) ────────────────────────────────
+# ── Team catalog (single source of truth) ─────────────────────────────────────
 
 
-class TestArchetypeCatalog:
-    def test_known_archetypes_derive_from_catalog(self) -> None:
-        assert {spec.id for spec in ARCHETYPE_CATALOG} == KNOWN_ARCHETYPES
-
-    def test_catalog_has_no_duplicates(self) -> None:
-        ids = [spec.id for spec in ARCHETYPE_CATALOG]
+class TestTeamCatalog:
+    def test_every_team_appears_once(self) -> None:
+        ids = [team.id for team in TEAMS]
         assert len(ids) == len(set(ids))
+        assert set(ids) == KNOWN_TEAMS
 
-    def test_wizard_exposes_every_selectable_archetype(self) -> None:
-        selectable = {spec.id for spec in ARCHETYPE_CATALOG if not spec.internal and not spec.base}
-        assert set(_ARCHETYPE_INFO) == selectable
-        assert set(_ARCHETYPE_KEYS) == selectable
+    def test_every_archetype_shipped_by_the_kit_can_be_chosen(self) -> None:
+        from grimoire.archetypes import bundled_path
+
+        shipped = {dna.parent.name for dna in bundled_path().glob("*/archetype.dna.yaml")}
+        assert shipped <= KNOWN_TEAMS
+
+    def test_a_project_may_name_every_team_the_kit_offers(self) -> None:
+        """`agentic-standard` se choisissait à l'installation, et `grimoire validate` refusait le projet."""
+        from grimoire.core.project_types import KNOWN_ARCHETYPES
+        from grimoire.core.schema import generate_schema
+        from grimoire.core.validator import validate_config
+
+        assert KNOWN_ARCHETYPES == KNOWN_TEAMS
+        assert set(generate_schema()["properties"]["agents"]["properties"]["archetype"]["enum"]) == KNOWN_TEAMS
+        for team in KNOWN_TEAMS:
+            assert validate_config({"project": {"name": "p"}, "agents": {"archetype": team}}) == [], team
 
     def test_legacy_ids_still_valid_for_flags(self) -> None:
         # Backward compatibility: every historical id remains accepted.
         assert {
             "minimal", "web-app", "creative-studio", "fix-loop", "infra-ops",
             "meta", "stack", "features", "platform-engineering", "agentic-standard",
-        } <= KNOWN_ARCHETYPES
+        } <= KNOWN_TEAMS
 
     def test_the_cli_rejects_an_archetype_absent_from_the_catalog(self) -> None:
         """La validation refuse ce que le catalogue ne connaît pas.
@@ -57,7 +62,7 @@ class TestArchetypeCatalog:
         """Contre-épreuve : une validation qui refuserait tout passerait aussi."""
         from grimoire.cli.cmd_init import validate_init_flags
 
-        validate_init_flags(",".join(sorted(KNOWN_ARCHETYPES)), "auto", "")
+        validate_init_flags(",".join(sorted(KNOWN_TEAMS)), "auto", "")
 
 
 # ── CLI integration ───────────────────────────────────────────────────────────
@@ -100,8 +105,8 @@ class TestUpExpress:
         # standard init
         assert (target / "_grimoire" / "standard" / "standard-profile.yaml").is_file()
         # report
-        assert "done" in result.output
-        assert "demo-app" in result.output
+        assert "demo-app est prêt." in result.output
+        assert "une tâche ne se ferme qu'avec une preuve (niveau starter)" in result.output
 
     def test_happy_path_with_archetype_flag(self, runner, cli_app, tmp_path: Path) -> None:
         target = tmp_path / "proj"
@@ -117,13 +122,13 @@ class TestUpExpress:
         # est la même fonction des deux côtés, voir test_project_setup.py.
         result = runner.invoke(cli_app, ["up", str(tmp_path), "-a", "not-an-archetype"])
         assert result.exit_code == 1
-        assert "archetype(s) inconnu(s)" in result.output
+        assert "Équipe d'agents inconnue (--archetype)" in result.output
         assert "not-an-archetype" in result.output
 
     def test_unknown_backend_rejected(self, runner, cli_app, tmp_path: Path) -> None:
         result = runner.invoke(cli_app, ["up", str(tmp_path), "--backend", "bogus"])
         assert result.exit_code == 1
-        assert "backend inconnu" in result.output
+        assert "Mémoire inconnue (--backend)" in result.output
         assert "bogus" in result.output
 
 
@@ -136,8 +141,7 @@ class TestUpIdempotent:
 
         second = runner.invoke(cli_app, ["up", str(target), "--backend", "local"])
         assert second.exit_code == 0, second.output
-        assert "already initialized" in second.output
-        assert "already" in second.output  # per-step "déjà en place" signals
+        assert "déjà à jour. Rien n'a changé." in second.output
         # Nothing rewritten
         assert (target / "project-context.yaml").read_text(encoding="utf-8") == config_before
 
@@ -165,7 +169,8 @@ class TestUpNoStandard:
         )
         assert result.exit_code == 0, result.output
         assert not (target / "_grimoire" / "standard" / "standard-profile.yaml").exists()
-        assert "--no-standard" in result.output
+        assert "une tâche ne se ferme qu'avec une preuve" not in result.output
+        assert "grimoire up : demande une preuve" in result.output
 
 
 class TestUpUserFlag:
@@ -186,7 +191,8 @@ class TestUpDryRun:
         target = tmp_path / "proj"
         result = runner.invoke(cli_app, ["up", str(target), "--dry-run"])
         assert result.exit_code == 0, result.output
-        assert "planned" in result.output
+        assert "Grimoire serait installé dans ce dossier" in result.output
+        assert "Rien n'a été écrit." in result.output
         assert not (target / "project-context.yaml").exists()
         assert not (target / "_grimoire" / "standard").exists()
 
@@ -197,7 +203,7 @@ class TestUpDryRun:
         )
         result = runner.invoke(cli_app, ["up", str(tmp_path), "--dry-run"])
         assert result.exit_code == 0, result.output
-        assert "dry-run" in result.output.lower()
+        assert "Ce que grimoire up ferait dans planned" in result.output
 
 
 class TestUpJson:
@@ -311,7 +317,7 @@ class TestUpPreservesStandardProfile:
         assert after == before, (
             f"`up` nu a fait tomber le manifeste de {before} à {after} artefacts"
         )
-        assert "profile 'starter'" not in second.output
+        assert "niveau starter" not in second.output
 
     def test_bare_up_without_history_still_defaults_to_starter(
         self, runner, cli_app, tmp_path: Path,
@@ -320,7 +326,7 @@ class TestUpPreservesStandardProfile:
         result = runner.invoke(cli_app, ["up", str(target), "--backend", "local"])
         assert result.exit_code == 0, result.output
         assert (target / "_grimoire" / "standard" / "standard-profile.yaml").is_file()
-        assert "profile 'starter'" in result.output
+        assert "niveau starter" in result.output
 
     def test_explicit_needs_reduction_is_reported_as_a_change_not_done(
         self, runner, cli_app, tmp_path: Path,
@@ -360,7 +366,7 @@ class TestUpAgenticStandardArchetype:
 
         up_result = runner.invoke(cli_app, ["up", str(target), "--backend", "local"])
         assert up_result.exit_code == 0, up_result.output
-        assert "profile 'starter'" not in up_result.output
+        assert "niveau starter" not in up_result.output
 
         doctor_result = runner.invoke(cli_app, ["doctor", str(target)])
         assert doctor_result.exit_code == 0, doctor_result.output
@@ -400,7 +406,7 @@ class TestUpScaffoldsCadrage:
         assert cadrage_dir.is_dir()
         assert (cadrage_dir / "04-exigences.md").is_file()
         assert (cadrage_dir / "05-cahier-des-charges.md").is_file()
-        assert "cadrage" in result.output
+        assert "5 pages à remplir dans _grimoire/cadrage/" in result.output
 
     def test_an_unrelated_need_does_not_scaffold_cadrage(
         self, runner, cli_app, tmp_path: Path,
@@ -440,7 +446,7 @@ class TestUpScaffoldsCadrage:
             cli_app, ["up", str(target), "--backend", "local", "-a", "web-app"],
         )
         assert result.exit_code == 0, result.output
-        assert "profile 'starter'" in result.output
+        assert "niveau starter" in result.output
 
 
 class TestUpHostSync:
@@ -452,10 +458,10 @@ class TestUpHostSync:
     ) -> None:
         target = tmp_path / "proj"
         up_result = runner.invoke(
-            cli_app, ["up", str(target), "--backend", "local", "-a", "agentic-standard"],
+            cli_app, ["up", str(target), "--backend", "local", "-a", "agentic-standard", "--details"],
         )
         assert up_result.exit_code == 0, up_result.output
-        assert "host_sync" in up_result.output
+        assert "Fichiers des assistants" in up_result.output
 
         dry_run = runner.invoke(
             cli_app,
@@ -468,10 +474,15 @@ class TestUpHostSync:
         self, runner, cli_app, tmp_path: Path,
     ) -> None:
         target = tmp_path / "proj"
-        result = runner.invoke(cli_app, ["up", str(target), "--backend", "local", "--dry-run"])
+        assert runner.invoke(cli_app, ["up", str(target), "--backend", "local"]).exit_code == 0
+        agent = sorted((target / ".claude" / "agents").glob("*.md"))[0]
+        agent.unlink()
+
+        result = runner.invoke(cli_app, ["up", str(target), "--dry-run"])
+
         assert result.exit_code == 0, result.output
-        assert "host_sync" in result.output
-        assert not (target / ".claude").exists()
+        assert "Fichiers des assistants : 1 fichier à mettre à jour pour Claude Code" in result.output
+        assert not agent.exists()
 
     def test_second_up_reports_hosts_already_in_sync(
         self, runner, cli_app, tmp_path: Path,
@@ -487,7 +498,7 @@ class TestUpHostSync:
         data = json.loads(second.stdout)
         steps = {s["step"]: s for s in data["steps"]}
         assert steps["host_sync"]["status"] == "done"
-        assert "already in sync" in steps["host_sync"]["detail"]
+        assert steps["host_sync"]["detail"] == "déjà à jour pour Claude Code"
 
 
 class TestUpNoCockpit:
@@ -546,7 +557,8 @@ class TestUpNoCockpit:
         assert up is not None
         declared = {opt for param in up.params for opt in getattr(param, "opts", [])}
         assert "--no-cockpit" in declared
-        assert "GRIMOIRE_NO_COCKPIT" in (up.help or "")
+        described = next(p.help for p in up.params if "--no-cockpit" in getattr(p, "opts", []))
+        assert "GRIMOIRE_NO_COCKPIT" in described
 
 
 class TestUpTaskUnification:
@@ -588,7 +600,8 @@ class TestUpTaskUnification:
 
         result = runner.invoke(cli_app, ["up", str(target), "--no-standard"])
         assert result.exit_code == 0, result.output
-        assert "task_unification" in result.output
+        assert "1 tâche reprise de task-board.yaml" in result.output
+        assert "pour annuler : grimoire task migrate-standard --restore" in result.output
 
         ledger = MissionLedger(target / DEFAULT_LEDGER_RELPATH)
         migrated = ledger.get_task("legacy-1")
@@ -616,10 +629,12 @@ class TestUpTaskUnification:
         """Un projet fraîchement initialisé via `up` a déjà un ledger (point 1) —
         `task_unification` ne doit rien trouver à migrer."""
         target = tmp_path / "fresh-project"
-        result = runner.invoke(cli_app, ["up", str(target), "--backend", "local"])
+        result = runner.invoke(cli_app, ["-o", "json", "up", str(target), "--backend", "local"])
         assert result.exit_code == 0, result.output
-        assert "task_unification" in result.output
-        assert "failed" not in result.output.lower()
+        steps = {s["step"]: s for s in json.loads(result.stdout)["steps"]}
+        assert steps["task_unification"] == {
+            "step": "task_unification", "status": "done", "detail": "aucune à reprendre",
+        }
 
 
 # ── Activation context ownership (issue #582, lot G4) ─────────────────────────
@@ -690,7 +705,7 @@ class TestUpActivationContextRefresh:
         assert second.exit_code == 0, second.output
         refreshed = context_path.read_text(encoding="utf-8")
         assert len(refreshed) == 396, refreshed
-        assert "activation-context.md refreshed" in second.output
+        assert "activation-context.md remis à jour" in second.output
 
     def test_up_leaves_a_hand_edited_activation_context_alone_and_flags_it(
         self, runner, cli_app, tmp_path: Path,
@@ -768,7 +783,7 @@ class TestUpRespectsEnabledHosts:
         self._declare(target, "[claude]")
         result = self._up(runner, cli_app, target, "--dry-run")
         steps = {s["step"]: s for s in json.loads(result.stdout)["steps"]}
-        assert steps["host_sync"]["detail"] == "would sync host surfaces (claude)"
+        assert steps["host_sync"]["detail"] == "déjà à jour pour Claude Code"
 
     def test_dry_run_with_no_enabled_host_says_so(self, runner, cli_app, tmp_path: Path) -> None:
         target = tmp_path / "proj"
@@ -776,7 +791,7 @@ class TestUpRespectsEnabledHosts:
         self._declare(target, "[]")
         result = self._up(runner, cli_app, target, "--dry-run")
         steps = {s["step"]: s for s in json.loads(result.stdout)["steps"]}
-        assert "none enabled" in steps["host_sync"]["detail"]
+        assert steps["host_sync"]["detail"] == "déjà à jour pour aucun assistant"
 
     def test_files_of_an_undeclared_host_are_reported_not_removed(
         self,
@@ -798,11 +813,9 @@ class TestUpRespectsEnabledHosts:
 
         result = self._up(runner, cli_app, target)
         assert result.exit_code == 0, result.output
-        steps = {s["step"]: s for s in json.loads(result.stdout)["steps"]}
-        detail = steps["host_sync"]["detail"]
-        assert "not in hosts.enabled" in detail
-        assert "grimoire host sync --prune-disabled" in detail
-        assert "+" in detail and "zed" in detail
+        (note,) = [n for n in json.loads(result.stdout)["notes"] if "Zed" in n]
+        assert note.startswith("fichiers posés pour ") and ", que ce projet n'utilise pas : " in note
+        assert "grimoire host sync --prune-disabled" in note
         assert all(p.exists() for p in written)
 
     def test_without_the_key_up_and_host_sync_select_the_same_hosts(
@@ -825,10 +838,11 @@ class TestUpRespectsEnabledHosts:
         assert selected_host_ids(target, frozenset(expected[:1])) == expected[:1]
 
         steps = {s["step"]: s for s in json.loads(self._up(runner, cli_app, target, "--dry-run").stdout)["steps"]}
-        from grimoire.hosts.detection import alias_for_host
+        from grimoire.hosts.capabilities import profile_for
 
-        assert steps["host_sync"]["detail"] == (
-            f"would sync host surfaces ({', '.join(alias_for_host(h) for h in expected) or 'none enabled'})"
+        assert len(expected) > 1
+        assert steps["host_sync"]["detail"].endswith(
+            " pour " + ", ".join(profile_for(h).display_name for h in expected)
         )
 
     @pytest.mark.parametrize("enabled", ["[claude]", "[claude, cursor]", "[]"])

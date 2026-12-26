@@ -152,6 +152,7 @@ nav:
       - Votre premier blueprint: nodal/premier-blueprint.md
   - Guides:
       - guides/index.md
+      - Installer avec ses réglages: guides/installer-avec-ses-reglages.md
       - Installer par besoins: guides/installer-par-besoins.md
       - Mettre à jour un projet: guides/mettre-a-jour.md
       - Migration v2 → v3: guides/migration-v2-v3.md

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -284,16 +285,43 @@ def test_acceptance_run_de_flow_garde_aiguille_et_delai_dans_la_tache(tmp_path: 
     assert not verify_task(task, tmp_path, tmp_path / EVIDENCE).passed
 
 
-def test_cli_task_add_affiche_la_classe_et_nomme_les_criteres_non_reconnus(tmp_path: Path) -> None:
+def test_cli_task_add_dit_qui_jugera_chaque_critere(tmp_path: Path) -> None:
     res = runner.invoke(
         app,
         [
             "task", "add", "t", "-a", "tests/unit/test_x.py passe", "-a", "le code est élégant",
             "--check", "pytest tests/unit/test_x.py", "--project-root", str(tmp_path),
         ],
+        terminal_width=200,
     )
     assert res.exit_code == 0, res.output
-    assert "vérifiabilité : V2" in res.output
-    assert "non reconnu" in res.output
-    assert "le code est élégant" in res.output
-    assert "tests/unit/test_x.py passe" not in res.output.split("non reconnu", 1)[1]
+    assert "« tests/unit/test_x.py passe » : Grimoire lancera la commande pour le vérifier." in res.output
+    assert "« le code est élégant » : aucune commande ne peut le vérifier, ce sera à toi de dire si c'est bon." in res.output
+    assert "--explain" in res.output  # le classement complet reste à portée
+
+
+def test_cli_task_add_ne_promet_pas_une_commande_que_personne_n_a_donnee(tmp_path: Path) -> None:
+    res = runner.invoke(
+        app, ["task", "add", "t", "-a", "pytest tests/unit/test_x.py passe", "--project-root", str(tmp_path)], terminal_width=200,
+    )
+    assert "Grimoire lancera la commande pour le vérifier" not in res.output
+    assert "donne-la avec --check" in res.output
+
+
+def test_cli_task_add_et_list_parlent_sans_jargon(tmp_path: Path) -> None:
+    root = ["--project-root", str(tmp_path)]
+    added = runner.invoke(app, ["task", "add", "Refaire [la page]", "-a", "la page est belle", "--ready", *root], terminal_width=200)
+    listed = runner.invoke(app, ["task", "list", *root], terminal_width=200)
+    assert "Refaire [la page]" in added.output
+    assert "[prête]  Refaire [la page]" in listed.output
+    for word in ("ready", "V2", "verdict", "vérifiabilité", "Mission"):
+        assert word not in added.output + listed.output
+
+
+def test_les_mots_du_terminal_sont_ceux_du_cockpit() -> None:
+    from grimoire.missions.board import BOARD_LIFECYCLE, BOARD_WORDS
+
+    logic = Path(__file__).resolve().parents[3] / "web/workspace/spaces/travail-logic.js"
+    block = logic.read_text(encoding="utf-8").split("export const COLUMN_LABEL = {", 1)[1].split("};", 1)[0]
+    assert {key: word.lower() for key, word in re.findall(r"(\w+): '([^']+)'", block)} == BOARD_WORDS
+    assert set(BOARD_WORDS) == set(BOARD_LIFECYCLE)

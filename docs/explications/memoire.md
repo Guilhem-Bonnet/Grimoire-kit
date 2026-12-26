@@ -146,9 +146,10 @@ commentaires du YAML et est idempotente.
 ### Ce que `memory status` révèle
 
 `grimoire memory status` ne sort jamais en erreur, même quand le backend ne peut
-pas démarrer : un diagnostic qui meurt avec son sujet ne sert à rien. Il affiche
-alors le contrat des sept couches, calculé depuis la configuration, et la raison
-de l'indisponibilité.
+pas démarrer : un diagnostic qui meurt avec son sujet ne sert à rien. Il dit en
+quelques lignes si la mémoire marche, combien de souvenirs elle garde et où.
+`--details` ajoute le contrat des sept couches, calculé depuis la configuration,
+et la raison d'une indisponibilité.
 
 Le bloc `parity` compare trois compteurs :
 
@@ -441,7 +442,7 @@ serveur MCP qu'utilisent les agents. Elle était auparavant derrière un
 interrogé par personne. `--no-hybrid` force le backend seul.
 
 Un profil annonce une composition ; la recherche dit ce qui tourne
-réellement. `grimoire memory status` (et l'espace Mémoire du cockpit) affiche
+réellement. `grimoire memory status --details` (et l'espace Mémoire du cockpit) affiche
 « lexical seul (BM25), aucune fusion » tant qu'aucun moteur vectoriel n'est en
 service, même si le profil `standard` est déclaré : un classement unique n'est
 jamais présenté comme une fusion.

@@ -14,15 +14,15 @@
     "grimoire task add \"Ecrire la doc du CLI\" -a \"le test passe\" --check \"test -f DOC.md\" --ready",
     "grimoire task recall GAO-ecrire-la-do-002"
   ],
-  "kit_version": "3.122.0",
-  "recorded_at": "2026-11-26T19:36:07Z",
-  "output_sha256": "93a64f4c4b562a0866d3ce5779422da2916eca8c6b863c8515898d6c359d0432",
+  "kit_version": "3.140.0",
+  "recorded_at": "2026-12-26T08:23:22Z",
+  "output_sha256": "4170d32eabd1ca3ac863858c23dc0d24580ec75d08b57cb530d4584e2242d43c",
   "frames": [
     {
       "kind": "run",
       "command": "grimoire task add \"Ecrire la doc de l API\" -a \"le test passe\" --check \"test -f DOC.md\" --ready",
       "exit_code": 0,
-      "output": "Mission créée : MIS-travaux-courants-001 (aucune n'existait).\nOK GAO-ecrire-la-do-001 — Ecrire la doc de l API (ready)\n  vérifiabilité : V0 — 1 critère(s) mécanique(s), chacun avec un verdict\n    - le test passe → test"
+      "output": "Tâche ajoutée : GAO-ecrire-la-do-001 (prête)\n  Ecrire la doc de l API\n  Fini quand « le test passe » : Grimoire lancera la commande pour le vérifier."
     },
     {
       "kind": "run",
@@ -64,7 +64,7 @@
       "kind": "run",
       "command": "grimoire task add \"Ecrire la doc du CLI\" -a \"le test passe\" --check \"test -f DOC.md\" --ready",
       "exit_code": 0,
-      "output": "OK GAO-ecrire-la-do-002 — Ecrire la doc du CLI (ready)\n  vérifiabilité : V0 — 1 critère(s) mécanique(s), chacun avec un verdict\n    - le test passe → test"
+      "output": "Tâche ajoutée : GAO-ecrire-la-do-002 (prête)\n  Ecrire la doc du CLI\n  Fini quand « le test passe » : Grimoire lancera la commande pour le vérifier."
     },
     {
       "kind": "run",

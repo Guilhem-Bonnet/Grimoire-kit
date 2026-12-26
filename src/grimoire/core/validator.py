@@ -55,7 +55,7 @@ from pathlib import Path
 from typing import Any
 
 from grimoire.core.exceptions import GrimoireValidationError
-from grimoire.core.project_types import VALID_PROJECT_TYPES
+from grimoire.core.project_types import KNOWN_ARCHETYPES, VALID_PROJECT_TYPES
 
 __all__ = ["ValidationError", "rust_backend_available", "validate_config", "validate_project"]
 
@@ -94,11 +94,6 @@ _VALID_BACKENDS = frozenset({
 _VALID_SHORT_TERM_BACKENDS = frozenset({"sqlite", "redis", "none"})
 _VALID_LAYER_MODES = frozenset({
     "disabled", "planned", "sqlite-sidecar", "qdrant", "weaviate", "neo4j", "runtime-dashboard",
-})
-
-_KNOWN_ARCHETYPES = frozenset({
-    "minimal", "web-app", "creative-studio", "fix-loop",
-    "infra-ops", "meta", "stack", "features", "platform-engineering",
 })
 
 _VALID_HOST_ALIASES = frozenset({"claude", "copilot", "codex", "cursor", "gemini", "opencode", "kimi", "zed"})
@@ -520,7 +515,7 @@ def _validate_agents(section: Any, errors: list[ValidationError]) -> None:
     archetype = section.get("archetype")
     if archetype is not None:
         _check_enum_field(
-            archetype, _KNOWN_ARCHETYPES, "agents.archetype", "Unknown archetype", "Valid archetypes", errors
+            archetype, KNOWN_ARCHETYPES, "agents.archetype", "Unknown archetype", "Valid archetypes", errors
         )
 
     custom = section.get("custom_agents")

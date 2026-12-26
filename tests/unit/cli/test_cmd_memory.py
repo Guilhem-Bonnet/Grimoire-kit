@@ -111,8 +111,34 @@ class TestMemoryStatus:
     def test_status_text(self, mock_manager: MagicMock) -> None:
         result = runner.invoke(app, ["memory", "status"])
         assert result.exit_code == 0
-        assert "local" in result.output
-        assert "42" in result.output
+        assert "42 souvenirs, tout va bien." in result.output
+        assert "Backend" not in result.output
+
+    @pytest.mark.parametrize(("total", "said"), [(0, "aucun souvenir pour l'instant"), (1, "1 souvenir, tout va bien")])
+    def test_status_counts_like_a_person(self, total: int, said: str, mock_manager: MagicMock) -> None:
+        mock_manager.count.return_value = total
+        assert said in runner.invoke(app, ["memory", "status"]).output
+
+    def test_status_details_keep_the_technical_view(self, mock_manager: MagicMock) -> None:
+        output = runner.invoke(app, ["memory", "status", "--details"]).output
+        assert "Backend: local" in output
+        assert "Memory OS layers" in output
+
+    def test_status_says_which_part_is_stopped_and_how_to_start_it(
+        self, mock_manager: MagicMock, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr("grimoire.tools.memory_setup.unreached_configured_services", lambda _memory: ["neo4j"])
+        output = runner.invoke(app, ["memory", "status"], terminal_width=200).output
+        assert "42 souvenirs, mais une partie est arrêtée." in output
+        assert "Cause : neo4j ne répond pas" in output
+        assert "--start --apply" in output
+        assert "tout va bien" not in output
+
+    def test_status_says_when_the_graph_lags(self, mock_manager: MagicMock) -> None:
+        mock_manager.memory_graph = MagicMock()
+        mock_manager.memory_graph.stats.return_value = {"memories": 40, "weaviate_objects": 40}
+        output = runner.invoke(app, ["memory", "status"], terminal_width=200).output
+        assert "grimoire memory graph sync-memories" in output
 
     def test_status_json(self, mock_manager: MagicMock) -> None:
         result = runner.invoke(app, ["-o", "json", "memory", "status"])
@@ -128,7 +154,9 @@ class TestMemoryStatus:
         )
         result = runner.invoke(app, ["memory", "status"])
         assert result.exit_code == 0
-        assert "qdrant" in result.output
+        assert "elle ne répond pas" in result.output
+        assert "Cause : qdrant ne répond pas" in result.output
+        assert "grimoire memory doctor" in result.output
 
     def test_status_reports_layers_when_backend_cannot_start(self) -> None:
         """A diagnostic that dies with its subject is worthless.
@@ -274,7 +302,7 @@ class TestMemorySearch:
         mock_manager.search_taxonomy.return_value = []
         result = runner.invoke(app, ["memory", "search", "nonexist"])
         assert result.exit_code == 0
-        assert "No memories matching" in result.output
+        assert "Aucun souvenir ne correspond à « nonexist »" in result.output
 
 
 # ── grimoire memory remember / recall ─────────────────────────────────────────
@@ -285,7 +313,7 @@ class TestMemoryRemember:
         mock_manager.remember.return_value = _make_entry(id="typed1", text="fait important")
         result = runner.invoke(app, ["memory", "remember", "fait important", "-t", "decisions", "-a", "dev"])
         assert result.exit_code == 0
-        assert "remembered" in result.output
+        assert "C'est noté" in result.output
         mock_manager.remember.assert_called_once_with("decisions", "dev", "fait important", tags=())
 
     def test_remember_json(self, mock_manager: MagicMock) -> None:
@@ -331,7 +359,7 @@ class TestMemoryRecall:
         mock_manager.recall_typed.return_value = []
         result = runner.invoke(app, ["memory", "recall", "nonexist"])
         assert result.exit_code == 0
-        assert "No memories matching" in result.output
+        assert "Aucun souvenir ne correspond à « nonexist »" in result.output
 
 
 # ── grimoire memory list ──────────────────────────────────────────────────────
@@ -363,7 +391,13 @@ class TestMemoryList:
         mock_manager.get_all_filtered.return_value = []
         result = runner.invoke(app, ["memory", "list"])
         assert result.exit_code == 0
-        assert "No memories stored" in result.output
+        assert "Aucun souvenir pour l'instant" in result.output
+
+    def test_list_says_how_to_see_the_rest(self, mock_manager: MagicMock) -> None:
+        entries = mock_manager.get_all_filtered.return_value
+        mock_manager.get_all_filtered.side_effect = lambda **kw: entries[: kw.get("limit", len(entries))]
+        output = runner.invoke(app, ["memory", "list", "-n", "1"], terminal_width=200).output
+        assert "Souvenirs 1 à 1 sur 2. Pour la suite : --offset 1" in output
 
 
 # ── grimoire memory export ────────────────────────────────────────────────────

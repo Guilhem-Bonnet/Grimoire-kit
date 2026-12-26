@@ -9,33 +9,33 @@
     "grimoire task add \"Tri sans check\" -a \"le rendu est elegant\" --ready",
     "grimoire task list"
   ],
-  "kit_version": "3.122.0",
-  "recorded_at": "2026-11-26T19:36:09Z",
-  "output_sha256": "5e72c8fe32c9c1066b42298c838c6dccc73b9e16bf8cc7009ab0d52cd328d624",
+  "kit_version": "3.140.0",
+  "recorded_at": "2026-12-26T08:23:29Z",
+  "output_sha256": "47838cf9c06d5c0940441ff864bac53a2f992ed3e4b1a5ca77166c43e56099cd",
   "frames": [
     {
       "kind": "run",
       "command": "grimoire task add \"Tri mecanique\" -a \"le test passe\" --check \"true\" --ready",
       "exit_code": 0,
-      "output": "Mission créée : MIS-travaux-courants-001 (aucune n'existait).\nOK GAO-tri-mecaniqu-001 — Tri mecanique (ready)\n  vérifiabilité : V0 — 1 critère(s) mécanique(s), chacun avec un verdict\n    - le test passe → test"
+      "output": "Tâche ajoutée : GAO-tri-mecaniqu-001 (prête)\n  Tri mecanique\n  Fini quand « le test passe » : Grimoire lancera la commande pour le vérifier."
     },
     {
       "kind": "run",
       "command": "grimoire task add \"Tri par revue\" -a \"revue de code sans constat\" --ready",
       "exit_code": 0,
-      "output": "OK GAO-tri-par-revu-001 — Tri par revue (ready)\n  vérifiabilité : V1 — critère de revue (revue) : 'revue de code sans constat'\n    - revue de code sans constat → revue"
+      "output": "Tâche ajoutée : GAO-tri-par-revu-001 (prête)\n  Tri par revue\n  Fini quand « revue de code sans constat » : quelqu'un le relira."
     },
     {
       "kind": "run",
       "command": "grimoire task add \"Tri sans check\" -a \"le rendu est elegant\" --ready",
       "exit_code": 0,
-      "output": "OK GAO-tri-sans-che-001 — Tri sans check (ready)\n  vérifiabilité : V2 — critère sans verdict reconnu : 'le rendu est elegant'\n    - le rendu est elegant → non reconnu\n      fait tomber en V2 : reformulez en verdict mécanique (test, lint, code de sortie, fichier\nattendu) ou en revue par le relecteur, par exemple « pytest tests/unit/... passe » ou « `<commande>`\nretourne 0 »"
+      "output": "Tâche ajoutée : GAO-tri-sans-che-001 (prête)\n  Tri sans check\n  Fini quand « le rendu est elegant » : aucune commande ne peut le vérifier, ce sera à toi de dire\nsi c'est bon.\n  Pour qu'une commande s'en charge : grimoire task classify GAO-tri-sans-che-001 --explain"
     },
     {
       "kind": "run",
       "command": "grimoire task list",
       "exit_code": 0,
-      "output": "  GAO-tri-mecaniqu-001  [ready · ready]  Tri mecanique\n  GAO-tri-par-revu-001  [ready · ready]  Tri par revue\n  GAO-tri-sans-che-001  [ready · ready]  Tri sans check"
+      "output": "  GAO-tri-mecaniqu-001  [prête]  Tri mecanique\n  GAO-tri-par-revu-001  [prête]  Tri par revue\n  GAO-tri-sans-che-001  [prête]  Tri sans check"
     }
   ]
 }

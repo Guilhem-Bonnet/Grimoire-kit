@@ -40,13 +40,13 @@ libre de skills. Il pose trois questions, pré-remplies par la détection (`Stac
 
 | Question | Réponses | Ce qu'elle décide |
 |---|---|---|
-| Quelle pile technique ? (plusieurs réponses) | Python, JavaScript/TypeScript, Go, Rust, Java/Kotlin, C#, Ruby, Docker, Terraform, Kubernetes, Ansible | les skills `stack-*` attachés à Atlas pour les piles qui en ont un ; les expertises du registre **recommandées** (pas attachées) pour les autres (`rust`, `java`…) ; la pile que le scaffold croit (une pile cochée sans marqueur est déclarée, une pile détectée mais décochée disparaît) |
-| Qui travaille sur le projet ? | moi seul (je connais ma pile), moi seul (j'apprends), une petite équipe, une équipe avec des gens ops/plateforme, surtout des agents que je supervise | le niveau d'accompagnement (`skill_level`) ; les besoins du standard agentique et le profil qu'ils imposent (`solo-prototyping` → `starter`, `hooks-skills-governance`, `multi-agent-orchestration`…) ; `infra-ops` ajouté quand des gens ops travaillent sur une pile infra déclarée |
-| De quoi parle le projet ? | une bibliothèque, un CLI, un service ; une application web ; de l'infrastructure ; une plateforme interne ; du contenu ; une maintenance avec boucle de correction certifiée ; le standard agentique lui-même | l'archétype : `stack`, `web-app`, `infra-ops`, `platform-engineering`, `creative-studio`, `fix-loop`, `agentic-standard` |
+| Quels langages et outils ce projet utilise-t-il ? (plusieurs réponses) | Python, JavaScript/TypeScript, Go, Rust, Java/Kotlin, C#, Ruby, Docker, Terraform, Kubernetes, Ansible | les skills `stack-*` attachés à Atlas pour les piles qui en ont un ; les expertises du registre **recommandées** (pas attachées) pour les autres (`rust`, `java`…) ; la pile que le scaffold croit (une pile cochée sans marqueur est déclarée, une pile détectée mais décochée disparaît) |
+| Qui travaille sur ce projet ? | juste moi (je connais ces outils), juste moi (j'apprends), une petite équipe, une équipe avec des personnes chargées des serveurs, surtout des agents que je supervise | le niveau d'accompagnement (`skill_level`) ; les besoins du standard agentique et le profil qu'ils imposent (`solo-prototyping` → `starter`, `hooks-skills-governance`, `multi-agent-orchestration`…) ; `infra-ops` ajouté quand des gens ops travaillent sur une pile infra déclarée |
+| Que construit ce projet ? | un programme, une bibliothèque, un service ; une application web ; une infrastructure ; une plateforme interne ; des contenus ou un design ; des corrections de pannes ; un projet où chaque décision se justifie | l'archétype : `stack`, `web-app`, `infra-ops`, `platform-engineering`, `creative-studio`, `fix-loop`, `agentic-standard` |
 
-Le résumé avant installation montre ce qui a été déduit — pile, archétype, niveau, profil du
-standard, skills, expertises, hôtes, cockpit, langue, mémoire — et s'ajuste en une ligne
-(`domain=web who=team stack=python,go`). `grimoire init -y` garde la détection seule, sans
+Le résumé avant installation montre ce qui a été déduit — outils, équipe d'agents, niveau du
+contrôle, assistants, langue, mémoire, expertises conseillées — et se corrige en une ligne
+(`outils=python,go qui=team domaine=web`). `grimoire init -y` garde la détection seule, sans
 question : c'est exactement ce que les réponses pré-remplies auraient donné. Une supposition du
 résolveur (`is_best_guess`, décision du 2026-09-18) n'est jamais pré-remplie comme une détection.
 

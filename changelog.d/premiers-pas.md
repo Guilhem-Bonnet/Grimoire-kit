@@ -1,0 +1,12 @@
+- docs(guides): le premier projet se fait en deux commandes, « Dépanner » part de ce que tu vois à l'écran, et une page à part explique comment installer avec ses réglages
+- feat(cli): `grimoire task add`, `list` et `show` disent l'état d'une tâche avec les mêmes mots que le tableau de bord, et qui dira qu'elle est finie
+- feat(memoire): `grimoire memory status` répond en trois lignes ; `--details` garde la réponse complète
+- feat(cli): `grimoire init` et `grimoire up` répondent en quelques lignes, en français simple : ce qui a été reconnu, l'équipe d'agents, la mémoire, et trois gestes au plus pour la suite ; `--details` montre chaque étape
+- feat(cli): `grimoire up -a <équipe>` change l'équipe d'agents d'un projet déjà installé ; ceux de l'ancienne sont rangés, tes fichiers ne bougent pas
+- feat(cli): les questions de `grimoire init` sont en français et plus courtes, et `grimoire registry list` dit à quoi sert chaque équipe, même hors d'un projet
+- fix(cli): l'équipe `agentic-standard` s'installait, puis `grimoire validate` refusait le projet
+- fix(maj): une mise à jour qui échoue dit pourquoi en une phrase, lue dans les données de `grimoire up`
+- fix(cli): `grimoire up` range la copie d'un agent que tu as supprimé ; avant, `grimoire doctor` conseillait `grimoire up`, qui répondait que tout était à jour
+- fix(cli): `grimoire up` s'arrête quand `project-context.yaml` est mal écrit et dit à quelle ligne ; avant, il ignorait tes réglages et répondait que tout allait bien
+- fix(cli): un aperçu (`--dry-run`) prévient quand la vraie commande échouerait, et un agent que tu as créé n'est plus dit « en retard »
+- fix(maj): ranger deux fois le même jour un agent retiré garde les deux versions

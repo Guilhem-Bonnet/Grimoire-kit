@@ -567,7 +567,7 @@ class TestRecommendProfile:
         monkeypatch.setattr(ms, "local_embedding_available", lambda *a, **k: False)
         profile_id, reason = ms.recommend_profile(_none(), docker_ready=True)
         assert profile_id == "lexical"
-        assert "no local embedding capability" in reason
+        assert "aucun moteur de recherche par le sens" in reason
 
     def test_embedding_capacity_and_docker_recommends_complet(
         self, monkeypatch: pytest.MonkeyPatch,

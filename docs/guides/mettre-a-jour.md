@@ -61,7 +61,8 @@ pourquoi : corrige, puis relance. Une pause `hold` l'arrête aussi.
 Un ancien fichier du kit que la nouvelle version ne livre plus est rangé dans `_archive/…/orphans/`, jamais
 supprimé, sans question. Pour reprendre un agent, copie son fichier dans `_grimoire/overrides/agents/`, puis lance
 `grimoire up`. Un agent que tu as écrit toi-même n'est jamais rangé, même posé dans `_grimoire/kit/agents/` ; la
-copie d'un agent que tu as modifiée, dans `.claude/agents/` par exemple, reste aussi en place.
+copie d'un agent que tu as modifiée, dans `.claude/agents/` par exemple, reste aussi en place. Si tu supprimes un
+agent que tu avais écrit, `grimoire up` range au même endroit la copie qu'en avait ton assistant.
 
 Si tu relances la commande alors qu'une mise à jour attend, elle est reprise : la sauvegarde, `up` et
 les vérifications sont rejoués, sans créer une nouvelle attente. S'il en restait plusieurs, la plus

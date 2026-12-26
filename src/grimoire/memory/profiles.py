@@ -175,7 +175,7 @@ PROFILES: dict[str, MemoryProfile] = {
     "lexical": MemoryProfile(
         id="lexical",
         label="Lexical",
-        summary="BM25 SQLite seul — aucun modèle, aucun service, aucun réseau.",
+        summary="cherche par mots, dans un fichier du projet ; rien à installer",
         backend="lexical",
         vector_database=False,
         retrieval_mode="lexical",
@@ -183,13 +183,13 @@ PROFILES: dict[str, MemoryProfile] = {
     "standard": MemoryProfile(
         id="standard",
         label="Standard",
-        summary="BM25 lexical et sidecar structuré ; sémantique fusionnée (RRF) seulement quand un moteur vectoriel est en service.",
+        summary="cherche par mots, et par le sens quand un moteur est présent ; aucun service",
         retrieval_mode="hybrid",
     ),
     "graphe": MemoryProfile(
         id="graphe",
         label="Graphe",
-        summary="Standard + graphes Neo4j : connaissances, souvenirs, code, tâches.",
+        summary="relie en plus les connaissances, le code et les tâches ; services Weaviate et Neo4j",
         backend="weaviate-server",
         retrieval_mode="hybrid",
         knowledge_graph="neo4j",
@@ -202,7 +202,7 @@ PROFILES: dict[str, MemoryProfile] = {
     "complet": MemoryProfile(
         id="complet",
         label="Complet",
-        summary="Graphe + mémoire chaude Redis (TTL, baux, coordination multi-agents).",
+        summary="ajoute une mémoire rapide partagée entre agents ; services Weaviate, Neo4j et Redis",
         backend="weaviate-server",
         retrieval_mode="hybrid",
         short_term_backend="redis",
@@ -249,6 +249,12 @@ def is_known(profile_id: str) -> bool:
     """Whether *profile_id* names a profile this version ships."""
     key = (profile_id or "").strip()
     return key in PROFILES or key in ALIASES
+
+
+def up_command(profile_id: str) -> str:
+    """La commande qui donne *profile_id* à un projet ; ``--start`` quand il lui faut des services."""
+    start = " --start" if resolve(profile_id).requires else ""
+    return f"grimoire memory up --profile {profile_id}{start} --apply"
 
 
 def ordered() -> list[MemoryProfile]:

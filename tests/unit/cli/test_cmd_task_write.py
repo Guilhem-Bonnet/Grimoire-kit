@@ -129,7 +129,7 @@ def test_scenario_complet_add_claim_move_block_move_close(projet: Path) -> None:
     assert ferme.exit_code == 0, ferme.output
 
     etat = run(projet, "list")
-    assert "closed" in etat.output and "accepted" in etat.output
+    assert "[acceptée]" in etat.output
 
 
 # ── refus lisibles ──────────────────────────────────────────────────────────
@@ -240,7 +240,7 @@ def test_list_montre_vraiment_l_etat(projet: Path) -> None:
     tid = ajoute(projet)
     res = run(projet, "list")
     assert tid in res.output
-    assert "proposed" in res.output
+    assert "[proposée]" in res.output
 
 
 def test_context_refuse_une_tache_inconnue_avant_de_calculer(projet: Path) -> None:

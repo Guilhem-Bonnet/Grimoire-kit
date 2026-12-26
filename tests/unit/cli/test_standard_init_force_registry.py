@@ -315,4 +315,4 @@ def test_safety_conflict_and_profile_downgrade_keep_both_messages(
     std = {s["step"]: s for s in steps}["standard"]
     assert std["status"] == "warning"
     assert "conflit de sûreté" in std["detail"]
-    assert "->" in std["detail"]  # la baisse de profil reste dite
+    assert "→" in std["detail"]  # la baisse de profil reste dite

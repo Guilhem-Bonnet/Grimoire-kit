@@ -6,7 +6,7 @@ audience: utilisateur
 
 Ici, on atteint un but précis, avec un projet déjà installé.
 
-**Installer et mettre à jour** : [Installer par besoins](installer-par-besoins.md) · [Mettre à jour un projet](mettre-a-jour.md) · [Migration de la version 2 à la version 3](migration-v2-v3.md) · [Dépanner](depannage.md) · [Questions fréquentes](faq.md)
+**Installer et mettre à jour** : [Installer avec ses réglages](installer-avec-ses-reglages.md) · [Installer par besoins](installer-par-besoins.md) · [Mettre à jour un projet](mettre-a-jour.md) · [Migration de la version 2 à la version 3](migration-v2-v3.md) · [Dépanner](depannage.md) · [Questions fréquentes](faq.md)
 
 **Être prévenu** : [Être prévenu quand une décision t'attend](etre-prevenu-d-une-decision.md)
 

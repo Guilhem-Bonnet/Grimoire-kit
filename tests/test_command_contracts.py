@@ -117,9 +117,8 @@ class TestUpContract:
 
         reduced = _grimoire(["up", str(target), "--needs", "provider-neutral"], tmp_path)
         assert reduced.returncode == 0, reduced.stdout + reduced.stderr
-        combined = reduced.stdout + reduced.stderr
-        assert "changed" in combined, "une réduction explicite doit être rapportée comme un changement"
-        assert "'governed' -> 'controlled'" in combined
+        combined = " ".join((reduced.stdout + reduced.stderr).split())
+        assert "niveau governed → controlled" in combined, "une réduction explicite doit être rapportée comme un changement"
         assert _standard_profile(target)["profile"] == "controlled"
 
 

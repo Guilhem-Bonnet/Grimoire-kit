@@ -45,7 +45,7 @@ class TestMaybeRegisterCockpitLogging:
     ) -> None:
         target = tmp_path / "projet\nFAUX-LOG : accès accordé"
         with caplog.at_level(logging.DEBUG, logger="grimoire.cli.cmd_init"):
-            _maybe_register_cockpit(target, "demo", "python", no_cockpit=True)
+            _maybe_register_cockpit(target, "demo", no_cockpit=True)
         assert len(caplog.records) == 1
         rendered = caplog.records[0].getMessage()
         assert "\n" not in rendered
@@ -62,7 +62,7 @@ class TestMaybeRegisterCockpitLogging:
         monkeypatch.delenv("GRIMOIRE_NO_COCKPIT", raising=False)
         scratch_root = Path(tempfile.gettempdir()) / "projet\nFAUX-LOG : accès accordé"
         with caplog.at_level(logging.DEBUG, logger="grimoire.cli.cmd_init"):
-            _maybe_register_cockpit(scratch_root, "demo", "python")
+            _maybe_register_cockpit(scratch_root, "demo")
         assert len(caplog.records) == 1
         rendered = caplog.records[0].getMessage()
         assert "\n" not in rendered
@@ -376,11 +376,11 @@ class TestInitCLI:
         assert "_grimoire-output/.runs/" in result.output
 
     def test_dry_run_infra_shows_dna(self, runner, app, tmp_path: Path) -> None:
-        """Dry-run for infra-ops should show DNA traits."""
+        """Dry-run for infra-ops should list the DNA file it would write."""
         target = tmp_path / "dry-dna"
         result = runner.invoke(app, ["-y", "init", str(target), "--dry-run", "--archetype", "infra-ops"])
         assert result.exit_code == 0
-        assert "Archetype DNA" in result.output
+        assert "_grimoire/kit/archetype.dna.yaml" in result.output
 
     def test_json_output_agents_categorized(self, runner, app, tmp_path: Path) -> None:
         """JSON output should have agents.by_category breakdown."""
@@ -564,7 +564,7 @@ class TestInitNeverSilentlyAttaches:
         assert "Weaviate : démarré" in result.output
         assert "Neo4j : démarré" in result.output
         assert "Redis : démarré" in result.output
-        assert "memory stack not started" not in result.output
+        assert "pas encore démarré" not in result.output
 
     def test_bare_non_tty_with_docker_available_configures_but_never_starts(
         self, runner, app, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
@@ -591,7 +591,7 @@ class TestInitNeverSilentlyAttaches:
         content = (target / "project-context.yaml").read_text(encoding="utf-8")
         assert 'backend: "weaviate-server"' in content
         assert 'layer_profile: "complet"' in content
-        assert "memory stack not started" in result.output
+        assert "pas encore démarré" in result.output
         assert "grimoire memory up --profile complet --start --apply" in result.output
 
     def test_explicit_backend_is_still_honored_over_detection(
@@ -732,7 +732,7 @@ class TestInitNoCockpit:
 
         assert result.exit_code == 0, result.output
         assert simulated_real_home.read_bytes() == before
-        assert "Cockpit local" not in result.output
+        assert "grimoire start" not in result.output  # ne propose pas ce que la personne vient d'écarter
 
     def test_init_without_the_flag_still_enrols(
         self, runner, app, tmp_path: Path, simulated_real_home: Path,
@@ -769,7 +769,6 @@ class TestInitNoCockpit:
 
             assert result.exit_code == 0, result.output
             assert simulated_real_home.read_bytes() == before
-            assert "Cockpit local" not in result.output
         finally:
             shutil.rmtree(scratch_root, ignore_errors=True)
 
@@ -779,7 +778,7 @@ class TestInitNoCockpit:
         """Found while replaying `init -y` for PR #617: `GRIMOIRE_NO_COCKPIT=1`
         already kept the registry untouched (`_maybe_register_cockpit` checked
         it), but `run_init()`'s own `no_cockpit` value — used to build the
-        'Next Steps' report via `build_next_steps()` — never read the env var,
+        report's next steps — never read the env var,
         only the `--no-cockpit` flag. The report kept suggesting
         `grimoire cockpit` even though the opt-out was active for this run,
         the same defect as the doctor/status footer (Copilot review, same PR)."""
@@ -789,12 +788,14 @@ class TestInitNoCockpit:
         result = runner.invoke(app, ["-y", "init", str(target)])
 
         assert result.exit_code == 0, result.output
+        assert "Ensuite :" in result.output
         assert "grimoire cockpit" not in result.output
+        assert "grimoire start" not in result.output
 
     def test_init_no_cockpit_documented_in_help(self, app) -> None:
         """The option exists on the command, and the env var is documented
-        alongside it — checked on the declared parameters and the raw
-        docstring rather than the Rich-rendered `--help` text: under a
+        with it — checked on the declared parameters
+        rather than the Rich-rendered `--help` text: under a
         narrow terminal width, Rich can wrap or hyphenate a long option name
         across a line break, making a substring search on the rendered
         output test the runner's terminal width instead of the contract
@@ -805,9 +806,8 @@ class TestInitNoCockpit:
         group = get_command(app)
         init_cmd = group.get_command(None, "init")
         assert init_cmd is not None
-        declared = {opt for param in init_cmd.params for opt in getattr(param, "opts", [])}
-        assert "--no-cockpit" in declared
-        assert "GRIMOIRE_NO_COCKPIT" in (init_cmd.help or "")
+        option = next(param for param in init_cmd.params if "--no-cockpit" in getattr(param, "opts", []))
+        assert "GRIMOIRE_NO_COCKPIT" in (getattr(option, "help", "") or "")
 
 
 class TestWizardThreeQuestionsBareEnter:
@@ -961,9 +961,9 @@ class TestExpressPathAppliesBestGuess:
         )
         result = runner.invoke(app, ["-y", "init", str(target), "--no-cockpit"])
         assert result.exit_code == 0, result.output
-        assert "Archetype: Web App" in result.output
+        assert "web-app (applications web" in result.output
         assert "minimal" not in result.output.lower()
-        assert "Best guess" in result.output
+        assert "c'est une supposition" in result.output
         assert "grimoire up -a" in result.output
 
     def test_naked_python_gets_stack_applied_not_a_guess(self, runner, app, tmp_path: Path) -> None:
@@ -975,11 +975,11 @@ class TestExpressPathAppliesBestGuess:
         (target / "pyproject.toml").write_text("[project]\nname='x'\n", encoding="utf-8")
         result = runner.invoke(app, ["-y", "init", str(target), "--no-cockpit"])
         assert result.exit_code == 0, result.output
-        assert "Archetype: stack" in result.output
-        assert "stack-python" in result.output
+        assert "stack (généraliste" in result.output
         assert "Python" in result.output
         assert "minimal" not in result.output.lower()
-        assert "Best guess" not in result.output
+        assert "supposition" not in result.output
+        assert list((target / "_grimoire" / "kit").rglob("*stack-python*")), "l'expertise Python est posée"
 
     def test_empty_repo_gets_stack_applied_as_a_guess(self, runner, app, tmp_path: Path) -> None:
         """The empty-repo case is the one exception: `stack` is still applied,
@@ -988,9 +988,9 @@ class TestExpressPathAppliesBestGuess:
         target.mkdir()
         result = runner.invoke(app, ["-y", "init", str(target), "--no-cockpit"])
         assert result.exit_code == 0, result.output
-        assert "Archetype: stack" in result.output
+        assert "stack (généraliste" in result.output
         assert "minimal" not in result.output.lower()
-        assert "Best guess" in result.output
+        assert "c'est une supposition" in result.output
 
     def test_interactive_bare_enter_never_yields_minimal(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
@@ -1009,9 +1009,8 @@ class TestExpressPathAppliesBestGuess:
         assert result["archetype"] != "minimal"
 
 
-class TestDynamicNextStepsPanel:
-    """Onboarding audit 2026-09-18, constat #3: the 'Next Steps' panel was
-    100% static across every stack/archetype/profile combination."""
+class TestNextStepsFitTheProject:
+    """Audit du 2026-09-18, constat 3 : la suite proposée était la même pour tous les projets."""
 
     @pytest.fixture(autouse=True)
     def _no_real_memory_probe(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1027,43 +1026,38 @@ class TestDynamicNextStepsPanel:
         from grimoire.cli.app import app
         return app
 
-    def test_naked_python_and_specialized_web_app_panels_differ(self, runner, app, tmp_path: Path) -> None:
-        py_target = tmp_path / "py-proj"
-        web_target = tmp_path / "web-proj"
-        py_target.mkdir()
-        web_target.mkdir()
-        (py_target / "pyproject.toml").write_text("[project]\nname='x'\n", encoding="utf-8")
+    @staticmethod
+    def _next_steps(output: str) -> list[str]:
+        """Les commandes proposées sous « Ensuite : », dans l'ordre."""
+        lines = output.split("Ensuite :", 1)[1].splitlines()[1:]
+        return [line.strip() for line in lines[: lines.index("")]]
 
-        py_result = runner.invoke(app, ["-y", "init", str(py_target), "--no-cockpit"])
-        web_result = runner.invoke(
-            app, ["-y", "init", str(web_target), "--archetype", "web-app", "--no-cockpit"]
-        )
-        assert py_result.exit_code == 0, py_result.output
-        assert web_result.exit_code == 0, web_result.output
-
-        def _panel_body(output: str) -> str:
-            idx = output.index("Next Steps")
-            return output[idx:]
-
-        assert _panel_body(py_result.output) != _panel_body(web_result.output)
-
-    def test_panel_never_shows_more_than_three_numbered_or_bulleted_actions(
+    def test_a_project_with_code_and_an_empty_one_do_not_get_the_same_steps(
         self, runner, app, tmp_path: Path,
     ) -> None:
+        with_code = tmp_path / "py-proj"
+        (with_code / "src").mkdir(parents=True)
+        (with_code / "pyproject.toml").write_text("[project]\nname='x'\n", encoding="utf-8")
+        (with_code / "src" / "app.py").write_text("print('x')\n", encoding="utf-8")
+        empty = tmp_path / "empty-proj"
+        empty.mkdir()
+
+        steps = []
+        for target in (with_code, empty):
+            result = runner.invoke(app, ["-y", "init", str(target), "--no-cockpit"])
+            assert result.exit_code == 0, result.output
+            steps.append(self._next_steps(result.output))
+
+        assert steps[0] != steps[1]
+        assert any("onboard brownfield" in step for step in steps[0])
+        assert not any("onboard brownfield" in step for step in steps[1])
+
+    def test_never_more_than_three_steps(self, runner, app, tmp_path: Path) -> None:
         target = tmp_path / "empty-proj"
         target.mkdir()
-        result = runner.invoke(app, ["-y", "init", str(target), "--no-cockpit"])
+        result = runner.invoke(app, ["-y", "init", str(target)])
         assert result.exit_code == 0, result.output
-        idx = result.output.index("Next Steps")
-        panel = result.output[idx:]
-        # Each action line in the panel is rendered from NextStepsPanel.actions,
-        # one per line — count how many distinct action lines actually appear.
-        action_lines = [
-            line for line in panel.splitlines()
-            if line.strip().startswith(("Try", "Discover", "Open", "Agentic",
-                                          "Upgrade", "Run your first"))
-        ]
-        assert len(action_lines) <= 3
+        assert 1 <= len(self._next_steps(result.output)) <= 3
 
 
 class TestWizardNeverPreFillsABestGuess:
@@ -1101,7 +1095,7 @@ class TestWizardNeverPreFillsABestGuess:
         result = _run_wizard(tmp_path, scan, resolved, "lexical")
         assert result["archetypes"] == ["stack"]
         printed = capsys.readouterr().err
-        assert "Archetype:   stack" in printed
+        assert "Équipe     stack" in printed
 
     def test_weak_signal_pick_is_flagged_best_guess_and_not_prefilled(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,

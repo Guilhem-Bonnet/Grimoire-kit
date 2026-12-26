@@ -2,7 +2,7 @@
 
 Module voisin de :mod:`grimoire.cli.cmd_memory`, qui est au plafond du cliquet
 de lignes. Importer ce module câble ``memory supersede`` sur ``memory_app`` ;
-:func:`render_search_table` est le rendu texte de ``memory search``.
+:func:`print_memories` est le rendu texte de ``memory search``, ``list`` et ``recall``.
 """
 
 from __future__ import annotations
@@ -12,14 +12,13 @@ from typing import Any
 
 import typer
 from rich.markup import escape
-from rich.table import Table
 
 from grimoire.cli import cmd_memory
 from grimoire.cli.cmd_memory import _get_fmt, console, memory_app
 from grimoire.core.exceptions import GrimoireMemoryError
 from grimoire.memory.knowledge import label_of
 
-__all__ = ["render_search_table"]
+__all__ = ["print_memories"]
 
 _STATE_STYLE = {
     "a_jour": "green",
@@ -35,29 +34,22 @@ def _short_date(fact: dict[str, Any]) -> str:
     return str(when)[:10]
 
 
-def render_search_table(query: str, results: list[Any]) -> Table:
-    """Tableau texte : chaque résultat porte sa fraîcheur, sa source et sa date."""
-    tbl = Table(title=f"Search: {query}")
-    tbl.add_column("ID", style="dim", max_width=12)
-    tbl.add_column("Text", max_width=48)
-    tbl.add_column("Fraîcheur")
-    tbl.add_column("Source", max_width=32)
-    tbl.add_column("Date")
-    tbl.add_column("Score", justify="right")
-    for entry in results:
+def print_memories(entries: list[Any]) -> None:
+    """Un souvenir par paragraphe : son texte, puis d'où il vient, sa date, s'il est encore vrai, et son numéro."""
+    for entry in entries:
         fact = entry.provenance or {}
-        style = _STATE_STYLE.get(entry.freshness, "white")
-        text = entry.text[:45] + "…" if len(entry.text) > 48 else entry.text
+        style = _STATE_STYLE.get(entry.freshness, "")  # vide : une simple liste ne vérifie pas la fraîcheur
         cycle = {"remplacé": " (remplacé)", "retiré": " (retiré)"}.get(str(fact.get("cycle")), "")
-        tbl.add_row(
+        text = " ".join(entry.text.split())
+        about = [
+            escape(entry.source or ""),
+            _short_date(fact) or (entry.created_at or "")[:10],
+            f"[{style}]{label_of(entry.freshness)}[/{style}]{cycle}" if style else "",
+            escape(", ".join(entry.tags)),
             entry.id[:12],
-            text,
-            f"[{style}]{label_of(entry.freshness)}[/{style}]{cycle}",
-            entry.source or "inconnue",
-            _short_date(fact) or "—",
-            f"{entry.score:.3f}" if entry.score else "—",
-        )
-    return tbl
+        ]
+        console.print(escape(text if len(text) <= 300 else text[:299] + "…"), highlight=False)
+        console.print(f"  [dim]{' · '.join(fact for fact in about if fact)}[/dim]", highlight=False)
 
 
 @memory_app.command("supersede")

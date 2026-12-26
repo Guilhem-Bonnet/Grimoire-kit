@@ -22,7 +22,7 @@ def answers(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
     def fake_confirm(prompt: str, **kwargs: Any) -> bool:
         state["asked"].append(prompt)
-        return bool(state["egress"]) if "réseau sortant" in prompt else bool(state["docker"])
+        return bool(state["egress"]) if "accès à Internet" in prompt else bool(state["docker"])
 
     def fake_prompt(prompt: str, **kwargs: Any) -> str:
         state["choices"] = kwargs.get("choices")
@@ -113,7 +113,7 @@ class TestEgress:
 
         cmd_init._choose_memory_profile("qdrant-local", offer_qdrant_docker=False)
 
-        assert not any("réseau sortant" in prompt for prompt in answers["asked"])
+        assert not any("accès à Internet" in prompt for prompt in answers["asked"])
 
 
 class TestQdrantContainer:
@@ -181,7 +181,7 @@ class TestStartCompletStackNow:
         *_rest, start_stack = cmd_init._choose_memory_profile("local", offer_qdrant_docker=False)
 
         assert start_stack is True
-        prompt = next(p for p in defaults if "Start the full memory stack" in p)
+        prompt = next(p for p in defaults if "Démarrer ses services maintenant" in p)
         assert defaults[prompt] is True
 
     def test_declining_is_honoured(self, answers: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -202,7 +202,7 @@ class TestStartCompletStackNow:
         *_rest, start_stack = cmd_init._choose_memory_profile("local", offer_qdrant_docker=False)
 
         assert start_stack is False
-        assert not any("Start the full memory stack" in prompt for prompt in answers["asked"])
+        assert not any("Démarrer ses services" in prompt for prompt in answers["asked"])
 
 
 class TestCapabilityProbing:

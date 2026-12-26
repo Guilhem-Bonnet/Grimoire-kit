@@ -15,7 +15,6 @@ from typer.testing import CliRunner
 
 from grimoire.cli.app import app
 from grimoire.cli.env_checks import EnvCheck
-from grimoire.core.onboarding_panel import build_next_steps
 from grimoire.core.scanner import StackScanner
 from grimoire.core.standard_generation import (
     GITIGNORE_MARKER,
@@ -60,20 +59,21 @@ class TestUpSaysOneThing:
         result = runner.invoke(app, ["up", str(bare_project), "--backend", "local"])
         assert result.exit_code == 0, result.output
         out = _flat(result.output)
-        assert "profile 'starter'" in out  # le tableau dit que le standard est installé…
-        assert "governance not started" not in out  # … le panneau ne dit pas le contraire
-        assert "Not yet used: governance/standard" not in out
+        assert "une tâche ne se ferme qu'avec une preuve (niveau starter)" in out  # le contrôle est en place…
+        assert "grimoire up : demande une preuve" not in out  # … et la suite ne propose pas de le poser
 
     def test_up_without_standard_still_says_it_is_not_started(self, bare_project: Path) -> None:
         result = runner.invoke(app, ["up", str(bare_project), "--backend", "local", "--no-standard"])
         assert result.exit_code == 0, result.output
-        assert "governance not started" in _flat(result.output)
+        out = _flat(result.output)
+        assert "une tâche ne se ferme qu'avec une preuve" not in out
+        assert "grimoire up : demande une preuve avant de fermer une tâche" in out
 
     def test_a_folder_of_python_files_is_not_reported_as_having_no_stack(self, bare_project: Path) -> None:
         result = runner.invoke(app, ["up", str(bare_project), "--backend", "local"])
         out = _flat(result.output)
-        assert "No stack marker detected" not in out
-        assert "Python project detected" in out
+        assert "Reconnu Python" in out
+        assert "langage que je ne connais pas" not in out
 
     def test_up_does_not_suggest_tool_mediation_for_its_own_mcp_config(self, bare_project: Path) -> None:
         result = runner.invoke(app, ["up", str(bare_project), "--backend", "local"])
@@ -108,21 +108,6 @@ def test_a_project_created_like_the_cockpit_does_still_initialises(tmp_path: Pat
     )
     assert plan["run"]["ok"] is True
     assert all(s["status"] != "failed" for s in plan["run"]["steps"])
-
-
-class TestPanelStandardFollows:
-    def test_the_standard_hints_are_left_out_when_the_standard_follows(self, bare_project: Path) -> None:
-        from grimoire.core.archetype_resolver import ArchetypeResolver
-
-        resolved = ArchetypeResolver().resolve(StackScanner(bare_project).scan())
-        plain = build_next_steps(bare_project, resolved=resolved, backend="local", no_cockpit=True)
-        following = build_next_steps(
-            bare_project, resolved=resolved, backend="local", no_cockpit=True, standard_follows=True
-        )
-        assert any("grimoire standard needs" in a for a in plain.actions)
-        assert not any("grimoire standard" in a and "governed task" not in a for a in following.actions)
-        assert "governance/standard" in (plain.unexploited_line or "")
-        assert "governance/standard" not in (following.unexploited_line or "")
 
 
 # ── 2 : détection de pile par les sources ───────────────────────────────────────

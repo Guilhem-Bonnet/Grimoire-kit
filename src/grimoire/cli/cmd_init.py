@@ -1,13 +1,13 @@
 """Enhanced ``grimoire init`` — interactive wizard + full scaffolding.
 
-Replaces the minimal init command with a complete project bootstrapping
-experience: stack detection, archetype resolution, agent deployment,
-framework installation, and a rich summary report.
+Stack detection, archetype resolution, memory composition, scaffolding. What
+can be chosen lives in :mod:`grimoire.cli.install_choices`, what the command
+answers in :mod:`grimoire.cli.install_report`.
 """
 
 from __future__ import annotations
 
-import difflib
+import contextlib
 import json
 import logging
 import os
@@ -20,17 +20,13 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import typer
 from rich.console import Console
 from rich.markup import escape
-from rich.panel import Panel
-from rich.prompt import Confirm, Prompt
 
-from grimoire.__version__ import __version__
 from grimoire.cli.init_memory import memory_step_summary
 from grimoire.cli.init_questions import (
     DOMAIN_QUESTION,
@@ -45,12 +41,23 @@ from grimoire.cli.init_questions import (
     parse_choice,
     prefill,
 )
+from grimoire.cli.install_choices import check_choices, split_names
+from grimoire.cli.install_report import (
+    InstallFacts,
+    assistants_of,
+    counted,
+    named_teams,
+    recognised_in,
+    render_install,
+    say,
+    say_rows,
+)
+from grimoire.cli.prompts import Confirm, Prompt
 from grimoire.core.archetype_resolver import ArchetypeResolver, ResolvedArchetype
 from grimoire.core.expertises import detect_expertises
 from grimoire.core.layout import INSTALLING
 from grimoire.core.scaffold import ProjectScaffolder, ScaffoldPlan, ScaffoldResult
 from grimoire.core.scanner import ScanResult, StackScanner
-from grimoire.hosts.detection import enabled_host_ids
 from grimoire.hosts.sync import sync_host_surfaces
 from grimoire.memory import profiles as memory_profiles
 
@@ -58,60 +65,6 @@ logger = logging.getLogger(__name__)
 
 console = Console(stderr=True)
 
-
-# ── Archetype catalog — single source of truth ──────────────────────────────
-#
-# Every valid archetype id lives here exactly once.  ``KNOWN_ARCHETYPES`` (flag
-# validation) and ``_ARCHETYPE_INFO`` (wizard display) are both derived from
-# this catalog so they can never diverge again.
-#
-# Keep ids in sync with config.py / core/validator.py / core/schema.py.
-
-@dataclass(frozen=True)
-class ArchetypeSpec:
-    """Metadata for one archetype id."""
-
-    id: str
-    label: str
-    agents: str
-    traits: str
-    base: bool = False      # always included — not offered in the multi-select
-    internal: bool = False  # deployment category (meta/stack/features), valid
-                            # as a flag value but never offered in the wizard
-
-
-# Order = wizard display order.
-ARCHETYPE_CATALOG: tuple[ArchetypeSpec, ...] = (
-    ArchetypeSpec("minimal", "Minimal", "3 meta-agents", "base layer — always included", base=True),
-    ArchetypeSpec("web-app", "Web App", "2 agents", "TDD, type-safety, API-first"),
-    ArchetypeSpec(
-        "infra-ops", "Infra & DevOps", "7 agents",
-        "homelab/self-hosted (Proxmox, K3s, Longhorn) — IaC, security-first, observability",
-    ),
-    ArchetypeSpec("platform-engineering", "Platform Eng.", "4 agents", "architecture-first, contract-driven"),
-    ArchetypeSpec("agentic-standard", "Agentic Standard", "3 meta-agents", "normative traceability, evidence gates"),
-    ArchetypeSpec("creative-studio", "Creative Studio", "5 agents", "visual-consistency, brand-voice"),
-    ArchetypeSpec("fix-loop", "Fix Loop", "1 agent", "proof-of-execution, severity-adaptive"),
-    ArchetypeSpec("meta", "Meta agents", "3 agents", "internal category — deployed with every archetype", internal=True),
-    ArchetypeSpec("stack", "Stack experts", "per stack", "internal category — auto-selected from stack scan", internal=True),
-    ArchetypeSpec("features", "Feature agents", "per feature", "internal category — auto-selected from scan", internal=True),
-)
-
-# Valid values for --archetype (flags accept every id, including internal ones,
-# for backward compatibility).
-KNOWN_ARCHETYPES = frozenset(spec.id for spec in ARCHETYPE_CATALOG)
-
-KNOWN_BACKENDS = frozenset({"auto", "local", "lexical", "tantivy-local", "qdrant-local", "qdrant-server", "weaviate-server", "mempalace", "ollama"})
-
-# Archetype human descriptions for the wizard (order = display order).
-# Derived from the catalog: every selectable (non-internal, non-base) archetype.
-_ARCHETYPE_INFO: dict[str, tuple[str, str, str]] = {
-    spec.id: (spec.label, spec.agents, spec.traits)
-    for spec in ARCHETYPE_CATALOG
-    if not spec.internal and not spec.base
-}
-# Minimal is always base — not shown in multi-select
-_ARCHETYPE_KEYS = list(_ARCHETYPE_INFO.keys())
 
 _QDRANT_DEFAULT_URL = "http://localhost:6333"
 _WEAVIATE_DEFAULT_URL = "http://localhost:8080"
@@ -248,10 +201,8 @@ def memory_service_suggestion(detected: str) -> str | None:
     label = _DETECTED_SERVICE_LABELS.get(detected)
     if label is None:
         return None
-    return (
-        f"détecté : {label} — active-le avec "
-        "`grimoire memory up --profile standard --apply`"
-    )
+    command = memory_profiles.up_command(memory_profiles.DEFAULT_PROFILE)
+    return f"trouvé sur cette machine, pas utilisé : {label}. Pour l'utiliser : {command}"
 
 
 #: Un nom de collection ne sert qu'à un segment de chemin ou un paramètre : ni « / », ni « ? », ni « .. ». Un nom
@@ -425,6 +376,13 @@ def _git_user_name() -> str:
 
 # ── Interactive wizard ───────────────────────────────────────────────────────
 
+#: Ce qu'un profil de mémoire demande à la machine, en mots.
+_MISSING_HERE = {
+    memory_profiles.REQ_EGRESS: "un accès à Internet",
+    memory_profiles.REQ_DOCKER: "Docker",
+    memory_profiles.REQ_REDIS: "Redis",
+}
+
 
 def _choose_memory_profile(
     backend: str,
@@ -465,61 +423,49 @@ def _choose_memory_profile(
     *backend* (``lexical`` by default), fully isolated.
     """
     if detected_service not in ("local", backend):
-        hint = _DETECTED_SERVICE_LABELS.get(detected_service, detected_service)
-        console.print(f"  [dim]Service mémoire détecté sur cette machine : {hint}.[/dim]")
-        use_detected = Confirm.ask(
-            "  [bold]L'utiliser pour la composition mémoire de ce projet ?[/bold]",
-            default=False,
-        )
-        if use_detected:
+        found = _DETECTED_SERVICE_LABELS.get(detected_service, detected_service)
+        if Confirm.ask(
+            f"\n  [bold]{found} tourne déjà sur cette machine. L'utiliser pour ce projet ?[/bold]", default=False,
+        ):
             backend = detected_service
         else:
-            console.print(
-                "  [dim]→ ce projet restera isolé ; `grimoire memory up` pourra "
-                "l'y attacher explicitement plus tard.[/dim]"
-            )
+            say(console, (
+                "  [dim]Ce projet garde sa propre mémoire. Pour changer d'avis : "
+                f"{memory_profiles.up_command(memory_profiles.DEFAULT_PROFILE)}[/dim]"
+            ))
 
+    # The question is about the network, not about Qdrant: a closed site
+    # cannot reach an embedding model, so proposing a container there only
+    # produces a store that can never be filled.
     has_egress = True
     if offer_qdrant_docker:
-        console.print("  [dim]Aucun service vectoriel sur localhost.[/dim]")
-        # The question is about the network, not about Qdrant: a closed site
-        # cannot reach an embedding model, so proposing a container there only
-        # produces a store that can never be filled.
-        has_egress = Confirm.ask(
-            "  [bold]Cette machine a-t-elle un accès réseau sortant ?[/bold]",
-            default=True,
-        )
+        has_egress = Confirm.ask("\n  [bold]Cette machine a-t-elle accès à Internet ?[/bold]", default=True)
 
     available = machine_capabilities(has_egress=has_egress)
 
-    console.print()
-    console.print("  [bold]La mémoire est une composition de couches, pas un backend.[/bold]")
-    console.print()
+    say(console, "\n  La mémoire garde ce que les agents apprennent d'une session à l'autre.\n")
     recommended_id = recommended_id or memory_profiles.DEFAULT_PROFILE
-    if recommended_reason:
-        console.print(f"  [dim]{recommended_reason}.[/dim]")
-        console.print()
     choices: list[str] = []
     default_choice = "1"
     for idx, profile in enumerate(memory_profiles.ordered(), 1):
         key = str(idx)
         unmet = profile.unmet(available)
         if unmet:
-            reason = ", ".join(unmet)
-            console.print(f"    [dim]{key}) {profile.label:<10} {profile.summary}[/dim]")
-            console.print(f"       [dim]indisponible ici — manque : {escape(reason)}[/dim]")
+            missing = " et ".join(_MISSING_HERE.get(req, req) for req in unmet)
+            say(console, f"    [dim]{key}) {profile.label} : {profile.summary}. Pas possible ici, il manque {missing}.[/dim]")
             continue
         choices.append(key)
+        advised = ""
         if profile.id == recommended_id:
             default_choice = key
-            console.print(f"    [bold]{key}[/bold]) {profile.label:<10} {profile.summary} [cyan]← recommended[/cyan]")
-        else:
-            console.print(f"    [bold]{key}[/bold]) {profile.label:<10} {profile.summary}")
+            advised = " [cyan]← conseillé[/cyan]"
+        say(console, f"    [bold]{key}[/bold]) {profile.label} : {profile.summary}{advised}")
+    if recommended_reason:
+        say(console, f"\n  [dim]Ce conseil vient de ta machine : {escape(recommended_reason)}.[/dim]")
 
-    console.print()
     if default_choice not in choices:
         default_choice = choices[0]
-    raw = Prompt.ask("  [bold]Composition[/bold]", default=default_choice, choices=choices)
+    raw = Prompt.ask("  [bold]Ton choix[/bold]", default=default_choice, choices=choices)
     chosen = memory_profiles.ordered()[int(raw) - 1]
 
     offline = chosen.id == "lexical" and not has_egress
@@ -532,14 +478,10 @@ def _choose_memory_profile(
     qdrant_docker = False
     if offer_qdrant_docker and has_egress and chosen.id == memory_profiles.DEFAULT_PROFILE:
         qdrant_docker = Confirm.ask(
-            "  [bold]Démarrer Qdrant via Docker pour la couche sémantique ?[/bold]",
-            default=False,
+            "  [bold]Démarrer aussi Qdrant avec Docker, pour chercher par le sens ?[/bold]", default=False,
         )
         if qdrant_docker:
             backend = "qdrant-server"
-    if chosen.id == "lexical":
-        console.print("  [dim]→ BM25 seul : aucun modèle, aucun service, aucun réseau.[/dim]")
-        console.print("  [dim]  Pour ajouter la couche sémantique plus tard : grimoire memory bundle install[/dim]")
 
     # `complet` is the one composition worth exploiting immediately rather
     # than leaving configured-but-dormant: defaults to yes (arbitrage
@@ -548,65 +490,52 @@ def _choose_memory_profile(
     start_stack = False
     if chosen.id == "complet":
         start_stack = Confirm.ask(
-            "  [bold]Start the full memory stack (Weaviate + Neo4j + Redis) now?[/bold]",
-            default=True,
+            "  [bold]Démarrer ses services maintenant, avec Docker (Weaviate, Neo4j et Redis) ?[/bold]", default=True,
         )
         if not start_stack:
-            console.print(
-                "  [dim]→ config written for `complet`; start it later with "
-                "`grimoire memory up --profile complet --start --apply`.[/dim]"
-            )
+            say(console, f"  [dim]Pour les démarrer plus tard : {memory_profiles.up_command(chosen.id)}[/dim]")
 
     return chosen.id, backend, offline, qdrant_docker, start_stack
 
 
 def _ask_question(q: Question, defaults: Answers) -> tuple[str, ...]:
-    """Print one of the three questions, numbered, and read a valid answer.
+    """Pose une des trois questions, numérotée, et lit une réponse valable.
 
-    The default is the detection's answer (issue #888): a bare Enter keeps
-    it. An unreadable answer is re-asked, never silently mapped to something
-    else; after three misses the default stands.
+    La réponse proposée est celle de la détection (issue #888) : Entrée la garde. Une réponse illisible est
+    redemandée, jamais remplacée en silence ; au troisième essai, la réponse proposée l'emporte.
     """
-    console.print()
-    console.print(f"  [bold]{q.prompt}[/bold]")
+    say(console, f"\n  [bold]{q.localized_prompt('fr')}[/bold]")
     default_ids = parse_choice(q, "", defaults)
     default_numbers = ",".join(str(q.index_of(oid)) for oid in default_ids)
     for idx, option in enumerate(q.options, 1):
-        marker = " [cyan]← detected[/cyan]" if q.id == "stack" and option.id in default_ids else ""
-        hint = f" [dim]— {option.hint}[/dim]" if option.hint else ""
-        console.print(f"    [bold]{idx}[/bold]) {option.label}{hint}{marker}")
+        label, hint = option.localized("fr")
+        seen = " [cyan]← reconnu[/cyan]" if q.id == "stack" and option.id in default_ids else ""
+        say(console, f"    [bold]{idx}[/bold]) {label}{f' [dim]({hint})[/dim]' if hint else ''}{seen}")
     if q.multiple:
-        console.print("    [bold]0[/bold]) None of these")
-    label = "Choice (ex: 1,3)" if q.multiple else "Choice"
+        say(console, "    [bold]0[/bold]) Aucun")
+    label = "Ton choix, ou plusieurs (1,3)" if q.multiple else "Ton choix"
     for _attempt in range(3):
         raw = Prompt.ask(f"  [bold]{label}[/bold]", default=default_numbers or ("0" if q.multiple else "1"))
         try:
             return parse_choice(q, raw, defaults)
         except ValueError as exc:
-            console.print(f"  [yellow]{exc}[/yellow]")
+            say(console, f"  [yellow]{escape(str(exc))}[/yellow]")
     return default_ids
 
 
-def _print_deduction(answers: Answers, deduction: Deduction, target: Path, *, no_cockpit: bool) -> None:
-    """The « what was deduced » block of the summary — the user adjusts it in one line."""
-    stacks = ", ".join(answers.stacks) if answers.stacks else "none declared"
-    console.print(f"    Stack:       {stacks}")
-    console.print(f"    Archetype:   {' + '.join(deduction.archetypes)}")
-    console.print(f"    Skill level: {deduction.skill_level}")
-    needs = f" (needs: {', '.join(deduction.needs)})" if deduction.needs else ""
-    console.print(f"    Standard:    profile {deduction.standard_profile}{needs}")
-    if deduction.stack_skills:
-        console.print(f"    Skills:      {', '.join(deduction.stack_skills)} (attached to Atlas)")
+def _deduced_rows(answers: Answers, deduction: Deduction, target: Path) -> list[tuple[str, list[str]]]:
+    """Ce que les réponses décident, en lignes du résumé."""
+    rows = [
+        ("Outils", [", ".join(answers.stacks) or "aucun"]),
+        ("Travail", [next(o.localized("fr")[0] for o in WHO_QUESTION.options if o.id == answers.who).lower()]),
+        ("Équipe", [named_teams(deduction.archetypes)]),
+        ("Contrôle", [f"une preuve avant de fermer une tâche, au niveau {deduction.standard_profile} (posé par grimoire up)"]),
+        ("Assistant", [", ".join(assistants_of(target)) or "aucun trouvé"]),
+    ]
     if deduction.expertises:
-        console.print(
-            f"    Expertises:  {', '.join(deduction.expertises)} — recommended, attach with "
-            f"[cyan]grimoire expertise add {' '.join(deduction.expertises)}[/cyan]"
-        )
-    hosts = sorted(str(h) for h in enabled_host_ids(target)) or ["none detected"]
-    console.print(f"    Hosts:       {', '.join(hosts)}")
-    console.print(f"    Cockpit:     {'not enrolled (--no-cockpit)' if no_cockpit else 'enrolled in the local cockpit'}")
-    for reason in deduction.reasons:
-        console.print(f"    [dim]· {reason}[/dim]")
+        names = " ".join(deduction.expertises)
+        rows.append(("Conseillé", [f"des savoir-faire à ajouter ensuite : [cyan]grimoire expertise add {names}[/cyan]"]))
+    return rows
 
 
 def _run_wizard(
@@ -617,52 +546,35 @@ def _run_wizard(
     *,
     offer_qdrant_docker: bool = False,
     detected_service: str = "local",
-    no_cockpit: bool = False,
 ) -> dict[str, Any]:
     """Interactive wizard — three questions, deduced archetype (issue #888)."""
-    console.print()
-    console.print(Panel.fit(
-        f"[bold]Grimoire Kit v{__version__}[/bold] — Project Setup Wizard",
-        border_style="cyan",
-    ))
-
-    # ── Step 1/5 · Identity ───────────────────────────────────────────
-    console.print()
-    console.print("  [dim]\\[#----] 1/5 · Identity[/dim]")
-
-    if scan and scan.stacks:
-        console.print("  [bold]Stack detected:[/bold]")
-        for det in scan.stacks:
-            conf_pct = f"{det.confidence:.0%}"
-            evidence = ", ".join(det.evidence[:3])
-            console.print(f"    [green][OK][/green] {det.name} ({conf_pct}) — {evidence}")
-        console.print()
-
-    project_name = Prompt.ask("  [bold]Project name[/bold]", default=target.name)
-    git_name = _git_user_name()
-    user_name = Prompt.ask("  [bold]Your name[/bold]", default=git_name or "Developer")
     from grimoire.core.config import moa_name_problem
 
-    moa = Prompt.ask(
-        "  [bold]Who owns the need (MOA — the human who validates requirements and signs off)?[/bold]",
-        default=user_name,
-    ).strip()
+    def step(number: int, title: str) -> None:
+        say(console, f"\n[bold cyan]{number}/5 {title}[/bold cyan]")
+
+    say(console, f"\n[bold]Installer Grimoire dans {escape(target.name)}[/bold]")
+    say(console, "[dim]Entrée garde la réponse proposée. Rien n'est écrit avant la dernière question.[/dim]")
+
+    step(1, "Le projet")
+    found = recognised_in(scan)
+    if found:
+        say(console, f"  J'ai reconnu : {escape(', '.join(found))}.")
+    project_name = Prompt.ask("  [bold]Nom du projet[/bold]", default=target.name)
+    git_name = _git_user_name()
+    user_name = Prompt.ask("  [bold]Ton nom[/bold]", default=git_name or "Developer")
+    moa = Prompt.ask("  [bold]Qui valide les besoins et accepte le résultat ?[/bold]", default=user_name).strip()
     while moa and moa_name_problem(moa):  # un bot ou un compte de service n'est jamais MOA (#1342)
-        console.print(f"  [yellow]{escape(moa_name_problem(moa))}[/yellow]")
-        moa = Prompt.ask("  [bold]MOA (a human's name, empty to skip)[/bold]", default="").strip()
+        say(console, f"  [yellow]{escape(moa)} n'est pas une personne.[/yellow] Rien : décider plus tard.")
+        moa = Prompt.ask("  [bold]Qui valide les besoins ?[/bold]", default="", show_default=False).strip()
 
-    # ── Step 2/5 · Preferences ────────────────────────────────────────
-    console.print()
-    console.print("  [dim]\\[##---] 2/5 · Preferences[/dim]")
+    step(2, "La langue des agents")
+    languages = {"1": "Français", "2": "English"}
+    for key, label in languages.items():
+        say(console, f"    [bold]{key}[/bold]) {label}")
+    language = languages[Prompt.ask("  [bold]Ton choix[/bold]", default="1", choices=list(languages))]
 
-    _lang_choices = {"1": "Français", "2": "English"}
-    console.print("  [bold]Language:[/bold]  1) Français  2) English")
-    lang_input = Prompt.ask("  [bold]Choose[/bold]", default="1", choices=["1", "2"])
-    language = _lang_choices[lang_input]
-
-    # ── Step 3/5 · Memory composition ─────────────────────────────────
-    console.print()
-    console.print("  [dim]\\[###--] 3/5 · Memory[/dim]")
+    step(3, "La mémoire")
     recommended_id, recommended_reason = _recommend_memory_profile()
     profile_id, backend, offline, qdrant_docker, start_stack = _choose_memory_profile(
         backend,
@@ -672,12 +584,10 @@ def _run_wizard(
         detected_service=detected_service,
     )
 
-    # ── Step 4/5 · Your project (three questions, #888) ───────────────
     # The archetype is deduced, never asked (decision #630): it is the
     # kit's internal vocabulary, not a newcomer's. Detection pre-fills every
     # answer; a best-guess archetype is never pre-filled as if detected.
-    console.print()
-    console.print("  [dim]\\[####-] 4/5 · Your project[/dim]")
+    step(4, "Ton travail")
     defaults = prefill(scan, resolved)
     answers = Answers(
         stacks=_ask_question(STACK_QUESTION, defaults),
@@ -689,36 +599,29 @@ def _run_wizard(
     ) if target.is_dir() else ()
     deduction = deduce(answers, extra_expertises=extra_expertises)
 
-    # ── Step 5/5 · Confirm ────────────────────────────────────────────
-    console.print()
-    console.print("  [dim]\\[#####] 5/5 · Confirmation[/dim]")
+    step(5, "Résumé")
     memory_profile = memory_profiles.resolve(profile_id)
-    while True:
-        console.print()
-        console.print("  [bold]Summary:[/bold]")
-        console.print(f"    Project:     {project_name}")
-        console.print(f"    User:        {user_name}")
-        console.print(f"    Language:    {language}")
-        _print_deduction(answers, deduction, target, no_cockpit=no_cockpit)
-        console.print(f"    Memory:      {memory_profile.label} — {memory_profile.summary}")
-        console.print(f"    Backend:     {backend}")
-        if qdrant_docker:
-            console.print("    Qdrant:      Docker local auto-start")
-        console.print()
-        adjust = Prompt.ask(
-            "  [bold]Adjust? (ex: domain=web who=team stack=python,go — Enter to confirm)[/bold]",
-            default="",
-        )
-        if not adjust.strip():
-            break
+    memory_line = f"{memory_profile.label.lower()} : {memory_profile.summary}"
+
+    def summary() -> None:
+        say_rows(console, [
+            ("Projet", [f"{escape(project_name)}, par {escape(user_name)} ; langue des agents : {language}"]),
+            *_deduced_rows(answers, deduction, target),
+            ("Mémoire", [memory_line + (" ; Qdrant démarré avec Docker" if qdrant_docker else "")]),
+        ])
+        say(console, "\n  [dim]Pour changer une réponse, écris par exemple : outils=python,go qui=team domaine=web[/dim]")
+
+    summary()
+    while adjust := Prompt.ask("  [bold]Un changement, ou Entrée[/bold]", default="", show_default=False).strip():
         try:
             answers = apply_adjustment(answers, adjust)
         except ValueError as exc:
-            console.print(f"  [yellow]{exc}[/yellow]")
+            say(console, f"  [yellow]{escape(str(exc))}[/yellow]")
             continue
         deduction = deduce(answers, extra_expertises=extra_expertises)
+        summary()
 
-    if not Confirm.ask("  [bold]Proceed with installation?[/bold]", default=True):
+    if not Confirm.ask("  [bold]Installer ?[/bold]", default=True):
         raise typer.Abort
 
     return {
@@ -744,8 +647,7 @@ def _run_wizard(
     }
 
 
-# ── Rich summary report ─────────────────────────────────────────────────────
-
+# ── Rapports ─────────────────────────────────────────────────────────────────
 
 
 def brownfield_offer(target: Path) -> dict[str, Any] | None:
@@ -763,224 +665,16 @@ def brownfield_offer(target: Path) -> dict[str, Any] | None:
             "writes": KNOWLEDGE_JSON.parent.as_posix(), "model_calls": 0}
 
 
-def _display_report(
-    target: Path,
-    result: ScaffoldResult,
-    resolved: ResolvedArchetype,
-    scan: ScanResult | None,
-    backend: str,
-    project_name: str,
-    *,
-    qdrant_docker_started: bool = False,
-    qdrant_docker_message: str = "",
-    detected_service: str = "local",
-    no_cockpit: bool = False,
-    memory_summary: dict[str, Any] | None = None,
-    standard_follows: bool = False,
-) -> None:
-    """Display a rich post-install report."""
-    console.print()
-
-    # Stack detection
-    if scan and scan.stacks:
-        stacks_str = " · ".join(
-            f"[bold]{d.name}[/bold]" for d in scan.stacks
-        )
-        console.print(f"  [cyan]Stack:[/cyan] {stacks_str}")
-
-    # Archetypes
-    if resolved.is_composite:
-        names = []
-        for a in resolved.archetypes:
-            ai = _ARCHETYPE_INFO.get(a)
-            names.append(ai[0] if ai else a)
-        console.print(f"  [cyan]Archetypes:[/cyan] {' + '.join(names)}")
-    else:
-        info = _ARCHETYPE_INFO.get(resolved.archetype, (resolved.archetype, "", ""))
-        console.print(f"  [cyan]Archetype:[/cyan] {info[0]} ({resolved.reason})")
-        # Decision 2026-09-18 (Guilhem): resolve() never installs `minimal`
-        # automatically — an ambiguous stack still gets a named, applied,
-        # specialized archetype (`is_best_guess`). That is never the same as
-        # a deliberate choice, so it is always named as a guess with its
-        # override command, never left to look like a confident detection.
-        if resolved.is_best_guess:
-            console.print(
-                "  [yellow]Best guess:[/yellow] no confident match for this stack — "
-                "change it with [cyan]grimoire up -a <archetype>[/cyan] or discover a "
-                "better fit with [cyan]grimoire init --interactive[/cyan]."
-            )
-    console.print(f"  [cyan]Memory:[/cyan] {backend}")
-    _backend_tips = {
-        "local": "Mémoire fichier locale — aucune dépendance requise",
-        "qdrant-local": "Qdrant embarqué (fichier local, aucun service) — recherche sémantique activée",
-        "qdrant-server": "Qdrant distant configuré — vérifier avec grimoire doctor",
-        "weaviate-server": "Weaviate + Neo4j configurés — vérifier avec grimoire memory status et memory migrate verify",
-        "ollama": "Ollama détecté — embeddings locaux activés",
-    }
-    _tip = _backend_tips.get(backend)
-    if _tip:
-        console.print(f"           [dim]{_tip}[/dim]")
-    if qdrant_docker_message:
-        status = "[green]OK[/green]" if qdrant_docker_started else "[yellow]WARN[/yellow]"
-        console.print(f"           {status} [dim]{qdrant_docker_message}[/dim]")
-    if detected_service != backend:
-        suggestion = memory_service_suggestion(detected_service)
-        if suggestion:
-            console.print(f"           [yellow]![/yellow] [dim]{suggestion}[/dim]")
-    if memory_summary and memory_summary.get("reason"):
-        console.print(f"           [dim]{memory_summary['reason']}.[/dim]")
-    not_started = memory_summary.get("not_started") if memory_summary else None
-    if memory_summary and not_started:
-        # Configured (2026-09-18 arbitrage on #619) but not started — no
-        # consent was given (bare non-TTY run, no `-y`, no `--memory-stack up`).
-        console.print(
-            f"           [yellow]![/yellow] [dim]memory stack not started ({', '.join(not_started)}): "
-            f"grimoire memory up --profile {memory_summary['served']} --start --apply[/dim]"
-        )
-    else:
-        upgrade_to = memory_summary.get("upgrade_to") if memory_summary else ""
-        if upgrade_to:
-            target_label = memory_profiles.resolve(upgrade_to).label
-            start_flag = " --start" if upgrade_to in ("graphe", "complet") else ""
-            console.print(
-                f"           [yellow]^[/yellow] [dim]This machine can serve {target_label}: "
-                f"grimoire memory up --profile {upgrade_to}{start_flag} --apply[/dim]"
-            )
-    console.print()
-
-    # Agents deployed (categorized)
-    agents_by_cat: dict[str, list[str]] = {}
-    for label in result.copied_files:
-        if "/" in label:
-            cat, name = label.split("/", 1)
-            agents_by_cat.setdefault(cat, []).append(name)
-    _cat_icons = {"meta": "", "stack": "", "feature": ""}
-    if agents_by_cat:
-        console.print("  [cyan]Agents deployed:[/cyan]")
-        for cat, agents in agents_by_cat.items():
-            icon = _cat_icons.get(cat, "")
-            agent_names = ", ".join(f"[bold]{a}[/bold]" for a in agents)
-            console.print(f"    {icon} [dim]{cat}:[/dim] {agent_names}")
-        console.print()
-
-    # Summary counts
-    console.print(f"  [dim]{len(result.created_dirs)} dirs · {len(result.copied_files)} files · {len(result.rendered_files)} configs[/dim]")
-    console.print()
-
-    # Next steps — dynamic (onboarding audit 2026-09-18, constat #3): the old
-    # panel was byte-identical across every stack/archetype/profile
-    # combination. This names what was installed and why, then offers at
-    # most three actions chosen from the project's real state.
-    from grimoire.core.onboarding_panel import build_next_steps
-
-    panel = build_next_steps(
-        target,
-        resolved=resolved,
-        backend=backend,
-        no_cockpit=no_cockpit,
-        layer_profile=(memory_summary or {}).get("served", ""),
-        standard_follows=standard_follows,
-    )
-    offer = brownfield_offer(target)
-    body_lines = [
-        "[bold]Project ready.[/bold]\n",
-        f"  {panel.headline}\n",
-    ]
-    if offer:
-        body_lines.append(
-            "  [bold cyan]Code existant détecté[/bold cyan] "
-            f"([dim]{', '.join(offer['project_kind']['evidence'])}[/dim])\n"
-            "           Le documenter, sans modèle : [cyan]grimoire onboard brownfield[/cyan]\n"
-        )
-    body_lines.append(f"  [bold cyan]Open it:[/bold cyan] [cyan]code {target.name}[/cyan]\n")
-    for action in panel.actions:
-        body_lines.append(f"  {action}")
-    if panel.unexploited_line:
-        body_lines.append(f"\n  [dim]{panel.unexploited_line}[/dim]")
-    console.print(Panel(
-        "\n".join(body_lines),
-        title="[bold green]Next Steps[/bold green]",
-        border_style="green",
-    ))
-
-
-def _display_dry_run(
-    plan: ScaffoldPlan,
-    target: Path,
-    project_name: str,
-    archetype: str,
-    resolved: ResolvedArchetype | None = None,
-) -> None:
-    """Display what would happen in dry-run mode."""
-    console.print("[bold]grimoire init --dry-run[/bold]")
-    arch_display = archetype
-    if resolved and resolved.is_composite:
-        arch_display = ", ".join(resolved.archetypes)
-    console.print(f"[dim]Scaffold plan for [bold]{project_name}[/bold] (archetypes: {arch_display})[/dim]\n")
-
-    # Agent deployment breakdown
-    agents_by_cat: dict[str, list[str]] = {}
-    for fc in plan.copies:
-        if fc.label and "/" in fc.label and fc.dst.suffix == ".md" and "/agents/" in str(fc.dst):
-            cat, name = fc.label.split("/", 1)
-            agents_by_cat.setdefault(cat, []).append(name)
-    if agents_by_cat:
-        console.print("[bold]Agents to deploy:[/bold]")
-        _cat_icons = {"meta": "", "stack": "", "feature": ""}
-        for cat, agents in agents_by_cat.items():
-            icon = _cat_icons.get(cat, "")
-            console.print(f"  {icon} [cyan]{cat}[/cyan]: {', '.join(agents)}")
-        console.print()
-
-    # DNA traits preview
-    dna_copies = [fc for fc in plan.copies if "archetype.dna.yaml" in fc.label]
-    if dna_copies:
-        console.print(f"[bold]Archetype DNA:[/bold] {archetype}")
-        try:
-            dna_text = dna_copies[0].src.read_text(encoding="utf-8")
-            for key in ("traits:", "constraints:", "values:"):
-                if key in dna_text:
-                    console.print(f"  [dim]{key}[/dim]")
-                    in_section = False
-                    for line in dna_text.splitlines():
-                        if line.strip().startswith(key):
-                            in_section = True
-                            continue
-                        if in_section:
-                            if line.startswith(("  - ", "  - ")):
-                                val = line.strip().lstrip("- ").split(":")[0]
-                                console.print(f"    [green][OK][/green] {val}")
-                            elif not line.startswith(" "):
-                                break
-        except OSError:
-            pass
-        console.print()
-
-    if plan.directories:
-        console.print("[bold]Directories:[/bold]")
-        for d in plan.directories:
-            console.print(f"  [cyan]mkdir[/cyan]  {d.relative_to(target)}/")
-
-    if plan.copies:
-        console.print("\n[bold]File copies:[/bold]")
-        for fc in plan.copies:
-            console.print(f"  [cyan]copy[/cyan]   {fc.label}")
-
-    if plan.templates:
-        console.print("\n[bold]Generated files:[/bold]")
-        for tr in plan.templates:
-            console.print(f"  [cyan]write[/cyan]  {tr.label}")
-
-    # Gitignore preview
-    gi_tpls = [t for t in plan.templates if ".gitignore" in (t.label or "")]
-    if gi_tpls:
-        console.print("\n[bold].gitignore patterns added:[/bold]")
-        for line in gi_tpls[0].content.splitlines():
-            stripped = line.strip()
-            if stripped and not stripped.startswith("#"):
-                console.print(f"  [dim]{stripped}[/dim]")
-
-    console.print(f"\n[dim]Total: {plan.total_operations} operations[/dim]")
+def _display_dry_run(plan: ScaffoldPlan, target: Path, project_name: str, resolved: ResolvedArchetype) -> None:
+    """Ce que ``init`` écrirait : l'équipe, puis chaque fichier, à sa place dans le projet."""
+    say(console, f"\n[bold]Ce que grimoire init ferait dans {escape(project_name)}[/bold]\n")
+    say(console, f"  Équipe : {escape(named_teams(resolved.archetypes or (resolved.archetype,)))}")
+    destinations = {copy.dst for copy in plan.copies} | {template.dst for template in plan.templates}
+    written = sorted(path.relative_to(target).as_posix() for path in destinations)
+    say(console, f"  {counted(len(written), 'fichier', 'fichiers')} :")
+    for path in written:
+        say(console, f"    [dim]{escape(path)}[/dim]")
+    say(console, "\nRien n'a été écrit. Pour le faire : la même commande, sans [cyan]--dry-run[/cyan].")
 
 
 def _display_json(
@@ -1041,7 +735,7 @@ def _display_json(
 # ── Main entry point ─────────────────────────────────────────────────────────
 
 
-def _maybe_register_cockpit(target: Path, project_name: str, fmt: str, *, no_cockpit: bool = False) -> None:
+def _maybe_register_cockpit(target: Path, project_name: str, *, no_cockpit: bool = False) -> None:
     """Auto-enrol the freshly scaffolded project in the local cockpit registry.
 
     Best-effort and non-fatal: a registry write failure never breaks ``init``.
@@ -1068,51 +762,19 @@ def _maybe_register_cockpit(target: Path, project_name: str, fmt: str, *, no_coc
     if is_disposable_path(target):
         logger.debug("cockpit auto-enrolment skipped: disposable path (temp/cache/jobs/worktree)")
         return
-    try:
-        from grimoire.tools.project_registry import register_project
+    from grimoire.tools.project_registry import register_project
 
-        slug = register_project(target, project_name, implicit=True)
-    except OSError:
-        return
-    if slug and fmt != "json":
-        console.print(
-            f"[dim]Cockpit local : projet enregistré ([b]{slug}[/b]) — "
-            "lance [b]grimoire cockpit[/b] pour gouverner tous tes projets.[/dim]"
-        )
+    with contextlib.suppress(OSError):
+        register_project(target, project_name, implicit=True)
 
 
 def validate_init_flags(archetype: str, backend: str, memory_profile: str) -> None:
-    """Reject unknown archetype / backend / memory-profile values, with a hint.
-
-    Lives here rather than in the CLI wiring module: the catalogs these values
-    are checked against are declared in this file, and the wiring module is the
-    one under a size ratchet.
-    """
-    if archetype:
-        parts = [a.strip() for a in archetype.split(",") if a.strip()]
-        invalid = [a for a in parts if a not in KNOWN_ARCHETYPES]
-        if invalid:
-            for a in invalid:
-                console.print(f"[red]Unknown archetype:[/red] {a}")
-                matches = difflib.get_close_matches(a, sorted(KNOWN_ARCHETYPES), n=2, cutoff=0.5)
-                if matches:
-                    console.print(f"Did you mean: [cyan]{', '.join(matches)}[/cyan]?")
-            console.print(f"Available: {', '.join(sorted(KNOWN_ARCHETYPES))}")
-            raise typer.Exit(1)
-
-    if backend not in KNOWN_BACKENDS:
-        console.print(f"[red]Unknown backend:[/red] {backend}")
-        matches = difflib.get_close_matches(backend, sorted(KNOWN_BACKENDS), n=2, cutoff=0.5)
-        if matches:
-            console.print(f"Did you mean: [cyan]{', '.join(matches)}[/cyan]?")
-        else:
-            console.print(f"Available: {', '.join(sorted(KNOWN_BACKENDS))}")
-        raise typer.Exit(1)
-
-    if memory_profile and not memory_profiles.is_known(memory_profile):
-        console.print(f"[red]Unknown memory profile:[/red] {memory_profile}")
-        console.print(f"Available: {', '.join(memory_profiles.PROFILE_ORDER)}")
-        raise typer.Exit(1)
+    """Refuse une équipe, une mémoire ou un profil inconnu, avec le nom le plus proche."""
+    try:
+        check_choices(split_names([archetype]), backend, memory_profile)
+    except ValueError as exc:
+        say(console, f"[red]{escape(str(exc))}[/red]")
+        raise typer.Exit(1) from exc
 
 
 def run_init(
@@ -1131,9 +793,13 @@ def run_init(
     memory_collection: str = "",
     interactive: bool = False,
     memory_stack: str = "",
-    standard_follows: bool = False,
-) -> None:
+    report: bool = True,
+) -> InstallFacts | None:
     """Execute the enhanced init flow: scan → resolve → wizard → scaffold → report.
+
+    Returns what was understood and installed (``None`` after a dry run);
+    ``report=False`` leaves the telling to the caller — ``grimoire up`` has more
+    to say than ``init`` alone.
 
     ``lite`` (``--lite``/``--profile lite``) is deprecated and kept only for
     backward compatibility: the light profile no longer exists (the installed
@@ -1143,6 +809,8 @@ def run_init(
     to start (Docker) the memory profile's missing services — see the Memory
     step below.
     """
+    from grimoire.core.config import moa_name_problem
+
     target = target.resolve()
     fmt = (ctx.obj or {}).get("output", "text")
     yes = (ctx.obj or {}).get("yes", False)
@@ -1166,8 +834,11 @@ def run_init(
         if fmt == "json":
             typer.echo(json.dumps({"ok": False, "error": "project-context.yaml already exists"}, indent=2))
         else:
-            console.print(f"[yellow]project-context.yaml already exists at {target}[/yellow]")
-            console.print("Use [bold]--force[/bold] to overwrite.")
+            say(console, (
+                f"[yellow]Grimoire est déjà installé dans {escape(str(target))}.[/yellow]\n"
+                "  Le remettre à jour, ou changer d'équipe : [cyan]grimoire up[/cyan]\n"
+                "  Tout reprendre de zéro, réglages compris : [cyan]grimoire init --force[/cyan]"
+            ))
         raise typer.Exit(1)
 
     target.mkdir(parents=True, exist_ok=True)
@@ -1250,10 +921,10 @@ def run_init(
     # a choice was ever taken away. Named here, once, before the branch that
     # decides whether the wizard actually runs.
     if not is_interactive and not yes and not dry_run and fmt != "json" and not has_tty:
-        console.print(
-            "[yellow]mode non interactif, équivalent à -y[/yellow] (aucun terminal interactif) : "
-            "`grimoire init --interactive` pour être guidé."
-        )
+        say(console, (
+            "[yellow]mode non interactif, équivalent à -y[/yellow] : aucune question posée. "
+            "Pour choisir toi-même : [cyan]grimoire init --interactive[/cyan]"
+        ))
 
     start_memory_stack_consent = False
     if is_interactive and not dry_run:
@@ -1264,7 +935,6 @@ def run_init(
             backend,
             offer_qdrant_docker=offer_qdrant_docker,
             detected_service=detected_service,
-            no_cockpit=no_cockpit,
         )
         project_name = wizard_result["project_name"]
         user_name = wizard_result["user_name"]
@@ -1333,14 +1003,6 @@ def run_init(
         moa_confirmed=moa_confirmed,
     )
     plan = scaffolder.plan()
-    if moa and not moa_confirmed and not dry_run and fmt != "json":
-        from grimoire.core.config import moa_name_problem
-
-        if not moa_name_problem(moa):
-            console.print(
-                f"[yellow]MOA déduite du nom git : {escape(moa)}, non confirmée[/yellow] — le gate d'exigence reste "
-                "en `warn` ; vérifie `governance.roles.moa` puis passe `governance.requirement_gate` à `block`."
-            )
 
     # Dry-run — show plan and exit
     if dry_run:
@@ -1360,8 +1022,8 @@ def run_init(
                 "memory_collection": collection_prefix,
             }, indent=2))
         else:
-            _display_dry_run(plan, target, project_name, resolved.archetype, resolved)
-        return
+            _display_dry_run(plan, target, project_name, resolved)
+        return None
 
     # Phase 6: Execute
     installing.parent.mkdir(parents=True, exist_ok=True)
@@ -1369,7 +1031,7 @@ def run_init(
     result = scaffolder.execute(plan)
     surfaces = sync_host_surfaces(target)
     if not surfaces.ok:
-        console.print(f"[yellow]![/yellow] {surfaces.warning}")
+        say(console, f"[yellow]À savoir :[/yellow] {escape(surfaces.warning)}")
     installing.unlink(missing_ok=True)
 
     qdrant_docker_started = False
@@ -1428,29 +1090,29 @@ def run_init(
             memory_summary=memory_summary,
             memory_stack_messages=memory_stack_messages,
         )
-    else:
-        _display_report(
-            target,
-            result,
-            resolved,
-            scan,
-            backend,
-            project_name,
-            qdrant_docker_started=qdrant_docker_started,
-            qdrant_docker_message=qdrant_docker_message,
-            detected_service=detected_service,
-            no_cockpit=no_cockpit,
-            memory_summary=memory_summary,
-            # `grimoire up` installs the standard right after init: its panel must not call it "not started".
-            standard_follows=standard_follows,
-        )
+    suggestion = memory_service_suggestion(detected_service) if detected_service != backend else None
+    facts = InstallFacts(
+        name=project_name,
+        teams=tuple(resolved.archetypes or (resolved.archetype,)),
+        team_guessed=resolved.is_best_guess and not resolved.is_composite,
+        recognised=recognised_in(scan),
+        assistants=assistants_of(target),
+        memory=memory_summary,
+        memory_notes=tuple(filter(None, (qdrant_docker_message, suggestion))),
+        approver="" if moa_confirmed or not moa or moa_name_problem(moa) else moa,
+        existing_code=brownfield_offer(target) is not None,
+        cockpit=not no_cockpit,
+    )
+    if report and fmt != "json":
+        render_install(facts, console)
 
-    _maybe_register_cockpit(target, project_name, fmt, no_cockpit=no_cockpit)
-    if is_interactive and brownfield_offer(target) and typer.confirm(
-        "Documenter le code existant maintenant (sans modèle, quelques secondes) ?", default=False,
+    _maybe_register_cockpit(target, project_name, no_cockpit=no_cockpit)
+    if is_interactive and facts.existing_code and Confirm.ask(
+        "\n[bold]Décrire ton code aux agents maintenant, sans appeler d'IA ?[/bold]", default=False,
     ):
         from grimoire.cli.cmd_onboard import brownfield
 
         brownfield(target, check=False, as_json=False, no_memory=False)
+    return facts
 
 

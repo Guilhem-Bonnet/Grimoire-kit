@@ -28,12 +28,14 @@ if TYPE_CHECKING:
 
 __all__ = [
     "BOARD_LIFECYCLE",
+    "BOARD_WORDS",
     "PRIORITIES",
     "blockers_of",
     "board_status_of",
     "build_board",
     "priority_of",
     "priority_rank",
+    "state_word",
     "task_state_of",
     "write_board",
     "write_board_bytes",
@@ -122,6 +124,18 @@ def priority_rank(priority: str) -> int:
 def board_status_of(state: TaskState) -> str:
     """Colonne du board pour un état du ledger."""
     return _TO_BOARD[state]
+
+
+#: Le mot de chaque colonne : le même que dans le cockpit (``COLUMN_LABEL``, ``travail-logic.js``).
+BOARD_WORDS: dict[str, str] = {
+    "proposed": "proposée", "ready": "prête", "in_progress": "en cours", "blocked": "bloquée",
+    "review": "à vérifier", "accepted": "acceptée", "released": "publiée", "archived": "annulée",
+}
+
+
+def state_word(task: MissionTask) -> str:
+    """L'état d'une tâche en un mot ; un état que cette version ne connaît pas garde sa valeur brute."""
+    return task.status_label if task.status is TaskState.UNKNOWN else BOARD_WORDS[board_status_of(task.status)]
 
 
 def task_state_of(status: str) -> TaskState:

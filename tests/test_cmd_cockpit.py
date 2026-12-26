@@ -286,7 +286,7 @@ def test_init_hook_registers_project(tmp_path: Path) -> None:
     from grimoire.cli import cmd_init
 
     proj = _project(tmp_path, "fromsetup")
-    cmd_init._maybe_register_cockpit(proj, "From Setup", "text")
+    cmd_init._maybe_register_cockpit(proj, "From Setup")
     assert "from-setup" in [p["slug"] for p in project_registry.load_registry()]
 
 
@@ -294,7 +294,7 @@ def test_init_hook_opt_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     from grimoire.cli import cmd_init
 
     monkeypatch.setenv("GRIMOIRE_NO_COCKPIT", "1")
-    cmd_init._maybe_register_cockpit(_project(tmp_path, "skip"), "Skip", "text")
+    cmd_init._maybe_register_cockpit(_project(tmp_path, "skip"), "Skip")
     assert project_registry.load_registry() == []
 
 

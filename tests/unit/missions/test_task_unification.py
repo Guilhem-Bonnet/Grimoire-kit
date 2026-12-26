@@ -276,8 +276,7 @@ def test_task_list_shows_the_original_status_after_migration(tmp_path: Path) -> 
         ["task", "list", "--project-root", str(tmp_path), "--ledger-root", str(tmp_path / LEDGER_RELPATH)],
     )
     assert result.exit_code == 0, result.output
-    assert "closed" in result.output
-    assert "accepted" in result.output
+    assert "[acceptée]" in result.output and "proposée" not in result.output
 
 
 # ── Réparation d'un projet déjà migré à perte (issue Forge du 2026-09-17) ───

@@ -112,11 +112,7 @@ export async function setupFields(ctx, wrap, options = {}) {
     domain: domainSelect.value,
   });
   const renderDeduced = () => {
-    if (!deduced) return;
-    const parts = [`archétype déduit : ${deduced.archetypes.join(' + ')}`, `profil du standard : ${deduced.standard_profile}`];
-    if ((deduced.stack_skills || []).length) parts.push(`skills : ${deduced.stack_skills.join(', ')}`);
-    if ((deduced.expertises || []).length) parts.push(`expertises à attacher : ${deduced.expertises.join(', ')}`);
-    deducedLine.textContent = parts.join(' · ');
+    if (deduced) deducedLine.textContent = deduced.reasons.join(' · ');
   };
   const refreshDeduction = async () => {
     try {

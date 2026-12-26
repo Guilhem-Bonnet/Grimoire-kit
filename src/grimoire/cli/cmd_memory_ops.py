@@ -291,9 +291,36 @@ def _store_graph_parity(mgr: MemoryManager | None, store_entries: int) -> dict[s
     }
 
 
+def _print_status(cfg: Any, total: int, health: BackendStatus, retrieval: dict[str, Any] | None, error: str, parity: dict[str, Any]) -> None:
+    """L'état de la mémoire en deux ou trois lignes ; un souci vient avec sa cause et la commande à lancer."""
+    from grimoire.tools.memory_setup import unreached_configured_services
+
+    missing = unreached_configured_services(cfg.memory)
+    works = health.healthy and not error
+    count = {0: "aucun souvenir pour l'instant", 1: "1 souvenir"}.get(total, f"{total} souvenirs")
+    verdict = "[red]elle ne répond pas[/red]"
+    if works:
+        verdict = f"{count}, " + ("[yellow]mais une partie est arrêtée[/yellow]" if missing else "[green]tout va bien[/green]")
+    console.print(f"Mémoire du projet « {escape(cfg.project.name)} » : {verdict}.")
+    if missing or not works:
+        cause = escape(error) or f"{', '.join(missing) or health.backend} ne répond pas"
+        fix = f"grimoire memory up --profile {cfg.memory.layer_profile} --start --apply" if missing else "grimoire memory doctor"
+        console.print(f"  Cause : {cause}\n  À faire : [bold]{fix}[/bold]")
+    elif not total:
+        console.print('  Pour en écrire un : grimoire memory remember "ce que le projet a décidé"')
+    elif retrieval:
+        console.print(f"  La recherche se fait {'par le sens et par les mots' if retrieval['in_service'] == 'hybrid' else 'par les mots'}.")
+    if works and parity.get("ok") is False:
+        console.print("  [yellow]Le graphe est en retard sur la mémoire.[/yellow] À faire : [bold]grimoire memory graph sync-memories[/bold]")
+    console.print("[dim]Pour le détail technique : grimoire memory status --details[/dim]")
+
+
 @memory_app.command("status")
-def memory_status(ctx: typer.Context) -> None:
-    """Show memory backend health, entry count, and configuration.
+def memory_status(
+    ctx: typer.Context,
+    details: bool = typer.Option(False, "--details", help="Le détail technique : moteur, réglages, couches."),
+) -> None:
+    """Dire si la mémoire du projet marche, et combien de souvenirs elle garde.
 
     Diagnostic command: it never exits on a broken backend.  When the backend
     cannot even be instantiated (missing extra, unreachable server), the layer
@@ -336,6 +363,10 @@ def memory_status(ctx: typer.Context) -> None:
             "diary": diary,
             "architecture": architecture.to_dict(),
         }, indent=2, default=str))
+        return
+
+    if not details:
+        _print_status(cfg, total, health, retrieval, backend_error, parity)
         return
 
     # ``\[`` escapes the bracket: Rich would otherwise parse ``[OK]``/``[x]`` as

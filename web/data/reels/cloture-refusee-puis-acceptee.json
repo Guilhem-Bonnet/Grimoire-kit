@@ -14,15 +14,15 @@
     "grimoire task review GAO-livrer-fichi-001 --verdict READY --reviewer fixture",
     "grimoire task close GAO-livrer-fichi-001"
   ],
-  "kit_version": "3.122.0",
-  "recorded_at": "2026-11-26T19:35:55Z",
-  "output_sha256": "18c9f169c5c84581bf428c041fea1cbaba3e792d61bd6472a69376c86d1e8ca2",
+  "kit_version": "3.140.0",
+  "recorded_at": "2026-12-26T08:23:00Z",
+  "output_sha256": "363432af01068218491c6a1ddb4e41236ce374134ea168b4b4d9e7d698db559a",
   "frames": [
     {
       "kind": "run",
       "command": "grimoire task add \"Livrer fichier\" -a \"le livrable est relu par un humain\" --check \"test -f livrable.txt\" --ready",
       "exit_code": 0,
-      "output": "Mission créée : MIS-travaux-courants-001 (aucune n'existait).\nOK GAO-livrer-fichi-001 — Livrer fichier (ready)\n  vérifiabilité : V1 — critère de revue (validation_humaine) : 'le livrable est relu par un humain'\n    - le livrable est relu par un humain → validation_humaine\n      ! attente d'une personne nommée : reformulez en vérification (test, capture comparée à une\nimage de référence) ou en revue par le relecteur — la validation par une personne n'est pas un\nverdict reproductible"
+      "output": "Tâche ajoutée : GAO-livrer-fichi-001 (prête)\n  Livrer fichier\n  Fini quand « le livrable est relu par un humain » : quelqu'un le relira.\n    ! Il attend l'avis d'une personne : un agent ne peut pas répondre à sa place."
     },
     {
       "kind": "run",

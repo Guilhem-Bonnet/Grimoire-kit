@@ -58,5 +58,5 @@ def test_up_prints_the_governance_line_for_the_detected_host(
     )
     result = CliRunner().invoke(app, ["up", str(tmp_path / "proj"), "--backend", "local"])
     assert result.exit_code == 0, result.output
-    assert "Governance (detected host):" in result.output
+    assert parity_line(HostId.GEMINI_CLI) in result.output
     assert "absent" in result.output

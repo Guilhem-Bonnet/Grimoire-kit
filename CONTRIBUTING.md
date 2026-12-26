@@ -358,7 +358,7 @@ commentaire en tête du `Cargo.toml` du crate.
 1. Créer `src/grimoire/cli/cmd_xxx.py` avec les fonctions métier
 2. Ajouter la commande dans `src/grimoire/cli/app.py`
 3. Créer `tests/unit/cli/test_cmd_xxx.py`
-4. Documenter dans `docs/tutoriels/premier-projet.md` (table CLI)
+4. Documenter dans `docs/reference/cli/`
 
 ## Ajouter un archétype
 

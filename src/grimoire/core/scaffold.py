@@ -258,7 +258,7 @@ memory:
 $memory_layers
 
 agents:
-  archetype: "$archetype"
+  archetype: "$main_archetype"
   custom_agents: []
 
 hosts:
@@ -656,6 +656,7 @@ class ProjectScaffolder:
             "skill_level": self._skill_level,
             "project_type": self._scan.project_type if self._scan else "generic",
             "stack_list": stack_list,
+            "main_archetype": archetypes[0],
             "archetype": ", ".join(archetypes),
             "archetype_list": archetype_list,
             "hosts_enabled_list": hosts_enabled_list,

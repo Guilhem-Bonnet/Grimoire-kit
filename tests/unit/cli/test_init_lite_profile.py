@@ -24,6 +24,7 @@ from typer.testing import CliRunner
 
 from grimoire.cli import cmd_init
 from grimoire.cli.app import app
+from grimoire.tools.project_registry import load_registry
 
 runner = CliRunner()
 
@@ -66,15 +67,14 @@ class TestLiteIsDeprecatedAndInert:
         result = runner.invoke(app, ["init", str(target), "--lite", "--name", "lite-demo"])
 
         assert result.exit_code == 0, result.output
-        assert "deprecated" in result.output.lower()
-        assert "the light profile no longer exists" in result.output.lower()
+        assert "--lite et --profile lite ne servent plus" in result.output
 
     def test_profile_lite_also_prints_the_deprecation_notice(self, tmp_path: Path) -> None:
         target = tmp_path / "proj"
         result = runner.invoke(app, ["init", str(target), "--profile", "lite", "--name", "lite-demo"])
 
         assert result.exit_code == 0, result.output
-        assert "deprecated" in result.output.lower()
+        assert "ne servent plus" in result.output
 
     def test_lite_behaves_exactly_like_the_default(self, tmp_path: Path) -> None:
         """Same memory backend, same cockpit enrolment, same archetype as a
@@ -98,7 +98,8 @@ class TestLiteIsDeprecatedAndInert:
         result = runner.invoke(app, ["init", str(target), "--lite", "--name", "lite-demo"])
 
         assert result.exit_code == 0, result.output
-        assert "Cockpit local" in result.output
+        assert "grimoire start" in result.output
+        assert str(target.resolve()) in {entry.get("path") for entry in load_registry()}
 
     def test_lite_report_carries_no_special_panel(self, tmp_path: Path) -> None:
         target = tmp_path / "proj"
@@ -129,7 +130,8 @@ class TestLiteIsDeprecatedAndInert:
         result = runner.invoke(app, ["init", str(target), "--profile", "bogus", "--name", "x"])
 
         assert result.exit_code != 0
-        assert "lite" in result.output
+        assert "--profile bogus n'existe pas" in result.output
+        assert "--memory-profile" in result.output
         assert not target.exists() or not (target / "project-context.yaml").exists()
 
     def test_lite_doctor_is_green(self, tmp_path: Path) -> None:

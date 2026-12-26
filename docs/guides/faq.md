@@ -2,55 +2,46 @@
 audience: utilisateur
 ---
 
-# FAQ
-
-Questions fréquemment posées sur Grimoire Kit.
+# Questions fréquentes
 
 ---
 
-## Installation & Configuration
+## Installation et réglages
 
-### Comment installer Grimoire Kit ?
+### Comment installer Grimoire ?
 
 ```bash
-pip install grimoire-kit
+uv tool install grimoire-kit   # ou : pipx install grimoire-kit
 ```
 
-Pour les fonctionnalités optionnelles :
+Le pas-à-pas est dans [Premier projet](../tutoriels/premier-projet.md). Certaines fonctions sont en option, à demander
+entre crochets :
 
 ```bash
-pip install "grimoire-kit[all]"     # Tout inclus
-pip install "grimoire-kit[qdrant]"  # Backend Qdrant seulement
-pip install "grimoire-kit[carte]"   # Carte 3D du cockpit
+uv tool install "grimoire-kit[qdrant]"  # la mémoire qui cherche par le sens
+uv tool install "grimoire-kit[carte]"   # la carte 3D du tableau de bord
+uv tool install "grimoire-kit[all]"     # tout
 ```
 
 ### Quelles versions de Python sont supportées ?
 
 Python **3.12+** est requis. Les versions 3.12 et 3.13 sont testées en CI sur Ubuntu, Windows et macOS.
 
-### Comment changer de backend mémoire ?
-
-Éditez `project-context.yaml` ou utilisez la CLI :
+### Comment changer de mémoire ?
 
 ```bash
-grimoire config show memory.backend   # Voir le backend actuel
+grimoire memory status                          # voir celle du projet
+grimoire memory up --profile standard --apply   # en choisir une autre
 ```
 
-Backends disponibles : `auto`, `local`, `qdrant-local`, `qdrant-server`, `ollama`.
-
-Modifiez la section `memory:` dans `project-context.yaml` :
-
-```yaml
-memory:
-  backend: qdrant-local
-```
+Les choix possibles sont dans [Installer avec ses réglages](installer-avec-ses-reglages.md#choisir-la-memoire).
 
 ### Comment vérifier que mon projet est bien configuré ?
 
 ```bash
 grimoire doctor    # ce qui est à réparer, avec la commande (--all : la liste complète)
-grimoire validate  # Validation du schéma YAML
-grimoire diff      # Drift vs archétype par défaut
+grimoire validate  # les réglages de project-context.yaml, et la ligne d'une erreur
+grimoire diff      # ce qui diffère des réglages de départ
 ```
 
 ---
@@ -75,8 +66,8 @@ grimoire diff      # Drift vs archétype par défaut
 
 Voir le guide [Créer un agent](creer-un-agent.md). En résumé :
 
-1. Appelez l'outil MCP `grimoire_add_agent("mon-agent")`, ou créez directement un fichier `.md` dans `_grimoire/overrides/agents/` — jamais dans `_grimoire/agents/` ou `_grimoire/kit/`, régénérés et écrasés à chaque `grimoire up`
-2. Définissez le persona, les outils et les instructions à partir du gabarit `custom-agent`
+1. Appelle l'outil MCP `grimoire_add_agent("mon-agent")`, ou crée directement un fichier `.md` dans `_grimoire/overrides/agents/` — jamais dans `_grimoire/agents/` ou `_grimoire/kit/`, régénérés et écrasés à chaque `grimoire up`
+2. Écris le persona, les outils et les instructions à partir du gabarit `custom-agent`
 3. `grimoire doctor` confirme que l'agent est installé et routable
 
 ### Puis-je utiliser Grimoire sans MCP ?
@@ -96,11 +87,11 @@ Grimoire utilise les [entry points](https://packaging.python.org/en/latest/speci
 - `grimoire.tools` — plugins d'outils
 - `grimoire.backends` — plugins de backends mémoire
 
-Vérifiez les plugins installés : `grimoire plugins list`
+Pour voir les plugins installés : `grimoire plugins list`
 
 ### Comment créer un plugin ?
 
-Ajoutez un entry point dans le `pyproject.toml` de votre package :
+Ajoute un entry point dans le `pyproject.toml` de ton paquet :
 
 ```toml
 [project.entry-points."grimoire.tools"]
@@ -122,27 +113,22 @@ grimoire upgrade            # Exécuter la migration
 
 ### Où trouver le changelog complet ?
 
-Consultez le [Changelog](../reference/changelog.md) ou sur GitHub : [CHANGELOG.md](https://github.com/Guilhem-Bonnet/Grimoire-kit/blob/main/CHANGELOG.md).
+Dans le [Changelog](../reference/changelog.md) ou sur GitHub : [CHANGELOG.md](https://github.com/Guilhem-Bonnet/Grimoire-kit/blob/main/CHANGELOG.md).
 
 ---
 
 ## Dépannage
 
-### `grimoire doctor` signale des erreurs
+### `grimoire doctor` signale quelque chose
 
-Suivez les indications affichées. Les causes fréquentes :
-
-- Grimoire n'est pas encore dans ce dossier → `grimoire start`
-- Dossiers manquants → `grimoire doctor --fix`
-- Backend configuré sans URL → vérifiez la section `memory:`
+Lance la commande affichée sous chaque ligne, puis relance `grimoire doctor`.
 
 ### L'auto-complétion ne fonctionne pas
 
-Installez-la puis rechargez votre shell :
+Installe-la, puis rouvre le terminal :
 
 ```bash
-grimoire completion install --shell bash
-source ~/.bashrc
+grimoire --install-completion
 ```
 
-Pour plus d'aide, consultez le guide [Troubleshooting](depannage.md).
+Pour le reste, voir [Dépanner](depannage.md).

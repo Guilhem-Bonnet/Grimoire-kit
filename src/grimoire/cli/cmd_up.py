@@ -23,14 +23,17 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 
 from grimoire.cli import cmd_setup
+from grimoire.cli.cmd_up_hosts import step_host_sync as _step_host_sync
 from grimoire.cli.cmd_up_identity import set_config_user_name as _set_config_user_name
+from grimoire.cli.cmd_up_team import step_team as _step_team
 from grimoire.cli.doctor_acp import check_acp_hosts
 from grimoire.cli.doctor_codex import check_codex_hooks
 from grimoire.cli.doctor_copilot import check_copilot_hooks
@@ -52,11 +55,16 @@ from grimoire.cli.doctor_mcp import (
 )
 from grimoire.cli.doctor_services import check_neo4j, check_ollama, check_qdrant, check_redis, check_weaviate
 from grimoire.cli.env_checks import EnvCheck
+from grimoire.cli.install_choices import KNOWN_BACKENDS, check_choices, split_names
+from grimoire.cli.install_report import InstallFacts, counted, say
 from grimoire.cli.up_report import render_report
 from grimoire.core import layout
-from grimoire.core.config import GrimoireConfig
+from grimoire.core.config import GrimoireConfig, badly_written_line
 from grimoire.core.exceptions import GrimoireConfigError, GrimoireError
 from grimoire.hosts.hook_launcher import expand_project_dir, path_without_active_venv
+
+if TYPE_CHECKING:
+    from grimoire.core.archetype_resolver import ResolvedArchetype
 
 # NOTE (issue #405): cmd_init/core.scaffold/hosts.sync are only needed by the
 # actual `up`/`--fix` code paths below, not by `run_env_checks` — which
@@ -76,6 +84,9 @@ _SUBPROCESS_TIMEOUT = 2.0
 _RECONCILE_DIRS = ("_grimoire", "_grimoire-output", "_grimoire/_memory")
 
 _STANDARD_PROFILE_MARKER = Path("_grimoire/standard/standard-profile.yaml")
+
+#: Pourquoi une étape n'a rien pu faire : il n'y a pas (encore) de projet Grimoire ici.
+NOT_INSTALLED = "Grimoire n'est pas installé ici"
 
 
 # ── Environment checks (shared with grimoire doctor) ─────────────────────────
@@ -461,7 +472,7 @@ class StepResult:
     """Outcome of one ``up`` step."""
 
     step: str
-    status: str  # "done" | "skipped" | "failed" | "planned"
+    status: str  # une clé de grimoire.tools.upgrade_preview.STATUS_LABELS
     detail: str = ""
 
 
@@ -470,21 +481,24 @@ class _UpState:
     """Mutable context threaded through the up pipeline."""
 
     steps: list[StepResult] = field(default_factory=list)
+    #: Ce qui a vraiment changé, en phrases : vide, le projet était déjà à jour.
     actions: list[str] = field(default_factory=list)
+    #: Ce qui mérite un regard sans être un échec.
+    to_watch: list[str] = field(default_factory=list)
+    #: Ce que l'installation a compris et posé ; ``None`` sur un projet déjà installé.
+    facts: InstallFacts | None = None
+    #: Le niveau du contrôle des preuves, quand il est en place.
+    control: str = ""
+    #: Les pages de cadrage posées par ce passage, en mots.
+    cadrage: str = ""
+    #: Ce que ``--prove`` vient d'établir du contrôle des preuves : la suite d'une phrase.
+    proved: str = ""
+    #: L'équipe à installer quand ce passage en change ; ``None`` : celle qui est déjà là.
+    team: ResolvedArchetype | None = None
 
     @property
     def failed(self) -> bool:
         return any(s.status == "failed" for s in self.steps)
-
-
-def _split_csv(values: list[str] | None) -> list[str]:
-    collected: list[str] = []
-    for value in values or []:
-        for part in str(value).split(","):
-            cleaned = part.strip()
-            if cleaned and cleaned not in collected:
-                collected.append(cleaned)
-    return collected
 
 
 def _step_init(
@@ -505,10 +519,19 @@ def _step_init(
 
     config_path = target / "project-context.yaml"
     if config_path.is_file():
-        state.steps.append(StepResult("init", "skipped", "project already initialized (project-context.yaml present)"))
+        try:
+            GrimoireConfig.from_yaml(config_path)
+        except GrimoireConfigError as exc:
+            line = badly_written_line(exc)
+            why = f"est mal écrit à la ligne {line}" if line else f"a un réglage que Grimoire ne comprend pas ({exc.args[0]})"
+            what_now = "Rien n'a été fait : corrige ce fichier, puis relance la commande"
+            state.steps.append(StepResult("init", "failed", f"project-context.yaml {why}. {what_now}"))
+            return False
+        state.steps.append(StepResult("init", "skipped", "déjà installé"))
+        _say_ignored_options(state, target, name=name, backend=backend)
         return True
     if dry_run:
-        state.steps.append(StepResult("init", "planned", "express init (no project-context.yaml found)"))
+        state.steps.append(StepResult("init", "planned", "Grimoire serait installé dans ce dossier"))
         return False
 
     ctx.obj = ctx.obj or {}
@@ -520,28 +543,45 @@ def _step_init(
         # Keep stdout a single JSON document in -o json mode: init reports go
         # to stderr in text mode.
         ctx.obj["output"] = "text"
-        run_init(
+        state.facts = run_init(
             ctx, target, name=name, archetype=",".join(archetypes), backend=backend,
-            force=False, dry_run=False, no_cockpit=no_cockpit, standard_follows=not no_standard,
+            force=False, dry_run=False, no_cockpit=no_cockpit, report=False,
         )
     except typer.Abort:
-        state.steps.append(StepResult("init", "failed", "init cancelled by user"))
+        state.steps.append(StepResult("init", "failed", "installation annulée"))
         return config_path.is_file()
     except typer.Exit as exc:
         code = getattr(exc, "exit_code", 1)
         if code not in (0, None):
-            state.steps.append(StepResult("init", "failed", f"init exited with code {code}"))
+            state.steps.append(StepResult("init", "failed", "installation arrêtée, la raison est au-dessus"))
             return config_path.is_file()
     except GrimoireError as exc:
-        state.steps.append(StepResult("init", "failed", f"init error: {exc}"))
+        state.steps.append(StepResult("init", "failed", str(exc)))
         return config_path.is_file()
     finally:
         ctx.obj["yes"] = prev_yes
         ctx.obj["output"] = prev_output
 
-    state.steps.append(StepResult("init", "done", "project initialized (express)"))
-    state.actions.append("Initialized project (express init)")
+    state.steps.append(StepResult("init", "done", "Grimoire installé"))
+    state.actions.append("Grimoire installé")
     return True
+
+
+def _say_ignored_options(state: _UpState, target: Path, *, name: str, backend: str) -> None:
+    """Une option qui ne sert qu'à la première installation n'est jamais ignorée en silence."""
+    cfg = _load_config_quiet(target)
+    if cfg is None:
+        return
+    if backend not in ("auto", cfg.memory.backend):
+        state.to_watch.append(
+            "--backend ne sert qu'à la première installation. Pour changer de mémoire : "
+            "grimoire memory up --profile <profil> --apply"
+        )
+    if name and name != cfg.project.name:
+        state.to_watch.append(
+            "--name ne sert qu'à la première installation. Pour renommer le projet : project.name, "
+            "dans project-context.yaml"
+        )
 
 
 def _infer_resolved(target: Path, cfg: GrimoireConfig | None) -> Any:
@@ -592,8 +632,10 @@ def _infer_resolved(target: Path, cfg: GrimoireConfig | None) -> Any:
     )
 
 
-def _refresh_scaffolder(target: Path) -> Any:
+def _refresh_scaffolder(target: Path, resolved: ResolvedArchetype | None = None) -> Any:
     """The :class:`~grimoire.core.scaffold.ProjectScaffolder` a kit refresh of *target* would run.
+
+    *resolved*: the team to install instead of the one the project has.
 
     One construction shared by :func:`refresh_kit_tier` (executes the plan),
     :func:`fresh_kit_agent_roster` and :func:`kit_refresh_plan` (read it
@@ -623,25 +665,25 @@ def _refresh_scaffolder(target: Path) -> Any:
         language=vals.communication_language or (cfg.user.language if cfg else ""),
         skill_level=vals.user_skill_level or (cfg.user.skill_level if cfg else ""),
         scan=None,
-        resolved=_infer_resolved(target, cfg),
+        resolved=resolved or _infer_resolved(target, cfg),
         backend=(cfg.memory.backend if cfg else "") or "local",
     )
 
 
-def refresh_kit_tier(target: Path) -> Any:
+def refresh_kit_tier(target: Path, resolved: ResolvedArchetype | None = None) -> Any:
     """Regenerate the kit tier of *target* at the installed kit version.
 
     Returns the :class:`~grimoire.core.scaffold.ScaffoldResult`. Shared by
     ``up`` and ``migrate`` so a migrated project lands on exactly what a normal
     update produces.
     """
-    scaffolder = _refresh_scaffolder(target)
+    scaffolder = _refresh_scaffolder(target, resolved)
     return scaffolder.execute(scaffolder.plan())
 
 
-def kit_refresh_plan(target: Path) -> Any:
+def kit_refresh_plan(target: Path, resolved: ResolvedArchetype | None = None) -> Any:
     """The :class:`~grimoire.core.scaffold.ScaffoldPlan` a refresh of *target* would execute — nothing written."""
-    return _refresh_scaffolder(target).plan()
+    return _refresh_scaffolder(target, resolved).plan()
 
 
 def fresh_kit_agent_roster(target: Path) -> set[str]:
@@ -676,26 +718,33 @@ def _step_refresh(state: _UpState, target: Path, *, dry_run: bool, blocked: bool
     nothing.
     """
     if blocked:
-        state.steps.append(StepResult("refresh", "skipped", "no project configuration"))
-        return
-    if dry_run:
-        state.steps.append(StepResult("refresh", "planned", "would refresh the kit tier"))
+        state.steps.append(StepResult("refresh", "skipped", NOT_INSTALLED))
         return
     try:
-        result = refresh_kit_tier(target)
+        if dry_run:
+            from grimoire.tools.upgrade_changes import changes_view
+
+            pending = changes_view(target, state.team)["total"]
+        else:
+            result = refresh_kit_tier(target, state.team)
     except (OSError, GrimoireError) as exc:
-        state.steps.append(StepResult("refresh", "failed", f"refresh failed: {exc}"))
+        state.steps.append(StepResult("refresh", "failed", str(exc)))
+        return
+    if dry_run:
+        state.steps.append(
+            StepResult("refresh", "planned", counted(pending, "fichier à mettre à jour", "fichiers à mettre à jour"))
+            if pending else StepResult("refresh", "done", "déjà à jour")
+        )
         return
 
     changed = len(result.copied_files) + len(result.rendered_files)
     if changed:
-        state.steps.append(StepResult(
-            "refresh", "done",
-            f"{changed} kit artifact(s) updated, {len(result.preserved_files)} project file(s) preserved",
-        ))
-        state.actions.append(f"Refreshed {changed} kit artifact(s) to the installed version")
+        updated = counted(changed, "fichier de Grimoire mis à jour", "fichiers de Grimoire mis à jour")
+        kept = counted(len(result.preserved_files), "fichier à toi laissé tel quel", "fichiers à toi laissés tels quels")
+        state.steps.append(StepResult("refresh", "done", f"{updated}, {kept}"))
+        state.actions.append(updated)
     else:
-        state.steps.append(StepResult("refresh", "done", "kit artifacts already up to date"))
+        state.steps.append(StepResult("refresh", "done", "déjà à jour"))
 
 
 def _step_override_review(state: _UpState, target: Path, *, blocked: bool) -> None:
@@ -711,87 +760,22 @@ def _step_override_review(state: _UpState, target: Path, *, blocked: bool) -> No
     operator's to make.
     """
     if blocked:
-        state.steps.append(StepResult("override_review", "skipped", "no project configuration"))
+        state.steps.append(StepResult("override_review", "skipped", NOT_INSTALLED))
         return
     from grimoire.core.override_drift import project_override_drift
 
-    drifts = [d for d in project_override_drift(target) if d.status != "fresh"]
-    if not drifts:
-        state.steps.append(StepResult("override_review", "done", "no override needs review"))
+    drifts = project_override_drift(target)
+    stale = [d.name for d in drifts if d.status == "stale"]
+    if not stale:
+        undated = [d.name for d in drifts if d.status == "unknown"]
+        known = f"version d'origine inconnue pour {', '.join(undated)}" if undated else "aucune à revoir"
+        state.steps.append(StepResult("override_review", "done", known))
         return
-    names = ", ".join(d.name for d in drifts)
-    state.steps.append(StepResult(
-        "override_review", "planned",
-        f"{len(drifts)} override(s) to review : {names} — "
-        "keep, `grimoire agent override convert <name> [--dry-run]`, or remove",
-    ))
-
-
-def _step_host_sync(state: _UpState, target: Path, *, dry_run: bool, blocked: bool) -> None:
-    """Synchronise the project's enabled host surfaces after the kit tier refresh.
-
-    ``refresh`` regenerates ``_grimoire/kit/`` and the agents it contains;
-    the per-host surfaces (``.claude/``, ``.cursor/``, ``.codex/``,
-    ``.gemini/`` — agents, skills, commands, hooks re-rendered per host by
-    ``grimoire.hosts.emitters``) are a downstream projection of it, built by
-    a separate code path (``grimoire host sync``). Without this step, `up`
-    reported ``refresh: done`` while a `host sync --dry-run` run right after
-    still found dozens of files to write (issue #296) — nothing in `up`'s own
-    output said the host surfaces were not part of what it had just done.
-
-    Same selection as ``grimoire host sync`` (:func:`selected_host_ids`):
-    ``hosts.enabled``, or detection when the key is absent — a host the project
-    does not declare is not written. Files already written for such a host are
-    reported, never removed (``host sync --prune-disabled`` does that).
-
-    Never ``--force``: a file the project edited by hand is left alone here,
-    exactly as ``grimoire host sync`` behaves by default.
-    """
-    if blocked:
-        state.steps.append(StepResult("host_sync", "skipped", "no project configuration"))
-        return
-    from grimoire.hosts.detection import alias_for_host
-    from grimoire.hosts.sync import selected_host_ids
-
-    selected = selected_host_ids(target)
-    if dry_run:
-        names = ", ".join(alias_for_host(h) for h in selected) or "none enabled"
-        state.steps.append(StepResult("host_sync", "planned", f"would sync host surfaces ({names})"))
-        return
-    try:
-        from grimoire.hosts.collect import build_surface
-        from grimoire.hosts.emitters import apply_plans, emitter_for
-        from grimoire.hosts.sync import disabled_host_orphans, orphans_detail, preserved_detail, unsynced_detail
-
-        surface = build_surface(target)
-        orphans = disabled_host_orphans(target, surface)
-        plans = []
-        for host_id in selected:
-            emitter = emitter_for(host_id)
-            if emitter is None:  # pragma: no cover - supported_hosts() only lists emitted hosts
-                continue
-            plans.append(emitter.plan(surface, target))
-        results = apply_plans(plans, target, dry_run=False, force=False)
-    except (OSError, GrimoireError) as exc:
-        state.steps.append(StepResult("host_sync", "failed", f"host sync error: {exc}"))
-        return
-
-    problem = unsynced_detail(results, target)  # host_sync.ok est obligatoire (D-07)
-    if problem:
-        state.steps.append(StepResult("host_sync", "failed", problem))
-        return
-    stale = orphans_detail(orphans)
-
-    written = sum(len(r.written) for r in results)
-    unchanged = sum(len(r.unchanged) for r in results)
-    if written:
-        state.steps.append(StepResult(
-            "host_sync", "done",
-            f"{written} host artifact(s) written, {unchanged} unchanged, across {len(results)} host(s){preserved_detail(results, target)}{stale}",
-        ))
-        state.actions.append(f"Synced {written} host artifact(s)")
-    else:
-        state.steps.append(StepResult("host_sync", "done", f"{len(results)} host(s) already in sync{preserved_detail(results, target)}{stale}"))
+    names = ", ".join(stale)
+    drifted = counted(len(stale), "copie d'agent à toi est en retard", "copies d'agents à toi sont en retard")
+    detail = f"{drifted} sur Grimoire ({names}) : grimoire doctor dit quoi faire de chacune"
+    state.steps.append(StepResult("override_review", "warning", detail))
+    state.to_watch.append(detail)
 
 
 def _step_structure(state: _UpState, target: Path, *, dry_run: bool) -> None:
@@ -800,7 +784,7 @@ def _step_structure(state: _UpState, target: Path, *, dry_run: bool) -> None:
         dir_path = target / rel
         if dir_path.is_dir():
             continue
-        state.actions.append(f"Create directory: {rel}/")
+        state.actions.append(f"dossier créé : {rel}/")
         if not dry_run:
             dir_path.mkdir(parents=True, exist_ok=True)
 
@@ -808,63 +792,50 @@ def _step_structure(state: _UpState, target: Path, *, dry_run: bool) -> None:
 def _step_identity(state: _UpState, target: Path, *, user: str, dry_run: bool, blocked: bool) -> None:
     """Propagate identity values from project-context.yaml (cmd_setup logic)."""
     if blocked:
-        state.steps.append(StepResult("identity", "skipped", "blocked: no project configuration"))
+        state.steps.append(StepResult("identity", "skipped", NOT_INSTALLED))
         return
     config_path = target / "project-context.yaml"
     if not config_path.is_file():
-        state.steps.append(StepResult("identity", "skipped", "blocked: no project configuration"))
+        state.steps.append(StepResult("identity", "skipped", NOT_INSTALLED))
         return
 
     try:
         if user and not dry_run and _set_config_user_name(config_path, user):
-            state.actions.append(f"Set user.name = {user}")
+            state.actions.append(f"ton nom : {user}")
         vals = cmd_setup.load_user_values(config_path)
         if user:
             vals.user_name = user
         if dry_run:
-            audit = cmd_setup.check(target, vals)
-            if audit.is_synced:
-                state.steps.append(StepResult("identity", "skipped", "identity already in sync"))
-            else:
-                state.steps.append(StepResult("identity", "planned", f"{len(audit.diffs)} value(s) to propagate"))
+            stale = cmd_setup.would_update(target, vals)
+            state.steps.append(
+                StepResult("identity", "planned", f"recopiés dans {', '.join(stale)}")
+                if stale else StepResult("identity", "skipped", "déjà en place")
+            )
             return
         result = cmd_setup.apply(target, vals)
         if result.updated_files:
-            state.steps.append(StepResult("identity", "done", f"updated {', '.join(result.updated_files)}"))
-            state.actions.append(f"Propagated identity to {len(result.updated_files)} file(s)")
+            state.steps.append(StepResult("identity", "done", f"recopiés dans {', '.join(result.updated_files)}"))
+            state.actions.append(f"nom et langue recopiés dans {', '.join(result.updated_files)}")
         elif result.skipped_files and not result.diffs:
-            state.steps.append(StepResult("identity", "skipped", "no propagation target (.github/copilot-instructions.md absent)"))
+            state.steps.append(StepResult("identity", "skipped", "rien à recopier (.github/copilot-instructions.md absent)"))
         else:
-            state.steps.append(StepResult("identity", "skipped", "identity already in sync"))
+            state.steps.append(StepResult("identity", "skipped", "déjà en place"))
     except (OSError, GrimoireError) as exc:
-        state.steps.append(StepResult("identity", "failed", f"identity propagation error: {exc}"))
+        state.steps.append(StepResult("identity", "failed", str(exc)))
 
 
-def _print_needs_suggestions(target: Path) -> None:
-    """B3 — suggérer des needs adaptés au projet détecté (informatif).
+def _suggest_needs(state: _UpState, target: Path) -> None:
+    """Les besoins qui iraient à ce projet, pour qui veut régler son contrôle des preuves ; n'empêche jamais rien."""
+    from grimoire.core.agentic_standard import load_needs_catalog
+    from grimoire.core.needs_suggest import suggest_needs
+    from grimoire.core.scanner import StackScanner
 
-    Best-effort : la suggestion ne bloque jamais l'install (le défaut
-    ``starter`` s'applique) ; elle montre comment obtenir une install sur
-    mesure avec ``--needs``.
-    """
     try:
-        from grimoire.core.agentic_standard import load_needs_catalog
-        from grimoire.core.needs_suggest import suggest_needs
-        from grimoire.core.scanner import StackScanner
-
-        scan = StackScanner(target).scan()
-        suggestions = suggest_needs(scan, load_needs_catalog())
-    except (OSError, ValueError, KeyError, ImportError):
+        suggestions = suggest_needs(StackScanner(target).scan(), load_needs_catalog())
+    except (OSError, ValueError, KeyError):
         return
-    if not suggestions:
-        return
-    console.print("[dim]Needs suggérés pour ce projet :[/dim]")
-    for s in suggestions:
-        console.print(f"  [cyan]--needs {s.need_id}[/cyan]  [dim]{s.reason}[/dim]")
-    flags = " ".join(f"--needs {s.need_id}" for s in suggestions)
-    console.print(
-        f"[dim]Install sur mesure : [/dim][cyan]grimoire up . {flags}[/cyan]"
-    )
+    for suggestion in suggestions:
+        state.steps.append(StepResult("needs", "skipped", f"--needs {suggestion.need_id} : {suggestion.reason}"))
 
 
 #: Archetypes whose DNA cites artifacts that only a profile above `starter`
@@ -899,30 +870,22 @@ def _step_standard(
     project_name: str,
     dry_run: bool,
     blocked: bool,
-    quiet: bool = False,
+    suggest: bool = False,
     declared_archetypes: tuple[str, ...] = (),
 ) -> None:
     """Initialise the governed agentic standard (cmd_standard logic, defaults)."""
     if no_standard:
-        state.steps.append(StepResult("standard", "skipped", "disabled by --no-standard"))
+        state.steps.append(StepResult("standard", "skipped", "non voulu (--no-standard)"))
         return
-    if blocked:
-        state.steps.append(StepResult("standard", "skipped", "blocked: no project configuration"))
+    if blocked and not dry_run:
+        state.steps.append(StepResult("standard", "skipped", NOT_INSTALLED))
         return
     already_initialized = (target / _STANDARD_PROFILE_MARKER).is_file()
     manifest_path = target / "_grimoire" / "standard" / "install-manifest.yaml"
     explicit_needs = bool(needs)
-    if dry_run:
-        if already_initialized:
-            detail = "refresh untouched standard artifacts"
-            from grimoire.core.claude_activation import activation_context_needs_refresh
-
-            if activation_context_needs_refresh(target):
-                detail += "; .claude/activation-context.md (stale) would be refreshed"
-            state.steps.append(StepResult("standard", "planned", detail))
-        else:
-            label = f"needs: {', '.join(needs)}" if needs else "profile: starter"
-            state.steps.append(StepResult("standard", "planned", f"standard init ({label})"))
+    if dry_run and not already_initialized:
+        label = f"besoins : {', '.join(needs)}" if needs else "niveau starter"
+        state.steps.append(StepResult("standard", "planned", f"une tâche ne se fermerait qu'avec une preuve ({label})"))
         return
 
     try:
@@ -960,8 +923,8 @@ def _step_standard(
         else:
             profile_id = "starter"
             extra_artifacts = []
-            if not quiet:
-                _print_needs_suggestions(target)
+            if suggest and not dry_run:
+                _suggest_needs(state, target)
 
         existing_profile = read_profile(target / _STANDARD_PROFILE_MARKER) if already_initialized else None
         downgrade = (
@@ -973,9 +936,9 @@ def _step_standard(
             # `--needs` this run, and none — or a smaller one — persisted)
             # covers less than what is already installed. Preserve it rather
             # than silently regress; an explicit `--needs` overrides this.
+            state.control = str(existing_profile)
             state.steps.append(StepResult(
-                "standard", "skipped",
-                f"profile '{existing_profile}' preserved (pass --needs to change)",
+                "standard", "skipped", f"niveau {existing_profile} gardé (--needs pour en changer)",
             ))
             return
 
@@ -991,7 +954,11 @@ def _step_standard(
             # anything the project wrote (waivers, scores, task board) is left
             # untouched.
             refresh=already_initialized,
+            dry_run=dry_run,
         )
+        if dry_run:
+            state.steps.append(_standard_preview(target, result.profile, len(result.written)))
+            return
         if plan is not None:
             from grimoire.cli.cmd_standard import _install_manifest_text
 
@@ -1016,44 +983,53 @@ def _step_standard(
 
             activation = install_claude_activation(target, task_id="bootstrap", refresh=already_initialized)
             if ACTIVATION_CONTEXT_RELPATH in activation.written:
-                activation_note = "; .claude/activation-context.md refreshed"
+                activation_note = " ; .claude/activation-context.md remis à jour"
             elif activation.context_needs_review:
                 activation_note = (
-                    "; .claude/activation-context.md modified by hand — à revoir "
-                    "(grimoire standard init --force to overwrite)"
+                    " ; .claude/activation-context.md modifié à la main, à revoir "
+                    "(grimoire standard init --force le remplace)"
                 )
 
         if result.notices:
-            activation_note += "; " + " ; ".join(result.notices)
+            activation_note += " ; " + " ; ".join(result.notices)
 
+        state.control = result.profile
+        level = f"niveau {existing_profile} → {result.profile}" if downgrade else f"niveau {result.profile}"
+        files = counted(len(result.written), "fichier écrit", "fichiers écrits")
         if result.conflicts:
             # Conflit de sûreté : jamais noyé dans « done » ; la valeur du projet
             # reste, la baisse de profil éventuelle reste dite aussi.
-            fields = " ; ".join(result.conflicts)
-            shift = f"profile '{existing_profile}' -> '{result.profile}'" if downgrade else f"profile '{result.profile}'"
-            state.steps.append(StepResult(
-                "standard", "warning",
-                f"{shift} — {len(result.written)} artifact(s) written{activation_note} "
-                f"— conflit de sûreté dans tool-registry.yaml, valeur du projet conservée : {fields}. "
-                "Pour s'aligner sur le kit : grimoire standard init --force (sauvegarde le registre)",
-            ))
+            conflict = (
+                f"conflit de sûreté dans tool-registry.yaml, valeur du projet conservée : {' ; '.join(result.conflicts)}. "
+                "Pour s'aligner sur le kit : grimoire standard init --force (sauvegarde le registre)"
+            )
+            state.steps.append(StepResult("standard", "warning", f"{level}, {files}{activation_note} ; {conflict}"))
+            state.to_watch.append(conflict)
         elif downgrade:
             # Explicit `--needs` may legitimately shrink the profile — honor
             # it, but never call a scope reduction "done": that word is what
             # let #344 go unnoticed for a whole update cycle.
-            state.steps.append(StepResult(
-                "standard", "changed",
-                f"profile '{existing_profile}' -> '{result.profile}' "
-                f"— {len(result.written)} artifact(s) written{activation_note}",
-            ))
+            state.steps.append(StepResult("standard", "changed", f"{level}, {files}{activation_note}"))
         else:
-            state.steps.append(StepResult(
-                "standard", "done",
-                f"profile '{result.profile}' — {len(result.written)} artifact(s) written{activation_note}",
-            ))
-        state.actions.append(f"Initialized agentic standard (profile {result.profile})")
+            state.steps.append(StepResult("standard", "done", f"{level}, {files}{activation_note}"))
+        if result.written or downgrade:
+            state.actions.append(f"contrôle des preuves : {level}, {files}")
+        if activation_note:
+            state.actions.append(activation_note.removeprefix(" ; "))
     except (GrimoireError, ValueError, KeyError, OSError) as exc:
-        state.steps.append(StepResult("standard", "failed", f"standard init error: {exc}"))
+        state.steps.append(StepResult("standard", "failed", str(exc)))
+
+
+def _standard_preview(target: Path, profile: str, pending: int) -> StepResult:
+    """Ce que ``up`` remettrait à jour dans le contrôle des preuves, sans rien écrire."""
+    from grimoire.core.claude_activation import ACTIVATION_CONTEXT_RELPATH, activation_context_needs_refresh
+
+    todo = [counted(pending, "fichier à mettre à jour", "fichiers à mettre à jour")] if pending else []
+    if activation_context_needs_refresh(target):
+        todo.append(f"{ACTIVATION_CONTEXT_RELPATH.as_posix()} à remettre à jour")
+    if todo:
+        return StepResult("standard", "planned", " ; ".join(todo))
+    return StepResult("standard", "done", f"déjà à jour (niveau {profile})")
 
 
 def _step_cadrage(state: _UpState, target: Path, *, needs: list[str], dry_run: bool, blocked: bool) -> None:
@@ -1068,57 +1044,56 @@ def _step_cadrage(state: _UpState, target: Path, *, needs: list[str], dry_run: b
     from ``install-manifest.yaml``) changes nothing here.
     """
     if blocked or "project-discovery" not in needs:
-        state.steps.append(StepResult("cadrage", "skipped", "need 'project-discovery' not selected"))
+        state.steps.append(StepResult("cadrage", "skipped", "non demandé (--needs project-discovery)"))
         return
     if dry_run:
-        state.steps.append(StepResult("cadrage", "planned", "scaffold _grimoire/cadrage/ (5 phases)"))
+        state.steps.append(StepResult("cadrage", "planned", "cinq pages à remplir dans _grimoire/cadrage/"))
         return
     from grimoire.core.cadrage import scaffold as cadrage_scaffold
 
     written = cadrage_scaffold(target, project_name=target.name)
     if written:
-        state.steps.append(StepResult("cadrage", "done", f"{len(written)} phase file(s) written"))
-        state.actions.append("Scaffolded cadrage (_grimoire/cadrage/)")
+        pages = counted(len(written), "page à remplir", "pages à remplir") + " dans _grimoire/cadrage/"
+        state.cadrage = pages
+        state.steps.append(StepResult("cadrage", "done", pages))
+        state.actions.append(f"cadrage du projet : {pages}")
     else:
-        state.steps.append(StepResult("cadrage", "skipped", "already scaffolded"))
+        state.steps.append(StepResult("cadrage", "skipped", "déjà en place"))
 
 
 def _step_doctor_summary(state: _UpState, target: Path, *, dry_run: bool, blocked: bool) -> list[EnvCheck]:
     """Short doctor summary reusing the shared environment checks."""
     if dry_run or blocked:
-        state.steps.append(StepResult("doctor", "skipped", "run `grimoire doctor` for the full report"))
+        state.steps.append(StepResult("doctor", "skipped", "grimoire doctor donne le diagnostic complet"))
         return []
     try:
         checks = run_env_checks(target)
     except Exception as exc:  # defensive: env probes must never break `up`
-        state.steps.append(StepResult("doctor", "failed", f"environment checks error: {exc}"))
+        state.steps.append(StepResult("doctor", "failed", f"vérifications interrompues : {exc}"))
         return []
     failures = [c for c in checks if not c.passed]
     warnings = [c for c in checks if c.passed and c.level == "warn"]
     if failures:
-        state.steps.append(StepResult(
-            "doctor", "failed",
-            f"{len(failures)} check(s) failing — {failures[0].detail}",
-        ))
+        state.steps.append(StepResult("doctor", "failed", " ; ".join(c.detail for c in failures)))
     else:
         state.steps.append(StepResult(
-            "doctor", "done",
-            f"{len(checks) - len(warnings)}/{len(checks)} env checks OK, {len(warnings)} warning(s)",
+            "doctor", "done", f"{len(checks) - len(warnings)} sur {len(checks)} passées, {len(warnings)} à surveiller",
         ))
     return checks
 
 
-_up_path_arg = typer.Argument(Path(), help="Project root.")
-_up_interactive_opt = typer.Option(False, "--interactive", "-i", help="Run the full init wizard instead of express mode.")
-_up_name_opt = typer.Option("", "--name", help="Project name (default: directory name).")
-_up_user_opt = typer.Option("", "--user", help="User name written to project-context.yaml and propagated.")
-_up_archetype_opt = typer.Option(None, "--archetype", "-a", help="Archetype id (repeatable or comma-separated).")
-_up_backend_opt = typer.Option("auto", "--backend", "-b", help="Memory backend (auto, local, lexical, qdrant-local, qdrant-server, weaviate-server, mempalace, ollama).")
-_up_no_standard_opt = typer.Option(False, "--no-standard", help="Skip the agentic standard initialization.")
-_up_needs_opt = typer.Option(None, "--needs", help="Need id(s) for standard init (repeatable or comma-separated).")
-_up_dry_run_opt = typer.Option(False, "--dry-run", help="Show the plan without applying.")
-_up_prove_opt = typer.Option(False, "--prove", help="Prove the SessionStart hook fires and a first evidence gate goes green (throwaway task); exit 1 otherwise.")
-_up_no_cockpit_opt = typer.Option(False, "--no-cockpit", help="Do not enrol this project in the local cockpit registry (~/.grimoire/cockpit/registry.json). Same effect as the GRIMOIRE_NO_COCKPIT env var.")
+_up_path_arg = typer.Argument(Path(), help="Dossier du projet.")
+_up_interactive_opt = typer.Option(False, "--interactive", "-i", help="Répondre à des questions plutôt que laisser Grimoire choisir.")
+_up_name_opt = typer.Option("", "--name", help="Nom du projet (par défaut, celui du dossier).")
+_up_user_opt = typer.Option("", "--user", help="Ton nom, écrit dans project-context.yaml.")
+_up_archetype_opt = typer.Option(None, "--archetype", "-a", help="Équipe d'agents. Sur un projet déjà installé, elle remplace la sienne. La liste : grimoire registry list.")
+_up_backend_opt = typer.Option("auto", "--backend", "-b", help=f"Où va la mémoire, à la première installation ({', '.join(sorted(KNOWN_BACKENDS))}).")
+_up_no_standard_opt = typer.Option(False, "--no-standard", help="Ne pas demander de preuve avant de fermer une tâche.")
+_up_needs_opt = typer.Option(None, "--needs", help="Régler le contrôle des preuves d'après un besoin (répétable, ou séparé par des virgules).")
+_up_dry_run_opt = typer.Option(False, "--dry-run", help="Dire ce qui changerait, sans rien écrire.")
+_up_details_opt = typer.Option(False, "--details", help="Montrer aussi chaque étape.")
+_up_prove_opt = typer.Option(False, "--prove", help="Vérifier pour de vrai, sur une tâche jetable, que le contrôle des preuves fonctionne ; code 1 sinon.")
+_up_no_cockpit_opt = typer.Option(False, "--no-cockpit", help="Ne pas ajouter ce projet au tableau de bord (comme la variable GRIMOIRE_NO_COCKPIT).")
 
 
 def validate_up_inputs(archetypes: list[str], backend: str) -> None:
@@ -1128,21 +1103,7 @@ def validate_up_inputs(archetypes: list[str], backend: str) -> None:
     the wizard's ``POST /api/setup`` runs this same check before it calls
     :func:`run_up_pipeline`.
     """
-    from grimoire.cli.cmd_init import KNOWN_ARCHETYPES, KNOWN_BACKENDS
-
-    invalid = [a for a in archetypes if a not in KNOWN_ARCHETYPES]
-    if invalid:
-        msg = (
-            f"archetype(s) inconnu(s) : {', '.join(invalid)} "
-            f"(disponibles : {', '.join(sorted(KNOWN_ARCHETYPES))})"
-        )
-        raise ValueError(msg)
-    if backend not in KNOWN_BACKENDS:
-        msg = (
-            f"backend inconnu : {backend} "
-            f"(disponibles : {', '.join(sorted(KNOWN_BACKENDS))})"
-        )
-        raise ValueError(msg)
+    check_choices(archetypes, backend)
 
 
 def run_up_pipeline(
@@ -1158,7 +1119,8 @@ def run_up_pipeline(
     needs: list[str] | None = None,
     dry_run: bool = False,
     no_cockpit: bool = False,
-    quiet: bool = False,
+    suggest: bool = False,
+    change_team: bool = False,
 ) -> tuple[_UpState, list[EnvCheck], str]:
     """Steps 1-5 of ``grimoire up`` — init, structure, refresh, identity,
     standard, host sync, doctor — with no CLI rendering.
@@ -1173,6 +1135,10 @@ def run_up_pipeline(
     Assumes ``archetypes``/``backend`` were already validated with
     :func:`validate_up_inputs` — this function starts writing on step 1, it
     does not refuse anything itself.
+
+    ``change_team``: on an already installed project, *archetypes* replaces the
+    team it declares. Only the command asks for it: the web wizard always sends
+    a team, chosen or not, and must never swap the one a project already has.
     """
     archetypes = archetypes or []
     needs = needs or []
@@ -1194,6 +1160,10 @@ def run_up_pipeline(
     # 2. Structure reconciliation (idempotent).
     if not blocked:
         _step_structure(state, target, dry_run=dry_run)
+
+    # 1bis. Another team for a project that already has one.
+    if change_team and state.facts is None:
+        _step_team(state, target, archetypes, dry_run=dry_run, blocked=blocked)
 
     # 2gitignore. Kit lines in the project's `.gitignore` (locks…), before the refresh so the
     # scaffold finds the marker and leaves the file to the shared, byte-safe writer.
@@ -1222,7 +1192,7 @@ def run_up_pipeline(
         state, target,
         no_standard=no_standard, needs=needs,
         project_name=project_name, dry_run=dry_run, blocked=blocked,
-        quiet=quiet,
+        suggest=suggest,
         declared_archetypes=declared_archetypes,
     )
 
@@ -1263,42 +1233,35 @@ def up(
     dry_run: bool = _up_dry_run_opt,
     no_cockpit: bool = _up_no_cockpit_opt,
     prove: bool = _up_prove_opt,
+    details: bool = _up_details_opt,
 ) -> None:
-    """Bring a project fully up in one command — init, identity, standard, doctor.
+    """Installer Grimoire dans un projet, ou le remettre à jour. On peut relancer la commande sans risque.
 
-    Express mode by default (equivalent to [cyan]grimoire init -y[/cyan]); each
-    step is idempotent and reports 'skipped' when already in place.
+    Tes fichiers ne sont pas touchés : seuls ceux que Grimoire a écrits sont remis à jour.
 
-    When the ``init`` step actually runs (no ``project-context.yaml`` yet),
-    the project is enrolled in the local cockpit registry unless
-    [cyan]--no-cockpit[/cyan] is passed or the [cyan]GRIMOIRE_NO_COCKPIT[/cyan] env var is
-    set (issue #305).
-
-    [dim]Examples:[/dim]
-      [cyan]grimoire up[/cyan]                         Full bring-up of the current directory
-      [cyan]grimoire up . --interactive[/cyan]         Run the init wizard first
-      [cyan]grimoire up . -a web-app -b local[/cyan]   Explicit archetype and backend
-      [cyan]grimoire up . --needs collab-review[/cyan] Standard init from a need profile
-      [cyan]grimoire up . --no-standard[/cyan]         Skip the agentic standard step
-      [cyan]grimoire up . --no-cockpit[/cyan]          Skip cockpit enrolment (throwaway project)
-      [cyan]grimoire up . --prove[/cyan]               Run the hook for real; fail unless a first gate goes green
+    [cyan]grimoire up[/cyan]                         Dans le dossier de ton projet
+    [cyan]grimoire up . --dry-run[/cyan]             Voir ce qui changerait
+    [cyan]grimoire up . --interactive[/cyan]         Choisir en répondant à des questions
+    [cyan]grimoire up . -a web-app[/cyan]            Choisir l'équipe d'agents, ou en changer
+    [cyan]grimoire up . --needs collab-review[/cyan] Régler le contrôle des preuves
+    [cyan]grimoire up . --prove[/cyan]               Vérifier pour de vrai que le contrôle fonctionne
     """
     started = time.monotonic()
     target = path.resolve()
     fmt = (ctx.obj or {}).get("output", "text")
 
-    archetypes = _split_csv(archetype)
+    archetypes = split_names(archetype or [])
     try:
         validate_up_inputs(archetypes, backend)
     except ValueError as exc:
-        console.print(f"[red]{exc}[/red]")
+        say(console, f"[red]{escape(str(exc))}[/red]")
         raise typer.Exit(1) from exc
 
     state, checks, project_name = run_up_pipeline(
         ctx, target,
         name=name, user=user, archetypes=archetypes, backend=backend,
-        interactive=interactive, no_standard=no_standard, needs=_split_csv(needs),
-        dry_run=dry_run, no_cockpit=no_cockpit, quiet=fmt != "text",
+        interactive=interactive, no_standard=no_standard, needs=split_names(needs or []),
+        dry_run=dry_run, no_cockpit=no_cockpit, suggest=details, change_team=True,
     )
 
     proof = None
@@ -1331,6 +1294,7 @@ def up(
             "project": project_name,
             "dry_run": dry_run,
             "actions": state.actions,
+            "notes": state.to_watch,
             "steps": [{"step": s.step, "status": s.status, "detail": s.detail} for s in state.steps],
             "agents_count": agents_count,
             "directories_missing": directories_missing,
@@ -1350,7 +1314,8 @@ def up(
             project_name=project_name,
             dry_run=dry_run,
             console=console,
-            host_parity=str(host_parity.get("line", "")),
+            host_parity=host_parity,
+            details=details,
         )
 
     if state.failed:

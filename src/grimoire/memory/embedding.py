@@ -159,6 +159,8 @@ def _build_fastembed(model: str, cache_dir: str, model_path: str) -> Any:
     elif cache_dir:
         kwargs["cache_dir"] = cache_dir
 
+    with contextlib.suppress(ImportError):  # its own log lines (« … is not usable in … ») are not for the person at the terminal
+        importlib.import_module("loguru").logger.disable("fastembed")
     embedder = TextEmbedding(**kwargs)
 
     def encode(text: str) -> list[float]:

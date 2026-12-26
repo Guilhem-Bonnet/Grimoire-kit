@@ -300,11 +300,11 @@ def recommend_profile(
     """
     resolved = probes if probes is not None else probe_services()
     if not local_embedding_available(resolved):
-        return "lexical", "no local embedding capability (fastembed/sentence-transformers not installed, no Ollama reachable)"
+        return "lexical", "aucun moteur de recherche par le sens n'est installé ici"
     ready = docker_daemon_reachable() if docker_ready is None else docker_ready
     if ready:
-        return "complet", "Docker available — the most complete profile this machine can serve"
-    return "standard", "local vector embeddings (fastembed/sentence-transformers), no Docker or server needed"
+        return "complet", "Docker répond, la mémoire la plus complète peut donc y tourner"
+    return "standard", "un moteur de recherche par le sens est installé, sans Docker ni serveur"
 
 
 def configured_services(memory: MemoryConfig) -> list[tuple[str, str]]:

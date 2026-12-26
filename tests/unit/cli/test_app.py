@@ -174,7 +174,7 @@ class TestInit:
     def test_init_invalid_archetype(self, tmp_path: Path) -> None:
         result = runner.invoke(app, ["init", str(tmp_path), "--archetype", "nonexistent"])
         assert result.exit_code == 1
-        assert "Unknown archetype" in result.output
+        assert "Équipe d'agents inconnue (--archetype) : nonexistent." in result.output
 
     # ── Backend option ──
 
@@ -201,7 +201,7 @@ class TestInit:
         runner.invoke(app, ["init", str(plain)])
         result = runner.invoke(app, ["init", str(lite), "--lite"])
         assert result.exit_code == 0, result.output
-        assert "deprecated" in result.output.lower()
+        assert "ne servent plus" in result.output
         plain_content = (plain / "project-context.yaml").read_text(encoding="utf-8")
         lite_content = (lite / "project-context.yaml").read_text(encoding="utf-8")
         assert ('backend: "qdrant-local"' in plain_content) == ('backend: "qdrant-local"' in lite_content)
@@ -222,7 +222,7 @@ class TestInit:
     def test_init_invalid_backend(self, tmp_path: Path) -> None:
         result = runner.invoke(app, ["init", str(tmp_path), "--backend", "nope"])
         assert result.exit_code == 1
-        assert "Unknown backend" in result.output
+        assert "Mémoire inconnue (--backend) : nope." in result.output
 
     # ── Combined options ──
 
@@ -589,7 +589,9 @@ class TestRegistryList:
     def test_registry_list_no_project(self) -> None:
         with patch("grimoire.tools._common.find_project_root", side_effect=FileNotFoundError("no project")):
             result = runner.invoke(app, ["registry", "list"])
-        assert result.exit_code == 1
+        # On choisit une équipe avant d'installer : la liste ne demande pas de projet.
+        assert result.exit_code == 0, result.output
+        assert "web-app" in result.output and "applications web" in result.output
 
     def test_registry_list_no_archetypes(self, tmp_path: Path) -> None:
         mock_reg = MagicMock()
@@ -600,7 +602,7 @@ class TestRegistryList:
         ):
             result = runner.invoke(app, ["registry", "list"])
         assert result.exit_code == 0
-        assert "No archetypes" in result.output
+        assert "Aucune équipe d'agents trouvée." in result.output
 
     def test_registry_list_with_archetypes(self, tmp_path: Path) -> None:
         mock_dna = MagicMock()
@@ -1866,17 +1868,18 @@ class TestDidYouMean:
     def test_typo_archetype(self, tmp_path: Path) -> None:
         result = runner.invoke(app, ["init", str(tmp_path), "--archetype", "minimla"])
         assert result.exit_code == 1
-        assert "Did you mean" in result.output or "Available" in result.output
+        assert "Tu voulais dire minimal ?" in result.output
 
     def test_typo_backend(self, tmp_path: Path) -> None:
         result = runner.invoke(app, ["init", str(tmp_path), "--backend", "locla"])
         assert result.exit_code == 1
-        assert "Did you mean" in result.output or "Available" in result.output
+        assert "Tu voulais dire local" in result.output
 
     def test_unknown_archetype_no_match(self, tmp_path: Path) -> None:
         result = runner.invoke(app, ["init", str(tmp_path), "--archetype", "zzzzz"])
         assert result.exit_code == 1
-        assert "Available" in result.output
+        assert "Tu voulais dire" not in result.output
+        assert "Choix possibles : stack, web-app" in result.output
 
 
 # ── Init JSON output ─────────────────────────────────────────────────────────
@@ -4195,13 +4198,13 @@ class TestDiscoverFooter:
     def test_doctor_names_a_discovery_command_on_fresh_project(self, fresh_project: Path) -> None:
         result = runner.invoke(app, ["doctor", str(fresh_project), "--all"])
         assert result.exit_code == 0, result.output
-        assert "Discover" in result.output
-        assert "grimoire" in result.output.split("Discover")[1]
+        assert "À découvrir" in result.output
+        assert "grimoire" in result.output.split("À découvrir")[1]
 
     def test_status_names_a_discovery_command_on_fresh_project(self, fresh_project: Path) -> None:
         result = runner.invoke(app, ["status", str(fresh_project)])
         assert result.exit_code == 0, result.output
-        assert "Discover" in result.output
+        assert "À découvrir" in result.output
 
     def test_doctor_footer_silent_when_everything_exploited(self, fresh_project: Path) -> None:
         with patch(
@@ -4209,7 +4212,7 @@ class TestDiscoverFooter:
             return_value=[],
         ):
             result = runner.invoke(app, ["doctor", str(fresh_project), "--all"])
-        assert "Discover" not in result.output
+        assert "À découvrir" not in result.output
 
     def test_status_footer_silent_when_everything_exploited(self, fresh_project: Path) -> None:
         with patch(
@@ -4217,11 +4220,11 @@ class TestDiscoverFooter:
             return_value=[],
         ):
             result = runner.invoke(app, ["status", str(fresh_project)])
-        assert "Discover" not in result.output
+        assert "À découvrir" not in result.output
 
     def test_doctor_json_has_no_footer_text(self, fresh_project: Path) -> None:
         result = runner.invoke(app, ["doctor", "-o", "json", str(fresh_project)])
-        assert "Discover" not in result.output
+        assert "À découvrir" not in result.output
 
     def test_doctor_never_suggests_cockpit_when_env_opts_out(self, fresh_project: Path) -> None:
         """Copilot review on PR #617: the footer must honour GRIMOIRE_NO_COCKPIT
