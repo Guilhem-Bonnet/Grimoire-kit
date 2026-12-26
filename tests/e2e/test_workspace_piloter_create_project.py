@@ -123,6 +123,13 @@ def fleet_workspace(browser: Browser, served_fleet: tuple[str, Path]) -> Iterato
         context.close()
 
 
+def _capture(page: Page, name: str) -> None:
+    folder = os.environ.get("GRIMOIRE_E2E_CAPTURES")
+    if folder:
+        Path(folder).mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(Path(folder) / f"{name}.png"), full_page=True)
+
+
 def _open_form(page: Page) -> Locator:
     open_scope_all(page)
     page.wait_for_function("() => window.GrimoireWorkspace.module === 'piloter'")
@@ -135,7 +142,10 @@ def test_un_nom_suffit_et_l_assistant_du_projet_s_ouvre(fleet_workspace: Page, s
     page = fleet_workspace
     form = _open_form(page)
     name, folder = form.get_by_label("Comment s’appelle ton projet ?"), form.get_by_label("Où le ranger sur cet ordinateur ?")
+    sentence = form.locator("[data-role='new-project-where']")
     expect(name).to_be_focused()
+    expect(folder).to_be_hidden()
+    expect(sentence).to_contain_text(f"Il sera rangé dans « {root.name} ».")
     assert [field.is_visible() for field in form.locator("select, input[type='checkbox']").all()].count(True) == 0, "aucun choix technique"
 
     form.get_by_role("button", name="Créer le projet").click()
@@ -145,6 +155,20 @@ def test_un_nom_suffit_et_l_assistant_du_projet_s_ouvre(fleet_workspace: Page, s
     name.fill("Site de la boulangerie")
     target = root / "site-de-la-boulangerie"
     expect(folder).to_have_value(str(target))
+    expect(sentence).to_contain_text(f"Il sera rangé dans « {root.name} », dossier « site-de-la-boulangerie ».")
+    expect(sentence.get_by_text(str(target))).to_be_hidden()  # le chemin n'est qu'un détail technique
+    page.evaluate("() => { document.documentElement.dataset.technical = 'on'; }")
+    expect(sentence.get_by_text(str(target))).to_be_visible()
+    page.evaluate("() => { document.documentElement.dataset.technical = 'off'; }")
+    page.set_viewport_size({"width": 1280, "height": 900})
+    _capture(page, "nouveau-projet")
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= 390
+    _capture(page, "nouveau-projet-390")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    form.get_by_role("button", name="Changer").click()
+    expect(folder).to_be_focused()
+    expect(sentence).to_be_hidden()
     folder.fill(str(root / "ailleurs"))
     name.fill("Site de la boulangerie d’été")
     expect(folder).to_have_value(str(root / "ailleurs"))
@@ -195,6 +219,8 @@ def test_un_dossier_deja_pris_s_ouvre_sans_rien_perdre(fleet_workspace: Page, se
     form.get_by_label("Comment s’appelle ton projet ?").fill("Vieux code")
     form.get_by_role("button", name="Créer le projet").click()
     expect(form.get_by_role("status")).to_contain_text("Il y a déjà un projet dans ce dossier")
+    # Ce qui est refusé se montre : on ne corrige pas ce qu'on ne voit pas.
+    expect(form.get_by_label("Où le ranger sur cet ordinateur ?")).to_be_visible()
     expect(form.get_by_label("Où le ranger sur cet ordinateur ?")).to_have_value(str(root / "vieux-code"))
     expect(form.get_by_role("button", name="Créer le projet")).to_be_enabled()
     form.get_by_role("button", name="Ouvrir ce projet").click()
