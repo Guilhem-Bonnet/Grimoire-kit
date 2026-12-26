@@ -64,6 +64,7 @@ def _put_away(target: Path, left: set[Path], why: str) -> int:
 def step_team(state: _UpState, target: Path, wanted: Sequence[str], *, dry_run: bool, blocked: bool) -> None:
     """Donne au projet l'équipe *wanted*, à la place de la sienne ; ne fait rien si c'est déjà la bonne."""
     from grimoire.cli.cmd_up import StepResult, _load_config_quiet
+    from grimoire.cli.install_report import counted
 
     cfg = None if blocked or not wanted else _load_config_quiet(target)
     if cfg is None:
@@ -83,6 +84,7 @@ def step_team(state: _UpState, target: Path, wanted: Sequence[str], *, dry_run: 
     except OSError as exc:
         state.steps.append(StepResult("team", "failed", f"changement d'équipe interrompu : {exc}"))
         return
-    kept = f" ; {moved} fichier(s) de l'ancienne équipe rangé(s) dans _archive/" if moved else ""
+    put_away = counted(moved, "fichier de l'ancienne équipe rangé", "fichiers de l'ancienne équipe rangés")
+    kept = f" ; {put_away} dans _archive/" if moved else ""
     state.steps.append(StepResult("team", "done", f"{change}{kept}"))
     state.actions.append(f"équipe d'agents : {change}{kept}")

@@ -87,7 +87,7 @@ def step_host_sync(state: _UpState, target: Path, *, dry_run: bool, blocked: boo
     if orphans:
         left = [path for paths in orphans.values() for path in paths]
         state.to_watch.append(
-            f"ce projet n'utilise pas {_names(list(orphans))}, mais ses fichiers sont là : {_some(left)}. "
+            f"fichiers posés pour {_names(list(orphans))}, que ce projet n'utilise pas : {_some(left)}. "
             "Pour les retirer : grimoire host sync --prune-disabled"
         )
 

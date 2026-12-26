@@ -12,7 +12,8 @@ Le contrôle refuse pour de bon en profil `governed` ; dans les autres profils, 
 
 ```text
 $ grimoire task add "Corriger l'export CSV" -a 'pytest tests/test_export.py passe' --owner guilhem --ready
-Tâche ajoutée : Corriger l'export CSV (GAO-corriger-l-e-001, prête)
+Tâche ajoutée : GAO-corriger-l-e-001 (prête)
+  Corriger l'export CSV
   Fini quand « pytest tests/test_export.py passe » : une commande peut le vérifier ; donne-la avec --check et Grimoire la lancera.
 
 $ grimoire task claim GAO-corriger-l-e-001

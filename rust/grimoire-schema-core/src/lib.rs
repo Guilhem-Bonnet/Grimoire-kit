@@ -256,6 +256,7 @@ const KNOWN_ARCHETYPES: &[&str] = &[
     "stack",
     "features",
     "platform-engineering",
+    "agentic-standard",
 ];
 
 const KNOWN_TOP_KEYS: &[&str] = &[

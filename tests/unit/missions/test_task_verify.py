@@ -312,7 +312,7 @@ def test_cli_task_add_et_list_parlent_sans_jargon(tmp_path: Path) -> None:
     root = ["--project-root", str(tmp_path)]
     added = runner.invoke(app, ["task", "add", "Refaire [la page]", "-a", "la page est belle", "--ready", *root], terminal_width=200)
     listed = runner.invoke(app, ["task", "list", *root], terminal_width=200)
-    assert "Tâche ajoutée : Refaire [la page]" in added.output
+    assert "Refaire [la page]" in added.output
     assert "[prête]  Refaire [la page]" in listed.output
     for word in ("ready", "V2", "verdict", "vérifiabilité", "Mission"):
         assert word not in added.output + listed.output

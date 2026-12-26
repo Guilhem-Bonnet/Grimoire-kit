@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from grimoire.core.ci_markers import has_ci as repo_has_ci
+from grimoire.core.project_types import KNOWN_ARCHETYPES
 from grimoire.core.scanner import ScanResult
 
 
@@ -50,13 +51,6 @@ STACK_AGENT_MAP: dict[str, str] = {
     "kubernetes": "stack-engineer",
     "ansible": "stack-engineer",
 }
-
-# Known archetype IDs — keep in sync with cli/app.py _KNOWN_ARCHETYPES
-_VALID_ARCHETYPES = frozenset({
-    "minimal", "web-app", "creative-studio", "fix-loop",
-    "infra-ops", "meta", "stack", "features", "platform-engineering",
-    "agentic-standard",
-})
 
 # Archetype selection rules — evaluated top to bottom, first match wins.
 # Each rule: (required_stacks, archetype_name, human_reason)
@@ -383,7 +377,7 @@ class ArchetypeResolver:
 
         # Multi-archetype support
         if archetypes_override:
-            invalid = [a for a in archetypes_override if a not in _VALID_ARCHETYPES]
+            invalid = [a for a in archetypes_override if a not in KNOWN_ARCHETYPES]
             if invalid:
                 msg = f"Unknown archetype(s): {', '.join(repr(a) for a in invalid)}"
                 raise ValueError(msg)
@@ -391,7 +385,7 @@ class ArchetypeResolver:
             archetype = archetypes[0]  # primary for backward compat
             reason = f"User selected: {', '.join(archetypes)}"
         elif archetype_override:
-            if archetype_override not in _VALID_ARCHETYPES:
+            if archetype_override not in KNOWN_ARCHETYPES:
                 msg = f"Unknown archetype: {archetype_override!r}"
                 raise ValueError(msg)
             archetype = archetype_override

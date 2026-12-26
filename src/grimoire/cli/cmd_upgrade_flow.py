@@ -37,6 +37,7 @@ from typing import Annotated, Any
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 
 from grimoire.core.exceptions import GrimoireRuntimeError
 
@@ -190,7 +191,7 @@ def upgrade_flow_apply(ctx: typer.Context, project_root: _PROJECT_ROOT = Path(),
         else:
             console.print("[green]OK[/green] up appliqué, doctor vert, hook sans erreur")
     else:
-        console.print(f"[red]anomalie[/red] doctor={list(result.doctor_failures)} hook={result.hook.detail}")
+        console.print(f"[red]La mise à niveau n'est pas acceptée[/red] : {escape(result.reason)}", soft_wrap=True)
     if not result.ok:
         raise typer.Exit(1)
 
@@ -824,10 +825,7 @@ def upgrade_flow_run(
 
                 backup_path = _tarball(node_outputs)
                 report_path = write_apply_failure_report(root, detail, backup_path=backup_path)
-                error = (
-                    f"apply refusé : doctor={detail.get('doctor_failures')} "
-                    f"hook={(detail.get('hook') or {}).get('detail')}"
-                )
+                error = str(detail.get("reason") or "raison inconnue")
                 if _fmt(ctx, json_flag=json_flag) == "json":
                     typer.echo(json.dumps(
                         {

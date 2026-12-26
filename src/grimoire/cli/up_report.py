@@ -96,11 +96,16 @@ def render_report(
     elif dry_run:
         _preview(state, project_name, console)
     elif state.facts is not None:
-        render_install(state.facts, console, control=state.control, to_watch=to_watch)
+        render_install(
+            state.facts, console,
+            control=state.control, proved=state.proved, cadrage=state.cadrage, to_watch=to_watch,
+        )
         return
     else:
         _update(state, project_name, console)
-    if to_watch:
+    if to_watch or state.proved:
         say(console)
+    if state.proved:
+        say(console, f"  [green]Vérifié :[/green] le contrôle des preuves {state.proved}")
     for line in to_watch:
         say(console, f"  [yellow]À savoir :[/yellow] {escape(line)}")

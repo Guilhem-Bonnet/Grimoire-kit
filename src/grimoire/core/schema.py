@@ -31,7 +31,7 @@ import os
 from typing import Any
 
 from grimoire.core.exceptions import GrimoireValidationError
-from grimoire.core.project_types import VALID_PROJECT_TYPES
+from grimoire.core.project_types import KNOWN_ARCHETYPES, VALID_PROJECT_TYPES
 
 __all__ = ["generate_schema", "rust_backend_available"]
 
@@ -45,10 +45,6 @@ _VALID_SKILL_LEVELS = sorted(["beginner", "intermediate", "expert"])
 _VALID_BACKENDS = sorted(["auto", "local", "lexical", "tantivy-local", "qdrant-local", "qdrant-server", "weaviate-server", "mempalace", "ollama"])
 _VALID_SHORT_TERM_BACKENDS = sorted(["sqlite", "redis", "none"])
 _VALID_LAYER_MODES = sorted(["disabled", "planned", "sqlite-sidecar", "qdrant", "weaviate", "neo4j", "runtime-dashboard"])
-_KNOWN_ARCHETYPES = sorted([
-    "minimal", "web-app", "creative-studio", "fix-loop",
-    "infra-ops", "meta", "stack", "features", "platform-engineering",
-])
 _VALID_HOST_ALIASES = sorted(["claude", "copilot", "codex", "cursor", "gemini", "opencode", "kimi", "zed"])
 _VALID_EXECUTION_NEED_IDS = sorted(["test-runner", "lint", "typecheck", "build", "migration-tool", "format"])
 
@@ -298,7 +294,7 @@ def _agents_schema() -> dict[str, Any]:
         "properties": {
             "archetype": {
                 "type": "string",
-                "enum": _KNOWN_ARCHETYPES,
+                "enum": sorted(KNOWN_ARCHETYPES),
                 "default": "minimal",
                 "description": "Agent archetype to use.",
             },

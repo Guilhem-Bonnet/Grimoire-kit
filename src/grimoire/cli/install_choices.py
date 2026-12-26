@@ -1,8 +1,7 @@
 """Ce qui se choisit à l'installation : l'équipe d'agents (``--archetype``) et la mémoire (``--backend``).
 
 Une seule table par choix, et un seul refus : ``init``, ``up``, la création depuis le cockpit et
-``grimoire registry list`` les lisent tous ici. Les noms d'équipe suivent ``core/config.py``,
-``core/validator.py`` et ``core/schema.py``.
+``grimoire registry list`` les lisent tous ici. Les noms d'équipe sont ceux de ``core/project_types.py``.
 """
 
 from __future__ import annotations

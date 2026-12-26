@@ -106,9 +106,18 @@ def _memory_lines(facts: InstallFacts) -> list[str]:
 
 
 def render_install(
-    facts: InstallFacts, console: Console, *, control: str = "", to_watch: Iterable[str] = (),
+    facts: InstallFacts,
+    console: Console,
+    *,
+    control: str = "",
+    proved: str = "",
+    cadrage: str = "",
+    to_watch: Iterable[str] = (),
 ) -> None:
-    """Écrit le rapport. *control* : le niveau du contrôle des preuves, s'il est en place."""
+    """Écrit le rapport.
+
+    *control* : le niveau du contrôle des preuves ; *proved* : ce que ``--prove`` en a vérifié ; *cadrage* : ses pages.
+    """
     nothing = "du code, dans un langage que je ne connais pas encore" if facts.existing_code else "rien encore, le projet est vide"
     rows: list[tuple[str, list[str]]] = [
         ("Reconnu", [escape(", ".join(facts.recognised)) or nothing]),
@@ -117,7 +126,11 @@ def render_install(
         ("Mémoire", _memory_lines(facts)),
     ]
     if control:
-        rows.append(("Contrôle", [f"une tâche ne se ferme qu'avec une preuve (niveau {escape(control)})"]))
+        rows.append(("Contrôle", [
+            f"une tâche ne se ferme qu'avec une preuve (niveau {escape(control)})", *([f"vérifié : il {proved}"] if proved else []),
+        ]))
+    if cadrage:
+        rows.append(("Cadrage", [escape(cadrage)]))
     if facts.approver:
         rows.append(("Validation", [
             f"{escape(facts.approver)} valide les besoins, d'après git",

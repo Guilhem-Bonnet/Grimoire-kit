@@ -210,7 +210,8 @@ La tâche passe `ready` sans exigence validée, même en mode `block` :
 
 ```text
 $ grimoire task add "Incident : les mails de rappel ne partent plus" -a "pytest tests/test_envoi.py passe" --nature incident --ready
-Tâche ajoutée : Incident : les mails de rappel ne partent plus (GAO-incident-les-001, prête)
+Tâche ajoutée : GAO-incident-les-001 (prête)
+  Incident : les mails de rappel ne partent plus
   Fini quand « pytest tests/test_envoi.py passe » : une commande peut le vérifier ; donne-la avec --check et Grimoire la lancera.
 ```
 

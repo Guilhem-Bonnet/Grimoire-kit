@@ -255,7 +255,8 @@ def _print_added(task: Any) -> None:
     from grimoire.missions.board import state_word
     from grimoire.missions.verifiability import diagnose
 
-    console.print(f"[green]Tâche ajoutée[/green] : {escape(task.title)} ({task.id}, {state_word(task)})")
+    console.print(f"[green]Tâche ajoutée[/green] : {task.id} ({state_word(task)})")
+    console.print(f"  {escape(task.title)}")
     criteria = diagnose(task)
     for conseil in criteria:
         judge = "sans_commande" if conseil.verdict == "mecanique" and not task.checks else conseil.verdict

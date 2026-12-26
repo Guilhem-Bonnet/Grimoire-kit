@@ -289,8 +289,7 @@ def init(
 ) -> None:
     """Installer Grimoire dans un projet, en répondant à quelques questions.
 
-    Avec [cyan]-y[/cyan], aucune question : Grimoire reconnaît les langages, choisit l'équipe d'agents et la mémoire la
-    plus complète que la machine permet ; si Docker répond, il en démarre les services.
+    Avec [cyan]-y[/cyan], aucune question. Si Docker répond, les services de la mémoire démarrent aussi.
 
     [cyan]grimoire up[/cyan] fait la même chose, puis demande une preuve avant de fermer une tâche.
 

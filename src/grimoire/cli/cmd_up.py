@@ -486,6 +486,10 @@ class _UpState:
     facts: InstallFacts | None = None
     #: Le niveau du contrôle des preuves, quand il est en place.
     control: str = ""
+    #: Les pages de cadrage posées par ce passage, en mots.
+    cadrage: str = ""
+    #: Ce que ``--prove`` vient d'établir du contrôle des preuves : la suite d'une phrase.
+    proved: str = ""
 
     @property
     def failed(self) -> bool:
@@ -1032,6 +1036,7 @@ def _step_cadrage(state: _UpState, target: Path, *, needs: list[str], dry_run: b
     written = cadrage_scaffold(target, project_name=target.name)
     if written:
         pages = counted(len(written), "page à remplir", "pages à remplir") + " dans _grimoire/cadrage/"
+        state.cadrage = pages
         state.steps.append(StepResult("cadrage", "done", pages))
         state.actions.append(f"cadrage du projet : {pages}")
     else:
@@ -1271,6 +1276,7 @@ def up(
             "project": project_name,
             "dry_run": dry_run,
             "actions": state.actions,
+            "notes": state.to_watch,
             "steps": [{"step": s.step, "status": s.status, "detail": s.detail} for s in state.steps],
             "agents_count": agents_count,
             "directories_missing": directories_missing,

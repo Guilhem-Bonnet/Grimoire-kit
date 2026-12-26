@@ -684,9 +684,15 @@ class ApplyResult:
     point 3 — the report a refused ``apply`` produces names the control at
     fault, never a bare "refused")."""
 
+    @property
+    def reason(self) -> str:
+        """Pourquoi la mise à niveau est refusée, en une phrase."""
+        return " ; ".join(self.doctor_failures) or f"la vérification du hook a échoué : {self.hook.detail}"
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "ok": self.ok,
+            "reason": "" if self.ok else self.reason,
             "up_ok": self.up_ok,
             "doctor_failures": list(self.doctor_failures),
             "hook": self.hook.to_dict(),
@@ -695,6 +701,16 @@ class ApplyResult:
             "host_drift": list(self.host_drift),
             "failing_checks": list(self.failing_checks),
         }
+
+
+def _up_failure(done: subprocess.CompletedProcess[str]) -> str:
+    """Ce qui a arrêté ``up`` : ses étapes en échec, lues dans ses données ; à défaut, ce qu'il a dit."""
+    try:
+        steps = json.loads(done.stdout)["steps"]
+        reasons = [str(step["detail"]) for step in steps if step["status"] == "failed"]
+    except (ValueError, KeyError, TypeError):
+        reasons = []
+    return " ; ".join(reasons) or done.stderr.strip() or done.stdout.strip() or f"code de sortie {done.returncode}"
 
 
 def _host_drift(target: Path) -> tuple[str, ...]:
@@ -734,12 +750,12 @@ def apply_upgrade(target: Path, *, host: str = "claude") -> ApplyResult:
     proposal too (:func:`propose_doctor_repairs`); only a check that started
     failing *since* preview — a genuine regression — still fails this node.
     """
-    up_proc = _run_grimoire(["up", str(target)], cwd=target)
+    up_proc = _run_grimoire(["-o", "json", "up", str(target)], cwd=target)
     if up_proc.returncode != 0:
         return ApplyResult(
             ok=False,
             up_ok=False,
-            doctor_failures=(f"up a échoué : {up_proc.stderr.strip() or up_proc.stdout.strip()}",),
+            doctor_failures=(_up_failure(up_proc),),
             hook=ProbeResult(ok=False, detail="non exécuté : up a échoué"),
             failing_checks=("up",),
         )

@@ -169,8 +169,10 @@ class TestProveHealthyProject:
     def test_text_report_names_the_step(self, runner, cli_app, project: Path) -> None:
         result = runner.invoke(cli_app, ["up", str(project), "--backend", "local", "--prove"])
         assert result.exit_code == 0, result.output
-        assert "prove" in result.output
-        assert "gate vert" in result.output
+        assert "Vérifié : le contrôle des preuves se déclenche à l'ouverture d'une session" in result.output
+
+        detailed = runner.invoke(cli_app, ["up", str(project), "--backend", "local", "--prove", "--details"])
+        assert "Essai du contrôle" in detailed.output and "gate vert" in detailed.output
 
 
 class TestProveFailsWhereDoctorStaysGreen:
@@ -350,7 +352,7 @@ class TestProveLeavesTheGovernanceAsItFoundIt:
     def test_the_text_report_carries_the_note(self, runner, cli_app, project: Path) -> None:
         result = runner.invoke(cli_app, ["up", str(project), "--backend", "local", "--prove"])
         assert result.exit_code == 0, result.output
-        assert "non gouverné" in result.output
+        assert "il commence avec ta première tâche (grimoire task add)" in result.output
 
     def test_a_governed_project_keeps_its_ledger_and_its_board(self, runner, cli_app, governed_project: Path) -> None:
         project = governed_project

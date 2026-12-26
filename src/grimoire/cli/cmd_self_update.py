@@ -82,13 +82,8 @@ def _backup_dir(root: Path, tarball: object) -> str:
 
 
 def _reason(text: str) -> str:
-    """La cause en une ligne : l'étape en échec de ``up``, sinon la dernière ligne de l'erreur."""
-    text = text.replace("\\n", "\n").strip()
-    if "FAIL " in text:
-        text = text.split("FAIL ", 1)[1].split("Run grimoire doctor")[0]
-    elif text:
-        text = text.splitlines()[-1]
-    return " ".join(text.split())[:300]
+    """La cause en une ligne : la dernière, celle où une erreur Python dit ce qui s'est passé."""
+    return " ".join((text.strip().splitlines() or [""])[-1].split())[:300]
 
 
 def _update_project(root: Path, version: str, *, tool_failed: bool) -> bool:
