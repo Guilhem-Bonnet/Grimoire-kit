@@ -54,7 +54,7 @@ def apply_skill_spec_check(project_root: Path, results: list[dict[str, Any]]) ->
         detail = (
             f"{len(broken)} écart(s) à la spec Agent Skills : "
             + " ; ".join(broken)
-            + " — corrigez le skill (règles : https://agentskills.io/specification)"
+            + " — corrige le skill (règles : https://agentskills.io/specification)"
         )
         entry: dict[str, Any] = {"name": "skill_spec", "passed": True, "level": "warn", "detail": detail}
         results.append(entry)

@@ -304,7 +304,7 @@ def verify_recorded_test_run_is_green(
         "acceptance.test_run_failed",
         "error",
         f"Le dernier run de test enregistré est rouge ({command!r}, code de sortie {exit_code}) "
-        f"sur l'arbre courant : corrigez les tests puis relancez "
+        f"sur l'arbre courant : corrige les tests puis relance "
         f"`grimoire standard gate run-tests --task-id {task_id}` (ou `gate check --strict`, qui le relance).",
         path=path,
     )

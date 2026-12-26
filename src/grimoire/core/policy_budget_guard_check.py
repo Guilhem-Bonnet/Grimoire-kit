@@ -33,7 +33,7 @@ def apply_policy_budget_guard_check(target: Path, results: list[dict[str, Any]])
         detail = (
             f"budget global bloquant ({', '.join(blocking_global)}) : une règle `per_session` sans "
             "`tool_pattern` en `verdict_on_match: block` refuse tout outil de la session une fois "
-            "le plafond atteint — préférez un `tool_pattern` ciblé ou `verdict_on_match: warn` "
+            "le plafond atteint — préfère un `tool_pattern` ciblé ou `verdict_on_match: warn` "
             "(voir docs/reference/hotes.md)"
         )
         results.append({"name": "policy_budget_guard", "passed": True, "detail": detail, "level": "warn"})

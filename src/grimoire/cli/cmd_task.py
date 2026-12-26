@@ -1172,7 +1172,7 @@ def task_trace_export(
         console.print(f"[green]OK[/green] {sent} span(s) acceptés par {escape(endpoint)}")
         return
     if dest is None:
-        console.print(f"[red]✗[/red] Le format {fmt} écrit un fichier : passez le chemin de sortie.")
+        console.print(f"[red]✗[/red] Le format {fmt} écrit un fichier : passe le chemin de sortie.")
         raise typer.Exit(2)
     count = ledger.export_otel_jsonl(dest, mission_id=mission_id, runtime_root=root / DEFAULT_RUNTIME_RELPATH) if fmt == "otel" else ledger.export_langfuse(dest, mission_id=mission_id)
     console.print(f"[green]OK[/green] {count} trace(s) exportée(s) au format {fmt} → {dest}")

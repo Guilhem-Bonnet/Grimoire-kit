@@ -211,7 +211,7 @@ def memory_graph_backfill_project(
         for item in conflicts:
             console.print(f"    {item['label']}  {item['id']}")
     if not apply:
-        console.print("  Relancez avec [cyan]--apply[/cyan] pour écrire.")
+        console.print("  Relance avec [cyan]--apply[/cyan] pour écrire.")
 
 
 @graph_app.command("sync-tasks")

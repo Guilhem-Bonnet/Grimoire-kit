@@ -370,7 +370,7 @@ def test_status_opt_in_absent(tmp_path: Path) -> None:
         "enabled": False,
         "model": "",
         "available": False,
-        "reason": "assistance désactivée : définissez `source.assist.model` dans project-context.yaml",
+        "reason": "assistance désactivée : définis `source.assist.model` dans project-context.yaml",
     }
 
 

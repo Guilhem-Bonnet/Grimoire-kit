@@ -277,7 +277,7 @@ def _host_findings(target: Path, plan: Any, alias: str, *, enabled: bool) -> Ite
         if not owned:
             yield _result(
                 f"host_missing_{alias}",
-                f"Hôte {alias} activé (`hosts.enabled`) mais aucun fichier émis — lancez `grimoire host sync`",
+                f"Hôte {alias} activé (`hosts.enabled`) mais aucun fichier émis — lance `grimoire host sync`",
                 level="warn",
             )
     elif owned:

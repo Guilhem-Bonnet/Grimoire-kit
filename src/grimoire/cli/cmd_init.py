@@ -249,7 +249,7 @@ def memory_service_suggestion(detected: str) -> str | None:
     if label is None:
         return None
     return (
-        f"détecté : {label} — activez-le avec "
+        f"détecté : {label} — active-le avec "
         "`grimoire memory up --profile standard --apply`"
     )
 
@@ -1339,7 +1339,7 @@ def run_init(
         if not moa_name_problem(moa):
             console.print(
                 f"[yellow]MOA déduite du nom git : {escape(moa)}, non confirmée[/yellow] — le gate d'exigence reste "
-                "en `warn` ; vérifiez `governance.roles.moa` puis passez `governance.requirement_gate` à `block`."
+                "en `warn` ; vérifie `governance.roles.moa` puis passe `governance.requirement_gate` à `block`."
             )
 
     # Dry-run — show plan and exit

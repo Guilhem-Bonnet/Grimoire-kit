@@ -13,3 +13,10 @@ export function usualFolder(projects) {
 /** « Site de la boulangerie » devient « site-de-la-boulangerie », un nom de dossier sans surprise partout. */
 export const folderName = (name) => name.toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae')
   .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/** « Il sera rangé dans « Projets », dossier « boulangerie ». » ; un chemin qui finit par son séparateur n'a pas encore de dossier. */
+export function folderSentence(path) {
+  const parts = path.split(/[\\/]/).filter(Boolean);
+  const own = /[\\/]$/.test(path) ? '' : parts.pop();
+  return `Il sera rangé dans « ${parts.pop()} »${own ? `, dossier « ${own} »` : ''}.`;
+}

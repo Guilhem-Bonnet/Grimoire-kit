@@ -1256,7 +1256,7 @@ def build_surface(
         raise GrimoireAgentError(
             f"Agents au même faisceau et à la même fiche (outils, contexte, skills + corps) : {pairs}. "
             "Deux agents avec le même faisceau et la même fiche sont le même agent sous deux noms — "
-            "fusionnez-les ou distinguez leur périmètre réel (outils, contexte, skills ou corps)."
+            "fusionne-les ou distingue leur périmètre réel (outils, contexte, skills ou corps)."
         )
     notes: tuple[str, ...] = tuple(tool_notes)
     # Les fichiers du projet que la lecture sûre a refusés : dits, jamais silencieux, jamais sans borne.

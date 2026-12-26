@@ -189,7 +189,7 @@ def act(root: Path, slug: str, body: dict[str, Any]) -> dict[str, Any]:
     # transcrit) vaut pour TOUS les gestes ; seule la réponse, texte libre de l'humain, accepte une dictée.
     recognized = transcriptions.recognize(root, body)
     if recognized.dictated and geste not in (_ANSWER, guide.REPONDRE):
-        raise ValueError("un geste de l'assistant ne se déclenche pas par une dictée : cliquez")
+        raise ValueError("un geste de l'assistant ne se déclenche pas par une dictée : clique")
     if geste in guide.GESTES:
         # Le cadrage guidé, sans agent : même route, mêmes gardes ; le serveur écrit comme la commande `cadrage interview`.
         done = guide.run(root, slug, geste, body)

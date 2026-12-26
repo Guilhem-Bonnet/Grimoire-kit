@@ -1,0 +1,1 @@
+- fix(cli): les messages de la ligne de commande disent « tu », comme le cockpit. Quelques fichiers protégés disent encore « vous ».

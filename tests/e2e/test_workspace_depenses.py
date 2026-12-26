@@ -322,7 +322,8 @@ def test_tous_les_projets(alpha: Page) -> None:
     page.wait_for_selector(f"{PAGE} [data-role='total']", timeout=30_000)
     rows = page.locator(f"{PAGE} [data-role='projects'] .dp-row-name")
     expect(rows).to_have_text(["projet-alpha", "projet-beta"])
-    expect(page.locator(f"{PAGE} [data-role='pick-project']")).to_have_text("Choisis un projet pour changer sa limite.")
+    expect(page.locator(f"{PAGE} [data-role='pick-project']")).to_have_text("Clique sur un projet pour voir et changer sa limite.")
+    expect(rows.locator("use[href$='#chevron']")).to_have_count(2)  # le nom se clique : la flèche le dit
     expect(page.locator(f"{PAGE} [data-role='limit']")).to_have_count(0)
     expect(page.get_by_role("switch", name="Lancements automatiques")).to_be_enabled()
     _capture(page, "depenses-tous-les-projets")

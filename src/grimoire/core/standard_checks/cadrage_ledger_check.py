@@ -46,7 +46,7 @@ def verify_cadrage_ledger(root: Path, profile: StandardProfile, result: Standard
         return
     for q in plan.blocking_unresolved:
         if q.status == "open":
-            remedy = f"répondez dans le cockpit (Décisions) ou : {answer_command(q.task_id, q.question_id)}"
+            remedy = f"réponds dans le cockpit (Décisions) ou : {answer_command(q.task_id, q.question_id)}"
         elif q.status == "unanswered":
             remedy = f"posée sur {q.task_id} sans réponse, plus attendue — `grimoire cadrage plan --yes` la repose"
         else:

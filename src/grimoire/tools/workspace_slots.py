@@ -208,13 +208,13 @@ def assign_changes(
                 if not location and kind == "redis":
                     blockers.append("conteneur Redis dédié : l'adresse (location) du nouveau conteneur est requise")
         if not location:
-            blockers.append(f"aucune adresse {spec['label']} connue : indiquez `location`")
+            blockers.append(f"aucune adresse {spec['label']} connue : indique `location`")
         elif not _URL.match(location):
             blockers.append(f"adresse {spec['label']} invalide : « {location} » (schéma://hôte attendu)")
         if not _NAME.match(name):
             blockers.append(f"nom d'emplacement invalide : « {name} »")
         if name == "grimoire" and kind == "redis":
-            blockers.append("l'espace de noms « grimoire » est celui de tout le monde : choisissez-en un propre au projet")
+            blockers.append("l'espace de noms « grimoire » est celui de tout le monde : choisis-en un propre au projet")
         if not blockers:
             target[spec["location"]], target[spec["name"]] = location, name
             if kind in ("qdrant", "weaviate"):
@@ -289,7 +289,7 @@ def split_blockers(config: Path, kind: str) -> list[str]:
     if kind not in KINDS:
         return [f"type d'emplacement inconnu « {kind} » — attendu : {', '.join(KINDS)}"]
     if kind == "redis":
-        return ["Redis : mémoire chaude non autoritaire — séparez-la par un espace de noms dédié (action memory.slot)"]
+        return ["Redis : mémoire chaude non autoritaire — sépare-la par un espace de noms dédié (action memory.slot)"]
     if not current_slot(config, kind).assigned:
         return [f"aucun emplacement {KINDS[kind]['label']} n'est attribué à ce projet"]
     return []

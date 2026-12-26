@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { choiceName, openable } from '../../web/workspace/project_choice.js';
 import { fleetSentence, grimoireWords, relativeAge, waitingBySlug, waitingWords } from '../../web/workspace/spaces/flotte-logic.js';
-import { folderName, usualFolder } from '../../web/workspace/spaces/nouveau-projet-logic.js';
+import { folderName, folderSentence, usualFolder } from '../../web/workspace/spaces/nouveau-projet-logic.js';
 import { isAsleep, rowSentence } from '../../web/workspace/spaces/pilotage-logic.js';
 
 const item = (kind, slug) => ({ kind, project: { slug } });
@@ -81,4 +81,13 @@ test('« ce que Grimoire lance tout seul » : rien, tant que ni minuteur, ni pil
   }
   assert.equal(rowSentence({ ...row, timer: { installed: true } }), 'Des tâches peuvent s’y lancer toutes seules.');
   assert.equal(rowSentence({ ...row, state: 'pause' }), 'phrase du serveur');
+});
+
+test('où le projet sera rangé se dit en une phrase, sans chemin', () => {
+  const say = 'Il sera rangé dans « Projets », dossier « site-de-la-boulangerie ».';
+  assert.equal(folderSentence('~/Projets/site-de-la-boulangerie'), say);
+  assert.equal(folderSentence('/home/moi/Projets/site-de-la-boulangerie'), say);
+  assert.equal(folderSentence('C:\\Users\\moi\\Projets\\site-de-la-boulangerie'), say);
+  assert.equal(folderSentence('~/Projets/'), 'Il sera rangé dans « Projets ».');
+  assert.equal(folderSentence('D:\\Projets\\'), 'Il sera rangé dans « Projets ».');
 });

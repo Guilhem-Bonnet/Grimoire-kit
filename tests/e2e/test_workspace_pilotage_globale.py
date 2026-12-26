@@ -180,7 +180,10 @@ def test_la_conversation_de_la_vue_globale_n_ecrit_a_personne_tant_que_le_projet
     page.on("request", lambda r: chat_requests.append((r.method, r.url)) if "/chat/" in r.url else None)
     page.evaluate("() => window.GrimoireWorkspace.goto('assistant')")
     expect(page.get_by_role("heading", name="On parle de quel projet ?")).to_be_visible()
-    expect(page.locator(".as-input")).to_have_count(0)
+    # On peut écrire avant de choisir : ce n'est envoyé à personne.
+    page.locator(".as-input").fill("une idée pour plus tard")
+    page.locator(".as-input").press("Enter")
+    expect(page.get_by_text("Pour quel projet ?", exact=True)).to_be_visible()
     _capture(page, "pilotage-globale-04-assistant-sans-projet")
     page.set_viewport_size({"width": 390, "height": 844})
     page.emulate_media(color_scheme="dark")
@@ -192,6 +195,8 @@ def test_la_conversation_de_la_vue_globale_n_ecrit_a_personne_tant_que_le_projet
 
     page.get_by_role("button", name="projet-beta").click()
     expect(page.get_by_role("button", name="Projet : projet-beta")).to_be_visible()
+    expect(page.locator(".as-input")).to_have_value("une idée pour plus tard")  # préparée, pas envoyée
+    assert not any(m == "POST" and "/chat/send" in u for m, u in chat_requests)
     page.locator(".as-input").fill("bonjour beta")
     page.locator(".as-input").press("Enter")
     expect(page.locator(".as-you")).to_have_text("Toi : bonjour beta")

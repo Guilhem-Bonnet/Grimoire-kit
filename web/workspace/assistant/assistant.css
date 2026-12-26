@@ -214,6 +214,7 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
 [data-view="home"] .as-input { min-height: 72px; }
 .as-input:focus-visible { outline: none; box-shadow: none; } /* l'anneau est sur le cadre entier */
 .as-input::placeholder { color: var(--ink3); }
+.as-input:only-child { padding-bottom: var(--sp-3); } /* sans barre sous le champ, comme au choix du projet */
 .as-talk-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3) var(--sp-3); }
 .as-talk-status { flex: 1; min-width: 0; margin: 0; font-size: var(--t-s); color: var(--ink3); }
 .as-beside { display: flex; justify-content: space-between; gap: var(--sp-3); margin: 0; padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--line); font-size: var(--t-s); color: var(--ink2); }
@@ -223,7 +224,7 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
 .as-link:hover { color: var(--acc); }
 .as-starters { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2); margin-top: var(--sp-4); padding: 0 var(--sp-5); }
 .as-where { margin: var(--sp-3) 0 0; padding: 0 var(--sp-4); text-align: center; text-wrap: balance; }
-.as-where:has(> :empty) { display: none; }
+.as-where:empty, .as-where:has(> :empty) { display: none; }
 .as-foot { min-height: 1.4em; margin: var(--sp-2) 0 var(--sp-3); padding: 0 var(--sp-4); font-size: var(--t-s); color: var(--ink3); text-align: center; text-wrap: balance; }
 [data-view="home"] > .as-foot { display: flex; flex-wrap: wrap; align-items: flex-end; align-content: flex-end; justify-content: center; }
 .as-foot > .as-link { margin-left: var(--sp-2); font-size: inherit; }

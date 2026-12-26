@@ -441,7 +441,7 @@ def write_export(result: ExportResult, out: Path, project: Path, *, force: bool 
         if not base.is_dir():
             raise ExportError("le dossier de sortie existe et n'est pas un dossier")
         if any(base.iterdir()) and not force:
-            raise ExportError("le dossier de sortie n'est pas vide — choisissez un dossier neuf, ou --force")
+            raise ExportError("le dossier de sortie n'est pas vide — choisis un dossier neuf, ou --force")
     targets = {rel: _confined(base, rel) for rel in sorted(result.files, key=lambda r: (r == MANIFEST, r))}
     for rel, target in targets.items():
         atomic_write(target, result.files[rel])

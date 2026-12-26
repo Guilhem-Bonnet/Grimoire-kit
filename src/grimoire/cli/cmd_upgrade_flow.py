@@ -220,7 +220,7 @@ def upgrade_flow_orphans(
     if apply_flag:
         console.print(f"[green]OK[/green] {len(moved)} fichier(s) archivé(s)")
     else:
-        console.print(f"[yellow]{len(report.orphans)} orphelin(s)[/yellow] — relancez avec --apply pour archiver")
+        console.print(f"[yellow]{len(report.orphans)} orphelin(s)[/yellow] — relance avec --apply pour archiver")
 
 
 @upgrade_flow_app.command("propose")

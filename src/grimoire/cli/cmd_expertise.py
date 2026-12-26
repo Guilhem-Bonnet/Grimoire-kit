@@ -123,7 +123,7 @@ def expertise_add(
     """Attacher une ou plusieurs expertises au projet (override, `extends: kit`).
 
     N'écrit jamais sous ``_grimoire/kit/`` : l'attachement survit à
-    ``grimoire up``. Lancez ``grimoire host sync`` ensuite pour le projeter
+    ``grimoire up``. Lance ``grimoire host sync`` ensuite pour le projeter
     sur les hôtes.
 
     [dim]Examples:[/dim]
@@ -159,7 +159,7 @@ def expertise_add(
     for result in results:
         verb = "déjà attaché" if result.already_attached else "attaché"
         console.print(f"[green]{verb}[/green] {result.expertise_id} → {result.porteur} ({result.agent_override_ref})")
-    console.print("[dim]Lancez `grimoire host sync` pour projeter sur les hôtes.[/dim]")
+    console.print("[dim]Lance `grimoire host sync` pour projeter sur les hôtes.[/dim]")
 
 
 @expertise_app.command("remove")
@@ -208,4 +208,4 @@ def expertise_remove(
             console.print(f"[green]détaché[/green] {result.expertise_id} de {result.porteur}")
         else:
             console.print(f"[dim]{result.expertise_id} n'était pas attaché à {result.porteur}[/dim]")
-    console.print("[dim]Lancez `grimoire host sync` pour projeter sur les hôtes.[/dim]")
+    console.print("[dim]Lance `grimoire host sync` pour projeter sur les hôtes.[/dim]")
