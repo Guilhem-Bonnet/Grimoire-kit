@@ -280,7 +280,7 @@ def test_finite_quota_with_unknown_consumption_refuses_autonomous_and_shows_inte
 ) -> None:
     _capacity(projet, "version: 1\nquota:\n  tokens_per_day: 1000\n")
     task = service.require(_pret(service, mission, "t").id)
-    service.ledger.append_event("task.dispatched", task.id, "task", "test", {"verdict": "green"})  # appel sans chiffre
+    service.ledger.append_event("quota.consumed", task.id, "task", "test", {"session": "muette", "status": "unknown"})
     capacity = load_capacity(projet)
     view = derive_view(service.ledger, capacity, now=_later(0))
     assert view.tokens.status == "unknown" and view.tokens.tokens is None

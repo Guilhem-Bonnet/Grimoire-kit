@@ -138,7 +138,7 @@ _SYNTHETIC_MODEL = "<synthetic>"
 #: Entrypoints d'une session interactive : sans lancement au ledger, elle est humaine.
 _HUMAN_ENTRYPOINTS = frozenset({"cli", "claude-vscode", "vscode", "desktop", "claude-desktop"})
 #: Marqueurs de dossier de worktree dans le slug Claude Code.
-_WORKTREE_MARKERS = (".git-grimoire-worktrees-", "--claude-worktrees-")
+_WORKTREE_MARKERS = ("--git-grimoire-worktrees-", "--claude-worktrees-")
 _HAS_GLOB = re.compile(r"[*?[]")
 
 # Préfixes que les fournisseurs publient eux-mêmes dans leurs identifiants de
@@ -416,6 +416,8 @@ class _FileState:
     #: Lignes repliées et lignes illisibles : un journal qui n'a que des illisibles n'est pas un journal vide.
     parsed_lines: int = 0
     bad_lines: int = 0
+    #: Un compte négatif ou en texte : ce journal ne dit plus ce qui a été consommé.
+    bad_counts: bool = False
 
     @property
     def guard(self) -> bytes:
@@ -536,7 +538,7 @@ def _reset_state(state: _FileState) -> None:
     state.pr = None
     state.days.clear()
     state.parsed_lines = 0
-    state.bad_lines = 0
+    state.bad_lines, state.bad_counts = 0, False
 
 
 def _day_of(stamp: str) -> str:
@@ -711,7 +713,9 @@ def _fold_assistant(state: _FileState, line: dict[str, Any]) -> None:
     message_id = _text(message.get("id") or line.get("uuid"))
     if not message_id:
         return
-    counters = _counters(message.get("usage"))
+    counters = _counters(usage := message.get("usage"))
+    if isinstance(usage, dict):
+        state.bad_counts |= any(v is not None and _count(v) != v for k, v in usage.items() if k.endswith("_tokens"))
     requested = _text(line.get("requestedModel"))
     effort = _text(line.get("effort"))
     origin = _text(line.get("turnOrigin"))
@@ -956,7 +960,7 @@ def read_day_journal(path: Path, day: str) -> DayJournal:
         journal = DayJournal(
             {bucket: copy(used) for bucket, used in state.days.get(day, {}).items()},
             bool(state.days.get("")),
-            state.refused or (state.bad_lines > 0 and state.parsed_lines == 0),
+            state.refused or state.bad_counts or (state.bad_lines > 0 and state.parsed_lines == 0),
             state.last_at,
             state.bad_lines > 0,
         )

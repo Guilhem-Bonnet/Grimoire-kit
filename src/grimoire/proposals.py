@@ -1217,6 +1217,12 @@ def _accept_repair(project_root: Path, proposal: Proposal) -> dict[str, Any]:
     if match is None:  # pragma: no cover - garanti par accept_blocker
         raise RuntimeError(accept_blocker(proposal))
     old, new = match.group("old"), match.group("new")
+    from grimoire.tools.project_upgrade import _suggest_repair_substitution
+
+    if new != _suggest_repair_substitution(project_root, old):
+        raise RuntimeError(
+            f"{new!r} n'est pas la correction que Grimoire calcule pour {old!r} : rien n'est écrit, à corriger à la main"
+        )
 
     source, _, rest = proposal.artifact_ref.partition(":")
     line_str, sep, _target_shown = rest.partition(" → ")
@@ -1228,7 +1234,9 @@ def _accept_repair(project_root: Path, proposal: Proposal) -> dict[str, Any]:
         raise RuntimeError(f"numéro de ligne illisible : {line_str!r}") from exc
 
     root = project_root.resolve()
-    path = root / source
+    path = (root / source).resolve()
+    if not path.is_relative_to(root):  # chemin absolu, ``..`` ou lien : la correction n'écrit que dans le projet
+        raise RuntimeError(f"fichier citant hors du projet : {source} — rien n'est écrit")
     if not path.is_file():
         raise RuntimeError(f"fichier citant introuvable : {source}")
 

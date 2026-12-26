@@ -49,6 +49,7 @@ from typing import TYPE_CHECKING, Any
 from grimoire.core.exceptions import GrimoireMissionError
 from grimoire.missions.autopilot import reserved_texts_reason
 from grimoire.missions.breaker import read_breaker, record_failure
+from grimoire.missions.launch_gate import launch_refusal
 from grimoire.missions.launcher import (
     _BG_ID,
     _halt,
@@ -56,6 +57,7 @@ from grimoire.missions.launcher import (
     default_exec,
     launched_sessions,
     resolve_background_session,
+    resume_host,
     resume_worker,
     session_env,
     tier_model,
@@ -977,7 +979,7 @@ class ArbiterStage:
         for request in self._requests():
             outcome = self._step(request)
             if outcome is not None:
-                if outcome.action in ("apply", "fallback"):
+                if outcome.action in ("apply", "fallback") and outcome.status != "skipped":  # retenu : au tick qui applique
                     self._stop(request)
                 outcomes.append(outcome)
         return tuple(outcomes)
@@ -1110,6 +1112,11 @@ class ArbiterStage:
                 request, f"confiance trop basse ({decision.confidence:.2f} < {MIN_CONFIDENCE:.2f})",
                 analysis=f"{decision.justification} (confiance {decision.confidence:.2f})",
             )
+        # Ces décisions reprennent le worker : retenues, rien n'est écrit et la décision scellée s'applique plus tard.
+        if decision.decision in (AMEND_CRITERION, SPLIT_FOLLOWUP, BACK_TO_WORKER) and (
+            held := launch_refusal(self._root, task_id=request.task_id, now=self._now, host=self._worker_host(request.task_id))
+        ):
+            return ArbiterOutcome(request.task_id, "apply", "skipped", held, request.id, decision.decision)
         launch = next(iter(_after(self._events(request), request, ARBITRATION_LAUNCHED_EVENT)), None)
         try:
             detail = apply_decision(
@@ -1123,6 +1130,9 @@ class ArbiterStage:
             return self._fallback(request, f"décision non applicable : {exc}", analysis=decision.justification)
         return ArbiterOutcome(request.task_id, "apply", "done", f"{decision.decision} : {detail}",
                               request.id, decision.decision)
+
+    def _worker_host(self, task_id: str) -> str:
+        return resume_host(self._service, task_id, launched_sessions(self._service).get(task_id) or {})
 
     def _fallback(self, request: ArbitrationRequest, why: str, *, analysis: str = "") -> ArbiterOutcome:
         """Le JSON invalide, la confiance basse ou le silence rendent la question à l'humain, l'analyse jointe."""
@@ -1195,6 +1205,8 @@ class ArbiterStage:
         cwd = self._cwd(tid)
         if cwd is None:
             return self._fallback(request, "worktree de la tâche introuvable", analysis="")
+        if held := launch_refusal(self._root, task_id=tid, now=self._now):
+            return ArbiterOutcome(tid, "launch", "skipped", held, request.id)
         argv = [self._claude, "--bg", "--name", f"{SESSION_NAME}-{tid}", "--model", model]
         if settings is not None and settings.is_file():
             argv += ["--settings", str(settings), "--strict-mcp-config"]

@@ -18,6 +18,7 @@ illisible vaut **ouvert** (échec fermé). Aucun appel de LLM.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -76,9 +77,11 @@ def _now() -> str:
 def read_breaker(root: Path) -> BreakerState:
     """L'état du disjoncteur ; sans fichier : fermé. Un fichier illisible ou d'un autre schéma : ouvert."""
     path = _path(root)
-    if not path.is_file():
+    if not os.path.lexists(path):
         return BreakerState()
     try:
+        if not path.is_file():  # lien mort, dossier ou tube : présent mais illisible
+            raise ValueError("pas un fichier")
         raw = json.loads(path.read_text(encoding="utf-8"))
         if raw.get("$schema") != _SCHEMA:
             raise ValueError("schéma inconnu")

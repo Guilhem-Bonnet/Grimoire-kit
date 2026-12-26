@@ -67,6 +67,7 @@ from grimoire.core.exceptions import GrimoireError
 from grimoire.core.grounding import HONESTY_RULE, UNATTENDED_RULE
 from grimoire.hosts.model_table import CLAUDE_CODE, TIERS, kit_model, load_model_table, resolve_model
 from grimoire.missions.breaker import read_breaker, record_failure
+from grimoire.missions.launch_gate import launch_refusal
 from grimoire.missions.liveness import probe_status
 from grimoire.missions.model_routing import (
     REASON_PROVIDER_ROUTE,
@@ -349,6 +350,7 @@ def renew_live_workers(
 def release_ended_workers(
     service: TaskService, exec_: Exec, claude_bin: str = "claude", *, now: datetime | None = None,
     opencode: OpencodeWorkerHost | None = None, gemini: GeminiWorkerHost | None = None,
+    keep: frozenset[str] = frozenset(),
 ) -> tuple[str, ...]:
     """P2 de la vivacité (P90) : rend ``ready`` la tâche tenue dont la session lancée est sondée terminée.
 
@@ -379,6 +381,8 @@ def release_ended_workers(
         if a.get("kind") == "background" and a.get("state") in ("done", "stopped", "failed") and a.get("id")
     }
     for tid, payload in held.items():
+        if tid in keep:  # sa reprise est retenue (pause, limite) : elle garde sa tâche
+            continue
         short, _started, _halted = _session_marks(service, tid)  # la dernière session, reprise comprise
         if not short or (short, f"grimoire-{tid}") not in ended:
             continue
@@ -486,6 +490,11 @@ def resume_provider_failed_workers(
         if tried >= max_resumes:
             if _park_provider_error(service, task, error, tried):
                 outcomes.append(ProviderResume(tid, "parked", error))
+            continue
+        if held := launch_refusal(service.home_root, task_id=tid, now=now):
+            with contextlib.suppress(GrimoireError):  # la tâche attend : ni bail perdu ni tentative consommée
+                service.ledger.renew_lease(tid, task.claim.lease_epoch, actor_id="tick", now=now)
+            outcomes.append(ProviderResume(tid, "held", held))
             continue
         result = resume_worker(
             service, exec_, claude_bin, tid, launch, PROVIDER_RESUME_MESSAGE,
@@ -790,6 +799,21 @@ def _sensitive_now(service: TaskService, task_id: str) -> str:
     return f"route sensible à la reprise : Claude Code au palier fort ({route.reason})" if route.strong else ""
 
 
+def resume_host(service: TaskService, task_id: str, launch: Mapping[str, Any]) -> str:
+    """L'outil sur lequel :func:`resume_worker` repartira : un worker opencode devenu sensible repart sur Claude Code."""
+    host = str(launch.get("host") or "")
+    return "" if host == OPENCODE_HOST and _sensitive_now(service, task_id) else host
+
+
+def claude_reason(task: MissionTask, sensitive: SensitiveRoute) -> str:
+    """Pourquoi, dans un projet réglé sur opencode, *task* part quand même sur Claude Code (``""`` : elle n'y part pas)."""
+    if sensitive.strong:
+        return f"route sensible : Claude Code au palier fort ({sensitive.reason})"
+    if classify(task) is Verifiability.V2:
+        return "tâche V2 : aucun verdict mécanique, le travail reste sur Claude Code"
+    return ""
+
+
 def launched_today(service: TaskService, now: datetime | None = None) -> int:
     """Les lancements du jour (UTC) : réussis ou échoués, ils comptent tous au plafond ``sessions_per_day``."""
     today = _day((now or datetime.now(UTC)).isoformat())
@@ -1061,9 +1085,8 @@ class WorkerLauncher:
             if not role.enabled:
                 outcomes.append(LaunchOutcome(tid, "skipped", "rôle worker désactivé"))
                 continue
-            breaker = read_breaker(root)
-            if breaker.open:
-                outcomes.append(LaunchOutcome(tid, "skipped", f"disjoncteur ouvert : {breaker.reason}"))
+            if held := launch_refusal(root, task_id=tid, now=self._now):
+                outcomes.append(LaunchOutcome(tid, "skipped", held))
                 continue
             active = self._active()
             if active >= role.wip:
@@ -1088,6 +1111,8 @@ class WorkerLauncher:
             ahead = service.require(tid)
             sensitive = self.routing_for(ahead)
             host, fallback = self.host_for(ahead, sensitive)
+            if uncounted := launch_refusal(service.home_root, task_id=tid, now=self._now, host=host):
+                return LaunchOutcome(tid, "skipped", uncounted)
             if host == GEMINI_HOST and (unproven := self._gemini_refusal()):
                 # Sans frein prouvé pour cette version de gemini, rien n'est créé ni réclamé : la raison est dite.
                 return LaunchOutcome(tid, "skipped", f"worker Gemini CLI non lancé : {unproven}")
@@ -1281,11 +1306,8 @@ class WorkerLauncher:
             return GEMINI_HOST, ""  # l'hôte du projet : ni route sensible ni tâche V2 ne le quittent (palier fort)
         if self._policy.worker.host != OPENCODE_HOST:
             return self._host.name, ""
-        if sensitive.strong:
-            return self._host.name, f"route sensible : Claude Code au palier fort ({sensitive.reason})"
-        if classify(task) is Verifiability.V2:
-            return self._host.name, "tâche V2 : aucun verdict mécanique, le travail reste sur Claude Code"
-        return OPENCODE_HOST, ""
+        kept = claude_reason(task, sensitive)
+        return (self._host.name, kept) if kept else (OPENCODE_HOST, "")
 
     def _claim_host(self, host: str) -> str:
         if host == GEMINI_HOST:

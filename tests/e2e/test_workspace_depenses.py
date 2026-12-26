@@ -267,7 +267,7 @@ def test_regler_la_limite_demande_la_cle_puis_dit_quand_elle_est_atteinte(alpha:
     )
     _revisit(page)
     alert = page.locator(f"{PAGE} [data-role='cap-alert']")
-    expect(alert).to_have_text("Limite atteinte : Grimoire ne commence plus de nouvelle tâche tout seul jusqu’à 19 h 00.")
+    expect(alert).to_have_text("Limite atteinte : Grimoire ne lance plus rien jusqu’à 19 h 00.")
     _capture(page, "depenses-limite-atteinte")
 
 

@@ -107,3 +107,42 @@ def test_proposals_view_joint_accept_blocker(tmp_path: Path) -> None:
     by_slug = {p["slug"]: p for p in proposals_view(tmp_path)["proposals"]}
     assert "aucun porteur plausible" in by_slug["memory-link-orpheline"]["accept_blocker"]
     assert by_slug["memory-link-portee"]["accept_blocker"] == ""
+
+
+def _repair(root: Path, source: str, old: str, new: str) -> None:
+    create_manual_proposal(
+        root, slug="r", specialty="s", artifact_type="repair",
+        carrier_reason=f"substitution évidente : {old} -> {new}", artifact_ref=f"{source}:1 → {old}",
+    )
+
+
+@pytest.mark.parametrize("chemin", ["relatif", "absolu", "lien"])
+def test_la_correction_n_ecrit_que_dans_le_projet(tmp_path: Path, chemin: str) -> None:
+    from grimoire.core import layout
+
+    root, outside = tmp_path / "projet", tmp_path / "voisin"
+    layout.kit_dir(root).mkdir(parents=True)
+    (layout.kit_dir(root) / "a.md").write_text("x", encoding="utf-8")
+    outside.mkdir()
+    old, new = f"{layout.LEGACY_KIT_ROOTS[0]}/a.md", f"{layout.KIT_DIR}/a.md"
+    note = outside / "note.md"
+    note.write_text(old, encoding="utf-8")
+    if chemin == "lien":
+        (root / "lie.md").symlink_to(note)
+    source = {"relatif": "../voisin/note.md", "absolu": str(note), "lien": "lie.md"}[chemin]
+    _repair(root, source, old, new)
+    result = accept_proposal(root, "r")
+    assert not result["ok"] and "hors du projet" in result["error"], result
+    assert note.read_text(encoding="utf-8") == old
+
+
+def test_un_prefixe_seul_n_est_pas_une_correction(tmp_path: Path) -> None:
+    from grimoire.core import layout
+
+    layout.kit_dir(tmp_path).mkdir(parents=True)
+    old = f"{layout.LEGACY_KIT_ROOTS[0]}/"
+    (tmp_path / "f.md").write_text(old, encoding="utf-8")
+    _repair(tmp_path, "f.md", old, f"{layout.KIT_DIR}/")
+    result = accept_proposal(tmp_path, "r")
+    assert not result["ok"] and "correction que Grimoire calcule" in result["error"], result
+    assert (tmp_path / "f.md").read_text(encoding="utf-8") == old

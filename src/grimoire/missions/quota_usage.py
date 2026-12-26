@@ -460,7 +460,7 @@ def _record(service: TaskService, session: _Session, measure: dict[str, Any], mi
 # ── Les appels de modèle du kit lui-même (hors sessions) ───────────────────────
 
 #: Les origines que le kit peut inscrire : une liste fermée, choisie ici (jamais une valeur venue d'un appelant externe).
-KIT_ORIGINS = ("atelier",)
+KIT_ORIGINS = ("atelier", "digest", "sonde")
 _KIT_CALL_ID = re.compile(r"(?!.*\.\.)[A-Za-z0-9._:-]{1,128}")
 _KIT_SLUG = re.compile(r"[A-Za-z0-9._-]{1,64}")
 #: Lettres, chiffres, ``-``, ``_``, ``.`` isolé, ``:`` ; ni ``/`` ni suite ``..`` ; 64 caractères au plus.
@@ -475,6 +475,7 @@ def _kit_count(value: object) -> int | None:
 
 def record_kit_call(
     root: Path, *, origin: str, call_id: str, model: str, input_tokens: int, output_tokens: int, chantier: str = "",
+    estimated: bool = False, create: bool = False, priced_as: str = "",
 ) -> str:
     """Inscrit la consommation CONNUE d'un appel de modèle que le kit a lui-même facturé (``quota.consumed``).
 
@@ -485,7 +486,7 @@ def record_kit_call(
     ``call_id`` est celui de l'APPEL local (jamais le seul identifiant d'une réponse distante).
 
     Rend l'issue : ``recorded``, ``duplicate`` (déjà inscrit), ``refused`` (valeur hors forme), ``no_ledger`` (projet
-    sans ledger de missions) ou ``error`` (l'écriture a échoué : l'appelant le dit). Rien d'autre n'est écrit.
+    sans ledger de missions, sauf *create*) ou ``error`` (l'écriture a échoué : l'appelant le dit). Rien d'autre n'est écrit.
     La consommation entre dans la fiche Capacité et les règles d'usage sans jamais rendre « connue » une journée dont
     des sessions sont sans mesure ; le compteur local du client reste distinct et en vigueur.
     """
@@ -502,14 +503,15 @@ def record_kit_call(
     slug = chantier if isinstance(chantier, str) and _KIT_SLUG.fullmatch(chantier) else ""
     try:
         service = TaskService(root)
-        if not service.has_ledger:
+        if not (create or service.has_ledger):
             return "no_ledger"
         key = f"{KIT_KEY_PREFIX}{origin}:{call_id}"
         from grimoire.providers.registry import read_model_pricing
         from grimoire.traces.transcript_usage import UsageCall, call_cost_usd
 
         cost = call_cost_usd(
-            UsageCall(call_id, model, tokens_in, tokens_out, 0, 0, 0, 0, "", "", ""), read_model_pricing(root).get(model)
+            UsageCall(call_id, model, tokens_in, tokens_out, 0, 0, 0, 0, "", "", ""),
+            read_model_pricing(root).get(priced_as or model),  # le tarif déclaré est rangé sous le nom d'origine
         )
         ledger = service.ledger
         payload = {
@@ -517,6 +519,7 @@ def record_kit_call(
             "tokens": tokens_in + tokens_out, "session_total_tokens": tokens_in + tokens_out,
             "input_tokens": tokens_in, "output_tokens": tokens_out, "calls": 1, "cost_usd": cost,
             "session_cost_usd": cost, "cost_status": "exact" if cost is not None else "unknown",
+            **({"tokens_estimated": True} if estimated else {}),
         }
         with ledger_file_lock(ledger._events_path):  # le contrôle et l'écriture sous le même verrou que `append_event`
             ledger._refresh()  # ne rejoue que si l'empreinte du journal a bougé

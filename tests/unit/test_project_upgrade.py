@@ -398,6 +398,25 @@ def test_accept_repair_refuses_without_an_evident_substitution(upgrade_project: 
     assert "revue humaine" in result["error"] or "substitution" in result["error"]
 
 
+
+def test_accept_repair_writes_only_the_computed_correction(tmp_path: Path) -> None:
+    """Une réparation acceptée n'écrit que la correction que Grimoire calcule."""
+    from grimoire.proposals import accept_proposal, create_manual_proposal
+
+    note = tmp_path / "note.md"
+    note.write_text("Voir `_grimoire/_config/a.yaml`.\n", encoding="utf-8")
+    proposal = create_manual_proposal(
+        tmp_path,
+        slug="repair-autre-texte",
+        specialty="référence périmée : test",
+        artifact_type="repair",
+        carrier_reason="substitution évidente : _grimoire/_config/a.yaml -> un/autre/texte",
+        artifact_ref="note.md:1 → _grimoire/_config/a.yaml",
+    )
+    result = accept_proposal(tmp_path, proposal.slug)
+    assert result["ok"] is False and "n'est pas la correction que Grimoire calcule" in result["error"], result
+    assert note.read_text(encoding="utf-8") == "Voir `_grimoire/_config/a.yaml`.\n"
+
 # ── orphans ───────────────────────────────────────────────────────────────────
 
 

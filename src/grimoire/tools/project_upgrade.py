@@ -1122,7 +1122,7 @@ def _suggest_repair_substitution(target: Path, dead_target: str) -> str:
         if not dead_target.startswith(prefix):
             continue
         relative = dead_target[len(prefix):]
-        if (layout.kit_dir(target) / relative).exists():
+        if relative.strip("/") and (layout.kit_dir(target) / relative).exists():  # jamais un préfixe seul
             return f"{layout.KIT_DIR}/{relative}"
     return ""
 

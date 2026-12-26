@@ -104,6 +104,7 @@ from typing import TYPE_CHECKING, Any
 
 from grimoire.core.exceptions import GrimoireMissionError
 from grimoire.missions.breaker import read_breaker, record_failure
+from grimoire.missions.launch_gate import launch_refusal
 from grimoire.missions.launcher import (
     _BG_ID,
     LAUNCHED_EVENT,
@@ -1082,6 +1083,8 @@ class OrchestratorStage:
     def _launch(self, questions: list[OpenQuestion], mandate_id: str, status: dict[str, str]) -> OrchestratorOutcome:
         role, root = self._policy.orchestrator, self._root
         listed = tuple(f"{q.task_id}/{q.question_id}" for q in questions)
+        if held := launch_refusal(root, now=self._now):
+            return OrchestratorOutcome("launch", "skipped", held)
         # Le mode est imposé (jamais celui de la politique) : tout outil hors de la liste blanche est refusé sans demander.
         argv = [self._claude, "--bg", "--name", SESSION_NAME, "--model", role.model,
                 "--restricted", "--strict-mcp-config", "--tools", SESSION_TOOLS,

@@ -87,7 +87,7 @@ function limitCard(ctx, view, slug, draft, act) {
     section,
     el('p', 'dp-strong', limitSentence(cap), { 'data-role': 'limit' }),
     line(capAlert(cap, resets), 'dp-warn', { 'data-role': 'cap-alert' }),
-    line(countedLine(cap, view.sources.find((s) => s.id === 'grimoire')?.tokens), 'dp-note', { 'data-role': 'counted' }),
+    line(countedLine(cap), 'dp-note', { 'data-role': 'counted' }),
     line(SCALE, 'dp-note', { 'data-role': 'scale' }),
   );
   const current = String(cap.tokens_per_day);

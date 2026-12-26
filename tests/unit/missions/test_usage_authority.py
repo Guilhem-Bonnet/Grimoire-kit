@@ -94,12 +94,12 @@ def test_the_kit_entry_point_is_called_only_by_the_atelier_client_never_by_an_ag
         p.relative_to(SRC).as_posix() for p in _files("**/*.py")
         if "record_kit_call" in p.read_text(encoding="utf-8") and p.name != "quota_usage.py"
     ]
-    assert callers == ["tools/atelier_model.py"]
+    assert callers == ["missions/call_usage.py", "tools/atelier_model.py"]  # résumés et sondes d'hôte compris
     surfaces = _files("mcp/*.py", "cli/*.py", "tools/workspace_*.py")
     assert [p.name for p in surfaces if "record_kit_call" in p.read_text(encoding="utf-8")] == []
     from grimoire.missions.quota_usage import KIT_ORIGINS
 
-    assert KIT_ORIGINS == ("atelier",)  # une liste fermée, jamais une valeur venue d'un appelant
+    assert KIT_ORIGINS == ("atelier", "digest", "sonde")  # une liste fermée, jamais une valeur venue d'un appelant
 
 
 @pytest.fixture

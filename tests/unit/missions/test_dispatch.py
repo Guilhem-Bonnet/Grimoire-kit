@@ -15,6 +15,8 @@ import sys
 from pathlib import Path
 from textwrap import dedent
 
+import pytest
+
 from grimoire.core.standard_generation import TRACES_DIR
 from grimoire.missions.dispatch import run_dispatch
 from grimoire.missions.schemas import TaskState
@@ -991,6 +993,27 @@ def test_max_cost_usd_arrete_l_escalade_avant_le_palier_suivant(tmp_path: Path) 
     assert report.succeeded is False
     assert report.cost_capped is not None
     assert "0.4" in report.cost_capped
+
+
+@pytest.mark.parametrize(("avant", "essais"), [(0.0, 2), (0.3, 1)])
+def test_max_cost_usd_compte_ce_que_la_cascade_avait_paye_avant_d_etre_retenue(
+    tmp_path: Path, avant: float, essais: int
+) -> None:
+    from grimoire.costs import Cost
+
+    cheap = _script(tmp_path, "cheap.py", 'import json\nprint(json.dumps({"total_cost_usd": 0.2}))\n')
+    mid = _script(tmp_path, "mid.py", _WRITE_MARKER)
+    _write_registry(
+        tmp_path,
+        _provider_yaml("cheap-writer", "cheap", _invocation(cheap)),
+        _provider_yaml("mid-writer", "mid", _invocation(mid)),
+    )
+    service = _service(tmp_path)
+    tid = _task(service, acceptance=(V0_CRITERION,))
+    report = run_dispatch(
+        service, tid, checks=("grep -q done marker.txt",), max_cost_usd=0.4, paid_before=Cost.exact(avant)
+    )
+    assert len(report.attempts) == essais
 
 
 def test_max_cost_usd_ne_retracte_pas_un_vert_deja_acquis(tmp_path: Path) -> None:

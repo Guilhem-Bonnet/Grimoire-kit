@@ -273,6 +273,7 @@ def test_les_deux_listes_couvrent_exactement_les_chemins_reserves_de_main() -> N
         "src/grimoire/tools/__init__.py", "src/grimoire/tools/forge_http.py", "src/grimoire/tools/human_gesture.py",
         "src/grimoire/tools/page_security.py", "src/grimoire/tools/request_guard.py",
         "src/grimoire/tools/workspace_accept_merged.py", "src/grimoire/tools/workspace_depenses.py",
+        "src/grimoire/tools/workspace_fleet_live.py",
         "src/grimoire/tools/workspace_pilotage.py", "src/grimoire/tools/workspace_providers_write.py",
         "src/grimoire/tools/workspace_routes.py",
         "src/grimoire/tools/workspace_work.py", "src/grimoire/tools/workspace_write_guard.py",
@@ -281,7 +282,7 @@ def test_les_deux_listes_couvrent_exactement_les_chemins_reserves_de_main() -> N
     samples = (
         "src/grimoire/missions/merger.py", "src/grimoire/missions/dual_review.py", "src/grimoire/missions/review_seal.py",
         "src/grimoire/missions/reviewer.py", "src/grimoire/missions/mandate.py", "src/grimoire/missions/autopilot.py",
-        "src/grimoire/missions/breaker.py", "src/grimoire/missions/launcher.py",
+        "src/grimoire/missions/breaker.py", "src/grimoire/missions/launcher.py", "src/grimoire/missions/launch_gate.py",
         "src/grimoire/missions/orchestrator_policy.py", "src/grimoire/hosts/decisions/zone.py",
         "src/grimoire/missions/__init__.py", "src/grimoire/missions/merger/__init__.py",  # ce qui remplacerait le mécanisme
         "src/grimoire/missions/mandate/journal.py",
@@ -316,8 +317,8 @@ def test_les_deux_listes_couvrent_exactement_les_chemins_reserves_de_main() -> N
         assert not to_dual or on_main, path
     to_human = [p for p in samples if matched_paths([p], HUMAN_ONLY_PATHS)]
     to_dual = [p for p in samples if matched_paths([p], DUAL_REVIEW_PATHS) and p not in to_human]
-    assert to_human == list(samples[:57])  # politique, hôte, CI, tests, binaires, mécanisme et ses dépendances directes
-    assert [p for p in to_human if not matched_paths([p], MAIN_PROTECTED_PATHS)] == list(samples[51:57])  # en plus de main
+    assert to_human == list(samples[:58])  # politique, hôte, CI, tests, binaires, mécanisme et ses dépendances directes
+    assert [p for p in to_human if not matched_paths([p], MAIN_PROTECTED_PATHS)] == list(samples[52:58])  # en plus de main
     assert to_dual == ["src/grimoire/missions/janitor.py", "src/grimoire/missions/ledger.py",
                        "src/grimoire/core/project.py", "src/grimoire/core/sub/deep.py"]  # le reste de missions/ et core/
     assert [p for p in samples if p not in to_human and p not in to_dual] == [  # libres sur main, libres ici
@@ -373,9 +374,9 @@ def test_le_registre_de_fournisseurs_va_a_l_humain_en_dual_review_et_suit_main_e
     assert review_models(host, tid) == ["opus"]
 
 
-#: Les neuf modules du mécanisme : ceux dont les imports de premier rang doivent rester à l'humain.
+#: Les modules du mécanisme : ceux dont les imports de premier rang doivent rester à l'humain.
 MECHANISM = ("dual_review", "review_seal", "mandate", "merger", "reviewer", "launcher", "autopilot", "breaker",
-             "orchestrator_policy")
+             "orchestrator_policy", "launch_gate")
 #: Modules de ``src/grimoire/`` que le mécanisme importe et qu'on laisse hors de ``HUMAN_ONLY_PATHS`` parce qu'ils sont
 #: manifestement inertes — chemin → raison. Vide : aujourd'hui tout ce que le mécanisme importe reste à l'humain.
 INERT_IMPORTS: dict[str, str] = {}
