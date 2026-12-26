@@ -623,6 +623,9 @@ class TestBrakeState:
         monkeypatch.setattr("grimoire.hosts.contract_probe.installed_version", lambda *_a, **_k: "9.9.9")
         monkeypatch.setenv("HOME", str(tmp_path))
         (tmp_path / "project-context.yaml").write_text("project:\n  name: t\n", encoding="utf-8")
+        policy = tmp_path / "_grimoire" / "standard" / "orchestration-policy.yaml"
+        policy.parent.mkdir(parents=True)
+        policy.write_text("orchestrator: {roles: {worker: {enabled: true, permission_mode: plan}}}\n", encoding="utf-8")
         result = CliRunner().invoke(app, ["doctor", str(tmp_path), "-o", "json"])
         checks = _json.loads(result.output)["checks"]
         brake = next(c for c in checks if c["name"] == "host_brake")

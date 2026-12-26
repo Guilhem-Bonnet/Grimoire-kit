@@ -166,7 +166,7 @@ def _tool_version(ctx: Context) -> Iterable[Result]:
             f"Ton outil grimoire {gap['installed']} est plus ancien que le kit du projet "
             f"{gap['aligned']} : des fonctions peuvent manquer.",
             level="warn",
-            remedy="pipx upgrade grimoire-kit (ou : pip install -U grimoire-kit)",
+            remedy="grimoire update",
         )
     else:
         yield _result(
@@ -183,8 +183,12 @@ def _trust_level(ctx: Context) -> Iterable[Result]:
     entry = _result("trust_level", f"trust_level={verdict.level} : {verdict.detail}", passed=verdict.ok,
                     trust_level=verdict.level)
     if not verdict.ok:
-        entry["detail"] = "Des fichiers de Grimoire ont changé depuis son installation : ne t'y fie pas tel quel."
-        entry["remedy"] = "pipx reinstall grimoire-kit"
+        from grimoire.cli.updater import reinstall_hint
+
+        names = [problem.partition(" : ")[2] for problem in verdict.problems]
+        listed = ", ".join(names[:3]) + (" et d'autres" if len(names) > 3 else "")
+        entry["detail"] = f"Des fichiers de Grimoire ont changé depuis son installation : {listed}. Ne t'y fie pas tel quel."
+        entry["remedy"] = reinstall_hint()
     yield entry
 
 
@@ -193,7 +197,7 @@ def _host_brake(ctx: Context) -> Iterable[Result]:
     from grimoire.cli.doctor_brake import apply_host_brake_check
 
     found: list[Result] = []
-    apply_host_brake_check(found)
+    apply_host_brake_check(found, ctx.target)
     return found
 
 
@@ -500,13 +504,13 @@ def _stop_without_config(ctx: Context, results: list[Result], *, as_json: bool, 
     raise typer.Exit(1)
 
 
-_path_arg = typer.Argument(Path(), help="Project root to diagnose.")
-_fix_opt = typer.Option(False, "--fix", help="Auto-fix recoverable issues (missing directories, agent wrappers, .mcp.json).")
+_path_arg = typer.Argument(Path(), help="Dossier du projet.")
+_fix_opt = typer.Option(False, "--fix", help="Réparer ce qui peut l'être seul (dossiers manquants, fichiers des agents, .mcp.json).")
 _output_opt = typer.Option(
     "", "--output", "-o",
-    help="Output format: text or json (overrides global --output for this command).",
+    help="Format de sortie : text ou json.",
 )
-_all_opt = typer.Option(False, "--all", help="List every check one by one, not only what needs attention.")
+_all_opt = typer.Option(False, "--all", help="Montrer chaque contrôle, pas seulement ce qui demande ton attention.")
 
 
 def doctor(
@@ -516,13 +520,11 @@ def doctor(
     output: str = _output_opt,
     show_all: bool = _all_opt,
 ) -> None:
-    """Diagnose a Grimoire project — check config, structure, health.
+    """Dire ce qui va, et ce qu'il faut réparer dans ce projet.
 
-    [dim]Examples:[/dim]
-      [cyan]grimoire doctor[/cyan]             Check current directory
-      [cyan]grimoire doctor --all[/cyan]       List every check
-      [cyan]grimoire doctor /path --fix[/cyan]  Fix missing directories
-      [cyan]grimoire doctor -o json .[/cyan]    Machine-readable output
+    [cyan]grimoire doctor[/cyan]          Ce qui demande ton attention, avec la commande à lancer
+    [cyan]grimoire doctor --fix[/cyan]    Réparer ce qui peut l'être seul
+    [cyan]grimoire doctor --all[/cyan]    La liste complète
     """
     context = Context(path.resolve(), fix)
     as_json = (output or output_format(ctx)) == "json"

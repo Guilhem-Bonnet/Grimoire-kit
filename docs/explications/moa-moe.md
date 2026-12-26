@@ -125,11 +125,11 @@ Limites, les mêmes que pour la validation :
 
 Le contrôle `moa_moe` n’échoue jamais :
 
-- section absente (projet existant) : avertissement, avec la ligne à ajouter ;
+- section absente : information tant qu'aucun besoin n'est écrit, avertissement ensuite, avec la ligne à ajouter ;
 - section mal formée : avertissement, avec l'erreur, au lieu de disparaître derrière l'erreur générale de configuration ;
 - section présente : `OK`, avec le nom de la MOA et le mode du gate ;
 - validations d'exigence scellées pour ce projet alors que le gate n'est plus en `block` (repassé à `warn`, section retirée) : avertissement.
 
 Quand une MOA est déclarée et que le projet a des exigences, une ligne de synthèse suit : combien sont proposées, validées, en attente de recette, recettées (et à reprendre). Un projet sans MOA ne paie aucune lecture pour cette ligne.
 
-`grimoire init` pose la question (« Qui porte le besoin ? », le nom saisi pour vous par défaut) et écrit la section avec `requirement_gate: block`. Avec `-y`, la MOA est le nom git de la machine, mais personne ne l'a confirmée : la section est écrite avec `requirement_gate: warn` et un commentaire, et l'init le dit. Passez à `block` une fois le nom vérifié. Sans nom git, ou si c'est celui d'un bot, la section est omise et le doctor avertit.
+`grimoire init` pose la question (« Qui porte le besoin ? », le nom saisi pour vous par défaut) et écrit la section avec `requirement_gate: block`. Avec `-y`, la MOA est le nom git de la machine, mais personne ne l'a confirmée : la section est écrite avec `requirement_gate: warn` et un commentaire, et l'init le dit. Passez à `block` une fois le nom vérifié. Sans nom git, ou si c'est celui d'un bot, la section est omise et le doctor avertit dès qu'un besoin est écrit.

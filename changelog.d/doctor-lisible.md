@@ -2,3 +2,5 @@
 - feat(cli): `grimoire doctor --all` affiche la liste complète des contrôles, fermée par la même conclusion
 - feat(cli): les messages d'échec et d'avertissement de `doctor` sont des phrases françaises simples, la commande à lancer est à part (`remedy`)
 - feat(cli): un outil facultatif absent (uv, Docker, Qdrant ou Ollama non choisi) est une information et plus un avertissement, dans `doctor` comme dans `up` (le champ `level` et le total `warnings` du JSON changent)
+- feat(cli): sur un projet neuf, `doctor` répond « Tout va bien » : la personne qui valide les besoins n'est réclamée qu'une fois un besoin écrit, et l'essai payant de l'arrêt d'une action risquée n'est proposé que si Grimoire lance des sessions seul
+- fix(cli): `doctor` nomme les fichiers de l'outil qui ont changé et donne la commande qui réinstalle selon l'installation (`uv tool`, `pipx` ou `pip`) ; un outil en retard sur le projet renvoie à `grimoire update`

@@ -23,7 +23,7 @@ governance:
   requirement_gate: block
 ```
 
-`grimoire doctor` le confirme :
+`grimoire doctor --all` le confirme :
 
 ```text
   OK  MOA : Camille Durand — MOE : orchestrateur — gate d'exigence : block
@@ -244,7 +244,7 @@ $ grimoire cadrage status --json --chantier rappel-double
 
 Les états : `proposee`, `validee`, `livree` (en attente de recette), `recettee`, `recettee-avec-reserve`, `recettee-en-cours`, `non-conforme`, `suite-a-creer`. Le code de sortie est 1 quand le cadrage n'est pas initialisé, comme en mode texte.
 
-`grimoire doctor` résume le parcours quand une MOA est déclarée :
+`grimoire doctor --all` résume le parcours quand une MOA est déclarée :
 
 ```text
   OK  MOA : Camille Durand — MOE : orchestrateur — gate d'exigence : block
@@ -281,7 +281,7 @@ Les natures `question` et `incident` sont exemptées, sous la condition vue plus
 
 Un projet existant démarre en `warn` : rien ne casse, tout se signale.
 
-1. Déclarez la MOA dans `governance.roles` (`grimoire doctor` avertit tant que c'est absent).
+1. Déclarez la MOA dans `governance.roles` (`grimoire doctor` avertit dès qu'un besoin est écrit et que c'est absent).
 2. Laissez `requirement_gate: warn` et ouvrez « À traiter » : « À valider par la MOA » liste les tâches passées `ready` sans exigence validée, avec la commande à lancer.
 3. Pour chaque tâche, rédigez ou rattachez l'exigence (`grimoire cadrage interview`, `task add --requirement`), puis la MOA la valide.
 4. Quand « À valider par la MOA » est vide, passez à `requirement_gate: block`. `grimoire doctor` avertit si des validations scellées existent alors que le gate n'est plus en `block` : un retour en arrière à `warn` est visible.

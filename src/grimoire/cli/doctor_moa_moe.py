@@ -48,7 +48,8 @@ def _disarmed(project_root: Path, mode: str) -> str:
 def moa_moe_verdict(project_root: Path) -> dict[str, Any] | None:
     """Verdict du contrôle, ou ``None`` quand la configuration est absente ou illisible pour une autre raison.
 
-    Jamais FAIL : une section absente est un avertissement, un projet existant ne casse pas. Une section
+    Jamais FAIL : une section absente est un avertissement dès qu'un besoin est écrit, une information avant : un projet
+    neuf n'a rien à valider. Une section
     ``governance`` mal formée reste visible ici (#1342, relecture de M1) au lieu de disparaître derrière l'erreur
     générale de configuration : c'est elle qui fixe le gate d'exigence (lot M3).
     """
@@ -70,10 +71,12 @@ def moa_moe_verdict(project_root: Path) -> dict[str, Any] | None:
     mode = gov.requirement_mode
     disarmed = _disarmed(project_root, mode)
     if not gov.declared:
+        waiting = bool(disarmed) or _has_requirements(project_root)
         return {
-            "name": "moa_moe", "passed": True, "level": "warn",
+            "name": "moa_moe", "passed": True, "level": "warn" if waiting else "info",
             "detail": "Personne n'est désigné pour valider ce que le projet doit faire (la MOA) : "
-            "aucun besoin ne sera validé." + (f" {disarmed}" if disarmed else ""),
+            + (f"aucun besoin ne sera validé.{f' {disarmed}' if disarmed else ''}" if waiting
+               else "sans effet tant qu'aucun besoin n'est écrit."),
             "remedy": 'ajoute `governance: {roles: {moa: "Prénom Nom"}}` à project-context.yaml',
         }
     found: dict[str, Any] = {
@@ -107,6 +110,13 @@ def _chantiers(project_root: Path) -> list[str | None]:
     except OSError:
         pass
     return found
+
+
+def _has_requirements(project_root: Path) -> bool:
+    """Au moins un besoin numéroté est écrit, dans n'importe quel chantier."""
+    from grimoire.core.cadrage_requirements import read_requirements
+
+    return any(read_requirements(project_root, chantier).identified for chantier in _chantiers(project_root))
 
 
 def requirement_journey(project_root: Path) -> dict[str, int] | None:
