@@ -46,7 +46,7 @@ agents:
 |-----|------|--------|-------------|
 | `name` | string | **requis** | Nom du projet |
 | `description` | string | `""` | Description courte |
-| `type` | string | `"webapp"` | Type de projet (`webapp`, `api`, `library`, `infra`, etc.) |
+| `type` | string | `"generic"` | Type de projet (`webapp`, `api`, `library`, `infra`, etc.) |
 | `metaphor` | string | `""` | Métaphore structurante pour guider les agents |
 | `stack` | list[string] | `[]` | Technologies utilisées |
 | `repos` | list[repo] | `[]` | Dépôts du projet |

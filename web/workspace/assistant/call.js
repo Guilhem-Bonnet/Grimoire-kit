@@ -13,7 +13,6 @@ import { firstAsk, lastExchange } from './thread.js';
  */
 export function createCall({ session, voice, place, send, onChange, onEnd, onTrouble }) {
   let line = { mode: 'off', held: false, left: 0, again: false, micOpen: false }; // ce que l'appel montre
-  let known = false; // le serveur a dit si on peut parler ici
   let kept = new Set(); // les messages qu'il a gardés : il les oublie quand le cockpit redémarre
   let told = null; // le dernier échange dit à voix haute : il ne se redit pas tout seul
   let sentAfter = null; // combien d'échanges avant le message qui vient de partir, jusqu'à ce que le fil le reprenne
@@ -89,14 +88,23 @@ export function createCall({ session, voice, place, send, onChange, onEnd, onTro
   return {
     /** Où en est l'appel : `mode` (`off` hors appel), `held`, `left`, `again` et `micOpen` (voir `conversation_logic.js`). */
     line: () => line,
-    /** « Parler » a-t-il sa place ? Ni sans le vocal, ni pour compléter un texte devant une demande : elle se tranche d'un clic. */
-    available: () => voice.available() && !(line.held && firstAsk(session.state.thread)),
-    /** Pourquoi on ne peut pas parler ici ; vide si on peut, ou tant qu'on ne le sait pas. */
-    missing: () => (known ? voice.unavailableReason() : ''),
+    /** Peut-on parler tout de suite ? */
+    available: () => voice.available(),
+    /**
+     * « Parler » a-t-il sa place ? Oui dès que le serveur sait dire si on peut, même s'il manque encore quelque chose : le clic
+     * mène à la suite. Non si la personne a désactivé la voix, ni pour compléter un texte devant une demande, qui se tranche d'un clic.
+     */
+    offered: () => Boolean(voice.config()) && voice.config().setup.chosen !== false && !(line.held && firstAsk(session.state.thread)),
+    /** Ce que le serveur dit de la voix (`voice/config`) ; `null` tant qu'on ne le sait pas. */
+    voice: () => voice.config(),
+    /** Active ou désactive la voix ; rejette si le cockpit refuse. */
+    async choose(on) {
+      await voice.choose(on);
+      onChange();
+    },
     async refresh() {
       const [box] = await Promise.all([api.voiceOutbox().catch(() => ({})), voice.refresh()]);
       kept = new Set((box.messages || []).map(({ id }) => id));
-      known = true;
       onChange();
     },
 

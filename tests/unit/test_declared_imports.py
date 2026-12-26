@@ -19,7 +19,7 @@ PACKAGE = ROOT / "src" / "grimoire"
 
 #: Importés dans une fonction, quand on s'en sert : paquet → extra qui l'apporte.
 OPTIONAL = {
-    "faster_whisper": "voice", "huggingface_hub": "voice", "neo4j": "neo4j", "numpy": "carte", "pocket_tts": "voice",
+    "faster_whisper": "ecoute", "huggingface_hub": "ecoute", "neo4j": "neo4j", "numpy": "carte", "pocket_tts": "voice",
     "qdrant_client": "qdrant", "qwen_tts": "voice-qwen", "torch": "voice",
 }
 _NOT_THIRD_PARTY = {*sys.stdlib_module_names, "grimoire"}

@@ -246,12 +246,12 @@ def test_install_advice_keeps_its_brackets() -> None:
     results: list[dict[str, object]] = []
     out = io.StringIO()
 
-    apply_voice_check({}, results)
-    render(results[0], Console(file=out, width=400))
+    apply_voice_check({"interaction": {"mode": "voice"}, "voice": {"tts": "qwen3-tts-clone"}}, results)
+    render(results[-1], Console(file=out, width=400))
 
-    if "[voice]" not in str(results[0]["detail"]):
-        pytest.skip("extra voice installé : aucun conseil à afficher")
-    assert "[voice]" in out.getvalue()
+    if "remedy" not in results[-1]:
+        pytest.skip("extra voice-qwen installé : aucun conseil à afficher")
+    assert "[voice-qwen]" in out.getvalue()
 
 
 def test_up_table_keeps_its_brackets() -> None:

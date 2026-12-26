@@ -34,7 +34,10 @@ from grimoire.tools import workspace_atelier
 from .conftest import _serve_empty_project
 
 READY_MS = 30_000
-VOICE_ON = {"available": True, "reason": "", "mode": "voice", "max_seconds": 30, "sample_rate": 16000, "problems": []}
+VOICE_ON = {
+    "available": True, "reason": "", "mode": "voice", "max_seconds": 30, "sample_rate": 16000, "problems": [],
+    "setup": {"chosen": True, "missing": "", "command": "", "download_mb": 0, "preparing": False, "failure": ""},
+}
 VOICE_NONE = {**VOICE_ON, "available": False, "reason": "moteur vocal absent", "mode": "text"}
 TOGGLE = "[data-act='conversation']"
 STATUS = "[data-role='conversation-status']"
@@ -297,7 +300,7 @@ def test_atelier_without_voice_no_conversation(browser: Browser, project: tuple[
         page.keyboard.press("Enter")  # au clavier comme à la souris
         note.wait_for(state="visible")
         expect(note).to_contain_text("moteur vocal absent", use_inner_text=True)
-        expect(note).to_contain_text("interaction.mode: voice", use_inner_text=True)
+        expect(note).to_contain_text("Tu ne peux pas encore parler ici", use_inner_text=True)
         expect(why).to_have_attribute("aria-expanded", "true")
         toggle.click(force=True)
         # Assertion négative (« aucun micro ») : fenêtre d'observation bornée et explicite, après le geste.

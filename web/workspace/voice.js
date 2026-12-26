@@ -7,11 +7,9 @@
 //   réponse, sans rien garder, pour que la personne puisse la couper en parlant ;
 // - echoCancellation et noiseSuppression sont demandés, en mono, à 16 kHz ;
 // - la durée est plafonnée par le réglage du projet (`voice.max_record_seconds`) ;
-// - sans moteur local (extra `voice` absent, mode texte), le bouton n'existe pas.
+// - voix désactivée ou moteur local absent : le bouton n'existe pas.
 
 export const SAMPLE_RATE = 16000;
-/** Le moteur est là mais le projet est resté au texte ; comment l'activer se dit là où la raison s'affiche. */
-export const VOICE_OFF = 'la voix n’est pas activée pour ce projet';
 
 /** Ramène des échantillons flottants de `from` Hz à `to` Hz (interpolation linéaire). */
 export function resample(samples, from, to = SAMPLE_RATE) {
@@ -250,19 +248,31 @@ export function createVoiceInput({ api, input, slot, note, setStatus, readOnly =
     if (dictated.length && !stillDictated(input.value, dictated)) { dictated = []; tokens = []; }
   });
 
+  /** Le bouton est là si on peut dicter, et seulement alors. */
+  function placeButton() {
+    const on = Boolean(config && config.available) && !readOnly();
+    button.hidden = !on;
+    if (!on) button.remove(); else if (!button.isConnected) slot.append(button);
+  }
+
   return {
-    /** À l'ouverture de l'onglet : demande au serveur si le vocal est disponible, sinon le bouton reste absent. */
+    /** À l'ouverture de l'onglet : demande au serveur si le vocal est disponible, sinon le bouton reste absent. Une demande
+     *  restée sans réponse ne fait pas oublier la précédente : une coupure d'un instant n'enlève rien de la page. */
     async refresh() {
       try {
         config = await api.voiceConfig();
       } catch (error) {
-        config = null;
         unknown = error.message;
       }
-      const on = Boolean(config && config.available) && !readOnly();
-      button.hidden = !on;
-      if (!on) button.remove(); else if (!button.isConnected) slot.append(button);
+      placeButton();
     },
+    /** Active ou désactive la voix pour la personne, dans tous ses projets ; rejette si le cockpit refuse. */
+    async choose(on) {
+      config = await api.voiceChoose(on, config?.setup.model); // le modèle que la page vient de nommer
+      placeButton();
+    },
+    /** Ce que le serveur dit de la voix (`voice/config`), ou `null` s'il n'a pas répondu. */
+    config: () => (readOnly() ? null : config),
     /** Vrai si le vocal est disponible (config lue) : le mode conversation n'existe que là. */
     available: () => Boolean(config && config.available && config.mode === 'voice') && !readOnly(),
     /** Le serveur a répondu sur le vocal (disponible ou non) : on peut dire pourquoi il ne l'est pas. */
@@ -270,9 +280,7 @@ export function createVoiceInput({ api, input, slot, note, setStatus, readOnly =
     /** Pourquoi le vocal n'est pas utilisable, en clair (`''` s'il l'est). */
     unavailableReason() {
       if (!config) return unknown || 'le serveur n’a pas répondu sur le vocal';
-      if (!config.available) return config.reason || 'le vocal est indisponible';
-      if (config.mode !== 'voice') return VOICE_OFF;
-      return '';
+      return config.available ? '' : config.reason || 'le vocal est indisponible';
     },
     isRecording: () => Boolean(recording),
     /** Ouvre / ferme le micro comme le bouton « Dicter » (à la fermeture : transcription, puis `onText`). */

@@ -50,7 +50,12 @@ from grimoire.voice.engines import VoiceEngines
 from grimoire.voice.settings import settings_from_mapping
 
 results = []
-apply_voice_check({"interaction": {"mode": "voice"}, "voice": {"allow_download": True}}, results)
+model = serve / "modele"  # rangé dans un dossier : rien à chercher ailleurs
+model.mkdir()
+for name in ("model.bin", "config.json", "tokenizer.json"):
+    (model / name).write_bytes(b"x")
+listening = {"engine": "faster-whisper", "model": str(model)}
+apply_voice_check({"interaction": {"mode": "voice"}, "voice": {"stt": listening, "allow_download": True}}, results)
 VoiceEngines.from_settings(settings_from_mapping({"interaction": {"mode": "voice"}}))
 
 print(json.dumps({

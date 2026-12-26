@@ -170,7 +170,7 @@ def test_remove_previews_then_removes_only_the_entry(registry: dict[str, Path]) 
 def test_remove_forgets_the_selection_it_pointed_at(registry: dict[str, Path]) -> None:
     assert reg.set_selected_slug("voisin")
     registry_post("/api/projects/remove", {"slug": "voisin", "confirm": True}, served=registry["served"])
-    assert "selected_project" not in reg.read_state()
+    assert reg.read_preference("selected_project") is None
 
 
 def test_remove_refuses_the_served_project_and_an_unknown_slug(registry: dict[str, Path]) -> None:
@@ -218,10 +218,16 @@ def test_an_unknown_registry_route_is_a_404() -> None:
 def test_forget_selection_keeps_a_selection_still_present(registry: dict[str, Path]) -> None:
     assert reg.set_selected_slug("voisin")
     reg.forget_selection_if_gone(reg.load_registry())
-    assert reg.read_state()["selected_project"] == "voisin"
+    assert reg.read_preference("selected_project") == "voisin"
     reg.forget_selection_if_gone([])
-    assert "selected_project" not in reg.read_state()
+    assert reg.read_preference("selected_project") is None
     reg.forget_selection_if_gone([])  # sans sélection : rien à faire, rien d'écrit
+
+
+def test_forget_selection_survives_a_preference_edited_by_hand(registry: dict[str, Path]) -> None:
+    reg.write_preference("selected_project", ["voisin"])
+    reg.forget_selection_if_gone(reg.load_registry())
+    assert reg.read_preference("selected_project") is None
 
 
 # ── 3. Un vrai serveur : refus sans jeton, Origin, type, autre projet ───────

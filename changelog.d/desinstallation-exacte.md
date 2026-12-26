@@ -1,0 +1,3 @@
+- fix(uninstall): l'aperçu de `grimoire uninstall` dit exactement ce qui part et ce qui reste : combien de fichiers dans chaque dossier, et tes données par leur nom (la mémoire, les tâches, les preuves…). Un dossier n'est plus annoncé des deux côtés sans explication.
+- fix(uninstall): les modèles que personne n'a remplis partent avec le reste, et la copie de secours ne paraît plus dans `git status`.
+- fix(up): une mise à jour garde le type et les technologies de ton projet dans les fichiers qu'elle réécrit, au lieu de « generic » et « stack non détectée ». Un projet qui n'écrit pas son type n'est plus tenu pour une application web.

@@ -18,6 +18,7 @@ from typing import Any
 from playwright.sync_api import Browser, Page, Route
 
 from .test_workspace_chat_acp4 import pilot_project, pilot_url  # (fixtures de module réutilisées)
+from .test_workspace_conversation import VOICE_ON
 
 TOKEN = "jeton-" + "d" * 20
 SAID = "ouvre la tâche douze"
@@ -49,10 +50,7 @@ def _open(browser: Browser, url: str) -> tuple[Page, Any, list[dict[str, Any]]]:
 
     page.route(
         "**/voice/config*",
-        lambda r: _json(
-            r,
-            {"available": True, "reason": "", "mode": "voice", "max_seconds": 5, "sample_rate": 16000, "problems": []},
-        ),
+        lambda r: _json(r, {**VOICE_ON, "max_seconds": 5}),
     )
     page.route(
         "**/voice/transcribe*",

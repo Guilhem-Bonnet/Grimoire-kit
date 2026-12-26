@@ -39,12 +39,12 @@ const FEATURES = [
   },
 ];
 
-/** « voix : disponible » ou « voix : non installée » (avec la raison que le serveur donne). */
+/** « Voix : activée », ou pourquoi elle ne l'est pas. */
 async function voiceLine(ctx) {
   try {
     const config = await ctx.api.voiceConfig();
-    if (config && config.available === true) return 'Voix : disponible.';
-    return `Voix : non installée${config && config.reason ? ` (${config.reason})` : ''}.`;
+    if (config && config.available === true) return 'Voix : activée.';
+    return `Voix : pas activée${config && config.reason ? ` (${config.reason})` : ''}.`;
   } catch {
     return 'Voix : état inconnu.';
   }
