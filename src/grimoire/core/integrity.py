@@ -327,9 +327,11 @@ def installed_agent_tags(project_root: Path) -> set[str]:
 HOST_AGENT_DIRS: tuple[tuple[str, str], ...] = (
     (".claude/agents", ".md"),
     (".cursor/agents", ".md"),
-    (".codex/agents", ".md"),
+    (".codex/agents", ".toml"),
     (".gemini/agents", ".md"),
     (".github/agents", ".agent.md"),
+    (".kimi-code/agents", ".md"),
+    (".opencode/agent", ".md"),
 )
 
 

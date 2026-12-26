@@ -518,7 +518,7 @@ def grimoire_add_agent(
         tools: What it may do, among read, search, edit, execute, web (comma-separated). Empty: all of them.
         project_path: Path to project root (default: current directory).
     """
-    from grimoire.tools.agent_creation import AgentCreationError, create_agent_file, deliver_agents, undelivered
+    from grimoire.tools.agent_creation import AgentCreationError, create_agent_file, deliver_agents
 
     target = Path(project_path).resolve()
     try:
@@ -526,9 +526,9 @@ def grimoire_add_agent(
     except AgentCreationError as exc:
         return _tool_error({"error": exc.message, **exc.extra})
 
-    outcome = deliver_agents(target)
-    to_do = {"to_do": undelivered(outcome)} if undelivered(outcome) else {}
-    return json.dumps({**result, "hosts": outcome.to_dict(), **to_do}, ensure_ascii=False)
+    delivery = deliver_agents(target, result["agent_id"])
+    to_do = {"to_do": " ".join(delivery.to_do)} if delivery.to_do else {}
+    return json.dumps({**result, "hosts": delivery.hosts.to_dict(), **to_do}, ensure_ascii=False)
 
 
 # ── Agentic standard ──────────────────────────────────────────────────────────

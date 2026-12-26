@@ -96,12 +96,19 @@ def test_un_nom_deja_pris_est_montre_et_reste_intact(project: Path) -> None:
     said = _run("add", "relecteur-seo", str(project), "-d", "autre chose")
     assert f"existe déjà : {FICHE}" in said and "Pour le changer, modifie ce fichier, puis lance grimoire up." in said
     assert (project / FICHE).read_text(encoding="utf-8") == before
+
+
+def test_un_agent_de_grimoire_ne_se_change_pas_dans_un_fichier_que_grimoire_recrit(project: Path) -> None:
+    said = _run("add", "concierge", str(project), "-d", "x")
+    assert "donne un autre nom au tien" in said and "modifie ce fichier" not in said
+    assert "crée _grimoire/overrides/agents/concierge.md avec « extends: kit »" in said
     assert _json("add", "concierge", str(project), "-d", "x")["status"] == "already_exists"
 
 
 @pytest.mark.parametrize("name", ["../evil", "a/b", "..", "🙂"])
 def test_un_nom_impossible_est_refuse(project: Path, name: str) -> None:
     assert "Nom d'agent impossible" in _run("add", name, str(project), "-d", PHRASE, code=1)
+    assert "Nom d'agent impossible" in _run("add", name, str(project), code=1), "avant de demander une phrase"
     assert not list(project.parent.glob("evil*"))
 
 
@@ -177,27 +184,32 @@ def test_une_phrase_illisible_ne_laisse_pas_de_fichier_vide(project: Path) -> No
 
 
 def test_une_ecriture_interrompue_ne_laisse_pas_de_fiche_a_moitie(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from io import BytesIO
-
+    from grimoire.core import fsio
     from grimoire.tools.agent_creation import AgentCreationError, create_agent_file
 
-    class Full(BytesIO):
-        def write(self, _raw: Any) -> int:
-            raise OSError(28, "No space left on device")
+    def full(_fd: int) -> None:
+        raise OSError(28, "No space left on device")
 
-    real = Path.open
-
-    def full(path: Path, mode: str = "r", **options: Any) -> Any:
-        if path.name != "relecteur-seo.md":
-            return real(path, mode, **options)
-        real(path, mode, **options).close()
-        return Full()
-
-    monkeypatch.setattr(Path, "open", full)
+    monkeypatch.setattr(fsio.os, "fsync", full)
     with pytest.raises(AgentCreationError, match="No space left"):
         create_agent_file(project, "relecteur-seo", description=PHRASE)
     monkeypatch.undo()
-    assert not (project / FICHE).exists()
+    assert not list((project / FICHE).parent.glob("*relecteur-seo*"))
+
+
+def test_un_dossier_d_agents_en_lien_est_refuse(project: Path, tmp_path: Path) -> None:
+    """Les assistants ne lisent pas à travers un lien : un agent créé là ne serait connu de personne."""
+    outside = tmp_path / "partage"
+    outside.mkdir()
+    folder = (project / FICHE).parent
+    if folder.is_dir():
+        shutil.rmtree(folder)
+    try:
+        folder.symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("liens symboliques refusés sur cette machine")
+    assert "_grimoire/overrides/agents mène hors du projet" in _run("add", "relecteur-seo", str(project), "-d", PHRASE, code=1)
+    assert not list(outside.iterdir())
 
 
 def test_la_reponse_pour_un_programme(project: Path) -> None:
@@ -291,6 +303,84 @@ def test_la_liste_d_une_copie_du_concierge_suit_aussi_et_garde_ses_lignes(projec
     assert "relecteur-seo" not in (project / ".claude/agents/concierge.md").read_text(encoding="utf-8")
 
 
+def _own_concierge(project: Path, text: str = "") -> Path:
+    mine = project / "_grimoire/overrides/agents/concierge.md"
+    mine.parent.mkdir(parents=True, exist_ok=True)
+    mine.write_text(text or (project / CONCIERGE).read_text(encoding="utf-8"), encoding="utf-8")
+    return mine
+
+
+def test_une_copie_en_lien_n_est_jamais_recrite(project: Path, tmp_path: Path) -> None:
+    from grimoire.cli.cmd_up import refresh_kit_tier
+
+    outside = tmp_path / "ailleurs.md"
+    old = f'---\nkit_source_hash: "{hashlib.sha256((project / CONCIERGE).read_bytes()).hexdigest()[:16]}"\n'
+    outside.write_text((project / CONCIERGE).read_text(encoding="utf-8").replace("---\n", old, 1), encoding="utf-8")
+    before = outside.read_bytes()
+    mine = _own_concierge(project)
+    mine.unlink()
+    try:
+        mine.symlink_to(outside)
+    except OSError:
+        pytest.skip("liens symboliques refusés sur cette machine")
+    assert "Ajoute" not in _run("add", "relecteur-seo", str(project), "-d", PHRASE)
+    refresh_kit_tier(project)
+    assert outside.read_bytes() == before
+
+
+def test_une_copie_protegee_ne_bloque_pas_la_livraison(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    mine = _own_concierge(project, '---\nextends: kit\ntools: "read, search"\n---\n')
+    real = Path.write_bytes
+
+    def refused(path: Path, data: bytes) -> int:
+        if path == mine:
+            raise PermissionError(13, "Permission denied", str(path))
+        return real(path, data)
+
+    monkeypatch.setattr(Path, "write_bytes", refused)
+    said = _run("add", "relecteur-seo", str(project), "-d", PHRASE)
+    assert "Connu de Claude Code" in said and "Ajoute" not in said, "une version partielle n'a pas de liste à suivre"
+
+    _run("remove", "relecteur-seo", str(project))
+    _own_concierge(project)
+    said = _run("add", "relecteur-seo", str(project), "-d", PHRASE)
+    assert "Connu de Claude Code" in said
+    assert "Ajoute relecteur-seo à la liste des agents de _grimoire/overrides/agents/concierge.md" in said
+
+
+def test_une_liste_ecrite_autrement_est_signalee(project: Path) -> None:
+    """Grimoire ne sait suivre que ses propres lignes : ce qu'il ne peut pas changer, il le dit."""
+    _run("add", "relecteur-seo", str(project), "-d", PHRASE)
+    text = (project / CONCIERGE).read_text(encoding="utf-8")
+    _own_concierge(project, re.sub(r"<agents>.*?</agents>", "<agents>\n- relecteur-seo : relit\n</agents>", text, flags=re.DOTALL))
+    gone = _json("remove", "relecteur-seo", str(project))
+    assert gone["to_do"] == [
+        "Retire relecteur-seo de la liste des agents de _grimoire/overrides/agents/concierge.md, que tu as personnalisé, puis lance grimoire up."
+    ]
+
+
+def test_une_copie_du_concierge_suit_un_changement_d_equipe(project: Path) -> None:
+    mine = _own_concierge(project)
+    assert 'tag="fullstack-dev"' in mine.read_text(encoding="utf-8")
+    result = runner.invoke(app, ["up", str(project), "-a", "infra-ops", "--backend", "local"])
+    assert result.exit_code == 0, result.output
+    text = mine.read_text(encoding="utf-8")
+    assert 'tag="fullstack-dev"' not in text and 'tag="ops-engineer"' in text
+
+
+def test_un_conflit_sans_rapport_ne_cache_pas_la_confirmation(project: Path) -> None:
+    other = project / ".claude/agents/security-auditor.md"
+    other.write_text(other.read_text(encoding="utf-8") + "Ma règle.\n", encoding="utf-8")
+    said = _json("add", "relecteur-seo", str(project), "-d", PHRASE)
+    assert said["to_do"] == [] and said["hosts"]["conflicts"], "le programme voit tout, la personne ce qui parle de son agent"
+    assert "Connu de Claude Code" in _run("add", "autre", str(project), "-d", PHRASE)
+
+    entry = project / ".claude/agents/concierge.md"
+    entry.write_text(entry.read_text(encoding="utf-8") + "Ma règle.\n", encoding="utf-8")
+    said_now = _run("add", "encore", str(project), "-d", PHRASE)
+    assert "Connu de Claude Code" in said_now and "Grimoire n'a pas mis à jour .claude/agents/concierge.md, pour" in said_now
+
+
 def test_depuis_un_sous_dossier_l_agent_va_dans_le_projet_et_le_journal_le_note(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -320,6 +410,33 @@ def test_un_agent_retire_est_range_et_personne_ne_le_nomme_plus(project: Path) -
     assert PHRASE in next((project / "_archive").rglob("relecteur-seo.md")).read_text(encoding="utf-8")
     assert "relecteur-seo" not in (project / CONCIERGE).read_text(encoding="utf-8")
     assert not roster_incoherences(project).routed_but_absent
+
+
+def test_aucun_assistant_ne_garde_un_agent_retire(project: Path) -> None:
+    """Chaque assistant a son dossier d'agents : un dossier oublié ici, et l'agent retiré y resterait."""
+    from grimoire.core.integrity import HOST_AGENT_DIRS
+    from grimoire.hosts.collect import build_surface
+    from grimoire.hosts.emitters import emitter_for, supported_hosts
+    from grimoire.hosts.sync import sync_host_surfaces
+
+    _run("add", "relecteur-seo", str(project), "-d", PHRASE)
+    surface = build_surface(project)
+    emitted = {
+        path
+        for host in supported_hosts()
+        if (emitter := emitter_for(host))
+        for path in emitter.plan(surface, project).labels()
+        if "relecteur-seo" in path
+    }
+    assert emitted == {f"{tree}/relecteur-seo{suffix}" for tree, suffix in HOST_AGENT_DIRS}
+
+    config = project / "project-context.yaml"
+    config.write_text(re.sub(r"enabled: \[.*\]", 'enabled: ["claude", "opencode", "codex"]', config.read_text(encoding="utf-8")), encoding="utf-8")
+    assert sync_host_surfaces(project).ok
+    there = [project / ".opencode/agent/relecteur-seo.md", project / ".codex/agents/relecteur-seo.toml"]
+    assert all(path.is_file() for path in there)
+    _run("remove", "relecteur-seo", str(project))
+    assert not any(path.exists() for path in there)
 
 
 def test_un_retrait_accepte_le_nom_tel_qu_il_a_ete_donne(project: Path) -> None:
@@ -393,7 +510,7 @@ def test_retirer_sa_version_d_un_agent_de_grimoire_rend_celle_de_grimoire(projec
     mine.write_text('---\nextends: kit\ndescription: "Le mien"\n---\n', encoding="utf-8")
     from grimoire.tools.agent_creation import deliver_agents
 
-    deliver_agents(project)
+    deliver_agents(project, "security-auditor")
     assert "Le mien" in delivered.read_text(encoding="utf-8")
 
     assert "reprend la version de Grimoire" in _run("remove", "security-auditor", str(project))

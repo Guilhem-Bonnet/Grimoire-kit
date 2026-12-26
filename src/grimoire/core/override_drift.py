@@ -37,11 +37,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from grimoire.core import layout
-from grimoire.core.agent_map import without_agent_map
+from grimoire.core.agent_map import follow_agent_map, without_agent_map
 from grimoire.core.exceptions import GrimoireAgentError
-from grimoire.core.safe_sources import FRONTMATTER_RE
+from grimoire.core.safe_sources import FRONTMATTER_RE, source_dir_issue
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from grimoire.hosts.surface import AgentSpec
 
 __all__ = [
@@ -53,8 +55,8 @@ __all__ = [
     "describe_drift",
     "keep_override",
     "nothing_to_review",
+    "own_copies_follow",
     "project_override_drift",
-    "renew_old_stamps",
 ]
 
 #: Frontmatter key an override records its kit source's digest under.
@@ -307,19 +309,39 @@ def _stamp(text: str) -> re.Match[str] | None:
     return _STAMP_RE.search(text, header.start(1), header.end(1)) if header else None
 
 
-def renew_old_stamps(project_root: Path) -> None:
-    """À appeler avant de changer la liste des agents : récrit les empreintes d'avant la 3.142 qui valent encore.
+def _renew_old_stamp(root: Path, override: Path, kit_file: Path) -> None:
+    """Récrit une empreinte d'avant la 3.142 qui vaut encore : elle comptait la liste des agents, qui va changer."""
+    stamp = _stamp(override.read_text(encoding="utf-8"))
+    recorded = stamp.group(2).strip("\"'") if stamp else ""
+    if recorded != compute_kit_source_hash(kit_file) and _taken_from(recorded, kit_file):
+        keep_override(root, override.stem)
 
-    Elles comptaient cette liste. Une fois la liste changée, plus rien ne dirait que la copie était à jour.
+
+@contextlib.contextmanager
+def own_copies_follow(project_root: Path) -> Iterator[None]:
+    """Autour de tout ce qui change la liste des agents de Grimoire : les copies que la personne en a faites la suivent.
+
+    Seules les lignes des agents arrivés ou partis y changent. Une copie illisible, protégée ou en lien reste telle quelle.
     """
     root = project_root.resolve()
-    for override in sorted(_agent_files_dir(root).glob("*.md")):
+    ours: dict[Path, tuple[Path, str]] = {}
+    mine = _agent_files_dir(root)
+    for override in [] if source_dir_issue(mine, root) else sorted(mine.glob("*.md")):
         kit_file = layout.kit_dir(root) / layout.AGENTS_SUBDIR / override.name
-        with contextlib.suppress(OSError, UnicodeDecodeError):  # illisible ou protégé : `doctor` en parle, pas ici
-            stamp = _stamp(override.read_text(encoding="utf-8"))
-            recorded = stamp.group(2).strip("\"'") if stamp else ""
-            if recorded != compute_kit_source_hash(kit_file) and _taken_from(recorded, kit_file):
-                keep_override(root, override.stem)
+        if override.is_symlink() or not kit_file.is_file():
+            continue
+        with contextlib.suppress(OSError, UnicodeDecodeError):
+            ours[override] = (kit_file, kit_file.read_text(encoding="utf-8"))
+            _renew_old_stamp(root, override, kit_file)
+    try:
+        yield
+    finally:
+        for override, (kit_file, before) in ours.items():
+            with contextlib.suppress(OSError, UnicodeDecodeError):
+                text = override.read_bytes().decode("utf-8")  # en octets : ses fins de ligne restent les siennes
+                followed = follow_agent_map(text, before, kit_file.read_text(encoding="utf-8"))
+                if followed != text:
+                    override.write_bytes(followed.encode("utf-8"))
 
 
 def nothing_to_review(project_root: Path, name: str) -> bool:

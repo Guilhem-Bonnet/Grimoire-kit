@@ -1053,7 +1053,7 @@ def accept_blocker(proposal: Proposal) -> str:
 
 
 def _accept_agent(project_root: Path, proposal: Proposal) -> dict[str, Any]:
-    from grimoire.tools.agent_creation import AgentCreationError, create_agent_file, deliver_agents, undelivered
+    from grimoire.tools.agent_creation import AgentCreationError, create_agent_file, deliver_agents
 
     subject = f"« {proposal.specialty} »" + (f" ({proposal.category})" if proposal.category else "")
     try:
@@ -1065,7 +1065,7 @@ def _accept_agent(project_root: Path, proposal: Proposal) -> dict[str, Any]:
         )
     except AgentCreationError as exc:
         raise RuntimeError(exc.message) from exc
-    return {**result, "to_do": undelivered(deliver_agents(project_root))}
+    return {**result, "to_do": " ".join(deliver_agents(project_root, result["agent_id"]).to_do)}
 
 
 def _accept_skill(project_root: Path, proposal: Proposal) -> dict[str, Any]:

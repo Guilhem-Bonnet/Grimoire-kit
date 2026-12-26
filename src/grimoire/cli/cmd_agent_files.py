@@ -81,24 +81,24 @@ def add_agent(
       [cyan]grimoire add relecteur-seo -d "…" --tools read,search[/cyan]    Il lit, mais ne modifie rien
     """
     from grimoire.core import layout
-    from grimoire.tools.agent_creation import (
-        AgentCreationError,
-        agent_slug,
-        create_agent_file,
-        deliver_agents,
-        undelivered,
-    )
+    from grimoire.tools.agent_creation import AgentCreationError, checked_name, create_agent_file, deliver_agents
 
-    name = agent_slug(agent_id)
-    payload: dict[str, Any] = {"action": "add", "agent": name}
+    payload: dict[str, Any] = {"action": "add", "agent": agent_id}
     target = _project(ctx, path, payload)
+    try:
+        name = payload["agent"] = checked_name(agent_id)
+    except AgentCreationError as exc:
+        _refuse(ctx, payload, exc.message)
+    own = f"{layout.OVERRIDES_DIR}/{layout.AGENTS_SUBDIR}/{name}.md"
     if known := layout.installed_agents(target).get(name):
         where = known[1].relative_to(target).as_posix()
-        _reply(
-            ctx, {"ok": True, **payload, "status": "already_exists", "path": where},
-            f"L'agent {name} existe déjà : {where}",
-            "  Pour le changer, modifie ce fichier, puis lance grimoire up.",
+        change = (
+            f"  Il vient avec Grimoire : donne un autre nom au tien. Pour changer celui-ci, crée {own} avec « extends: kit » "
+            "et ce qui change, puis lance grimoire up."
+            if layout.is_kit_owned(target, known[1])
+            else "  Pour le changer, modifie ce fichier, puis lance grimoire up."
         )
+        _reply(ctx, {"ok": True, **payload, "status": "already_exists", "path": where}, f"L'agent {name} existe déjà : {where}", change)
         return
     if not description.strip() and _get_fmt(ctx) != "json" and sys.stdin.isatty():
         description = typer.prompt("En une phrase, que fait cet agent, et quand l'appeler ?", err=True)
@@ -112,17 +112,17 @@ def add_agent(
         create_agent_file(target, agent_id, description=description, tools=tools, dry_run=dry_run)
     except AgentCreationError as exc:
         _refuse(ctx, payload, exc.message)
-    where = f"{layout.OVERRIDES_DIR}/{layout.AGENTS_SUBDIR}/{name}.md"
     if dry_run:
-        _reply(ctx, {"ok": True, **payload, "dry_run": True, "path": where}, f"Aperçu (--dry-run) : l'agent {name} irait dans {where}")
+        _reply(ctx, {"ok": True, **payload, "dry_run": True, "path": own}, f"Aperçu (--dry-run) : l'agent {name} irait dans {own}")
         return
-    outcome = deliver_agents(target)
+    delivery = deliver_agents(target, name)
     _log_operation("add", {"agent": name})
     _reply(
-        ctx, {"ok": True, **payload, "path": where, "hosts": outcome.to_dict()},
+        ctx, {"ok": True, **payload, "path": own, "hosts": delivery.hosts.to_dict(), "to_do": list(delivery.to_do)},
         f"Agent créé : {name}",
-        f"  {undelivered(outcome) or _known_by(target)}",
-        f"  Pour préciser ses consignes : modifie {where}, puis lance grimoire up.",
+        *([f"  {_known_by(target)}"] if delivery.done else []),
+        *(f"  {step}" for step in delivery.to_do),
+        f"  Pour préciser ses consignes : modifie {own}, puis lance grimoire up.",
     )
 
 
@@ -140,7 +140,7 @@ def remove_agent(
       [cyan]grimoire remove relecteur-seo[/cyan]
     """
     from grimoire.tools import agent_creation
-    from grimoire.tools.agent_creation import AgentRemovalError, deliver_agents, undelivered
+    from grimoire.tools.agent_creation import AgentRemovalError, deliver_agents
 
     payload: dict[str, Any] = {"action": "remove", "agent": agent_id}
     target = _project(ctx, path, payload)
@@ -154,7 +154,7 @@ def remove_agent(
         files = ", ".join(gone.moved) or "son nom dans project-context.yaml"
         _reply(ctx, {"ok": True, **payload, "dry_run": True}, f"Aperçu (--dry-run) : pour retirer {agent_id}, partirait {files}")
         return
-    outcome = deliver_agents(target)
+    delivery = deliver_agents(target, agent_id)
     _log_operation("remove", {"agent": agent_id})
     done = {
         "removed": f"Agent retiré : {agent_id}. Son fichier est rangé dans _archive/, rien n'est supprimé.",
@@ -163,5 +163,5 @@ def remove_agent(
         "released": f"{agent_id} n'est plus à garder. S'il ne fait pas partie de ton équipe, grimoire up le rangera.",
     }
     still = f"Il reste {', '.join(gone.left)}, que tu as écrit ou modifié : à supprimer pour que ton assistant oublie cet agent."
-    lines = [done[gone.status], still if gone.left else "", undelivered(outcome)]
-    _reply(ctx, {"ok": True, **payload, "hosts": outcome.to_dict()}, *(line for line in lines if line))
+    lines = [done[gone.status], *([still] if gone.left else []), *delivery.to_do]
+    _reply(ctx, {"ok": True, **payload, "hosts": delivery.hosts.to_dict(), "to_do": list(delivery.to_do)}, *lines)
