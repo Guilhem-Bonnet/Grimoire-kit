@@ -20,6 +20,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +43,7 @@ from grimoire.cli.init_questions import (
     prefill,
 )
 from grimoire.cli.install_choices import check_choices, split_names
+from grimoire.cli.install_files import Placed, TooManyFilesError, look, rehearse
 from grimoire.cli.install_report import (
     InstallFacts,
     assistants_of,
@@ -56,7 +58,7 @@ from grimoire.cli.prompts import Confirm, Prompt
 from grimoire.core.archetype_resolver import ArchetypeResolver, ResolvedArchetype
 from grimoire.core.expertises import detect_expertises
 from grimoire.core.layout import INSTALLING
-from grimoire.core.scaffold import ProjectScaffolder, ScaffoldPlan, ScaffoldResult
+from grimoire.core.scaffold import ProjectScaffolder, ScaffoldResult
 from grimoire.core.scanner import ScanResult, StackScanner
 from grimoire.hosts.sync import sync_host_surfaces
 from grimoire.memory import profiles as memory_profiles
@@ -665,15 +667,18 @@ def brownfield_offer(target: Path) -> dict[str, Any] | None:
             "writes": KNOWLEDGE_JSON.parent.as_posix(), "model_calls": 0}
 
 
-def _display_dry_run(plan: ScaffoldPlan, target: Path, project_name: str, resolved: ResolvedArchetype) -> None:
+def _display_dry_run(placed: Placed, project_name: str, resolved: ResolvedArchetype) -> None:
     """Ce que ``init`` écrirait : l'équipe, puis chaque fichier, à sa place dans le projet."""
     say(console, f"\n[bold]Ce que grimoire init ferait dans {escape(project_name)}[/bold]\n")
     say(console, f"  Équipe : {escape(named_teams(resolved.archetypes or (resolved.archetype,)))}")
-    destinations = {copy.dst for copy in plan.copies} | {template.dst for template in plan.templates}
-    written = sorted(path.relative_to(target).as_posix() for path in destinations)
-    say(console, f"  {counted(len(written), 'fichier', 'fichiers')} :")
-    for path in written:
-        say(console, f"    [dim]{escape(path)}[/dim]")
+    for title, files in (
+        (counted(len(placed.added), "fichier ajouté", "fichiers ajoutés"), placed.added),
+        (counted(len(placed.changed), "fichier modifié", "fichiers modifiés"), placed.changed),
+    ):
+        if files:
+            say(console, f"  {title} :")
+        for path in files:
+            say(console, f"    [dim]{escape(path)}[/dim]")
     say(console, "\nRien n'a été écrit. Pour le faire : la même commande, sans [cyan]--dry-run[/cyan].")
 
 
@@ -842,6 +847,7 @@ def run_init(
         raise typer.Exit(1)
 
     target.mkdir(parents=True, exist_ok=True)
+    before = look(target)
 
     # Phase 1: Scan
     scanner = StackScanner(target)
@@ -986,8 +992,8 @@ def run_init(
             raise typer.Exit(1)
 
     # Phase 5: Plan
-    scaffolder = ProjectScaffolder(
-        target,
+    scaffolder_for = partial(
+        ProjectScaffolder,
         project_name=project_name,
         user_name=user_name,
         language=language,
@@ -1002,16 +1008,29 @@ def run_init(
         moa=moa,
         moa_confirmed=moa_confirmed,
     )
+    scaffolder = scaffolder_for(target)
     plan = scaffolder.plan()
 
     # Dry-run — show plan and exit
     if dry_run:
+        def install(root: Path) -> None:
+            rehearsed = scaffolder_for(root)
+            rehearsed.execute(rehearsed.plan())
+            sync_host_surfaces(root)
+
+        try:
+            placed = rehearse(target, install)
+        except TooManyFilesError:
+            say(console, "Ce dossier ressemble à ton dossier personnel. Place-toi dans celui de ton projet, puis relance.")
+            raise typer.Exit(1) from None
         if fmt == "json":
             typer.echo(json.dumps({
                 "dry_run": True,
                 "directories": len(plan.directories),
                 "copies": len(plan.copies),
                 "templates": len(plan.templates),
+                "files_added": placed.added,
+                "files_changed": placed.changed,
                 "archetype": resolved.archetype,
                 "archetypes": list(resolved.archetypes) if resolved.archetypes else [resolved.archetype],
                 "backend": backend,
@@ -1022,7 +1041,7 @@ def run_init(
                 "memory_collection": collection_prefix,
             }, indent=2))
         else:
-            _display_dry_run(plan, target, project_name, resolved)
+            _display_dry_run(placed, project_name, resolved)
         return None
 
     # Phase 6: Execute
@@ -1102,6 +1121,8 @@ def run_init(
         approver="" if moa_confirmed or not moa or moa_name_problem(moa) else moa,
         existing_code=brownfield_offer(target) is not None,
         cockpit=not no_cockpit,
+        root=target,
+        before=before,
     )
     if report and fmt != "json":
         render_install(facts, console)

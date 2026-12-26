@@ -23,6 +23,8 @@ import typer
 
 from grimoire.cli import cmd_cockpit
 from grimoire.cli.cmd_init import run_init
+from grimoire.cli.install_files import look, placed_since
+from grimoire.cli.install_report import counted
 from grimoire.core.command_line import join_command
 from grimoire.core.fsio import locked
 from grimoire.core.layout import INSTALLING
@@ -70,6 +72,11 @@ def _project_root(folder: Path) -> tuple[Path, bool]:
     return next((p for p in inside if (p / ".git").exists()), folder), False
 
 
+def _place(folder: Path) -> str:
+    """Le dossier à ajouter à une commande ; rien quand on y est déjà."""
+    return "" if folder == Path.cwd() else f" {join_command(str(folder))}"
+
+
 def _agreed(root: Path, folder: Path, yes: bool) -> bool:
     if _too_wide(root):
         typer.echo("Place-toi dans le dossier de ton projet, puis relance.")
@@ -82,12 +89,12 @@ def _agreed(root: Path, folder: Path, yes: bool) -> bool:
         typer.echo("S'il vient de Grimoire, lance « grimoire up » dans ce dossier. Sinon, renomme-le, puis relance.")
         raise typer.Exit(1)
     typer.echo(f"Grimoire va s'installer dans {root}.")
-    typer.echo("Un dossier _grimoire/ et quelques fichiers de réglages seront ajoutés ou complétés, rien n'est supprimé.")
+    typer.echo("Quelques dizaines de petits fichiers seront ajoutés, surtout dans un dossier _grimoire/. Rien n'est supprimé.")
     if yes:
         return True
+    typer.echo(f"La liste, sans rien installer : grimoire init{_place(root)} --dry-run")
     if not _has_terminal():
-        where = "" if folder == Path.cwd() else f" {join_command(str(folder))}"
-        typer.echo(f"Pour confirmer, tape : grimoire start{where} -y")
+        typer.echo(f"Pour confirmer, tape : grimoire start{_place(folder)} -y")
         raise typer.Exit(1)
     try:
         answer = typer.prompt("Installer Grimoire ici ? [O/n]", default="", show_default=False, prompt_suffix=" ")
@@ -195,8 +202,10 @@ def _install_and_open(ctx: typer.Context, root: Path, port: int) -> tuple[str, b
     if not _project_root(root)[1]:  # un autre ``start`` a pu finir pendant la question
         ctx.obj = {**(ctx.obj or {}), "yes": True, "output": "text"}
         with _quiet(), memory_setup.without_docker():
+            before = look(root)
             run_init(ctx, root)
-        typer.echo(f"Grimoire est installé dans {root}.")
+        added = counted(len(placed_since(root, before).added), "fichier ajouté", "fichiers ajoutés")
+        typer.echo(f"Grimoire est installé dans {root} : {added}. Tout retirer : grimoire uninstall")
     return _open_cockpit(root, port)
 
 
