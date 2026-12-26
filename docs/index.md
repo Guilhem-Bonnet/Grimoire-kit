@@ -8,13 +8,23 @@ Grimoire s'installe dans ton dépôt et te donne, pour le code que tu confies à
 
 ## Commencer
 
+Installe Grimoire avec [uv](https://docs.astral.sh/uv/getting-started/installation/) :
+
 ```bash
 uv tool install grimoire-kit
-grimoire init . -y   # démarre la pile mémoire complète si Docker répond
-grimoire standard init . --profile governed
 ```
 
-Le détail, pas à pas, est dans [Premier projet](tutoriels/premier-projet.md).
+Puis, dans le dossier de ton projet :
+
+```bash
+grimoire start
+```
+
+La commande demande avant d'écrire, puis ouvre le tableau de bord dans ton navigateur.
+
+- [Premier projet](tutoriels/premier-projet.md) : la suite, pas à pas.
+- [Installer avec ses réglages](guides/installer-avec-ses-reglages.md) : choisir la mémoire, les agents et le niveau de contrôle.
+- [Dépanner](guides/depannage.md) : quand quelque chose ne marche pas.
 
 ## Les cinq outils
 
@@ -24,7 +34,7 @@ Le détail, pas à pas, est dans [Premier projet](tutoriels/premier-projet.md).
 | Les tâches | une session prend une tâche et te rend son travail à relire | [Les tâches et les sessions](explications/les-taches-et-sessions.md) |
 | La mémoire du projet | ce que le projet a décidé reste d'une session à l'autre | [La mémoire du projet](explications/memoire.md) |
 | Le contrôle des preuves | une tâche n'avance pas sans la preuve attendue | [Le contrôle des preuves](standard/index.md) |
-| L'installation | s'installe par besoins, se met à jour, se diagnostique | [Installer par besoins](guides/installer-par-besoins.md) |
+| L'installation | une commande l'installe, une autre la met à jour, une autre dit ce qui ne va pas | [Installer avec ses réglages](guides/installer-avec-ses-reglages.md) |
 
 ## Le manuel, par ce que tu cherches
 

@@ -203,6 +203,32 @@ Aucun apply automatique : le diff git reste la revue.
 **Rejouer** — la télémétrie (`events.jsonl`) se rejoue sur le graphe via les
 bindings du blueprint.
 
+### Sans l'éditeur, en ligne de commande
+
+```bash
+grimoire blueprint new mon-pipeline                      # un fichier de départ valide
+grimoire blueprint validate mon-pipeline.blueprint.json  # ce qui est faux, où, et comment le corriger
+grimoire blueprint compile mon-pipeline.blueprint.json   # le mission pack
+grimoire blueprint evals mon-pipeline.blueprint.json --record trace.json
+```
+
+Les évals d'un blueprint décrivent ce que le flow doit produire, pas seulement sa forme. Rien ne les exécute tout seul :
+l'hôte fait tourner le flow une fois et consigne ce qui s'est passé (contrat rendu, jetons consommés, verdict, chemin
+suivi), puis `blueprint evals` vérifie cette trace. Un cas absent de la trace est rapporté « non exécuté », jamais comme
+un échec.
+
+Un run se conduit et se suit ainsi :
+
+```bash
+grimoire flow run mon-pipeline.blueprint.json  # démarre un run, avec un reçu de preuve à chaque étape
+grimoire flow run                              # liste les runs connus
+grimoire flow status <run-id>                  # où en est-il
+```
+
+Deux exemples se rejouent sans modèle, et la CI les vérifie : `examples/blueprint-minimal/` et
+`examples/blueprint-web-pipeline/` (`bash examples/<nom>/replay.sh`). Leurs sources sont dans `registry/blueprints/`, le
+schéma dans `schemas/blueprint-v1.schema.json`.
+
 ## API locale
 
 | Route | Rôle |

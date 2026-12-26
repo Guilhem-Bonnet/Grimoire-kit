@@ -160,6 +160,9 @@ def _load_manager(path: Path = Path()) -> MemoryManager:
     return mgr
 
 
+_NOTHING_FOUND = "[yellow]Aucun souvenir ne correspond à « {} ».[/yellow]"
+
+
 def _hidden_stale_notice(hidden: int) -> str:
     return f"{hidden} résultat(s) écarté(s) : source disparue (--include-stale pour les voir)."
 
@@ -768,14 +771,14 @@ def memory_search(
         return
 
     if not results:
-        console.print(f"[yellow]No memories matching '{query}'.[/yellow]")
+        console.print(_NOTHING_FOUND.format(escape(query)))
         if hidden:
             console.print(f"[yellow]{_hidden_stale_notice(hidden)}[/yellow]")
         return
 
-    from grimoire.cli.cmd_memory_knowledge import render_search_table
+    from grimoire.cli.cmd_memory_knowledge import print_memories
 
-    console.print(render_search_table(query, results))
+    print_memories(results)
     if hidden:
         console.print(f"[yellow]{_hidden_stale_notice(hidden)}[/yellow]")
 
@@ -874,7 +877,7 @@ def memory_remember(
     if _get_fmt(ctx) == "json":
         typer.echo(json.dumps({**_entry_payload(entry), "similar": similar}, indent=2, default=str))
         return
-    console.print(f"[green]OK[/green] remembered \\[{type_}] as {entry.id[:12]}… (agent: {agent})")
+    console.print(f"[green]C'est noté[/green] ({entry.id[:12]}). Pour le retrouver : grimoire memory search \"…\"")
     for line in similar_notice(similar, entry.id):
         console.print(line, markup=False, highlight=False, soft_wrap=True)
 
@@ -907,25 +910,12 @@ def memory_recall(
         return
 
     if not results:
-        console.print(f"[yellow]No memories matching '{query}'.[/yellow]")
+        console.print(_NOTHING_FOUND.format(escape(query)))
         return
 
-    tbl = Table(title=f"Recall: {query}")
-    tbl.add_column("ID", style="dim", max_width=12)
-    tbl.add_column("Type")
-    tbl.add_column("Agent")
-    tbl.add_column("Text", max_width=60)
-    tbl.add_column("Tags")
-    for entry in results:
-        text_col = entry.text[:57] + "…" if len(entry.text) > 60 else entry.text
-        tbl.add_row(
-            entry.id[:12],
-            str(entry.metadata.get("type", entry.metadata.get("memory_type", "—"))),
-            str(entry.metadata.get("agent", entry.user_id or "—")),
-            text_col,
-            ", ".join(entry.tags) if entry.tags else "—",
-        )
-    console.print(tbl)
+    from grimoire.cli.cmd_memory_knowledge import print_memories
+
+    print_memories(results)
 
 
 # ── grimoire memory correct propose (P42) ──────────────────────────────────
@@ -990,33 +980,14 @@ def memory_list(
         return
 
     if not entries:
-        console.print("[yellow]No memories stored.[/yellow]")
+        console.print('Aucun souvenir pour l\'instant. Pour en écrire un : grimoire memory remember "…"')
         return
 
-    tbl = Table(title=f"Memories ({offset+1}–{offset+len(entries)} of {total})")
-    tbl.add_column("ID", style="dim", max_width=12)
-    tbl.add_column("Text", max_width=50)
-    tbl.add_column("Wing")
-    tbl.add_column("Hall")
-    tbl.add_column("Room")
-    tbl.add_column("Tags")
-    tbl.add_column("Created", style="dim")
+    from grimoire.cli.cmd_memory_knowledge import print_memories
 
-    for entry in entries:
-        tags = ", ".join(entry.tags) if entry.tags else "—"
-        text = entry.text[:47] + "…" if len(entry.text) > 50 else entry.text
-        created = entry.created_at[:10] if entry.created_at else "—"
-        tbl.add_row(
-            entry.id[:12],
-            text,
-            str(entry.metadata.get("wing", "—")),
-            str(entry.metadata.get("hall", "—")),
-            str(entry.metadata.get("room", "—")),
-            tags,
-            created,
-        )
-
-    console.print(tbl)
+    print_memories(entries)
+    if total > len(entries):
+        console.print(f"Souvenirs {offset + 1} à {offset + len(entries)} sur {total}. Pour la suite : --offset {offset + len(entries)}")
 
 
 # ── grimoire memory taxonomy ──────────────────────────────────────────────────

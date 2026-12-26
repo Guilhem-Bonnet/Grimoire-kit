@@ -1,0 +1,3 @@
+- docs(guides): le premier projet se fait en deux commandes, « Dépanner » part de ce que tu vois à l'écran, et une page à part explique comment installer avec ses réglages
+- feat(cli): `grimoire task add`, `list` et `show` disent l'état d'une tâche avec les mêmes mots que le tableau de bord, et qui dira qu'elle est finie
+- feat(memoire): `grimoire memory status` répond en trois lignes ; `--details` garde la réponse complète

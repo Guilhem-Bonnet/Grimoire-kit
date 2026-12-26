@@ -412,4 +412,4 @@ votre-projet/
 - [archetype-guide.md](../guides/choisir-un-archetype.md) — Comprendre les archétypes
 - [memory-system.md](memoire.md) — Le système de mémoire en détail
 - [workflow-design-patterns.md](workflows.md) — Patterns de workflows
-- [troubleshooting.md](../guides/depannage.md) — Résoudre les problèmes courants
+- [Dépanner](../guides/depannage.md) — Résoudre les problèmes courants

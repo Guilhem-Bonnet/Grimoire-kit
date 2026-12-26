@@ -11,7 +11,7 @@ et projections : [Système de mémoire](../../explications/memoire.md).
 
 | Commande | Description |
 | --- | --- |
-| `grimoire memory status` | Santé du backend, nombre d'entrées, configuration |
+| `grimoire memory status` | Si la mémoire marche, combien de souvenirs elle garde et où ; `--details` ajoute la santé de chaque couche et la configuration |
 | `grimoire memory up` | Mettre en place la stack mémoire complète ; `--start` démarre (Docker) les services manquants — consentement explicite |
 | `grimoire memory doctor` | Entretien minimal : santé des couches, pile démarrée ou non, dérive du graphe (nœuds orphelins), purge sur `--apply` |
 | `grimoire memory remember <texte>` | Écriture typée idempotente — le texte suffit (`--type shared-context`, `--agent cli` par défaut) ; même texte et même agent n'écrivent qu'une fois ; `--source` (chemin, `task:<id>`, `session:<id>`, `commit:<sha>`) dit d'où vient le fait, sans quoi c'est une saisie libre, jamais « à jour » ; si un souvenir proche existe déjà, il est nommé avec la commande `memory supersede` (clé `similar` en JSON) |

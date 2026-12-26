@@ -182,8 +182,8 @@ def test_task_add_signale_l_attente_d_une_personne_sans_refuser(tmp_path: Path) 
     )
 
     assert res.exit_code == 0, res.output
-    assert "vérifiabilité : V1" in res.output
-    assert "attente d'une personne" in res.output
+    assert "quelqu'un le relira" in res.output
+    assert "attend l'avis d'une personne" in " ".join(res.output.split())
 
 
 # ── 5. une dépense payante est signalée à task add ───────────────────────────
@@ -209,7 +209,7 @@ def test_task_add_signale_la_depense_payante(tmp_path: Path) -> None:
     )
 
     assert res.exit_code == 0, res.output
-    assert "dépense payante" in res.output
+    assert "Il demande une dépense" in res.output
 
 
 def test_diagnose_signale_la_depense_meme_sur_un_critere_mecanique() -> None:

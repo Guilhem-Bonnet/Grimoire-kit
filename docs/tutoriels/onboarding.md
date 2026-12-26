@@ -68,9 +68,10 @@ avec leur attestation de provenance, parmi les fichiers de chaque release.
 grimoire doctor
 ```
 
-Attendu : tous les checks `OK`, y compris l'environnement (uv, docker, Qdrant,
-Ollama — optionnels, avec remédiation affichée si absents). Pour régénérer des
-wrappers agents ou un `.mcp.json` manquants : `grimoire doctor . --fix`.
+Attendu : « Tout va bien ». Sinon, la réponse liste ce qui est à réparer, puis
+ce qui est à surveiller, avec la commande à lancer. uv, Docker, Qdrant et Ollama
+sont facultatifs. Si des fichiers d'agents ou `.mcp.json` manquent :
+`grimoire doctor . --fix`.
 
 ### 2bis. Prouver que le hook tire (optionnel, recommandé)
 

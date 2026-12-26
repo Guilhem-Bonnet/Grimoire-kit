@@ -164,12 +164,7 @@ def task_add(
     if _fmt(ctx) == "json":
         typer.echo(json.dumps(added.to_dict(), indent=2, ensure_ascii=False))
         return
-    from grimoire.cli.cmd_task import _emit_task
-
-    if added.mission_created:
-        console.print(f"[dim]Mission créée : {added.mission_id} (aucune n'existait).[/dim]")
-    _emit_task(ctx, added.task, added.task.status.value)
-    _print_verifiability(added.task)
+    _print_added(added.task)
 
 
 def _emit_intake(text: str, *, title: str, acceptance: list[str] | None, console: Any) -> None:
@@ -240,14 +235,35 @@ def print_criterion_diagnostics(task: Any, target: Any) -> None:
             target.print(f"      [yellow]![/yellow] {escape(message)}")
 
 
-def _print_verifiability(task: Any) -> None:
-    """Affiche la classe de vérifiabilité calculée et son diagnostic par critère (#876)."""
-    from grimoire.cli.cmd_task import console
-    from grimoire.missions.verifiability import as_dict
+#: Qui dira que le critère est rempli, selon le verdict de :func:`~grimoire.missions.verifiability.diagnose`.
+_WHO_JUDGES = {
+    "mecanique": "Grimoire lancera la commande pour le vérifier.",
+    "sans_commande": "une commande peut le vérifier ; donne-la avec --check et Grimoire la lancera.",
+    "revue": "quelqu'un le relira.",
+    "ambigu": "aucune commande ne peut le vérifier, ce sera à toi de dire si c'est bon.",
+}
+#: Ce qu'il vaut mieux savoir avant de confier la tâche.
+_BEFORE_YOU_HAND_IT = {
+    "validation_personne": "Il attend l'avis d'une personne : un agent ne peut pas répondre à sa place.",
+    "depense_payante": "Il demande une dépense : décide-la avant de confier la tâche.",
+}
 
-    verifiabilite = as_dict(task)
-    console.print(f"  vérifiabilité : {verifiabilite['class']} — {escape(verifiabilite['reason'])}")
-    print_criterion_diagnostics(task, console)
+
+def _print_added(task: Any) -> None:
+    """La tâche ouverte, et qui dira qu'elle est finie. Le classement complet est dans ``task classify --explain`` (#876)."""
+    from grimoire.cli.cmd_task import console
+    from grimoire.missions.board import state_word
+    from grimoire.missions.verifiability import diagnose
+
+    console.print(f"[green]Tâche ajoutée[/green] : {escape(task.title)} ({task.id}, {state_word(task)})")
+    criteria = diagnose(task)
+    for conseil in criteria:
+        judge = "sans_commande" if conseil.verdict == "mecanique" and not task.checks else conseil.verdict
+        console.print(f"  Fini quand « {escape(conseil.criterion)} » : {_WHO_JUDGES[judge]}")
+        for code in conseil.warnings:
+            console.print(f"    [yellow]![/yellow] {_BEFORE_YOU_HAND_IT[code]}")
+    if any(conseil.verdict == "ambigu" for conseil in criteria):
+        console.print(f"  Pour qu'une commande s'en charge : grimoire task classify {task.id} --explain")
 
 
 def task_classify(

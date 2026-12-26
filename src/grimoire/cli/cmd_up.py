@@ -461,7 +461,7 @@ class StepResult:
     """Outcome of one ``up`` step."""
 
     step: str
-    status: str  # "done" | "skipped" | "failed" | "planned"
+    status: str  # une clé de grimoire.tools.upgrade_preview.STATUS_LABELS
     detail: str = ""
 
 
@@ -470,21 +470,18 @@ class _UpState:
     """Mutable context threaded through the up pipeline."""
 
     steps: list[StepResult] = field(default_factory=list)
+    #: Ce qui a vraiment changé, en phrases : vide, le projet était déjà à jour.
     actions: list[str] = field(default_factory=list)
+    #: Ce qui mérite un regard sans être un échec.
+    to_watch: list[str] = field(default_factory=list)
+    #: Ce que l'installation a compris et posé ; ``None`` sur un projet déjà installé.
+    facts: InstallFacts | None = None
+    #: Le niveau du contrôle des preuves, quand il est en place.
+    control: str = ""
 
     @property
     def failed(self) -> bool:
         return any(s.status == "failed" for s in self.steps)
-
-
-def _split_csv(values: list[str] | None) -> list[str]:
-    collected: list[str] = []
-    for value in values or []:
-        for part in str(value).split(","):
-            cleaned = part.strip()
-            if cleaned and cleaned not in collected:
-                collected.append(cleaned)
-    return collected
 
 
 def _step_init(
@@ -505,10 +502,11 @@ def _step_init(
 
     config_path = target / "project-context.yaml"
     if config_path.is_file():
-        state.steps.append(StepResult("init", "skipped", "project already initialized (project-context.yaml present)"))
+        state.steps.append(StepResult("init", "skipped", "déjà installé"))
+        _say_ignored_options(state, target, name=name, backend=backend)
         return True
     if dry_run:
-        state.steps.append(StepResult("init", "planned", "express init (no project-context.yaml found)"))
+        state.steps.append(StepResult("init", "planned", "Grimoire serait installé dans ce dossier"))
         return False
 
     ctx.obj = ctx.obj or {}
@@ -520,28 +518,45 @@ def _step_init(
         # Keep stdout a single JSON document in -o json mode: init reports go
         # to stderr in text mode.
         ctx.obj["output"] = "text"
-        run_init(
+        state.facts = run_init(
             ctx, target, name=name, archetype=",".join(archetypes), backend=backend,
-            force=False, dry_run=False, no_cockpit=no_cockpit, standard_follows=not no_standard,
+            force=False, dry_run=False, no_cockpit=no_cockpit, report=False,
         )
     except typer.Abort:
-        state.steps.append(StepResult("init", "failed", "init cancelled by user"))
+        state.steps.append(StepResult("init", "failed", "installation annulée"))
         return config_path.is_file()
     except typer.Exit as exc:
         code = getattr(exc, "exit_code", 1)
         if code not in (0, None):
-            state.steps.append(StepResult("init", "failed", f"init exited with code {code}"))
+            state.steps.append(StepResult("init", "failed", "installation arrêtée, la raison est au-dessus"))
             return config_path.is_file()
     except GrimoireError as exc:
-        state.steps.append(StepResult("init", "failed", f"init error: {exc}"))
+        state.steps.append(StepResult("init", "failed", str(exc)))
         return config_path.is_file()
     finally:
         ctx.obj["yes"] = prev_yes
         ctx.obj["output"] = prev_output
 
-    state.steps.append(StepResult("init", "done", "project initialized (express)"))
-    state.actions.append("Initialized project (express init)")
+    state.steps.append(StepResult("init", "done", "Grimoire installé"))
+    state.actions.append("Grimoire installé")
     return True
+
+
+def _say_ignored_options(state: _UpState, target: Path, *, name: str, backend: str) -> None:
+    """Une option qui ne sert qu'à la première installation n'est jamais ignorée en silence."""
+    cfg = _load_config_quiet(target)
+    if cfg is None:
+        return
+    if backend not in ("auto", cfg.memory.backend):
+        state.to_watch.append(
+            "--backend ne sert qu'à la première installation. Pour changer de mémoire : "
+            "grimoire memory up --profile <profil> --apply"
+        )
+    if name and name != cfg.project.name:
+        state.to_watch.append(
+            "--name ne sert qu'à la première installation. Pour renommer le projet : project.name, "
+            "dans project-context.yaml"
+        )
 
 
 def _infer_resolved(target: Path, cfg: GrimoireConfig | None) -> Any:
@@ -676,26 +691,33 @@ def _step_refresh(state: _UpState, target: Path, *, dry_run: bool, blocked: bool
     nothing.
     """
     if blocked:
-        state.steps.append(StepResult("refresh", "skipped", "no project configuration"))
-        return
-    if dry_run:
-        state.steps.append(StepResult("refresh", "planned", "would refresh the kit tier"))
+        state.steps.append(StepResult("refresh", "skipped", _NOT_INSTALLED))
         return
     try:
-        result = refresh_kit_tier(target)
+        if dry_run:
+            from grimoire.tools.upgrade_changes import changes_view
+
+            pending = changes_view(target)["total"]
+        else:
+            result = refresh_kit_tier(target)
     except (OSError, GrimoireError) as exc:
-        state.steps.append(StepResult("refresh", "failed", f"refresh failed: {exc}"))
+        state.steps.append(StepResult("refresh", "failed", str(exc)))
+        return
+    if dry_run:
+        state.steps.append(
+            StepResult("refresh", "planned", counted(pending, "fichier à mettre à jour", "fichiers à mettre à jour"))
+            if pending else StepResult("refresh", "done", "déjà à jour")
+        )
         return
 
     changed = len(result.copied_files) + len(result.rendered_files)
     if changed:
-        state.steps.append(StepResult(
-            "refresh", "done",
-            f"{changed} kit artifact(s) updated, {len(result.preserved_files)} project file(s) preserved",
-        ))
-        state.actions.append(f"Refreshed {changed} kit artifact(s) to the installed version")
+        updated = counted(changed, "fichier de Grimoire mis à jour", "fichiers de Grimoire mis à jour")
+        kept = counted(len(result.preserved_files), "fichier à toi laissé tel quel", "fichiers à toi laissés tels quels")
+        state.steps.append(StepResult("refresh", "done", f"{updated}, {kept}"))
+        state.actions.append(updated)
     else:
-        state.steps.append(StepResult("refresh", "done", "kit artifacts already up to date"))
+        state.steps.append(StepResult("refresh", "done", "déjà à jour"))
 
 
 def _step_override_review(state: _UpState, target: Path, *, blocked: bool) -> None:
@@ -711,20 +733,19 @@ def _step_override_review(state: _UpState, target: Path, *, blocked: bool) -> No
     operator's to make.
     """
     if blocked:
-        state.steps.append(StepResult("override_review", "skipped", "no project configuration"))
+        state.steps.append(StepResult("override_review", "skipped", _NOT_INSTALLED))
         return
     from grimoire.core.override_drift import project_override_drift
 
     drifts = [d for d in project_override_drift(target) if d.status != "fresh"]
     if not drifts:
-        state.steps.append(StepResult("override_review", "done", "no override needs review"))
+        state.steps.append(StepResult("override_review", "done", "aucune à revoir"))
         return
     names = ", ".join(d.name for d in drifts)
-    state.steps.append(StepResult(
-        "override_review", "planned",
-        f"{len(drifts)} override(s) to review : {names} — "
-        "keep, `grimoire agent override convert <name> [--dry-run]`, or remove",
-    ))
+    drifted = counted(len(drifts), "copie d'agent à toi est en retard", "copies d'agents à toi sont en retard")
+    detail = f"{drifted} sur Grimoire ({names}) : grimoire doctor dit quoi faire de chacune"
+    state.steps.append(StepResult("override_review", "warning", detail))
+    state.to_watch.append(detail)
 
 
 def _step_host_sync(state: _UpState, target: Path, *, dry_run: bool, blocked: bool) -> None:
@@ -800,7 +821,7 @@ def _step_structure(state: _UpState, target: Path, *, dry_run: bool) -> None:
         dir_path = target / rel
         if dir_path.is_dir():
             continue
-        state.actions.append(f"Create directory: {rel}/")
+        state.actions.append(f"dossier créé : {rel}/")
         if not dry_run:
             dir_path.mkdir(parents=True, exist_ok=True)
 
@@ -808,36 +829,36 @@ def _step_structure(state: _UpState, target: Path, *, dry_run: bool) -> None:
 def _step_identity(state: _UpState, target: Path, *, user: str, dry_run: bool, blocked: bool) -> None:
     """Propagate identity values from project-context.yaml (cmd_setup logic)."""
     if blocked:
-        state.steps.append(StepResult("identity", "skipped", "blocked: no project configuration"))
+        state.steps.append(StepResult("identity", "skipped", _NOT_INSTALLED))
         return
     config_path = target / "project-context.yaml"
     if not config_path.is_file():
-        state.steps.append(StepResult("identity", "skipped", "blocked: no project configuration"))
+        state.steps.append(StepResult("identity", "skipped", _NOT_INSTALLED))
         return
 
     try:
         if user and not dry_run and _set_config_user_name(config_path, user):
-            state.actions.append(f"Set user.name = {user}")
+            state.actions.append(f"ton nom : {user}")
         vals = cmd_setup.load_user_values(config_path)
         if user:
             vals.user_name = user
         if dry_run:
             audit = cmd_setup.check(target, vals)
             if audit.is_synced:
-                state.steps.append(StepResult("identity", "skipped", "identity already in sync"))
+                state.steps.append(StepResult("identity", "skipped", "déjà en place"))
             else:
-                state.steps.append(StepResult("identity", "planned", f"{len(audit.diffs)} value(s) to propagate"))
+                state.steps.append(StepResult("identity", "planned", counted(len(audit.diffs), "valeur à recopier", "valeurs à recopier")))
             return
         result = cmd_setup.apply(target, vals)
         if result.updated_files:
-            state.steps.append(StepResult("identity", "done", f"updated {', '.join(result.updated_files)}"))
-            state.actions.append(f"Propagated identity to {len(result.updated_files)} file(s)")
+            state.steps.append(StepResult("identity", "done", f"recopiés dans {', '.join(result.updated_files)}"))
+            state.actions.append(f"nom et langue recopiés dans {', '.join(result.updated_files)}")
         elif result.skipped_files and not result.diffs:
-            state.steps.append(StepResult("identity", "skipped", "no propagation target (.github/copilot-instructions.md absent)"))
+            state.steps.append(StepResult("identity", "skipped", "rien à recopier (.github/copilot-instructions.md absent)"))
         else:
-            state.steps.append(StepResult("identity", "skipped", "identity already in sync"))
+            state.steps.append(StepResult("identity", "skipped", "déjà en place"))
     except (OSError, GrimoireError) as exc:
-        state.steps.append(StepResult("identity", "failed", f"identity propagation error: {exc}"))
+        state.steps.append(StepResult("identity", "failed", str(exc)))
 
 
 def _print_needs_suggestions(target: Path) -> None:
@@ -1068,42 +1089,39 @@ def _step_cadrage(state: _UpState, target: Path, *, needs: list[str], dry_run: b
     from ``install-manifest.yaml``) changes nothing here.
     """
     if blocked or "project-discovery" not in needs:
-        state.steps.append(StepResult("cadrage", "skipped", "need 'project-discovery' not selected"))
+        state.steps.append(StepResult("cadrage", "skipped", "non demandé (--needs project-discovery)"))
         return
     if dry_run:
-        state.steps.append(StepResult("cadrage", "planned", "scaffold _grimoire/cadrage/ (5 phases)"))
+        state.steps.append(StepResult("cadrage", "planned", "cinq pages à remplir dans _grimoire/cadrage/"))
         return
     from grimoire.core.cadrage import scaffold as cadrage_scaffold
 
     written = cadrage_scaffold(target, project_name=target.name)
     if written:
-        state.steps.append(StepResult("cadrage", "done", f"{len(written)} phase file(s) written"))
-        state.actions.append("Scaffolded cadrage (_grimoire/cadrage/)")
+        pages = counted(len(written), "page à remplir", "pages à remplir") + " dans _grimoire/cadrage/"
+        state.steps.append(StepResult("cadrage", "done", pages))
+        state.actions.append(f"cadrage du projet : {pages}")
     else:
-        state.steps.append(StepResult("cadrage", "skipped", "already scaffolded"))
+        state.steps.append(StepResult("cadrage", "skipped", "déjà en place"))
 
 
 def _step_doctor_summary(state: _UpState, target: Path, *, dry_run: bool, blocked: bool) -> list[EnvCheck]:
     """Short doctor summary reusing the shared environment checks."""
     if dry_run or blocked:
-        state.steps.append(StepResult("doctor", "skipped", "run `grimoire doctor` for the full report"))
+        state.steps.append(StepResult("doctor", "skipped", "grimoire doctor donne le diagnostic complet"))
         return []
     try:
         checks = run_env_checks(target)
     except Exception as exc:  # defensive: env probes must never break `up`
-        state.steps.append(StepResult("doctor", "failed", f"environment checks error: {exc}"))
+        state.steps.append(StepResult("doctor", "failed", f"vérifications interrompues : {exc}"))
         return []
     failures = [c for c in checks if not c.passed]
     warnings = [c for c in checks if c.passed and c.level == "warn"]
     if failures:
-        state.steps.append(StepResult(
-            "doctor", "failed",
-            f"{len(failures)} check(s) failing — {failures[0].detail}",
-        ))
+        state.steps.append(StepResult("doctor", "failed", " ; ".join(c.detail for c in failures)))
     else:
         state.steps.append(StepResult(
-            "doctor", "done",
-            f"{len(checks) - len(warnings)}/{len(checks)} env checks OK, {len(warnings)} warning(s)",
+            "doctor", "done", f"{len(checks) - len(warnings)} sur {len(checks)} passées, {len(warnings)} à surveiller",
         ))
     return checks
 

@@ -22,6 +22,7 @@ sans interruptions ni confirmations intempestives.
 6. [Diff editor — timeout algorithme](#6-diff-editor)
 7. [Réseau et VPN](#7-réseau-et-vpn)
 8. [Référence des commandes à risque](#8-référence-des-commandes-à-risque)
+9. [Processus de test qui s'accumulent](#9-processus-de-test)
 
 <img src="../assets/divider.svg" width="100%" alt="">
 
@@ -460,6 +461,39 @@ Commandes destructives ou à effet irréversible.
   "/^docker (rm|rmi|system|volume rm)/": {
     "approve": false, "matchCommandLine": true
   }
+}
+```
+
+<img src="../assets/divider.svg" width="100%" alt="">
+
+## <img src="../assets/icons/flask.svg" width="28" height="28" alt=""> 9. Processus de test qui s'accumulent {#9-processus-de-test}
+
+Sur un projet qui a beaucoup de tests, l'extension Python peut relancer `python3 -m unittest discover` à chaque
+enregistrement, sans attendre la fin du précédent. Des centaines de processus s'accumulent et la mémoire se remplit.
+
+Pour les compter, puis les arrêter :
+
+```bash
+pgrep -fc 'unittest discover'
+pkill -f 'unittest discover'
+```
+
+Pour que cela ne revienne pas, dans `.vscode/settings.json` :
+
+```json
+{
+  "python.testing.unittestEnabled": false,
+  "python.testing.pytestEnabled": false
+}
+```
+
+Pour garder le panneau « Testing », laisser `pytest` seul, sur un dossier précis :
+
+```json
+{
+  "python.testing.unittestEnabled": false,
+  "python.testing.pytestEnabled": true,
+  "python.testing.pytestArgs": ["tests/", "--no-header", "-q"]
 }
 ```
 

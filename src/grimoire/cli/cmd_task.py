@@ -235,7 +235,7 @@ def task_list(
     et sa session ; un projet dont le ledger est absent ou illisible est
     listé avec sa raison, jamais tu.
     """
-    from grimoire.missions.board import board_status_of
+    from grimoire.missions.board import state_word
 
     if all_projects:
         list_all_projects(ctx, project_root, status=status, project=project, live=live, live_minutes=live_minutes)
@@ -259,8 +259,7 @@ def task_list(
     for task in tasks:
         # Sans échappement, Rich prend les crochets pour une balise de style
         # et fait disparaître l'état — la ligne restait muette sur l'essentiel.
-        etat = escape(f"[{task.status_label} · {board_status_of(task.status)}]")
-        out.print(f"  {task.id}  {etat}  {task.title}")
+        out.print(f"  {task.id}  {escape(f'[{state_word(task)}]')}  {escape(task.title)}")
 
 
 @task_app.command("show")
@@ -276,7 +275,7 @@ def task_show(
     incertitudes déclarées (#328) : les montrer ici évite de rouvrir le
     rapport de ``dispatch`` pour savoir si le vert précédent mérite un regard.
     """
-    from grimoire.missions.board import board_status_of
+    from grimoire.missions.board import state_word
     from grimoire.missions.dispatch_advice import dispatch_advice, model_hint
     from grimoire.missions.gates import GatesFileError, declared_transitions
     from grimoire.missions.launcher import LAUNCHED_EVENT, WORKER_DEFERRED_EVENT
@@ -319,7 +318,7 @@ def task_show(
         typer.echo(json.dumps(payload, indent=2, ensure_ascii=False))
         return
     out.print(f"[bold]{task.id}[/bold] — {task.title}")
-    out.print(f"  état    : {task.status_label} (board : {board_status_of(task.status)})")
+    out.print(f"  état    : {state_word(task)} [dim]({task.status_label})[/dim]")
     if task.description:
         first, *rest = task.description.splitlines()
         out.print(f"  description : {escape(first)}")
@@ -382,6 +381,8 @@ def task_show(
                 f"    - {marque} {escape(directive.author)}, "
                 f"{directive.created_at[:16]} : {escape(directive.text)}  [dim]{directive.id}[/dim]"
             )
+    from grimoire.missions.board import board_status_of
+
     here = board_status_of(task.status)
     try:
         transitions = declared_transitions(project_root.resolve())
