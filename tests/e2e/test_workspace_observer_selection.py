@@ -60,7 +60,7 @@ def observer(workspace: Page) -> Page:
 
 def test_le_clic_sur_un_span_lent_le_montre_dans_l_inspecteur(observer: Page) -> None:
     inspector = observer.locator("#panel-inspector")
-    assert "Sélectionnez un span" in inspector.inner_text()
+    assert "Choisis une étape" in inspector.inner_text()
 
     observer.locator("table.tbl-pick tbody tr", has_text="dispatch.rapide").click()
 

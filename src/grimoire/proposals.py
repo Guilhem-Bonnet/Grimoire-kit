@@ -1107,7 +1107,7 @@ def _accept_skill(project_root: Path, proposal: Proposal) -> dict[str, Any]:
         f"**Employer quand** : {proposal.use_when}\n\n"
         f"**Ne pas employer quand** : {proposal.dont_use_when}\n\n"
         "<!-- Ce corps est un gabarit mécanique — complétez la séquence réelle "
-        "avant de vous y fier. -->\n"
+        "avant de t'y fier. -->\n"
     )
     skills_dir.mkdir(parents=True, exist_ok=True)
     dest.write_text(body, encoding="utf-8")

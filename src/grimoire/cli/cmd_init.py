@@ -1305,7 +1305,7 @@ def run_init(
         if not explicit_collection and collection_has_content(backend, collection_prefix):
             message = (
                 f"La collection « {collection_prefix} » existe déjà sur {backend} et n'est pas "
-                "vide. Relancez avec --memory-collection <nom> pour vous y attacher "
+                "vide. Relance avec --memory-collection <nom> pour t'y attacher "
                 "explicitement — sans cette option, `grimoire init` n'attache jamais un "
                 "projet neuf à une collection déjà peuplée."
             )

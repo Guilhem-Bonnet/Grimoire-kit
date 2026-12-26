@@ -146,7 +146,7 @@ def find_ambiguities(reqs: CadrageRequirements) -> list[Ambiguity]:
                 f"cadrage:{req.id}:sans-critere", "sans-critere", (req.id,),
                 f"{label} : à quoi verra-t-on qu'elle est satisfaite ?",
                 "aucun critère d'acceptation dans le cadrage : sans lui, pas de tâche vérifiable "
-                "(votre réponse devient son critère)", True,
+                "(ta réponse devient son critère)", True,
             ))
         elif _textual_class(req.criteria) is Verifiability.V2:
             found.append(Ambiguity(

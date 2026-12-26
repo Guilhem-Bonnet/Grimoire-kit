@@ -669,7 +669,7 @@ def _confirm_run(plans: list[dict[str, Any]], *, yes: bool, timeout: int) -> Non
     console = _err_console
     console.print(
         f"[bold]--run[/bold] lance {len(plans)} session(s) réelle(s), une par hôte : appels modèle payants, "
-        f"avec vos identifiants, {timeout} s au plus chacune."
+        f"avec tes identifiants, {timeout} s au plus chacune."
     )
     for plan in plans:
         flags = ", ".join(plan["auto_approve"]) or "aucun"
@@ -677,8 +677,8 @@ def _confirm_run(plans: list[dict[str, Any]], *, yes: bool, timeout: int) -> Non
         console.print(f"  {escape(plan['display_name'])} : modèle {escape(model)} ; auto-approbation : {escape(flags)}")
         console.print(f"    variables transmises : {escape(', '.join(plan['env']) or 'aucune')}")
     console.print(
-        "[dim]Les drapeaux ne valent que pour le projet jetable ; l'hôte garde votre HOME (lecture et écriture) "
-        "et charge vos configurations globales.[/dim]"
+        "[dim]Les drapeaux ne valent que pour le projet jetable ; l'hôte garde ton HOME (lecture et écriture) "
+        "et charge tes configurations globales.[/dim]"
     )
     if yes:
         return

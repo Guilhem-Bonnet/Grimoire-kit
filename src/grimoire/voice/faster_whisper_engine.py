@@ -42,7 +42,7 @@ class FasterWhisperSpeechToText(SpeechToText):
             if is_cache_miss(exc):
                 raise EngineUnavailableError(
                     f"modèle Whisper « {model} » introuvable dans le cache local, et rien n'est téléchargé sans "
-                    f"votre accord (voice.allow_download: true) — {type(exc).__name__}"
+                    f"ton accord (voice.allow_download: true) — {type(exc).__name__}"
                 ) from None
             raise EngineUnavailableError(f"Whisper « {model} » n'a pas pu se charger ({_one_line(exc)})") from None
 

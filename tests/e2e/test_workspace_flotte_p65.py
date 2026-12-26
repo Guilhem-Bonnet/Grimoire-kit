@@ -142,6 +142,7 @@ def test_un_dossier_disparu_ne_s_ouvre_pas_et_se_retire(page: Page, served_inbox
     expect(missing).to_contain_text("dossier introuvable")
     expect(missing.locator(".pl-path")).to_be_visible()  # où il était : le seul moyen de le retrouver
     expect(missing.locator(".pl-open")).to_have_count(0)
+    expect(missing).to_contain_text("Déplacé ou supprimé. Le retirer de la liste n’efface rien.")
     missing.locator(".pl-name").click()
     assert "scope=all" in page.url, "rien à ouvrir"
     # Le retrait ne s'annule pas (le dossier n'est plus là) : il mène à la confirmation, qu'on n'accepte pas ici.

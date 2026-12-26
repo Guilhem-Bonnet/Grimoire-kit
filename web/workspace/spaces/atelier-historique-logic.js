@@ -164,9 +164,9 @@ export function findOnlyBlock(blocks, text) {
   return found.length === 1 ? found[0] : null;
 }
 
-/** La phrase de l'accusé après une restauration (rien n'est commité : elle le dit). */
+/** La phrase de l'accusé après une restauration (aucune version n'est créée : elle le dit). */
 export function restoredText(what, counts) {
-  return `${what} restauré${what.startsWith('La ') ? 'e' : ''} (${countsText(counts)}). Ce n’est pas commité : c’est une modification de plus dans tes fichiers.`;
+  return `${what} restauré${what.startsWith('La ') ? 'e' : ''} (${countsText(counts)}). Aucune nouvelle version n’est créée : c’est une modification de plus dans tes fichiers.`;
 }
 
 /** La liste vide : le texte du serveur, ou un texte neutre. */

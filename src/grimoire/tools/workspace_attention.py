@@ -638,7 +638,7 @@ def _collect_checkpoints(read: _ProjectRead) -> None:
             continue
         node = run.get("currentNode") or "?"
         _item(read, CHECKPOINT, str(run["runId"]), f"{run['blueprintId']} : checkpoint « {node} »",
-              "arrêté au checkpoint, jamais décidé à votre place", since=run.get("createdAt"),
+              "arrêté au checkpoint, jamais décidé à ta place", since=run.get("createdAt"),
               run_id=run["runId"], blueprint=run["blueprintId"], node=node)
 
 
@@ -861,7 +861,7 @@ def _entries(project_root: Path, *, portfolio: bool, slug: str | None) -> list[d
             return registry
         chosen = [e for e in registry if e.get("slug") == slug]
         if not chosen:
-            raise FileNotFoundError(f"projet inconnu au registre : {slug}")
+            raise FileNotFoundError(f"ce projet n'est pas dans la liste du cockpit : {slug}")
         return chosen
     root = project_root.resolve()
     own = slug_for_path(root)

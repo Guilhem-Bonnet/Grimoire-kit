@@ -809,7 +809,7 @@ const NODE_STATUS_WORD = {
   proposition: 'proposition écrite — à décider dans Propositions',
   sauté: 'jamais atteint',
   erreur: 'en erreur',
-  'checkpoint en attente': 'arrêté ici, jamais décidé à votre place',
+  'checkpoint en attente': 'arrêté ici, jamais décidé à ta place',
 };
 
 const NODE_STATUS_DOT = {
@@ -1391,7 +1391,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
         preview.append(text('div', 'lbl', !result.ok
           ? ('Échec de la mise à jour' + (result.error ? ` : ${result.error}` : '.'))
           : awaiting
-            ? "Mis à jour — le flow s'est arrêté au checkpoint final, jamais décidé à votre place."
+            ? "Mis à jour — le flow s'est arrêté au checkpoint final, jamais décidé à ta place."
             : 'Mise à jour terminée.'));
         if (awaiting && result.removals?.length) {
           const list = document.createElement('ul');
@@ -1402,7 +1402,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
           preview.append(text('div', 'lbl', "Serait supprimé (rien ne l'est sans vous) :"), list);
         }
         if (awaiting && result.removalsError) {
-          preview.append(text('div', 'lbl', `Impossible de lister ce qui serait supprimé (${result.removalsError}). Corrigez, puis relancez.`));
+          preview.append(text('div', 'lbl', `Impossible de lister ce qui serait supprimé (${result.removalsError}). Corrige, puis relance.`));
         }
         if (result.nodes) preview.append(renderNodeList(result.nodes));
         if (result.backupPath) preview.append(text('div', 'lbl', `Sauvegarde : ${result.backupPath}`));
@@ -1547,7 +1547,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
     pasteCode.className = 'mono';
     pasteCode.textContent = toPaste;
     reviewPreview.append(pasteCode);
-    reviewPreview.append(text('div', 'lbl', "Aucun IDE ouvrable déclaré pour ce projet — collez ce texte dans l'outil de votre choix, ou lancez directement dans le projet :"));
+    reviewPreview.append(text('div', 'lbl', "Aucun IDE ouvrable déclaré pour ce projet — colle ce texte dans l'outil de ton choix, ou lance directement dans le projet :"));
     const cliCode = document.createElement('code');
     cliCode.className = 'mono';
     cliCode.textContent = 'grimoire upgrade-flow review';

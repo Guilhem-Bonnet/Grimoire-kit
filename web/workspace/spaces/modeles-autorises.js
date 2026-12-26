@@ -287,7 +287,7 @@ function outgoingLine(models, keys) {
 
 export async function mount(root, ctx) {
   if (ctx.scope.all) {
-    const question = await projectQuestion(ctx, 'Les modèles autorisés se choisissent projet par projet.');
+    const question = await projectQuestion(ctx, 'Un modèle est l’IA qui répond. Choisis un projet pour dire lesquels peuvent y travailler.');
     if (!ctx.signal.aborted) root.replaceChildren(question);
     return;
   }
@@ -326,7 +326,7 @@ export async function mount(root, ctx) {
           const endpoints = (view.remote_endpoints || []).map((e) => ({ provider_id: e.provider_id, url: e.url }));
           const lines = [
             targetLine(ctx),
-            ...(changed ? ['La liste des points d’accès a changé depuis votre dernière lecture : relisez-la ci-dessous. Rien n’a été envoyé.'] : []),
+            ...(changed ? ['La liste des points d’accès a changé depuis ta dernière lecture : relis-la ci-dessous. Rien n’a été envoyé.'] : []),
             endpoints.length
               ? `La clé d’API de chaque fournisseur ci-dessous va être ENVOYÉE à son point d’accès : ${endpoints.map((e) => `${e.provider_id} → ${e.url}`).join(' ; ')}.`
               : 'Aucune clé d’API ne sera envoyée : aucun fournisseur n’a de clé posée et de point d’accès connu.',

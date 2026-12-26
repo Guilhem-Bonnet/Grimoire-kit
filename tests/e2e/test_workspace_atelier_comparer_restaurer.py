@@ -212,7 +212,7 @@ def test_restore_a_block_then_undo(browser: Browser, project_git: Project) -> No
         block.click()
         dialog = page.locator("[data-role='hist-confirmation']")
         dialog.wait_for(state="visible", timeout=APPEAR_MS)
-        for part in ("Restaurer ce bloc", "+", "−", "Rien n’est commité"):
+        for part in ("Restaurer ce bloc", "+", "−", "Aucune nouvelle version"):
             expect(dialog).to_contain_text(part, use_inner_text=True)
         page.locator("[data-role='hist-renoncer']").click()
         dialog.wait_for(state="detached", timeout=APPEAR_MS)
@@ -222,7 +222,7 @@ def test_restore_a_block_then_undo(browser: Browser, project_git: Project) -> No
         page.locator("[data-role='hist-confirmer']").click()
         ack = page.locator("[data-role='hist-accuse']")
         ack.filter(has_text="Le bloc restauré").wait_for(timeout=APPEAR_MS)
-        expect(ack).to_contain_text("pas commité", use_inner_text=True)
+        expect(ack).to_contain_text("Aucune nouvelle version", use_inner_text=True)
         _wait_until(lambda: project_git.text() == BRIEF_1, "le bloc revient à la version choisie")
         assert _git(project_git.root, "status", "--porcelain", "--", str(project_git.brief)).startswith("M")  # non commité
         page.locator("[data-role='hist-annuler']").click()
@@ -252,7 +252,7 @@ def test_restore_a_phase_then_undo(browser: Browser, project_git: Project) -> No
         page.locator("[data-role='hist-confirmer']").click()
         ack = page.locator("[data-role='hist-accuse']")
         ack.filter(has_text="La partie Brief restaurée").wait_for(timeout=APPEAR_MS)
-        expect(ack).to_contain_text("pas commité", use_inner_text=True)
+        expect(ack).to_contain_text("Aucune nouvelle version", use_inner_text=True)
         _wait_until(lambda: project_git.text() == BRIEF_1, "la phase revient à la version choisie")
         assert _git(project_git.root, "rev-parse", "HEAD") == head  # rien n'est commité par le kit
         page.locator("[data-role='hist-comparaison']").wait_for(state="detached", timeout=APPEAR_MS)
