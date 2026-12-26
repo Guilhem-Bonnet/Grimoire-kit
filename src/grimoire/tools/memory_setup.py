@@ -457,7 +457,7 @@ def build_memory_plan(
 
     config_path = project_root / "project-context.yaml"
     if not config_path.is_file():
-        plan.warnings.append("Aucun project-context.yaml — lancez d'abord `grimoire init`.")
+        plan.warnings.append("Aucun project-context.yaml — lance d'abord `grimoire init`.")
         return plan
 
     try:

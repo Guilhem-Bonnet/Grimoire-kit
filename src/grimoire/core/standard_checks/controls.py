@@ -990,7 +990,7 @@ def _verify_acceptance_test_execution(
             "acceptance.no_test_command_detected",
             "warning",
             "Acceptance restée déclarative : aucune commande de test connue pour ce projet "
-            "(déclarez needs.commands.test-runner dans project-context.yaml, ou installez un "
+            "(déclare needs.commands.test-runner dans project-context.yaml, ou installe un "
             "marqueur reconnu : pyproject.toml, package.json, Cargo.toml, go.mod).",
             path=rel_path,
         )
@@ -1006,7 +1006,7 @@ def _verify_acceptance_test_execution(
             result,
             "acceptance.test_run_stale",
             "warning",
-            "run antérieur aux dernières modifications, relancez `gate run-tests`",
+            "run antérieur aux dernières modifications, relance `gate run-tests`",
             path=rel_path,
         )
         return
@@ -1016,7 +1016,7 @@ def _verify_acceptance_test_execution(
         "acceptance.passed_without_test_run",
         "warning",
         f"{ids} marqué(s) « passé » sans run de test réel enregistré pour cette tâche "
-        f"(commande connue : {test_need.command!r}). Exécutez "
+        f"(commande connue : {test_need.command!r}). Exécute "
         f"`grimoire standard gate run-tests --task-id {task_id}` avant de conclure.",
         path=rel_path,
     )

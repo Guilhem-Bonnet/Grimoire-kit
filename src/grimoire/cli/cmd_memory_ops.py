@@ -142,7 +142,7 @@ def memory_up(
     console.print(tbl)
 
     if plan.changes:
-        console.print("\n[bold]Config[/bold]" + (" [green](écrite)[/green]" if apply else " [dim](plan — relancez avec --apply)[/dim]"))
+        console.print("\n[bold]Config[/bold]" + (" [green](écrite)[/green]" if apply else " [dim](plan — relance avec --apply)[/dim]"))
         for change in plan.changes:
             key, new = change["key"], change["new"]
             if change.get("absent"):
@@ -246,7 +246,7 @@ def memory_graph_purge_orphans(ctx: typer.Context, apply: bool = _purge_orphans_
     if apply:
         console.print(f"  [green]purgés[/green] : {result['purged']}")
     elif result["candidates"]:
-        console.print("  Relancez avec [cyan]--apply[/cyan] pour supprimer.")
+        console.print("  Relance avec [cyan]--apply[/cyan] pour supprimer.")
 
 
 # ── grimoire memory status ────────────────────────────────────────────────────
@@ -552,7 +552,7 @@ def memory_doctor(ctx: typer.Context, apply: bool = _doctor_apply_opt) -> None:
                 "  Sauvegarde recommandée avant toute purge : "
                 "[cyan]grimoire memory migrate export-bundle[/cyan]"
             )
-            console.print("  Relancez avec [cyan]--apply[/cyan] pour purger.")
+            console.print("  Relance avec [cyan]--apply[/cyan] pour purger.")
 
 
 
@@ -641,7 +641,7 @@ def memory_split(
     if store_exists(source_cfg, root) is False:
         console.print(
             f"[red]Source introuvable[/red] ({source_mem.backend}, {source_mem.collection_prefix!r}) : aucun store de ce nom. "
-            "Vérifiez --source-collection ; rien n'a été créé."
+            "Vérifie --source-collection ; rien n'a été créé."
         )
         raise typer.Exit(2)
     try:
@@ -681,7 +681,7 @@ def memory_split(
         if plan.unassigned and not allow_unassigned:
             console.print(
                 f"[red]Refus : {len(plan.unassigned)} souvenir(s) sans project_name ne seraient copiés nulle part.[/red] "
-                "Les projets repointés ne les verraient plus. Attribuez-les d'abord, ou passez "
+                "Les projets repointés ne les verraient plus. Attribue-les d'abord, ou passe "
                 "--allow-unassigned en connaissance de cause. Rien n'est écrit."
             )
             raise typer.Exit(2)
@@ -722,7 +722,7 @@ def memory_split(
         )
         console.print(f"  [yellow]{len(plan.unassigned)} souvenir(s) sans project_name[/yellow] restent dans le segment partagé : {consequence}")
     if report is None:
-        console.print("  Aperçu : aucune donnée n'est écrite. Relancez avec [cyan]--apply[/cyan] (export JSON d'abord, source intacte).")
+        console.print("  Aperçu : aucune donnée n'est écrite. Relance avec [cyan]--apply[/cyan] (export JSON d'abord, source intacte).")
         return
     console.print(f"  [green]Copiés et vérifiés[/green] : {sum(report.copied.values())} — export : {report.export_path}")
     for path in report.configs_updated:
@@ -811,7 +811,7 @@ def memory_migrate_run(
     source_backend = source or cfg.memory.migration_source_backend or read_previous_backend_breadcrumb(root)
     if not source_backend:
         console.print(
-            "[red]Backend source inconnu.[/red] Passez --source, ou relancez juste après "
+            "[red]Backend source inconnu.[/red] Passe --source, ou relance juste après "
             "`grimoire memory up --apply` (qui laisse la trace du backend précédent)."
         )
         raise typer.Exit(2)
@@ -832,7 +832,7 @@ def memory_migrate_run(
     if store_exists(source_cfg, root) is False:
         console.print(
             f"[red]Source introuvable[/red] ({source_backend}, {source_mem.collection_prefix!r}) : aucun store de ce nom. "
-            "Vérifiez --source et --source-collection ; rien n'a été créé."
+            "Vérifie --source et --source-collection ; rien n'a été créé."
         )
         raise typer.Exit(2)
     try:
@@ -848,7 +848,7 @@ def memory_migrate_run(
             shown = ", ".join(sorted(n or "(sans project_name)" for n in names))
             console.print(
                 f"[red]Le segment « {source_collection} » contient des souvenirs d'autres projets ou sans projet "
-                f"({shown}).[/red] Passez --project {cfg.project.name} pour ne copier que les vôtres, ou "
+                f"({shown}).[/red] Passe --project {cfg.project.name} pour ne copier que les tiens, ou "
                 "--all-projects pour accepter que les autres entrent aussi."
             )
             raise typer.Exit(2)
@@ -936,6 +936,6 @@ def memory_migrate_run(
     if apply:
         console.print(f"  [green]écrits[/green] : {result.imported}")
     else:
-        console.print("  Aperçu : aucune donnée n'est écrite. Relancez avec [cyan]--apply[/cyan] pour copier.")
+        console.print("  Aperçu : aucune donnée n'est écrite. Relance avec [cyan]--apply[/cyan] pour copier.")
     if all_refused:
         raise typer.Exit(1)

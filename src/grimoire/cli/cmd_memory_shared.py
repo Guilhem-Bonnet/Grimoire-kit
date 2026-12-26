@@ -41,7 +41,7 @@ def _require_shared(cfg: GrimoireConfig) -> MemoryManager:
     manager = sh.open_shared(cfg)
     if manager is None:
         console.print(
-            "[yellow]Mémoire transverse désactivée.[/yellow] Déclarez-la pour l'activer :\n"
+            "[yellow]Mémoire transverse désactivée.[/yellow] Déclare-la pour l'activer :\n"
             '  [cyan]memory:\n    shared_collection: "GrimoireShared"[/cyan]'
         )
         raise typer.Exit(1)
@@ -79,7 +79,7 @@ def shared_promote(
             console.print(f"[red]{escape(str(exc))}[/red]")
             console.print(
                 "\n[dim]Un motif reste vrai quand on efface le nom du projet. "
-                "Si celui-ci en est un, relancez avec --force.[/dim]"
+                "Si celui-ci en est un, relance avec --force.[/dim]"
             )
         raise typer.Exit(1) from None
 

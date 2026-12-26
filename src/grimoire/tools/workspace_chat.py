@@ -653,7 +653,7 @@ class Conversation:
             self.ensure_started()
             client = self._client
             if client is None:  # l'agent s'est arrêté entre son démarrage et le tour : le dire, jamais un tour muet
-                raise AcpError("l'agent s'est arrêté avant le tour : renvoyez le message")
+                raise AcpError("l'agent s'est arrêté avant le tour : renvoie le message")
             prompt = self._with_spoken_brief(text)  # avant turn_started : un arrêt annoncé trouve le tour envoyé
             if self._atelier:  # contexte Atelier : forme fixe, jamais le texte du document
                 from grimoire.tools.workspace_atelier_assistant import brief

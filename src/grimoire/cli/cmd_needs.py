@@ -77,6 +77,6 @@ def needs_resolve(
     unresolved = [need_id for need_id, r in resolved.items() if not r.resolved]
     if unresolved:
         console.print(
-            f"[yellow]non résolus[/yellow] : {', '.join(unresolved)} — déclarez needs.commands dans "
+            f"[yellow]non résolus[/yellow] : {', '.join(unresolved)} — déclare needs.commands dans "
             "project-context.yaml, ou un marqueur de projet reconnu."
         )

@@ -124,7 +124,7 @@ _INTROS: dict[str, str] = {
     ),
     "exigences": (
         "Le QUOI, jamais le COMMENT. Chaque exigence Must porte au moins un "
-        "critère d'acceptation vérifiable. Identifiez-les (« - REQ-001 [Must] : … », "
+        "critère d'acceptation vérifiable. Identifie-les (« - REQ-001 [Must] : … », "
         "critères en sous-liste) : `grimoire cadrage plan` en tire les tâches."
     ),
     "cahier-des-charges": (

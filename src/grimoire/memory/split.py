@@ -149,7 +149,7 @@ def plan_split(
         raise SplitError(
             f"les projets {', '.join(repr(n) for n in names)} ne diffèrent que par la casse ou la ponctuation : "
             f"ils auraient la même collection cible « {collection} » et leurs souvenirs se mélangeraient. "
-            "Rien n'est écrit ; harmonisez project.name d'abord."
+            "Rien n'est écrit ; harmonise project.name d'abord."
         )
     by_project: dict[str, list[str]] = defaultdict(list)
     total = 0
