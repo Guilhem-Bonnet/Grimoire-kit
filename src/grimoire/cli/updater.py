@@ -11,6 +11,8 @@ the bug this module exists to prevent.
 from __future__ import annotations
 
 import json
+import os
+import re
 import shlex
 import sys
 from collections.abc import Sequence
@@ -103,6 +105,25 @@ def _pip(verb: str) -> list[str]:
     return [sys.executable, "-m", "pip", verb]
 
 
+def _uv_project(here: Path) -> Path | None:
+    """Le projet dont ``uv.lock`` fixe la version du grimoire de *here* : ``uv run`` y remettrait l'ancienne."""
+    chosen = os.environ.get("UV_PROJECT_ENVIRONMENT") or ".venv"  # relatif au projet, comme pour uv
+    for root in (here.parent, Path.cwd(), *Path.cwd().parents):
+        lock = root / "uv.lock"
+        if (root / chosen).resolve() == here and lock.is_file() and 'name = "grimoire-kit"' in lock.read_text(encoding="utf-8"):
+            return root
+    return None
+
+
+def _throwaway(here: Path) -> str | None:
+    """La commande qui relance en dernière version, si *here* est l'environnement jetable d'``uvx`` ou de ``pipx run``."""
+    if re.fullmatch(r"[0-9a-f]{15}", here.name) and (here / "pipx_metadata.json").is_file():
+        return "pipx run --no-cache --spec grimoire-kit grimoire"
+    if any(re.fullmatch(r"(archive|builds|environments)-v\d+", p.name) and (p.parent / "CACHEDIR.TAG").is_file() for p in here.parents):
+        return "uvx --from grimoire-kit@latest grimoire"
+    return None
+
+
 def _would_not_last() -> str | None:
     """Pourquoi une mise à jour sur place échouerait ou serait perdue, et le bon geste ; sinon ``None``."""
     import shutil
@@ -112,15 +133,33 @@ def _would_not_last() -> str | None:
     here = Path(sys.prefix).resolve()
     if (sources := trust.editable_sources()) is not None:
         return f"ce Grimoire tourne depuis ses sources. Mets-les à jour avec git pull, dans {sources}"
-    lock = here.parent / "uv.lock"
-    if lock.is_file() and 'name = "grimoire-kit"' in lock.read_text(encoding="utf-8"):
-        return f"uv fixe sa version dans ce projet. Lance dans {here.parent} : uv sync --upgrade-package grimoire-kit"
-    if cache := next((folder for folder in here.parents if (folder / "CACHEDIR.TAG").is_file()), None):
-        run = "pipx run --no-cache --spec grimoire-kit" if cache.name == "pipx" else "uvx --from grimoire-kit@latest"
-        return f"ce Grimoire est dans un dossier temporaire, la mise à jour serait perdue. Lance-le avec : {run} grimoire"
+    if (project := _uv_project(here)) is not None:
+        # Pas ``uv sync`` tout court : sans les options de la personne, il retirerait ses compléments.
+        lock = "uv lock --upgrade-package grimoire-kit"
+        return f"uv fixe sa version dans ce projet. Lance dans {project} : {lock}, puis ta commande uv habituelle"
+    if (run := _throwaway(here)) is not None:
+        return f"ce Grimoire est dans un dossier temporaire, la mise à jour serait perdue. Lance-le avec : {run}"
     if find_spec("pip") is None and shutil.which("uv") is None:
         return "il faut uv pour cet environnement, et uv est introuvable. Installe-le ou ajoute-le à ton PATH, puis relance"
     return None
+
+
+def _still_old(latest: str) -> str | None:
+    """Où vit le Grimoire que cette commande lance, s'il ne répond pas *latest* ; ``None`` si tout va bien.
+
+    Installé dans un dossier à part et trouvé par ``PYTHONPATH``, il n'est pas celui que l'installation remplace.
+    """
+    import subprocess
+
+    code = "import grimoire, os; print(grimoire.__version__, os.path.dirname(grimoire.__file__))"
+    try:
+        done = subprocess.run(
+            [sys.executable, "-P", "-c", code], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    version, _, folder = done.stdout.strip().partition(" ")
+    return folder if done.returncode == 0 and folder and is_newer(latest, version) else None
 
 
 def detect_update_cmd() -> tuple[list[str], str]:
@@ -482,6 +521,13 @@ def run_update(
         _, manual_hint = detect_update_cmd()
         console.print("À la main :")
         console.print(f"  {escape(manual_hint)}", soft_wrap=True)
+        raise typer.Exit(1)
+
+    if (elsewhere := _still_old(latest)) is not None:
+        console.print(
+            f"[red]Grimoire {latest} est installé, mais celui que tu lances reste en {installed}.[/red] "
+            f"Il vient de {escape(elsewhere)} : mets-le à jour avec la commande qui l'y a installé.", soft_wrap=True,
+        )
         raise typer.Exit(1)
 
     checked = {

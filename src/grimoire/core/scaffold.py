@@ -499,7 +499,7 @@ class ProjectScaffolder:
 
         for fc in plan.copies:
             label = fc.label or fc.dst.relative_to(self._target).as_posix()
-            if fc.tier == TIER_SEED and fc.dst.exists() and not self._force:
+            if fc.dst.exists() and not self._force and (fc.tier == TIER_SEED or self._filled_in(fc)):
                 result.preserved_files.append(label)
                 continue
             fc.dst.parent.mkdir(parents=True, exist_ok=True)
@@ -608,6 +608,10 @@ class ProjectScaffolder:
         variables["project_name"] = self._project_name
         variables["init_date"] = date.today().isoformat()
         return variables
+
+    def _filled_in(self, fc: FileCopy) -> bool:
+        """The blank agent the kit hands out has become someone's agent: it is theirs, wherever they filled it in."""
+        return _is_agent_markdown(fc.dst) and self._agent_identity(fc.src) is None and self._agent_identity(fc.dst) is not None
 
     @staticmethod
     def _agent_identity(path: Path) -> tuple[str, str] | None:

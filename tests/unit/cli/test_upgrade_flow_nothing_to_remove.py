@@ -112,17 +112,30 @@ def test_with_nothing_to_remove_the_update_finishes_alone(tmp_path: Path, played
     assert "Mise à jour terminée." in _run(tmp_path)
 
 
-def test_what_was_set_aside_is_said_even_after_a_failure(tmp_path: Path, played: list[str]) -> None:
-    """Le premier passage range puis échoue : le suivant n'a plus rien à ranger, il redit quand même où c'est."""
-    old = project_upgrade.archive_root(tmp_path) / "orphans/_grimoire/kit/agents/ancien.md"
-    old.parent.mkdir(parents=True)
-    old.write_text("x", encoding="utf-8")
-    (project_upgrade.archive_root(tmp_path) / "orphans/README.md").write_text("x", encoding="utf-8")
+@pytest.mark.parametrize("failing", [None, "apply_upgrade", "verify_upgrade"])
+def test_what_was_set_aside_is_said_once_by_the_run_that_did_it(
+    tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch, failing: str | None
+) -> None:
+    """Rangé puis en échec : la reprise n'aura plus rien à ranger, donc plus rien à en dire."""
+    todo = [["_grimoire/kit/agents/ancien.md"]] * 2
+    monkeypatch.setattr(project_upgrade, "archive_orphans", lambda *_a: todo.pop() if todo else [])
+    works = getattr(project_upgrade, failing) if failing else None
 
-    assert _run_json(tmp_path)["moved"] == ["_grimoire/kit/agents/ancien.md"]
-    said = _run(tmp_path)
-    folder = old.relative_to(tmp_path).as_posix().removesuffix("_grimoire/kit/agents/ancien.md")
-    assert f"1 ancien fichier du kit rangé dans {folder}" in said, said
+    def refuse(*_a: Any, **_kw: Any) -> Any:
+        raise GrimoireRuntimeError("disque plein")
+
+    if failing:
+        monkeypatch.setattr(project_upgrade, failing, refuse)
+    args = ["upgrade-flow", "run", "--project-root", str(tmp_path)]
+    payload = json.loads(CliRunner().invoke(app, [*args, "--json"]).output.strip().splitlines()[-1])
+    text = CliRunner().invoke(app, args).output
+
+    assert payload["ok"] is not bool(failing) and payload["moved"] == ["_grimoire/kit/agents/ancien.md"]
+    folder = project_upgrade.archive_root(tmp_path).relative_to(tmp_path).as_posix()
+    assert f"1 ancien fichier du kit rangé dans {folder}/orphans/" in text, text
+    if failing:
+        monkeypatch.setattr(project_upgrade, failing, works)
+    assert _run_json(tmp_path)["moved"] == [] and "rangé" not in _run(tmp_path)
 
 
 @pytest.mark.parametrize(

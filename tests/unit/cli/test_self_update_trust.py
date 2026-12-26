@@ -29,6 +29,7 @@ runner = CliRunner()
 def _ordinary_install(monkeypatch: pytest.MonkeyPatch) -> None:
     """La suite tourne depuis les sources, où ``self update`` refuse : ici, une installation ordinaire."""
     monkeypatch.setattr("grimoire.cli.updater._would_not_last", lambda: None)
+    monkeypatch.setattr("grimoire.cli.updater._still_old", lambda _latest: None)  # rien n'est vraiment installé
 
 
 def _update(net: FakeRelease, *, installed: str = "3.0.0", extras: list[str] | None = None):

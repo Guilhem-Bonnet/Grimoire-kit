@@ -346,7 +346,8 @@ def referenced_agent_names(project_root: Path) -> set[str]:
       every ``up``/``init``;
     - any managed per-host projection (``.claude/agents/<name>.md``,
       ``.github/agents/<name>.agent.md``, …) still carrying the kit's
-      ``grimoire:managed`` marker.
+      ``grimoire:managed`` marker — unless someone has since made it their
+      own, which claims nothing on the kit's behalf.
 
     A second real upgrade-flow rejeu (three projects, 2026-09-14) found
     ``grimoire doctor`` reporting 25/25 on a project whose manifest still
@@ -354,6 +355,8 @@ def referenced_agent_names(project_root: Path) -> set[str]:
     out from under it — nothing here compared the manifest or the host
     projections against what was actually left on disk.
     """
+    from grimoire.hosts.emitters.base import left_by_the_kit
+
     names: set[str] = set()
 
     manifest = project_root / layout.KIT_DIR / "agent-manifest.csv"
@@ -374,7 +377,7 @@ def referenced_agent_names(project_root: Path) -> set[str]:
         if not directory.is_dir():
             continue
         for path in directory.glob(f"*{suffix}"):
-            if not path.is_file() or not _is_managed(path):
+            if not path.is_file() or not left_by_the_kit(path):
                 continue
             names.add(path.name[: -len(suffix)])
 

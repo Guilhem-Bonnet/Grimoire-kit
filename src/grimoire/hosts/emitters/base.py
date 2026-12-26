@@ -292,6 +292,21 @@ CONFLICT_FOREIGN = "foreign"  # fichier que le kit n'a jamais écrit
 CONFLICT_UNREADABLE = "unreadable"  # illisible ou JSON inexploitable : préservé
 
 
+def edited_by_hand(text: str) -> bool:
+    """*text* porte l'empreinte du kit mais n'y correspond plus : une personne l'a repris, il est à elle."""
+    found = _STAMP.search(text)
+    return found is not None and _digest(_unstamped(text)) != found.group(1)
+
+
+def left_by_the_kit(path: Path) -> bool:
+    """*path* porte la marque du kit, et rien ne dit qu'une personne l'a repris depuis."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return False
+    return MANAGED_MARKER in text[:4096] and not edited_by_hand(text)
+
+
 def _digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
@@ -735,9 +750,13 @@ def apply_plans(
         _decide_merges(plan, root, result, overlay, writes, kept)
         _decide_text_merges(plan, root, result, overlay, writes, kept)
         for path in _stale_files(plan, root):
-            if path.relative_to(root).as_posix() in kept:
+            label = path.relative_to(root).as_posix()
+            if label in kept:
                 continue
-            result.removed.append(path.relative_to(root).as_posix())
+            if edited_by_hand(path.read_text(encoding="utf-8")):
+                result.preserved.append(label)
+                continue
+            result.removed.append(label)
             stale.append(path)
         results.append(result)
     if not dry_run:

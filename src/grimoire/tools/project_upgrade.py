@@ -97,6 +97,7 @@ def bundled_blueprint_path() -> Path:
 BACKUP_PATHS: tuple[str, ...] = (
     "_grimoire", ".claude", ".mcp.json", "project-context.yaml", "AGENTS.md", "CLAUDE.md", "GEMINI.md",
     ".github/agents", ".github/prompts", ".github/instructions", ".github/hooks", ".github/copilot-instructions.md",
+    ".github/skills", ".github/workflows/copilot-setup-steps.yml",
     ".agents", ".codex", ".cursor", ".gemini", ".kimi-code", ".opencode", ".vscode", ".zed",
     ".cursorrules", ".rules", "opencode.json", ".gitignore",
 )
@@ -889,16 +890,6 @@ _HOST_AGENT_DIRS_WITH_SUFFIX: tuple[tuple[str, str], ...] = (
 )
 
 
-def _carries_managed_marker(path: Path) -> bool:
-    from grimoire.hosts.emitters.base import MANAGED_MARKER
-
-    try:
-        head = path.read_text(encoding="utf-8")[:4096]
-    except OSError:
-        return False
-    return MANAGED_MARKER in head
-
-
 def _ghost_managed_projections(target: Path, *, known_names: set[str]) -> dict[str, list[Path]]:
     """Managed host projections whose name has no source left in *any* tier at all (issue #510, point 2).
 
@@ -921,6 +912,8 @@ def _ghost_managed_projections(target: Path, *, known_names: set[str]) -> dict[s
     installed_agents` finds — a name in there has a real source somewhere
     and is never a ghost, whatever this scan finds under a host tree.
     """
+    from grimoire.hosts.emitters.base import left_by_the_kit
+
     ghosts: dict[str, list[Path]] = {}
     for tree, suffix in _HOST_AGENT_DIRS_WITH_SUFFIX:
         directory = target / tree
@@ -930,7 +923,7 @@ def _ghost_managed_projections(target: Path, *, known_names: set[str]) -> dict[s
             if not path.is_file():
                 continue
             name = path.name[: -len(suffix)]
-            if name in known_names or not _carries_managed_marker(path):
+            if name in known_names or not left_by_the_kit(path):
                 continue
             ghosts.setdefault(name, []).append(path)
     return ghosts
@@ -945,7 +938,7 @@ def find_orphans(target: Path) -> OrphanReport:
       custom sont au projet, déclarés ou non : trois projets réels y avaient des agents vivants (2026-09-14) ;
     - :func:`~grimoire.cli.cmd_up.fresh_kit_agent_roster`, le même calcul que ``up``, ne le réécrirait pas ;
     - ``agents.custom_agents`` de ``project-context.yaml`` ne demande pas de le garder ;
-    - une version du kit a livré un agent de ce nom (:func:`~grimoire.core.kit_hashes.shipped_agent_names`).
+    - c'est bien un agent livré par une version du kit (:func:`~grimoire.core.kit_hashes.is_kit_agent`).
       Sinon une personne l'a écrit et s'est trompée de dossier : il marche là où il est, et figure dans ``kept``.
 
     Ses copies par hôte (``.claude/agents/<nom>.md``…) partent avec lui. L'autre forme (issue #510) est une copie
@@ -953,10 +946,10 @@ def find_orphans(target: Path) -> OrphanReport:
     """
     from grimoire.cli.cmd_up import _load_config_quiet, fresh_kit_agent_roster
     from grimoire.core import layout
-    from grimoire.core.kit_hashes import shipped_agent_names, shipped_by_kit
+    from grimoire.core.kit_hashes import is_kit_agent, shipped_by_kit
+    from grimoire.hosts.emitters.base import left_by_the_kit
 
     roster = fresh_kit_agent_roster(target)
-    ours = shipped_agent_names()
     installed = layout.installed_agents(target)
     cfg = _load_config_quiet(target)
     declared = set(cfg.agents.custom_agents) if cfg is not None else set()
@@ -973,16 +966,16 @@ def find_orphans(target: Path) -> OrphanReport:
             # `agents.custom_agents`: only the kit tier ever produces
             # orphans, by construction.
             continue
-        if primary_path.name not in ours:
+        if not is_kit_agent(primary_path):
             report.kept.append(primary_path)
             continue
         paths: list[Path] = [primary_path]
         for tree in _HOST_AGENT_DIRS:
             candidate = target / tree / f"{name}.md"
-            if candidate.is_file() and candidate != primary_path and _carries_managed_marker(candidate):
+            if candidate.is_file() and candidate != primary_path and left_by_the_kit(candidate):
                 paths.append(candidate)
         github_candidate = target / ".github" / "agents" / f"{name}.agent.md"
-        if github_candidate.is_file() and _carries_managed_marker(github_candidate):
+        if github_candidate.is_file() and left_by_the_kit(github_candidate):
             paths.append(github_candidate)
         report.orphans.append(OrphanAgent(name=name, paths=tuple(paths)))
 
@@ -1002,12 +995,6 @@ def find_orphans(target: Path) -> OrphanReport:
             continue
         report.orphans.append(OrphanAgent(name=name, paths=tuple(ghost_paths)))
     return report
-
-
-def set_aside(target: Path) -> list[str]:
-    """Ce que cette mise à jour a rangé, relu sur le disque : reprise après un échec, elle le redit."""
-    base = archive_root(target) / "orphans"
-    return sorted(p.relative_to(base).as_posix() for p in base.rglob("*") if p.is_file() and p != base / "README.md")
 
 
 def archive_orphans(target: Path, report: OrphanReport) -> list[str]:
