@@ -578,7 +578,6 @@ class TestConsignesDesTachesFinies:
         assert view["count"] == 0  # rien ne demande un geste
         assert view["maintainCount"] == 1
 
-    @pytest.mark.parametrize("target", [TaskState.CLOSED, TaskState.CANCELLED])
     def test_tant_que_personne_n_a_pris_la_tache_son_message_n_attend_rien(self, tmp_path: Path) -> None:
         service = TaskService(tmp_path)
         tid = _task(service, "Tâche prête", running=False)
@@ -587,6 +586,7 @@ class TestConsignesDesTachesFinies:
         assert self._unacked(tmp_path) == []
         assert len(service.require(tid).unacknowledged_directives) == 1  # il sera lu au départ
 
+    @pytest.mark.parametrize("target", [TaskState.CLOSED, TaskState.CANCELLED])
     def test_une_tache_finie_ne_produit_aucune_consigne(self, tmp_path: Path, target: TaskState) -> None:
         service = TaskService(tmp_path)
         tid = _task(service, "Tâche finie")
