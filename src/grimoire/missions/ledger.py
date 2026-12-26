@@ -51,6 +51,9 @@ from grimoire.missions.ledger_files import (
     new_id as _new_id,
 )
 from grimoire.missions.ledger_files import (
+    new_task_id as _new_task_id,
+)
+from grimoire.missions.ledger_files import (
     now_iso as _now_iso,
 )
 from grimoire.missions.ledger_files import (
@@ -570,11 +573,7 @@ class MissionLedger:
         if not acceptance:
             raise GrimoireMissionError("At least one acceptance criterion is required")
         if task_id is None:
-            prefix, busy = f"GAO-{_slug(title, 12)}", {*self._tasks, *taken}
-            number = sum(k.startswith(prefix) for k in self._tasks) + 1
-            while f"{prefix}-{number:03d}" in busy:
-                number += 1
-            task_id = f"{prefix}-{number:03d}"
+            task_id = _new_task_id(title, self._tasks, taken)
         task = MissionTask(
             id=task_id,
             mission_id=mission_id,

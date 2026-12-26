@@ -10,7 +10,7 @@ from __future__ import annotations
 import contextlib
 import re
 import uuid
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -22,6 +22,7 @@ __all__ = [
     "confined_ledger_file",
     "ledger_file_lock",
     "new_id",
+    "new_task_id",
     "now_iso",
     "slug",
 ]
@@ -43,6 +44,19 @@ def slug(title: str, limit: int) -> str:
 
 def new_id(prefix: str) -> str:
     return f"{prefix}-{uuid.uuid4().hex[:12]}"
+
+
+def new_task_id(title: str, known: Collection[str], taken: Collection[str] = ()) -> str:
+    """L'identifiant d'une nouvelle tâche, jamais celui d'une tâche de *known* ni de *taken*.
+
+    Le compte seul redonnait un identifiant pris dès qu'il manquait un numéro : la nouvelle tâche remplaçait
+    l'ancienne et reprenait son dossier de preuve.
+    """
+    prefix = f"GAO-{slug(title, 12)}"
+    number = sum(k.startswith(prefix) for k in known) + 1
+    while f"{prefix}-{number:03d}" in known or f"{prefix}-{number:03d}" in taken:
+        number += 1
+    return f"{prefix}-{number:03d}"
 
 
 #: Les seuls journaux que le ledger écrit sous sa racine.
