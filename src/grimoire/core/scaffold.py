@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path, PurePath
@@ -26,6 +27,7 @@ from grimoire.core import layout
 from grimoire.core.archetype_resolver import ResolvedArchetype
 from grimoire.core.config import governance_block as _governance_block
 from grimoire.core.expertises import _safe_skill_source
+from grimoire.core.kit_hashes import shipped_by_kit
 from grimoire.core.scanner import ScanResult
 from grimoire.core.stack_skills import detected_stack_skill_slugs
 from grimoire.core.standard_generation import GITIGNORE_MARKER, GITIGNORE_SECTION
@@ -131,7 +133,7 @@ def _copy_tree_if_changed(src: Path, dst: Path) -> bool:
         if not entry.is_file() or is_build_artifact(entry.relative_to(src)):
             continue
         target = dst / entry.relative_to(src)
-        if _same_bytes(entry, target):
+        if target.is_symlink() or _same_bytes(entry, target):
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(entry, target)
@@ -211,6 +213,19 @@ class ScaffoldPlan:
     @property
     def total_operations(self) -> int:
         return len(self.directories) + len(self.copies) + len(self.templates)
+
+    def written_among(self, paths: Iterable[Path], *, root: Path) -> list[Path]:
+        """Those of *paths*, found under *root*, that this plan writes: by name or inside a folder it copies whole.
+        A link is never one of them.
+
+        The scaffolder resolves its target, so both sides compare relative to the project: a project reached
+        through a link, or as ``.``, must not look like one the kit never wrote to.
+        """
+        home = root.resolve()
+        targets = [*(copy.dst for copy in self.copies), *(render.dst for render in self.templates)]
+        written = {target.relative_to(home) for target in targets}
+        named = ((path, path.relative_to(root)) for path in paths if not path.is_symlink())
+        return [path for path, rel in named if not written.isdisjoint((rel, *rel.parents))]
 
 
 @dataclass
@@ -498,7 +513,8 @@ class ProjectScaffolder:
 
         for fc in plan.copies:
             label = fc.label or fc.dst.relative_to(self._target).as_posix()
-            if fc.dst.exists() and not self._force and fc.tier == TIER_SEED:
+            linked = fc.src.is_file() and fc.dst.is_symlink()  # écrire à travers un lien changerait un fichier d'ailleurs
+            if linked or (fc.dst.exists() and not self._force and fc.tier == TIER_SEED):
                 result.preserved_files.append(label)
                 continue
             fc.dst.parent.mkdir(parents=True, exist_ok=True)
@@ -515,7 +531,10 @@ class ProjectScaffolder:
                 result.unchanged_files.append(label)
                 continue
             else:
+                mode = fc.dst.stat().st_mode if fc.dst.exists() else None
                 shutil.copy2(fc.src, fc.dst)
+                if mode is not None:
+                    fc.dst.chmod(mode)  # un script rendu exécutable le reste
             result.copied_files.append(label)
 
         for tr in plan.templates:
@@ -1045,6 +1064,11 @@ class ProjectScaffolder:
             src = fw / name
             if src.is_file():
                 p.copies.append(FileCopy(src=src, dst=dst_custom / name, label=f"framework/{name}"))
+
+        # Git hook scripts: `grimoire hooks install` puts them there, an update only refreshes those still as shipped.
+        for src in sorted((fw / "hooks").glob("*.sh")):
+            if shipped_by_kit(dst := self._kit_dir() / layout.HOOKS_SUBDIR / src.name) is not None:
+                p.copies.append(FileCopy(src=src, dst=dst, label=f"hooks/{src.name}"))
 
         # Prompt templates
         pt_src = fw / "prompt-templates"
