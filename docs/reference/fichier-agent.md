@@ -47,6 +47,9 @@ model_affinity:
 | `cost: low`, ou `reasoning: low` | Économique (`haiku`) |
 | Rien, ou `reasoning: medium` | Celui de la session |
 
+Sous Claude Code, `reasoning` règle aussi l'effort de réflexion : `high`, `medium` (le défaut) ou `low`. Un agent au
+modèle économique reste à `low`.
+
 Copilot, Cursor et les autres assistants nomment leurs modèles autrement. Tant que le projet ne donne pas la
 correspondance, l'agent garde le modèle choisi dans l'assistant. La table se règle dans
 [Fournisseurs](cli/fournisseurs.md#table-palier-modele-hote-fournisseur).
