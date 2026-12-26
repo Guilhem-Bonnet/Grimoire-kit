@@ -7,6 +7,31 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [3.142.0] - 2026-12-26
+
+- fix(cockpit): une demande illisible reçoit un refus, au lieu d'une connexion coupée sans explication (#1566)
+- feat(cockpit): l'écran « Mettre à jour Grimoire » montre ce qui va changer, un bouton, puis le résultat en quelques phrases ; les étapes et les tableaux sont rangés dans les détails techniques (#1564)
+- feat(cockpit): une mise à jour ou une proposition qui demande un avis se confie à l'assistant du projet : « Demander à l'assistant » prépare la question, tu l'envoies (#1564)
+- feat(maj): chaque proposition dit en mots simples ce qu'accepter ferait, avec les mêmes phrases dans le cockpit, « À traiter » et `grimoire proposals list` (#1564)
+- fix(maj): un projet neuf ne reçoit plus, à sa première mise à jour, quatre ou cinq propositions que personne ne pouvait accepter ; celles déjà écrites se ferment seules (#1564)
+- fix(maj): une note de la mémoire trouve l'agent dont elle parle ; la recherche découpait mal les mots et n'aboutissait jamais (#1564)
+- fix(cockpit): quand il n'y a rien à mettre à jour, l'écran le dit au lieu de proposer « Mettre à jour maintenant » (#1564)
+- fix(cockpit): dans Travail, un tableau qui arrive en retard ne fait plus perdre un clic, le champ en cours de saisie ni le projet choisi pour une nouvelle tâche (#1564)
+- docs(guides): « Mettre à jour un projet » tient en une page ; les étapes et les fichiers écrits passent dans la référence (#1564)
+- refactor(archetypes): l'équipe `minimal` ne pose plus la fiche vierge `custom-agent` : `grimoire add` en écrit une complète. Dans un projet qui l'avait, la mise à jour la range si elle est restée vierge, et la garde si tu l'as remplie (#1567)
+- feat(agents): un agent à soi se crée en une commande, `grimoire add relecteur-seo -d "Relit les pages du site"` : Grimoire écrit son fichier et le donne aux assistants du projet. Avant, la commande notait seulement un nom, et rien ne marchait (#1565)
+- feat(agents): `grimoire remove` range l'agent dans `_archive/` au lieu d'en oublier le nom ; plus rien à confirmer, puisque rien n'est supprimé (#1565)
+- feat(mcp): `grimoire_add_agent` demande une phrase qui décrit l'agent, accepte ses consignes et ses droits, et le livre aux assistants (#1565)
+- feat(copilot): dans VS Code, un agent à soi apparaît dans la liste des agents, à côté de `concierge` (#1565)
+- fix(agents): créer un agent ne fait plus passer une copie de `concierge` pour « en retard », et la liste des agents de cette copie suit les ajouts, les retraits et les changements d'équipe (#1565)
+- fix(opencode): un agent retiré du projet disparaît aussi d'opencode, où sa fiche restait (#1565)
+- fix(agents): les propositions reconnaissent un agent à soi par sa description ; en accepter une crée un agent que l'assistant sait appeler (#1565)
+- fix(agents): sous Claude Code, `agent-optimizer` et `systems-debugger`, qui demandent le plus de réflexion, tournaient à l'effort le plus bas ; un agent à soi prend un effort moyen au lieu du plus bas (#1565)
+- fix(cli): `grimoire status` compte les agents réellement installés (#1565)
+- docs(agents): « Créer un agent », « Choisir l'équipe d'agents » et « Les premières semaines » tiennent chacun en une page ; les réglages du fichier d'un agent ont leur référence (#1565)
+- fix(up): sous Windows, changer d'équipe d'agents range aussi les savoir-faire de l'ancienne équipe. Git y réécrit les fins de ligne, et Grimoire prenait ces fichiers pour les tiens ; `grimoire migrate`, `grimoire uninstall` et le cockpit ne s'y trompent plus non plus. (#1563)
+- fix(doctor): `grimoire doctor` ne parle plus de « tâches automatiques » dans un projet qui n'a aucun minuteur. (#1563)
+
 ## [3.141.0] - 2026-12-26
 
 - feat(cockpit): dans l'Atelier, un document où rien n'est écrit s'ouvre sur la conversation : « En parler avec l'assistant » ou « Répondre à des questions, sans IA » ; ses cases vides ne se montrent que si tu le demandes (#1558)
