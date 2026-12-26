@@ -146,9 +146,6 @@ scenario_minimal() {
     assert_file_exists "_grimoire/_config/custom/agents/agent-optimizer.md"    "Sentinel (meta)"
     assert_file_exists "_grimoire/_config/custom/agents/memory-keeper.md"      "Mnemo (meta)"
 
-    # Minimal template
-    assert_file_exists "_grimoire/_config/custom/agents/custom-agent.tpl.md"   "custom-agent template"
-
     # project-context.yaml contenu
     assert_file_contains "project-context.yaml" "TestSmoke"               "project-context contient le nom"
     assert_file_contains "project-context.yaml" "grimoire_kit_version"        "project-context contient la version du kit"

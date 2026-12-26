@@ -26,7 +26,6 @@ from grimoire.core import layout
 from grimoire.core.archetype_resolver import ResolvedArchetype
 from grimoire.core.config import governance_block as _governance_block
 from grimoire.core.expertises import _safe_skill_source
-from grimoire.core.kit_hashes import shipped_by_kit
 from grimoire.core.scanner import ScanResult
 from grimoire.core.stack_skills import detected_stack_skill_slugs
 from grimoire.core.standard_generation import GITIGNORE_MARKER, GITIGNORE_SECTION
@@ -59,9 +58,8 @@ _LEGEND_RE = re.compile(r"<!--\s*grimoire:legend\b.*?-->", re.DOTALL)
 def _render_placeholders(text: str, variables: dict[str, str]) -> str:
     """Substitute ``{{key}}`` for known keys only, outside legend blocks.
 
-    Unknown placeholders are left intact on purpose: the blank agent template
-    of the ``minimal`` archetype ships ``{{agent_name}}`` as a fill-in-the-blank,
-    and blanking it would destroy what the file is for.
+    Unknown placeholders are left intact on purpose: ``{{current_step}}`` and
+    the like are filled by the assistant at run time (see ``_EXPERT_ROLES``).
     """
     def _substitute(chunk: str) -> str:
         for key, value in variables.items():
@@ -500,7 +498,7 @@ class ProjectScaffolder:
 
         for fc in plan.copies:
             label = fc.label or fc.dst.relative_to(self._target).as_posix()
-            if fc.dst.exists() and not self._force and (fc.tier == TIER_SEED or self._filled_in(fc)):
+            if fc.dst.exists() and not self._force and fc.tier == TIER_SEED:
                 result.preserved_files.append(label)
                 continue
             fc.dst.parent.mkdir(parents=True, exist_ok=True)
@@ -564,11 +562,10 @@ class ProjectScaffolder:
     # that can fill it, most specific first.
     #
     # Only roles resolvable from the installed agent set belong here. The kit
-    # ships three other families of ``{{…}}`` that must survive installation:
+    # ships two other families of ``{{…}}`` that must survive installation:
     # runtime slots the LLM fills per run (``{{current_step}}``, ``{{run_id}}``),
-    # infrastructure the kit cannot know (``{{lxc_id}}``, ``{{host_ip}}``), and
-    # the blank-agent template of the ``minimal`` archetype. Substitution is
-    # therefore opt-in per key, never a blanket sweep.
+    # and infrastructure the kit cannot know (``{{lxc_id}}``, ``{{host_ip}}``).
+    # Substitution is therefore opt-in per key, never a blanket sweep.
     _EXPERT_ROLES: ClassVar[dict[str, tuple[str, ...]]] = {
         "ops": ("ops-engineer", "deploy-orchestrator", "platform-architect"),
         "debug": ("systems-debugger", "reliability-engineer"),
@@ -609,10 +606,6 @@ class ProjectScaffolder:
         variables["project_name"] = self._project_name
         variables["init_date"] = date.today().isoformat()
         return variables
-
-    def _filled_in(self, fc: FileCopy) -> bool:
-        """The kit hands out a blank agent to fill in: written in, even halfway, it is theirs. Still blank, it is refreshed."""
-        return _is_agent_markdown(fc.dst) and self._agent_identity(fc.src) is None and shipped_by_kit(fc.dst) is None
 
     @staticmethod
     def _agent_identity(path: Path) -> tuple[str, str] | None:
@@ -1190,12 +1183,8 @@ class ProjectScaffolder:
             # Un même agent planifié deux fois (pile + archétype) ne compte qu'une ligne (#908).
             if fc.dst.stem in listed:
                 continue
-            # The blank `custom-agent.md` template ships with an unrendered
-            # `name: "{{agent_tag}}"` — not yet an agent (see `layout.
-            # agent_identity`'s docstring). Listing it anyway made the
-            # manifest name an install that never existed, and a doctor
-            # check comparing the manifest against disk (issue #490, second
-            # rejeu réel) flagged every single project for it.
+            # A card without a name is not an agent yet (see `layout.agent_identity`): the manifest would list an
+            # install that never existed, and `doctor` would report it (issue #490).
             if self._agent_identity(fc.src) is None:
                 continue
             name = fc.dst.stem
