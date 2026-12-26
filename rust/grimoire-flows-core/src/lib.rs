@@ -1,7 +1,7 @@
 //! Coeur Rust optionnel de la machine a etats de `grimoire.flows`.
 //!
 //! Quatrieme port Rust du kit (issue #354 de Guilhem-Bonnet/Grimoire-kit,
-//! apres `rust/grimoire-policies-core/`, `rust/grimoire-schema-core/` et
+//! apres `rust/grimoire-policies-core/` et
 //! `rust/grimoire-hosts-core/`, meme montage). Ce crate porte les parties
 //! **pures** de trois modules :
 //!
@@ -106,7 +106,7 @@
 
 // ── Representation dynamique minimale ───────────────────────────────────────
 //
-// Meme philosophie que rust/grimoire-hosts-core/ et rust/grimoire-schema-core/ :
+// Meme philosophie que rust/grimoire-hosts-core/ :
 // une representation suffisante pour porter une valeur JSON/Python arbitraire
 // (la sortie `output: dict[str, Any]` soumise par l'hote a `resume()`,
 // potentiellement malformee), convertible dans les deux sens a la frontiere

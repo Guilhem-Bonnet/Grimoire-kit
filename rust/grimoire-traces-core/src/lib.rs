@@ -2,7 +2,7 @@
 //! fraicheur et du declencheur de propositions d'artefact.
 //!
 //! Sixieme port Rust du kit (issue #354 de Guilhem-Bonnet/Grimoire-kit,
-//! apres `rust/grimoire-policies-core/`, `rust/grimoire-schema-core/`,
+//! apres `rust/grimoire-policies-core/`,
 //! `rust/grimoire-hosts-core/`, `rust/grimoire-flows-core/` et
 //! `rust/grimoire-dispatch-core/`, meme montage). Ce crate porte les parties
 //! **pures** de trois modules qui forment le coeur du systeme d'artefact
