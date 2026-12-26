@@ -1,1 +1,0 @@
-- fix(cockpit): une demande illisible reçoit un refus, au lieu d'une connexion coupée sans explication
