@@ -1058,32 +1058,19 @@ def accept_blocker(proposal: Proposal) -> str:
 
 
 def _accept_agent(project_root: Path, proposal: Proposal) -> dict[str, Any]:
-    from grimoire.core.exceptions import GrimoireAgentError
-    from grimoire.hosts import collect
-    from grimoire.tools.agent_creation import AgentCreationError, create_agent_file
+    from grimoire.tools.agent_creation import AgentCreationError, create_agent_file, deliver_agents
 
+    subject = f"« {proposal.specialty} »"
     try:
         result = create_agent_file(
             project_root,
             proposal.slug,
-            agent_role=proposal.agent_role,
-            use_when=proposal.use_when,
-            dont_use_when=proposal.dont_use_when,
-            tool_boundary=proposal.tool_boundary,
+            description=f"Spécialiste de {subject}, à appeler dès qu'une demande porte sur ce sujet.",
             tools=proposal.tools,
         )
     except AgentCreationError as exc:
         raise RuntimeError(exc.message) from exc
-
-    dest = Path(result["path"])
-    try:
-        skills = collect.collect_skills(project_root)
-        collect.collect_agents(project_root, known_skills=frozenset(s.slug for s in skills))
-    except GrimoireAgentError as exc:
-        dest.unlink(missing_ok=True)
-        raise RuntimeError(
-            f"agent créé puis annulé : {exc} (même faisceau et même fiche qu'un agent existant)"
-        ) from exc
+    deliver_agents(project_root)
     return result
 
 

@@ -503,27 +503,30 @@ _memory_gestures.register(_tool, _writes)
 
 
 @_tool(_writes(destructive=True, idempotent=False))
-def grimoire_add_agent(agent_id: str, project_path: str = ".") -> str:
-    """Create a custom agent as a real, installed file in the overrides tier.
+def grimoire_add_agent(
+    agent_id: str, description: str, instructions: str = "", tools: str = "", project_path: str = "."
+) -> str:
+    """Create an agent of the user's own and make it known to every assistant of the project.
 
-    Renders the ``minimal`` archetype's ``custom-agent.tpl.md`` template into
-    ``_grimoire/overrides/agents/<agent_id>.md`` — the tier that ``doctor`` and
-    the routing map actually resolve (issue #349). Refuses when an agent with
-    this id already exists in any tier, or when the id is not a safe filename.
+    Writes ``_grimoire/overrides/agents/<agent_id>.md``, ready to use, then refreshes the assistants' files. Refuses a
+    name that is already taken or is not a safe filename.
 
     Args:
-        agent_id: The agent identifier to create (used as tag and filename).
+        agent_id: Short name with dashes, e.g. "relecteur-seo".
+        description: One sentence, in the user's language: what the agent does and when to call it.
+        instructions: The agent's instructions, in Markdown. Empty: three general rules the user can complete.
+        tools: What it may do, among read, search, edit, execute, web (comma-separated). Empty: all of them.
         project_path: Path to project root (default: current directory).
     """
-    from grimoire.tools.agent_creation import AgentCreationError, create_agent_file
+    from grimoire.tools.agent_creation import ALL_TOOLS, AgentCreationError, create_agent_file, deliver_agents
 
     target = Path(project_path).resolve()
     try:
-        result = create_agent_file(target, agent_id)
+        result = create_agent_file(target, agent_id, description=description, instructions=instructions, tools=tools or ALL_TOOLS)
     except AgentCreationError as exc:
         return _tool_error({"error": exc.message, **exc.extra})
 
-    return json.dumps(result)
+    return json.dumps({**result, "hosts": deliver_agents(target).to_dict()}, ensure_ascii=False)
 
 
 # ── Agentic standard ──────────────────────────────────────────────────────────

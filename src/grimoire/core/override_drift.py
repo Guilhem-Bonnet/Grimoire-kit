@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from grimoire.core import layout
+from grimoire.core.agent_map import without_agent_map
 from grimoire.core.exceptions import GrimoireAgentError
 from grimoire.core.safe_sources import FRONTMATTER_RE
 
@@ -78,12 +79,20 @@ _UNKNOWN = "unknown"
 
 
 def compute_kit_source_hash(kit_path: Path) -> str:
-    """Truncated SHA-256 of *kit_path*'s current bytes, or :data:`NO_KIT_SOURCE`."""
+    """Truncated SHA-256 of *kit_path*'s current text, or :data:`NO_KIT_SOURCE`.
+
+    The list of installed agents is left out: adding an agent rewrites it, and that is not Grimoire changing the file.
+    """
     try:
-        digest = hashlib.sha256(kit_path.read_bytes()).hexdigest()
+        raw = kit_path.read_bytes()
     except OSError:
         return NO_KIT_SOURCE
-    return digest[:_HASH_LENGTH]
+    text = raw.decode("utf-8", errors="surrogateescape")
+    return _short_digest(without_agent_map(text).encode("utf-8", errors="surrogateescape"))
+
+
+def _short_digest(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()[:_HASH_LENGTH]
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,7 +173,7 @@ def _drift_for(project_root: Path, agent: AgentSpec) -> OverrideDrift | None:
         status = "fresh"  # agent de la personne : aucune version du kit à comparer
     elif recorded_hash == _UNKNOWN:
         status = "unknown"
-    elif recorded_hash == current_hash:
+    elif recorded_hash in (current_hash, _short_digest(kit_path.read_bytes())):  # la seconde : copies d'avant la 3.142
         status = "fresh"
     else:
         status = "stale"
@@ -184,6 +193,7 @@ def _drift_for(project_root: Path, agent: AgentSpec) -> OverrideDrift | None:
             # rien du contenu réel du kit.
             added = tuple(sorted(set(kit_meta) - set(override_meta) - {KIT_SOURCE_HASH_KEY}))
             removed = tuple(sorted(set(override_meta) - set(kit_meta) - {KIT_SOURCE_HASH_KEY}))
+            kit_body, override_body = without_agent_map(kit_body), without_agent_map(override_body)
             body_delta = len(kit_body.splitlines()) - len(override_body.splitlines())
             convertible = override_body.strip() == kit_body.strip() and not _lost_by_converting(
                 override_text, override_meta, kit_text, kit_meta
@@ -357,6 +367,7 @@ def convert_override(project_root: Path, name: str, *, dry_run: bool = False) ->
         )
     kit_text = kit_path.read_text(encoding="utf-8")
     kit_meta, kit_body = parse_frontmatter(kit_text)
+    kit_body, override_body = without_agent_map(kit_body), without_agent_map(override_body)
 
     if override_body.strip() != kit_body.strip():
         import difflib

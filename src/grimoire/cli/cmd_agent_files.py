@@ -1,0 +1,161 @@
+"""``grimoire add`` et ``grimoire remove`` : les agents que la personne crée elle-même.
+
+Tout le travail est dans :mod:`grimoire.tools.agent_creation`, que l'outil MCP et les propositions appellent aussi ; ici,
+la question à poser quand il manque une phrase, et la réponse.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any, NoReturn
+
+import typer
+from rich.console import Console
+
+from grimoire.cli._shared import _log_operation
+from grimoire.cli._shared import output_format as _get_fmt
+
+console = Console(stderr=True)
+
+_EXAMPLE = '"Relit les pages du site pour le référencement, quand un texte change"'
+
+_name_arg = typer.Argument(..., metavar="NOM", help="Le nom de l'agent, avec des tirets : relecteur-seo.")
+_path_arg = typer.Argument(Path(), help="Dossier du projet.")
+_description_opt = typer.Option("", "--description", "-d", help="Une phrase : ce que fait l'agent, et quand l'appeler.")
+_tools_opt = typer.Option(
+    "", "--tools", "-t", help="Ce qu'il a le droit de faire, parmi read, search, edit, execute, web. Sans cette option : tout."
+)
+_dry_run_opt = typer.Option(False, "--dry-run", "-n", help="Montrer ce qui serait fait, sans rien écrire.")
+
+
+def _project(path: Path) -> Path:
+    from grimoire.tools._common import find_project_root
+
+    try:
+        return find_project_root(path.resolve())
+    except OSError:
+        console.print("Aucun projet Grimoire ici. Pour en installer un : [cyan]grimoire init[/cyan]")
+        raise typer.Exit(1) from None
+
+
+def _reply(ctx: typer.Context, payload: dict[str, Any], *lines: str) -> None:
+    """La même réponse pour un programme (``-o json``) et pour une personne."""
+    if _get_fmt(ctx) == "json":
+        typer.echo(json.dumps(payload, ensure_ascii=False))
+        return
+    for line in lines:
+        console.print(line, markup=False, soft_wrap=True)
+
+
+def _refuse(ctx: typer.Context, payload: dict[str, Any], *lines: str) -> NoReturn:
+    _reply(ctx, {"ok": False, **payload}, *lines)
+    raise typer.Exit(1)
+
+
+def _known_by(target: Path) -> str:
+    """« Connu de Claude Code et Cursor dès leur prochaine session. », pour les assistants du projet."""
+    from grimoire.hosts.capabilities import profile_for
+    from grimoire.hosts.sync import selected_host_ids
+
+    names = [profile_for(host).display_name for host in selected_host_ids(target)]
+    if not names:
+        return "Aucun assistant choisi dans ce projet pour l'instant. Pour en choisir un : grimoire up"
+    several = len(names) > 1
+    who = f"{', '.join(names[:-1])} et {names[-1]}" if several else names[0]
+    return f"Connu de {who} dès {'leur' if several else 'sa'} prochaine session."
+
+
+def add_agent(
+    ctx: typer.Context,
+    agent_id: str = _name_arg,
+    path: Path = _path_arg,
+    description: str = _description_opt,
+    tools: str = _tools_opt,
+    dry_run: bool = _dry_run_opt,
+) -> None:
+    """Créer un agent à toi et le faire connaître à tes assistants.
+
+    [dim]Exemples :[/dim]
+      [cyan]grimoire add relecteur-seo -d "Relit les pages du site pour le référencement, quand un texte change"[/cyan]
+      [cyan]grimoire add relecteur-seo -d "…" --tools read,search[/cyan]    Il lit, mais ne modifie rien
+    """
+    from grimoire.core import layout
+    from grimoire.tools.agent_creation import (
+        ALL_TOOLS,
+        AgentCreationError,
+        agent_slug,
+        create_agent_file,
+        deliver_agents,
+    )
+
+    target = _project(path)
+    name = agent_slug(agent_id)
+    payload: dict[str, Any] = {"action": "add", "agent": name}
+    if known := layout.installed_agents(target).get(name):
+        where = known[1].relative_to(target).as_posix()
+        _reply(ctx, {"ok": True, **payload, "status": "already_exists", "path": where}, f"L'agent {name} existe déjà : {where}")
+        return
+    where = f"{layout.OVERRIDES_DIR}/{layout.AGENTS_SUBDIR}/{name}.md"
+    if dry_run:
+        _reply(ctx, {"ok": True, **payload, "dry_run": True, "path": where}, f"Aperçu (--dry-run) : l'agent {name} irait dans {where}")
+        return
+    if not description.strip() and _get_fmt(ctx) != "json" and sys.stdin.isatty():
+        description = typer.prompt("En une phrase, que fait cet agent, et quand l'appeler ?", err=True)
+    if not description.strip():
+        _refuse(
+            ctx, {**payload, "status": "missing_description"},
+            "Il manque une phrase : ce que fait cet agent, et quand l'appeler. Par exemple :",
+            f"  grimoire add {name} -d {_EXAMPLE}",
+        )
+    try:
+        create_agent_file(target, name, description=description, tools=tools or ALL_TOOLS)
+    except AgentCreationError as exc:
+        _refuse(ctx, {**payload, "error": exc.message}, exc.message)
+    outcome = deliver_agents(target)
+    _log_operation("add", {"agent": name})
+    _reply(
+        ctx, {"ok": True, **payload, "path": where, "hosts": outcome.to_dict()},
+        f"Agent créé : {name}",
+        "  Tes assistants ne le connaissent pas encore : lance grimoire up." if outcome.error else f"  {_known_by(target)}",
+        f"  Pour préciser ses consignes : modifie {where}, puis lance grimoire up.",
+    )
+
+
+def remove_agent(
+    ctx: typer.Context,
+    agent_id: str = _name_arg,
+    path: Path = _path_arg,
+    dry_run: bool = _dry_run_opt,
+) -> None:
+    """Retirer un agent à toi : son fichier est rangé, pas supprimé.
+
+    Si tu avais personnalisé un agent de Grimoire, l'agent reste et reprend sa version d'origine.
+
+    [dim]Exemple :[/dim]
+      [cyan]grimoire remove relecteur-seo[/cyan]
+    """
+    from grimoire.tools import agent_creation
+    from grimoire.tools.agent_creation import AgentRemovalError, deliver_agents
+
+    target = _project(path)
+    payload: dict[str, Any] = {"action": "remove", "agent": agent_id}
+    try:
+        gone = agent_creation.remove_agent(target, agent_id, dry_run=dry_run)
+    except AgentRemovalError as exc:
+        _refuse(ctx, {**payload, "status": exc.status}, str(exc))
+    payload |= {"status": gone.status, "moved": list(gone.moved)}
+    if dry_run:
+        files = ", ".join(gone.moved) or "son nom dans project-context.yaml"
+        _reply(ctx, {"ok": True, **payload, "dry_run": True}, f"Aperçu (--dry-run) : pour retirer {agent_id}, partirait {files}")
+        return
+    deliver_agents(target)
+    _log_operation("remove", {"agent": agent_id})
+    done = {
+        "removed": f"Agent retiré : {agent_id}. Son fichier est rangé dans _archive/, rien n'est supprimé.",
+        "restored": f"L'agent {agent_id} reprend la version de Grimoire. La tienne est rangée dans _archive/.",
+        "undeclared": f"{agent_id} n'avait pas de fichier : son nom est retiré de project-context.yaml.",
+        "released": f"{agent_id} n'est plus à garder. S'il ne fait pas partie de ton équipe, grimoire up le rangera.",
+    }
+    _reply(ctx, {"ok": True, **payload}, done[gone.status])
