@@ -1,1 +1,0 @@
-- refactor(archetypes): l'équipe `minimal` ne pose plus la fiche vierge `custom-agent` : `grimoire add` en écrit une complète. Dans un projet qui l'avait, la mise à jour la range si elle est restée vierge, et la garde si tu l'as remplie
