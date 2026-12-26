@@ -45,16 +45,18 @@ __all__ = [
     "VoiceError",
     "availability",
     "engine_names",
+    "fetch_model",
     "get_spec",
     "install_hint",
     "installed",
     "model_cache",
     "register_engine",
-    "voice_extra_installed",
 ]
 
 Kind = Literal["stt", "tts"]
 VOICE_EXTRA = "voice"
+#: Juste de quoi entendre la personne : huit fois plus léger que ``voice``, la réponse est lue par la voix du navigateur.
+LISTEN_EXTRA = "ecoute"
 
 
 def install_hint(extra: str = VOICE_EXTRA) -> str:
@@ -196,8 +198,10 @@ class EngineSpec:
     modules: tuple[str, ...] = ()
     extra: str = VOICE_EXTRA
     #: ``"module:fonction"`` : ``f(options) -> bool | None`` dit si le modèle est dans le cache local
-    #: (``None`` : on ne sait pas). Appelée par ``grimoire doctor``, jamais au chargement.
+    #: (``None`` : on ne sait pas), et lève :class:`VoiceError` quand un réglage ne mène à aucun modèle.
     cache_probe: str = ""
+    #: ``"module:fonction"`` : ``f(options)`` télécharge le modèle, sans le charger. Vide : il ne se télécharge pas à part.
+    fetch: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -221,7 +225,9 @@ for _spec in (
         "Whisper (faster-whisper)",
         "grimoire.voice.faster_whisper_engine:FasterWhisperSpeechToText",
         ("faster_whisper",),
+        extra=LISTEN_EXTRA,
         cache_probe="grimoire.voice.faster_whisper_engine:model_cached",
+        fetch="grimoire.voice.faster_whisper_engine:fetch_model",
     ),
     EngineSpec("browser", "stt", "Navigateur (Web Speech)", f"{__name__}:BrowserSpeechToText"),
     EngineSpec(
@@ -280,13 +286,31 @@ def availability(spec: EngineSpec) -> Availability:
     return Availability(True, f"{spec.label} installé")
 
 
+def _function(where: str) -> Callable[[dict[str, Any]], Any]:
+    """La fonction que nomme ``"module:fonction"``, importée à cet instant seulement."""
+    module_name, _, attr = where.partition(":")
+    found: Callable[[dict[str, Any]], Any] = getattr(importlib.import_module(module_name), attr)
+    return found
+
+
+def fetch_model(spec: EngineSpec, options: dict[str, Any]) -> None:
+    """Télécharge le modèle du moteur. À n'appeler qu'avec l'accord de la personne ; lève ce que lève le téléchargement."""
+    if not spec.fetch:
+        raise EngineUnavailableError(f"{spec.label} : son modèle ne se télécharge pas d'ici")
+    _function(spec.fetch)(options)
+
+
 def model_cache(spec: EngineSpec, options: dict[str, Any]) -> Availability | None:
-    """Le modèle du moteur est-il dans le cache local ? ``None`` : moteur sans modèle, ou on ne sait pas."""
+    """Le modèle du moteur est-il dans le cache local ? ``None`` : moteur sans modèle, ou on ne sait pas.
+
+    Lève :class:`VoiceError` quand le réglage ne mène à aucun modèle : la raison est à montrer.
+    """
     if not spec.cache_probe:
         return None
-    module_name, _, attr = spec.cache_probe.partition(":")
     try:
-        cached = getattr(importlib.import_module(module_name), attr)(options)
+        cached = _function(spec.cache_probe)(options)
+    except VoiceError:
+        raise
     except Exception:
         return None
     if cached is None:
@@ -295,13 +319,8 @@ def model_cache(spec: EngineSpec, options: dict[str, Any]) -> Availability | Non
         return Availability(True, f"{spec.label} : modèle dans le cache local")
     return Availability(
         False,
-        f"{spec.label} : modèle absent du cache local, rien n'est téléchargé sans voice.allow_download: true",
+        f"{spec.label} : modèle absent du cache local, rien n'est téléchargé sans ton accord",
     )
-
-
-def voice_extra_installed() -> bool:
-    """Vrai quand les moteurs locaux de l'extra ``voice`` sont tous installés."""
-    return all(availability(spec).ok for spec in ENGINES.values() if spec.extra == VOICE_EXTRA and spec.modules)
 
 
 # ── Chargement à la demande ───────────────────────────────────────────────────

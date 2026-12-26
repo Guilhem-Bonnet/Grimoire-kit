@@ -36,8 +36,8 @@ metadata:
 #     personne (CHROMA_API_IMPL, environnement ou .env) le passerait en HTTP.
 #     Cote developpement, certaines versions de mypy s'en servent aussi, sur
 #     leur propre cache.
-# Non couverts : les extras voice et voice-qwen, absents de all et de dev, donc
-# de l'audit.
+# Non couverts : les extras ecoute, voice et voice-qwen, absents de all et de
+# dev, donc de l'audit.
 # Une version corrigee d'orjson peut ne jamais paraitre : faute d'accord avec le
 # mainteneur, Trail of Bits publie un fork corrige (meteorjson). Il n'enleve pas
 # orjson, que chromadb demande par son nom. Echeance courte (2027-01-31) : lever

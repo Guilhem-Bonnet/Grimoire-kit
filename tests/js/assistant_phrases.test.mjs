@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  askedFor, bill, doing, hungUp, isNamed, limitNotice, modelName, needsReading, noVoice, onCall, preparing, sayElsewhere, stopped, wants,
+  askedFor, bill, doing, hungUp, isNamed, limitNotice, modelName, needsReading, onCall, preparing, sayElsewhere, stopped, voiceStage, wants,
 } from '../../web/workspace/assistant/phrases.js';
 
 const at = (path) => ({ locations: [{ path }] });
@@ -65,9 +65,27 @@ test('il dit pourquoi il a raccroché, sauf quand c’est la personne', () => {
   assert.equal(hungUp('escape'), '');
 });
 
-test('sans la voix, la raison du serveur suffit : elle dit aussi quoi faire', () => {
-  assert.equal(noVoice('le mode vocal est éteint'), 'Tu ne peux pas encore me parler à voix haute : le mode vocal est éteint.');
-  assert.equal(noVoice('ouvre un projet.'), 'Tu ne peux pas encore me parler à voix haute : ouvre un projet.');
+test('la voix : ce qui manque, et quoi faire, sans jamais nommer un fichier de réglages', () => {
+  const said = (setup, more = {}) => voiceStage({ available: false, mode: 'text', reason: 'la voix est éteinte', ...more, setup: { missing: '', download_mb: 0, ...setup } });
+  const stages = [
+    ['off', said({})],
+    ['off', said({ missing: 'model', download_mb: 500 })],
+    ['preparing', said({ missing: 'model', download_mb: 500, preparing: true }, { mode: 'voice' })],
+    ['failed', said({ missing: 'model', failure: 'disque plein' }, { mode: 'voice' })],
+    ['engine', said({ missing: 'engine' }, { mode: 'voice' })],
+    ['blocked', said({}, { mode: 'voice', reason: 'moteur inconnu' })],
+    ['on', said({}, { available: true, mode: 'voice' })],
+  ];
+  for (const [stage, view] of stages) {
+    assert.equal(view.stage, stage);
+    assert.doesNotMatch(view.text, /yaml|interaction|undefined/);
+  }
+  assert.match(stages[1][1].text, /environ 500 Mo, une seule fois/);
+  assert.match(said({ missing: 'model' }).text, /un modèle dont je ne connais pas le poids, une seule fois/, 'sans chiffre plutôt qu’un chiffre inventé');
+  const theirs = said({ missing: 'model', model: 'quelqu-un/gros-modele', from_project: true }).text;
+  assert.match(theirs, /«\squelqu-un\/gros-modele\s», que demande ce projet/, 'un modèle choisi par le projet se nomme avant le clic');
+  assert.match(stages[3][1].text, /disque plein/);
+  assert.match(stages[5][1].text, /moteur inconnu/);
 });
 
 test('le coût dit la durée, les jetons et qui paie', () => {

@@ -485,18 +485,18 @@ def test_la_page_tient_sur_un_telephone(browser: Browser, page: Page, cockpit: C
     phone.context.close()
 
 
-def test_sans_la_voix_qui_repond_dit_pourquoi_et_comment_l_allumer(page: Page) -> None:
-    """Le vocal est éteint par défaut : pas de bouton mort près du champ, la vraie raison du serveur dans « Qui répond ? »."""
+def test_sans_moteur_d_ecoute_parler_dit_quoi_installer(page: Page) -> None:
+    """Le vrai serveur, sans moteur d'écoute : « Parler » mène à la commande à copier, et aucun micro ne s'ouvre."""
     page.evaluate("() => { window.__asked = 0; navigator.mediaDevices.getUserMedia = async () => { window.__asked += 1; throw new Error('non'); }; }")
     page.locator(".as-who").click()
     choice = page.get_by_role("dialog", name="Qui répond ?")
     expect(choice.get_by_role("heading", name="Voix")).to_be_visible()
-    expect(choice.locator(".as-voice")).to_contain_text("le mode vocal est éteint (interaction.mode: voice dans project-context.yaml")
-    page.wait_for_timeout(300)
-    _capture(page, "appel-8-sans-voix")
     choice.get_by_role("button", name="Fermer").click()
-    for name in ("Parler", "Dicter"):
-        expect(page.locator(".as-talk").get_by_role("button", name=name, exact=True)).to_be_hidden()
+    expect(page.locator(".as-talk").get_by_role("button", name="Dicter", exact=True)).to_be_hidden()
+    page.locator(".as-talk").get_by_role("button", name="Parler", exact=True).click()
+    aloud = page.get_by_role("dialog", name="Me parler à voix haute")
+    expect(aloud.locator(".as-command")).to_contain_text("grimoire-kit[ecoute]")
+    aloud.get_by_role("button", name="Fermer").click()
     page.keyboard.press("Alt+Shift+V")
     page.wait_for_timeout(300)
     assert page.evaluate("() => window.__asked") == 0, "le raccourci n'ouvre pas le micro non plus"

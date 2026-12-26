@@ -116,6 +116,9 @@ carte = ["numpy>=1.26"]
 # `get_state_for_audio_prompt` et `get_default_voice_for_language` relus sur
 # pocket-tts 4.0.0 et 4.0.1 — en deçà, non vérifié, donc non déclaré.
 voice = ["faster-whisper>=1.1", "pocket-tts>=4.0"]
+# Juste de quoi parler à Grimoire : la page « Assistant » propose cet extra-là. 116 Mo à télécharger contre environ
+# 1 Go pour `voice` (roues Linux, 2026-12-26) ; la réponse est lue par la voix du navigateur.
+ecoute = ["faster-whisper>=1.1"]
 # Synthèse par clonage de voix (Qwen3-TTS 0.6B Base), hors de `voice` : qwen-tts épingle
 # `transformers==4.57.3`. Voir docs/voice-clone.md.
 voice-qwen = ["qwen-tts>=0.1"]

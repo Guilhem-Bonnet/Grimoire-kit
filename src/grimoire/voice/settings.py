@@ -14,17 +14,21 @@
       max_record_seconds: 120 # plafond d'un enregistrement (1 à 300)
       spoken_max_seconds: 45  # durée plafond du message parlé (5 à 300)
       incoming_ttl_seconds: 300 # délai de purge d'un enregistrement orphelin (30 à 86400)
-      allow_download: false # true = l'utilisateur accepte le téléchargement des modèles
-                            # (le seul interrupteur : il prime sur toute option d'un moteur)
+      allow_download: false # true = le modèle d'une voix qui lit peut se télécharger
+                            # (il prime sur toute option d'un moteur ; le modèle d'écoute, lui,
+                            # ne se télécharge que d'un clic dans la page « Assistant »)
 
 Un réglage illisible ne casse rien : il retombe sur son défaut et le problème est
 rapporté dans :attr:`VoiceSettings.problems`, que ``grimoire doctor`` affiche.
 Ce module n'importe aucune bibliothèque audio.
+
+Le choix de la personne (page « Assistant ») passe avant ``interaction.mode`` : il vaut pour elle, sur cet
+ordinateur, dans tous ses projets, et n'écrit rien dans le projet.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -34,10 +38,15 @@ __all__ = [
     "EngineChoice",
     "VoiceSettings",
     "load_voice_settings",
+    "personal_choice",
+    "set_personal_choice",
     "settings_from_mapping",
+    "with_personal_choice",
 ]
 
 INTERACTION_MODES = ("text", "voice")
+#: Le nom de ce choix dans les préférences de la personne.
+_CHOICE_KEY = "voice"
 #: Cinq minutes : assez pour enchaîner deux messages sans recharger le modèle,
 #: assez court pour rendre la mémoire quand la conversation est finie.
 DEFAULT_IDLE_UNLOAD_S = 300.0
@@ -213,8 +222,32 @@ def settings_from_mapping(data: Any) -> VoiceSettings:
     )
 
 
+def personal_choice() -> bool | None:
+    """La voix allumée ou éteinte par la personne ; ``None`` si elle n'a rien choisi : le projet décide."""
+    from grimoire.tools.project_registry import read_preference
+
+    choice = read_preference(_CHOICE_KEY)
+    return choice if isinstance(choice, bool) else None
+
+
+def set_personal_choice(on: bool) -> None:
+    from grimoire.tools.project_registry import write_preference
+
+    write_preference(_CHOICE_KEY, on)
+
+
+def with_personal_choice(settings: VoiceSettings) -> VoiceSettings:
+    """Les réglages du projet, après le choix de la personne."""
+    choice = personal_choice()
+    return settings if choice is None else replace(settings, mode="voice" if choice else "text")
+
+
 def load_voice_settings(project_root: Path) -> VoiceSettings:
-    """Lit ``project-context.yaml`` à la racine du projet ; absent ou illisible, les défauts."""
+    """Les réglages vocaux de ce projet pour cette personne ; ``project-context.yaml`` absent ou illisible, les défauts."""
+    return with_personal_choice(_project_settings(project_root))
+
+
+def _project_settings(project_root: Path) -> VoiceSettings:
     path = project_root / "project-context.yaml"
     if not path.is_file():
         return VoiceSettings()

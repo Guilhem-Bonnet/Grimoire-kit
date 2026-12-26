@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import re
 import wave
 from pathlib import Path
 from typing import Any
@@ -23,8 +24,12 @@ _LANGUAGES = {
 
 
 def _pocket_language(language: str | None) -> str:
+    """Le nom de cette langue pour pocket-tts. Jamais un chemin : il mènerait à un fichier du projet, et aux adresses qu'il donne."""
     code = (language or "fr").strip().lower()
-    return _LANGUAGES.get(code.split("-")[0].split("_")[0], code)
+    name = _LANGUAGES.get(code.split("-")[0].split("_")[0], code)
+    if not re.fullmatch(r"[a-z0-9_-]+", name):
+        raise EngineUnavailableError(f"« {language} » n'est pas une langue : écris par exemple fr ou en")
+    return name
 
 
 class PocketTextToSpeech(TextToSpeech):
@@ -67,7 +72,10 @@ class PocketTextToSpeech(TextToSpeech):
         """Refuse de charger tant que le modèle de la langue et la voix ne sont pas prouvés dans le cache."""
         wanted = voice or _default_voice(self._language)
         if _is_url(wanted):
-            return  # refusée avec son propre message par _state, après le chargement du modèle
+            raise EngineUnavailableError(
+                f"la voix « {wanted} » est une URL : rien n'est téléchargé sans ton accord "
+                "(voice.allow_download: true) — nomme une voix du cache ou un fichier local"
+            )
         cached = model_cached({"language": self._language, "voice": wanted})
         if cached is None:
             raise EngineUnavailableError(
@@ -83,11 +91,6 @@ class PocketTextToSpeech(TextToSpeech):
     def _state(self, voice: str) -> Any:
         if voice not in self._states:
             if not self._allow_download:
-                if _is_url(voice):
-                    raise EngineUnavailableError(
-                        f"la voix « {voice} » est une URL : rien n'est téléchargé sans ton accord "
-                        "(voice.allow_download: true) — nomme une voix du cache ou un fichier local"
-                    )
                 self._require_cached(voice)
             self._states[voice] = self._model.get_state_for_audio_prompt(voice)
         return self._states[voice]
@@ -156,13 +159,13 @@ def model_cached(options: dict[str, Any]) -> bool | None:
     cherché par ``try_to_load_from_cache`` (aucun réseau). Une source ``http(s)`` n'a pas de cache vérifiable :
     elle compte comme absente. ``None`` : on ne sait pas (bibliothèque ou configuration introuvable).
     """
+    language = _pocket_language(options.get("language"))
     try:
         import yaml  # type: ignore[import-untyped]  # dépendance de pocket-tts, sans stubs ici
         from huggingface_hub import try_to_load_from_cache  # noqa: F401
         from pocket_tts.utils.config import CONFIGS_DIR
     except ImportError:
         return None
-    language = _pocket_language(options.get("language"))
     config = Path(CONFIGS_DIR) / f"{language}.yaml"
     try:
         required, either = _sources(yaml.safe_load(config.read_text(encoding="utf-8")))
@@ -181,6 +184,8 @@ def model_cached(options: dict[str, Any]) -> bool | None:
 def _voice_cached(language: str, voice: Any) -> bool:
     """Une voix nommée de pocket-tts est-elle dans le cache ? Un fichier local ou un nom inconnu ne télécharge rien."""
     name = str(voice or "")
+    if _is_url(name):
+        return False
     if not name or Path(name).expanduser().is_file():
         return True
     from pocket_tts.utils.utils import _ORIGINS_OF_PREDEFINED_VOICES, get_predefined_voice

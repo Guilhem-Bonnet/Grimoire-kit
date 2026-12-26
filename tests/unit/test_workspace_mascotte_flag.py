@@ -23,15 +23,11 @@ LEGACY = CONTEXT + "cockpit:\n  test_features:\n    mascotte: true\n"
 
 
 @pytest.fixture(autouse=True)
-def _clean_cockpit_state() -> Iterator[None]:
-    """L'isolation du cockpit vaut pour la session : chaque test repart d'un état et d'un registre vides, rendus après."""
-    state, projects = registry.read_state(), registry.load_registry()
-    registry.write_state({})
-    registry.save_registry([])
+def _own_cockpit(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Chaque essai a ses préférences et son registre, vides."""
+    monkeypatch.setenv("GRIMOIRE_COCKPIT_HOME", str(tmp_path_factory.mktemp("cockpit")))
     wa._LEGACY_SEEN.clear()
     yield
-    registry.write_state(state)
-    registry.save_registry(projects)
     wa._LEGACY_SEEN.clear()
 
 
@@ -66,7 +62,7 @@ def test_the_cockpit_writes_the_machine_preference_not_the_project_file(project:
     assert out == {"atelier": False, "mascotte": True, "mascotte_scope": "machine"}
     assert (project / "project-context.yaml").read_bytes() == before, "aucun fichier de projet n'est réécrit"
     assert wa.machine_pref("mascotte") is True
-    assert json.loads(registry.state_file().read_text(encoding="utf-8"))["test_features"] == {"mascotte": True}
+    assert json.loads(registry.preferences_file().read_text(encoding="utf-8")) == {"test_features": {"mascotte": True}}
     # La préférence ne dépend pas du projet servi : un autre projet voit la même valeur.
     other = Path(str(project) + "-b")
     other.mkdir()
@@ -81,11 +77,12 @@ def test_the_cockpit_writes_the_machine_preference_not_the_project_file(project:
     assert workspace_get(other, f"{P}features", {})["mascotte"] is False
 
 
-def test_writing_the_machine_preference_keeps_the_other_cockpit_state(project: Path) -> None:
-    registry.write_state({"last_project": "un", "test_features": {"autre": True}})
+def test_writing_the_machine_preference_keeps_the_other_ones(project: Path) -> None:
+    registry.write_preference("voice", True)
+    registry.write_preference("test_features", {"autre": True})
     workspace_post(project, f"{P}features", {"mascotte": True})
-    state = json.loads(registry.state_file().read_text(encoding="utf-8"))
-    assert state["last_project"] == "un" and state["test_features"] == {"autre": True, "mascotte": True}
+    assert registry.read_preference("voice") is True
+    assert registry.read_preference("test_features") == {"autre": True, "mascotte": True}
 
 
 def test_legacy_project_flag_is_adopted_in_every_project_and_the_global_view(tmp_path: Path, project: Path) -> None:
@@ -125,7 +122,7 @@ def test_flag_must_be_a_real_boolean_and_exactly_true(project: Path) -> None:
     assert wa.enabled(project, wa.MASCOTTE_FLAG) is False
     (project / "project-context.yaml").write_text("cockpit: 3\n")
     assert wa.enabled(project, wa.MASCOTTE_FLAG) is False
-    registry.write_state({"test_features": {"mascotte": "oui"}})
+    registry.write_preference("test_features", {"mascotte": "oui"})
     assert wa.machine_pref("mascotte") is None, "une valeur qui n'est pas un booléen n'est pas une préférence"
 
 

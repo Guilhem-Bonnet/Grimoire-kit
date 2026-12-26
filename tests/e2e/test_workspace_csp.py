@@ -32,6 +32,7 @@ from grimoire.core.chantiers import new_chantier
 from grimoire.tools import workspace_atelier
 
 from .test_workspace_a_traiter_moa import served_moa  # noqa: F401  (fixture réutilisée)
+from .test_workspace_conversation import VOICE_ON
 
 AGENT = Path(__file__).resolve().parents[1] / "fixtures" / "acp" / "chat_agent.py"
 APPEAR_MS = 30_000
@@ -339,14 +340,13 @@ def test_une_question_lue_a_voix_haute_sans_violation(browser: Browser, url: str
         {"type": "voice_message", "seq": 0, "message": spoken},
     ]
     body = "retry: 600000\n\n" + "".join(f"event: chat\ndata: {json.dumps(e)}\n\n" for e in events)
-    voice = {"available": True, "reason": "", "mode": "voice", "max_seconds": 30, "sample_rate": 16000, "problems": []}
 
     def answer(payload: object) -> Callable[[Route], None]:
         return lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(payload))
 
     try:
         page.route("**/api/workspace/chat/stream*", lambda r: r.fulfill(content_type="text/event-stream", body=body))
-        page.route("**/api/workspace/voice/config*", answer(voice))
+        page.route("**/api/workspace/voice/config*", answer(VOICE_ON))
         page.route("**/api/workspace/voice/outbox/play*", answer({"message": spoken, "audio": _wav_base64()}))
         _open(watched, url, "#assistant")
         page.evaluate(
