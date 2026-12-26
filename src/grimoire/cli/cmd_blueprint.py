@@ -419,8 +419,12 @@ def _extension_issues(draft: _Draft) -> Iterable[Issue]:
             )
 
 
+def _flow_cycle_issues(draft: _Draft) -> Iterable[Issue]:
+    return _cycle_issues(draft.nodes, draft.edges)
+
+
 STRUCTURAL_RULES: tuple[Callable[[_Draft], Iterable[Issue]], ...] = (
-    _studio_draft_issues, _node_issues, _edge_issues, lambda d: _cycle_issues(d.nodes, d.edges), _extension_issues,
+    _studio_draft_issues, _node_issues, _edge_issues, _flow_cycle_issues, _extension_issues,
 )
 
 
