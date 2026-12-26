@@ -130,16 +130,17 @@ class TestServerBoot:
         monkeypatch.setattr("grimoire.cli.doctor_mcp.mcp_sdk_is_bundled", lambda: False)
         install("raise ImportError('MCP SDK not installed')")
 
-        remedy = self._check(project).remedy
+        check = self._check(project)
 
-        assert "grimoire-kit[mcp]" in remedy
-        assert "Rust et OpenSSL" in remedy
+        assert "grimoire-kit[mcp]" in check.remedy
+        assert "(" not in check.remedy  # la commande se copie telle quelle
+        assert "Rust et OpenSSL" in check.detail
 
     def test_an_http_server_is_judged_on_its_answer(self, project: Path) -> None:
         spec = {"mcpServers": {"grimoire": {"type": "http", "url": "http://127.0.0.1:9/mcp"}}}
         (project / ".mcp.json").write_text(json.dumps(spec), encoding="utf-8")
 
-        assert "not reachable" in self._check(project).detail
+        assert "ne répond pas" in self._check(project).detail
 
     def test_another_command_is_neither_executed_nor_said_ok(self, project: Path) -> None:
         witness = project / "ran"

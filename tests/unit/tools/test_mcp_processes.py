@@ -68,7 +68,7 @@ def test_doctor_warns_above_the_threshold(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr("grimoire.tools.mcp_processes.scan", lambda *a, **k: _stdio(11))
     chk = check_mcp_processes()
     assert chk.name == "mcp_processes" and chk.passed is True and chk.level == "warn"
-    assert "11 grimoire-mcp stdio process(es) alive, 550 MB RSS" in chk.detail
+    assert "11 copies du serveur d'outils de Grimoire tournent en même temps (550 Mo)" in chk.detail
     assert "grimoire mcp start" in chk.remedy
 
 
@@ -103,8 +103,8 @@ def test_doctor_checks_the_http_entry_of_mcp_json(tmp_path: Path, monkeypatch: p
     monkeypatch.setattr(cmd_up, "_tcp_reachable", lambda url, port, **k: port == 7331)
     by_name = {c.name: c for c in check_mcp_json(tmp_path)}
     assert by_name["mcp_grimoire-http"].level == "ok"
-    assert by_name["mcp_badport"].passed is False and "invalid url" in by_name["mcp_badport"].detail
-    assert by_name["mcp_ftp"].passed is False and "invalid url" in by_name["mcp_ftp"].detail
+    assert by_name["mcp_badport"].passed is False and "est invalide" in by_name["mcp_badport"].detail
+    assert by_name["mcp_ftp"].passed is False and "est invalide" in by_name["mcp_ftp"].detail
 
     monkeypatch.setattr(cmd_up, "_tcp_reachable", lambda url, port, **k: False)
     chk = {c.name: c for c in check_mcp_json(tmp_path)}["mcp_grimoire-http"]
@@ -127,7 +127,8 @@ def test_doctor_takes_the_scheme_port_of_a_remote_http_server(tmp_path: Path, mo
     assert by_name["mcp_context7"].level == "ok" and by_name["mcp_github"].level == "ok"
     assert ("https://mcp.context7.com/mcp", 443) in probed and ("http://localhost/mcp", 80) in probed
     assert by_name["mcp_plain"].passed is True and by_name["mcp_plain"].level == "warn"
-    assert "grimoire mcp start" in by_name["mcp_plain"].remedy  # serveur local : remède grimoire
+    # Un serveur local d'un autre outil : rien que Grimoire sache démarrer.
+    assert by_name["mcp_plain"].remedy == "démarre ce serveur, ou retire 'plain' de .mcp.json"
 
     monkeypatch.setattr(cmd_up, "_tcp_reachable", lambda url, port, **k: False)
     remote = {c.name: c for c in check_mcp_json(tmp_path)}["mcp_context7"]

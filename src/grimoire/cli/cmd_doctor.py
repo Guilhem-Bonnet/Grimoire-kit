@@ -25,6 +25,7 @@ from rich.markup import escape
 from grimoire.__version__ import __version__
 from grimoire.cli._shared import _log_operation, _timed_phase, output_format
 from grimoire.cli.app import _MEMORY_DIR, _REQUIRED_DIRS, console
+from grimoire.cli.doctor_summary import conclusion, severity, short_report, tally
 from grimoire.core import layout
 from grimoire.core.config import GrimoireConfig
 from grimoire.core.exceptions import GrimoireConfigError
@@ -51,15 +52,23 @@ def _result(name: str, detail: str, *, passed: bool = True, **extra: Any) -> Res
 
 def _config_exists(ctx: Context) -> Iterable[Result]:
     found = (ctx.target / "project-context.yaml").is_file()
-    detail = f"project-context.yaml {'found' if found else 'not found'}"
-    yield _result("config_exists", detail, passed=found)
+    if found:
+        yield _result("config_exists", "project-context.yaml found")
+    else:
+        yield _result("config_exists", "Il n'y a pas encore de Grimoire dans ce dossier.", passed=False,
+                      remedy="grimoire start")
 
 
 def _config_valid(ctx: Context) -> Iterable[Result]:
     try:
         ctx.cfg = GrimoireConfig.from_yaml(ctx.target / "project-context.yaml")
     except GrimoireConfigError as exc:
-        yield _result("config_valid", f"Config parse error: {exc}", passed=False)
+        if mark := getattr(exc.__cause__, "problem_mark", None):  # YAML mal écrit : la ligne suffit
+            detail = f"project-context.yaml est mal écrit à la ligne {mark.line + 1} : Grimoire ne lit plus tes réglages."
+            yield _result("config_valid", detail, passed=False, remedy="corrige cette ligne, puis relance grimoire doctor")
+            return
+        detail = f"Grimoire ne comprend pas un réglage de project-context.yaml : {exc.args[0]}"
+        yield _result("config_valid", detail, passed=False, remedy="grimoire validate")
     else:
         yield _result("config_valid", f"Config valid — project: {ctx.cfg.project.name}")
 
@@ -73,7 +82,11 @@ def _structure(ctx: Context) -> Iterable[Result]:
             ctx.fixed.append(name)
             yield _result(f"dir_{name}", f"{name}/ created (--fix)")
         else:
-            yield _result(f"dir_{name}", f"{name}/ {'present' if present else 'missing'}", passed=present)
+            if present:
+                yield _result(f"dir_{name}", f"{name}/ present")
+            else:
+                yield _result(f"dir_{name}", f"Le dossier {name} manque.", passed=False,
+                              remedy="grimoire doctor --fix")
 
 
 def _archetype(ctx: Context) -> Iterable[Result]:
@@ -97,7 +110,8 @@ def _artifact_fix(ctx: Context) -> Iterable[Result]:
         regenerated = repair_project_artifacts(ctx.target)
     except OSError as exc:
         regenerated = []
-        yield _result("artifact_fix", f"could not regenerate artifacts: {exc}", passed=False)
+        detail = f"Des fichiers du projet n'ont pas pu être recréés, la réparation est incomplète : {exc}"
+        yield _result("artifact_fix", detail, passed=False)
     for label in regenerated:
         ctx.fixed.append(label)
         yield _result(f"fix_{label}", f"{label} regenerated (--fix)")
@@ -126,18 +140,24 @@ def _agents_discoverable(ctx: Context) -> Iterable[Result]:
     else:
         yield _result(
             "agents_discoverable",
-            f"{len(agents)} agent(s) deployed but .github/agents/ has no *.agent.md wrapper — "
-            "VS Code cannot discover them; run `grimoire doctor . --fix` to regenerate",
+            f"{len(agents)} agent(s) installé(s), mais VS Code ne les voit pas : tu ne peux pas les y appeler.",
             passed=False,
+            remedy="grimoire doctor --fix",
         )
 
 
 def _kit_integrity(ctx: Context) -> Iterable[Result]:
-    """Les chemins cités par les fichiers installés existent, et les agents routés sont installés."""
-    from grimoire.core.integrity import integrity_checks
+    """Les fichiers de Grimoire sont là, les chemins qu'ils citent existent, et les agents routés sont installés."""
+    from grimoire.core.integrity import integrity_checks, kit_is_missing
 
+    if kit_is_missing(ctx.target):
+        yield _result("kit_installed", "Les agents et les méthodes de Grimoire ne sont pas dans ce projet.",
+                      level="warn", remedy="grimoire up")
     for name, passed, detail in integrity_checks(ctx.target):
-        yield _result(name, detail, passed=passed)
+        entry = _result(name, detail, passed=passed)
+        if not passed:
+            entry["remedy"] = "grimoire up"
+        yield entry
 
 
 def _tool_version(ctx: Context) -> Iterable[Result]:
@@ -150,9 +170,10 @@ def _tool_version(ctx: Context) -> Iterable[Result]:
     if gap["outdated"]:
         yield _result(
             "tool_version",
-            f"outil grimoire {gap['installed']} plus ancien que le kit du projet "
-            f"{gap['aligned']} : `pipx upgrade grimoire-kit` / `pip install -U grimoire-kit`",
+            f"Ton outil grimoire {gap['installed']} est plus ancien que le kit du projet "
+            f"{gap['aligned']} : des fonctions peuvent manquer.",
             level="warn",
+            remedy="grimoire update",
         )
     else:
         yield _result(
@@ -166,12 +187,16 @@ def _trust_level(ctx: Context) -> Iterable[Result]:
     from grimoire.tools.install_trust import local_trust
 
     verdict = local_trust()
-    yield _result(
-        "trust_level",
-        f"trust_level={verdict.level} : {verdict.detail}",
-        passed=verdict.ok,
-        trust_level=verdict.level,
-    )
+    entry = _result("trust_level", f"trust_level={verdict.level} : {verdict.detail}", passed=verdict.ok,
+                    trust_level=verdict.level)
+    if not verdict.ok:
+        from grimoire.cli.updater import reinstall_hint
+
+        names = [problem.partition(" : ")[2] for problem in verdict.problems]
+        listed = ", ".join(names[:3]) + (" et d'autres" if len(names) > 3 else "")
+        entry["detail"] = f"Des fichiers de Grimoire ont changé depuis son installation : {listed}. Ne t'y fie pas tel quel."
+        entry["remedy"] = reinstall_hint()
+    yield entry
 
 
 def _host_brake(ctx: Context) -> Iterable[Result]:
@@ -179,7 +204,7 @@ def _host_brake(ctx: Context) -> Iterable[Result]:
     from grimoire.cli.doctor_brake import apply_host_brake_check
 
     found: list[Result] = []
-    apply_host_brake_check(found)
+    apply_host_brake_check(found, ctx.target)
     return found
 
 
@@ -208,7 +233,10 @@ def _override_drift(ctx: Context) -> Iterable[Result]:
         if drift.status == "fresh":
             continue  # à jour : pas de bruit sur chaque `doctor`
         level, detail = describe_drift(drift)
-        yield _result(f"override_drift_{drift.name}", detail, level=level)
+        entry = _result(f"override_drift_{drift.name}", detail, level=level)
+        if level == "warn":
+            entry["remedy"] = f"grimoire agent override {'convert' if drift.convertible else 'keep'} {drift.name}"
+        yield entry
 
 
 def _policy_budget_guard(ctx: Context) -> Iterable[Result]:
@@ -246,7 +274,7 @@ def _skill_spec(ctx: Context) -> Iterable[Result]:
 
 def _semantic(ctx: Context) -> Iterable[Result]:
     for warning in ctx.cfg.validate() if ctx.cfg else ():
-        yield _result("semantic", warning, passed=False)
+        yield _result("semantic", warning, passed=False, remedy="grimoire validate")
 
 
 def _hosts_enabled(ctx: Context) -> Iterable[Result]:
@@ -268,17 +296,18 @@ def _hosts_enabled(ctx: Context) -> Iterable[Result]:
 
 def _host_findings(target: Path, plan: Any, alias: str, *, enabled: bool) -> Iterable[Result]:
     """Un hôte activé sans fichier (WARN) ou au fichier préservé non déclaré (FAIL) ; désactivé orphelin (INFO)."""
-    from grimoire.hosts.emitters import host_conflict_detail, owned_managed_paths
+    from grimoire.hosts.emitters import host_conflict, owned_managed_paths
 
     owned = owned_managed_paths(plan, target)
     if enabled:
-        if conflict := host_conflict_detail(plan, target, alias):  # D-07 : `up` échoue dessus, doctor aussi
-            yield _result(f"host_sync_{alias}", conflict, passed=False)
+        if conflict := host_conflict(plan, target, alias):  # D-07 : `up` échoue dessus, doctor aussi
+            yield _result(f"host_sync_{alias}", conflict[0], passed=False, remedy=conflict[1])
         if not owned:
             yield _result(
                 f"host_missing_{alias}",
-                f"Hôte {alias} activé (`hosts.enabled`) mais aucun fichier émis — lance `grimoire host sync`",
+                f"{alias} est activé, mais Grimoire n'y a rien installé : il travaille sans les règles du projet.",
                 level="warn",
+                remedy="grimoire host sync",
             )
     elif owned:
         rels = [p.resolve().relative_to(target.resolve()).as_posix() for p in owned]
@@ -365,7 +394,6 @@ class Check:
     run: Callable[[Context], Iterable[Result]]
     phase: str | None = None
     needs: str = ""  # attribut du contexte qui doit être vrai pour que le contrôle tourne
-    remedy: bool = False  # affiche la commande de réparation sous la ligne
 
 
 #: L'ordre est celui du rapport.
@@ -393,7 +421,7 @@ CHECKS: tuple[Check, ...] = (
     Check("memory_checks", _memory, "memory_checks", needs="cfg"),
     Check("voice", _voice, "voice", needs="cfg"),
     Check("dependency_scan", _optional_dependencies, "dependency_scan"),
-    Check("env_scan", _environment, "env_scan", remedy=True),
+    Check("env_scan", _environment, "env_scan"),
     Check("agent_freshness", _agent_freshness, "agent_freshness"),
     Check("python", _python_version),
 )
@@ -402,17 +430,15 @@ CHECKS: tuple[Check, ...] = (
 # ── Exécution et affichage ───────────────────────────────────────────────────
 
 _TAGS = {"warn": "[yellow]WARN[/yellow]", "info": "[dim]○[/dim]"}
-#: Comptés comme échecs mais affichés WARN : une notification cassée ne bloque rien.
-_WARN_WHEN_FAILED = frozenset({"notify_command"})
 
 
-def render(result: Result, out: Console, *, remedy: bool = False) -> None:
+def render(result: Result, out: Console) -> None:
     """La ligne texte d'un résultat ; un paquet optionnel absent se lit « ○ »."""
     level = result["level"] if "level" in result else ("info" if result.get("optional") else "ok")
-    failed = not result["passed"] and not (level == "warn" and result["name"] in _WARN_WHEN_FAILED)
+    failed = severity(result) == "fix"
     tag = "[red]FAIL[/red]" if failed else _TAGS.get(level, "[green]OK[/green]")
     out.print(f"  {tag}  {escape(result['detail'] or result['name'])}")
-    if remedy and result.get("remedy") and (not result["passed"] or level == "warn"):
+    if result.get("remedy") and (not result["passed"] or level != "ok"):
         out.print(f"        [dim]remedy:[/dim] [cyan]{escape(result['remedy'])}[/cyan]")
 
 
@@ -422,7 +448,7 @@ def run_check(check: Check, ctx: Context, emit: Callable[[Result], None]) -> Non
         for result in check.run(ctx):
             emit(result)
     except Exception as exc:
-        detail = f"contrôle {check.name} interrompu : {type(exc).__name__} : {exc}"
+        detail = f"Ce point n'est pas vérifié, contrôle {check.name} interrompu : {type(exc).__name__} : {exc}"
         emit(_result(check.name, detail, passed=False))
 
 
@@ -445,39 +471,53 @@ def _print_footer(ctx: Context) -> None:
         console.print(f"[dim]{footer}[/dim]")
 
 
-def _report(ctx: Context, results: list[Result], *, as_json: bool) -> None:
-    """La conclusion : objet JSON complet, ou dernières lignes du rapport texte."""
-    from grimoire.cli.doctor_summary import conclusion, tally
+def _print_short(ctx: Context, results: list[Result]) -> None:
+    """La vue par défaut : affichée à la fin, le nom du projet venant de la configuration lue en route."""
+    name = (ctx.cfg.project.name if ctx.cfg else "") or ctx.target.name
+    lines = [f"Grimoire {__version__}, projet « {name} »"]
+    if ctx.fixed:
+        lines.append(f"Réparé : {', '.join(ctx.fixed)}")
+    for line in [*lines, *short_report(results)]:
+        console.print(line, markup=False, highlight=False, soft_wrap=True)
 
-    passed, failed, warned = tally(results)
+
+def _report(ctx: Context, results: list[Result], *, as_json: bool, show_all: bool) -> None:
+    """La conclusion : objet JSON complet, vue courte, ou dernières lignes de la liste."""
     if as_json:
+        passed, failed, warned = tally(results)
         data: Result = {"project": str(ctx.target), "checks": results, "passed": passed, "failed": failed,
                         "warnings": warned}
         if ctx.fixed:
             data["fixed"] = ctx.fixed
         typer.echo(json.dumps(data, indent=2))
         return
+    if not show_all:
+        _print_short(ctx, results)
+        return
     if ctx.fixed:
         console.print(f"\n[green]Fixed {len(ctx.fixed)} issue(s):[/green] {', '.join(ctx.fixed)}")
-    console.print(f"\n[bold]{conclusion(passed, failed, warned)}[/bold]")
+    console.print(f"\n[bold]{conclusion(results)}[/bold]")
     _print_footer(ctx)
 
 
-def _stop_without_config(target: Path, results: list[Result], *, as_json: bool) -> None:
+def _stop_without_config(ctx: Context, results: list[Result], *, as_json: bool, show_all: bool) -> None:
     """Sans ``project-context.yaml`` rien d'autre n'a de sens : rapport réduit, code 1."""
     if as_json:
-        typer.echo(json.dumps({"project": str(target), "checks": results, "passed": 0, "failed": 1}, indent=2))
+        typer.echo(json.dumps({"project": str(ctx.target), "checks": results, "passed": 0, "failed": 1}, indent=2))
+    elif show_all:
+        console.print(f"\n[bold]{conclusion(results)}[/bold]")
     else:
-        console.print("\n[bold]0 OK, 1 FAIL[/bold]")
+        _print_short(ctx, results)
     raise typer.Exit(1)
 
 
-_path_arg = typer.Argument(Path(), help="Project root to diagnose.")
-_fix_opt = typer.Option(False, "--fix", help="Auto-fix recoverable issues (missing directories, agent wrappers, .mcp.json).")
+_path_arg = typer.Argument(Path(), help="Dossier du projet.")
+_fix_opt = typer.Option(False, "--fix", help="Réparer ce qui peut l'être seul (dossiers manquants, fichiers des agents, .mcp.json).")
 _output_opt = typer.Option(
     "", "--output", "-o",
-    help="Output format: text or json (overrides global --output for this command).",
+    help="Format de sortie : text ou json.",
 )
+_all_opt = typer.Option(False, "--all", help="Montrer chaque contrôle, pas seulement ce qui demande ton attention.")
 
 
 def doctor(
@@ -485,18 +525,19 @@ def doctor(
     path: Path = _path_arg,
     fix: bool = _fix_opt,
     output: str = _output_opt,
+    show_all: bool = _all_opt,
 ) -> None:
-    """Diagnose a Grimoire project — check config, structure, health.
+    """Dire ce qui va, et ce qu'il faut réparer dans ce projet.
 
-    [dim]Examples:[/dim]
-      [cyan]grimoire doctor[/cyan]             Check current directory
-      [cyan]grimoire doctor /path --fix[/cyan]  Fix missing directories
-      [cyan]grimoire doctor -o json .[/cyan]    Machine-readable output
+    [cyan]grimoire doctor[/cyan]          Ce qui demande ton attention, avec la commande à lancer
+    [cyan]grimoire doctor --fix[/cyan]    Réparer ce qui peut l'être seul
+    [cyan]grimoire doctor --all[/cyan]    La liste complète
     """
     context = Context(path.resolve(), fix)
     as_json = (output or output_format(ctx)) == "json"
     results: list[Result] = []
-    if not as_json:
+    listing = show_all and not as_json
+    if listing:
         console.print(f"[bold]Grimoire Doctor[/bold] — grimoire-kit {__version__}")
         console.print(f"Project: {context.target}\n")
 
@@ -504,18 +545,18 @@ def doctor(
         if check.needs and not getattr(context, check.needs):
             continue
 
-        def emit(result: Result, *, remedy: bool = check.remedy) -> None:
+        def emit(result: Result) -> None:
             results.append(result)
-            if not as_json:
-                render(result, console, remedy=remedy)
+            if listing:
+                render(result, console)
 
         with _timed_phase(check.phase) if check.phase else nullcontext():
             run_check(check, context, emit)
             # Dans la phase : un arrêt ici ne laisse aucune durée à ``--profile``.
             if check.name == "config_exists" and not results[-1]["passed"]:
-                _stop_without_config(context.target, results, as_json=as_json)
+                _stop_without_config(context, results, as_json=as_json, show_all=show_all)
 
-    _report(context, results, as_json=as_json)
+    _report(context, results, as_json=as_json, show_all=show_all)
     if context.fixed:
         _log_operation("doctor", {"fixed": context.fixed})
     if any(not r["passed"] for r in results):

@@ -186,18 +186,18 @@ class TestDoctorSummary:
     def _doctor(self, monkeypatch: pytest.MonkeyPatch, project: Path, checks: list[EnvCheck]) -> str:
         assert runner.invoke(app, ["up", str(project), "--backend", "local"]).exit_code == 0
         monkeypatch.setattr("grimoire.cli.cmd_up.run_env_checks", lambda target: checks)
-        return _flat(runner.invoke(app, ["doctor", str(project)]).output)
+        return _flat(runner.invoke(app, ["doctor", str(project), "--all"]).output)
 
     def test_warnings_are_counted_in_the_conclusion(self, monkeypatch: pytest.MonkeyPatch, bare_project: Path) -> None:
         warn = EnvCheck("w", passed=True, level="warn", detail="un avertissement")
         out = self._doctor(monkeypatch, bare_project, [warn])
-        assert re.search(r"\d+ OK, \d+ avertissements? ", out + " "), out
+        assert re.search(r"\d+ à surveiller, \d+ contrôles passés", out), out
         assert "checks passed" not in out
 
     def test_a_clean_run_keeps_the_plain_conclusion(self, monkeypatch: pytest.MonkeyPatch, bare_project: Path) -> None:
         out = self._doctor(monkeypatch, bare_project, [])
-        if "avertissement" not in out:  # selon la machine, d'autres contrôles peuvent avertir
-            assert re.search(r"(\d+)/\1 checks passed", out), out
+        if "à surveiller" not in out and "à réparer" not in out:  # selon la machine, d'autres contrôles peuvent avertir
+            assert re.search(r"Tout va bien : \d+ contrôles passés", out), out
 
     def test_the_json_report_counts_warnings(self, monkeypatch: pytest.MonkeyPatch, bare_project: Path) -> None:
         import json

@@ -18,6 +18,7 @@ from typing import Any, cast
 from urllib import error, parse, request
 
 from grimoire.core.exceptions import GrimoireMemoryError
+from grimoire.core.missing_extra import missing_extra
 from grimoire.memory.backends.base import MemoryEntry
 
 #: Breadcrumb left by ``memory up --apply`` whenever it changes
@@ -909,7 +910,7 @@ def import_neo4j_cypher(
     try:
         from neo4j import GraphDatabase
     except ImportError:
-        raise ImportError("neo4j is not installed. Run:\n  pip install grimoire-kit[neo4j]") from None
+        raise ImportError(missing_extra("neo4j", "neo4j")) from None
 
     with GraphDatabase.driver(uri, auth=(user, password)) as driver:
         driver.verify_connectivity()
@@ -1049,7 +1050,7 @@ def _neo4j_bundle_stats(
     try:
         from neo4j import GraphDatabase
     except ImportError:
-        raise ImportError("neo4j is not installed. Run:\n  pip install grimoire-kit[neo4j]") from None
+        raise ImportError(missing_extra("neo4j", "neo4j")) from None
 
     with GraphDatabase.driver(uri, auth=(user, password)) as driver:
         driver.verify_connectivity()

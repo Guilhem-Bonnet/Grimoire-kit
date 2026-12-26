@@ -24,19 +24,20 @@ def apply_policy_budget_guard_check(target: Path, results: list[dict[str, Any]])
     try:
         budget_rules = [r for r in load_custom_rules(target) if r.per_session is not None]
     except GrimoirePolicyError as exc:
-        detail = f"_grimoire/standard/policies.yaml invalide : {exc}"
-        results.append({"name": "policy_budget_guard", "passed": False, "detail": detail})
+        detail = f"_grimoire/standard/policies.yaml est invalide, tes règles de sécurité ne sont pas lues : {exc}"
+        results.append({"name": "policy_budget_guard", "passed": False, "detail": detail,
+                        "remedy": "corrige _grimoire/standard/policies.yaml"})
         return
 
     blocking_global = [r.id for r in budget_rules if r.tool_pattern == "*" and r.verdict_on_match is VerdictKind.BLOCK]
     if blocking_global:
         detail = (
-            f"budget global bloquant ({', '.join(blocking_global)}) : une règle `per_session` sans "
-            "`tool_pattern` en `verdict_on_match: block` refuse tout outil de la session une fois "
-            "le plafond atteint — préfère un `tool_pattern` ciblé ou `verdict_on_match: warn` "
-            "(voir docs/reference/hotes.md)"
+            f"Une limite par session ({', '.join(blocking_global)}) peut tout bloquer : une fois atteinte, "
+            "ton assistant ne peut plus rien faire."
         )
-        results.append({"name": "policy_budget_guard", "passed": True, "detail": detail, "level": "warn"})
+        results.append({"name": "policy_budget_guard", "passed": True, "detail": detail, "level": "warn",
+                        "remedy": "dans _grimoire/standard/policies.yaml, ajoute un `tool_pattern` ciblé ou passe "
+                        "`verdict_on_match` à warn (docs/reference/hotes.md)"})
     elif budget_rules:
         detail = "Aucun budget de session globalement bloquant."
         results.append({"name": "policy_budget_guard", "passed": True, "detail": detail})
@@ -61,9 +62,9 @@ def apply_policy_budget_guard_check(target: Path, results: list[dict[str, Any]])
     ]
     if short_duration_global:
         detail = (
-            f"fenêtre de durée courte ({', '.join(short_duration_global)}) : `max_duration_min` "
-            "< 2880 (48h) sans `tool_pattern`, en `verdict_on_match: block` — une session Claude "
-            "Code laissée ouverte plusieurs jours dépasse cette fenêtre bien avant toute vraie "
-            "dérive (voir docs/reference/hotes.md)"
+            f"Une limite de durée de moins de 48 h ({', '.join(short_duration_global)}) bloquera tout dans une "
+            "session laissée ouverte quelques jours."
         )
-        results.append({"name": "policy_budget_duration_guard", "passed": True, "detail": detail, "level": "warn"})
+        results.append({"name": "policy_budget_duration_guard", "passed": True, "detail": detail, "level": "warn",
+                        "remedy": "dans _grimoire/standard/policies.yaml, porte `max_duration_min` à 2880 ou plus, "
+                        "ou ajoute un `tool_pattern` (docs/reference/hotes.md)"})

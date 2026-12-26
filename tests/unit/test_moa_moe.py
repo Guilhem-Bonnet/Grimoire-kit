@@ -71,11 +71,17 @@ def test_moa_moe_validator_accepts_valid_and_absent() -> None:
     assert validate_config(_data()) == []
 
 
-def test_moa_moe_doctor_warns_when_absent(tmp_path: Path) -> None:
+def test_moa_moe_doctor_warns_when_absent_and_a_need_is_written(tmp_path: Path) -> None:
     _write(tmp_path, _data())
     verdict = moa_moe_verdict(tmp_path)
     assert verdict is not None
-    assert (verdict["name"], verdict["level"], verdict["passed"]) == ("moa_moe", "warn", True)
+    assert (verdict["name"], verdict["level"], verdict["passed"]) == ("moa_moe", "info", True)
+    cadrage = tmp_path / "_grimoire" / "cadrage"
+    cadrage.mkdir(parents=True)
+    (cadrage / "04-exigences.md").write_text("- REQ-001 : la page dit le prix\n", encoding="utf-8")
+    verdict = moa_moe_verdict(tmp_path)
+    assert verdict is not None
+    assert (verdict["level"], verdict["passed"]) == ("warn", True)
 
 
 def test_moa_moe_doctor_ok_names_the_moa(tmp_path: Path) -> None:
@@ -99,7 +105,7 @@ def test_moa_moe_doctor_keeps_malformed_governance_visible(tmp_path: Path, roles
     verdict = moa_moe_verdict(tmp_path)
     assert verdict is not None
     assert verdict["level"] == "warn"
-    assert "governance mal formée" in verdict["detail"]
+    assert "governance de project-context.yaml est mal écrite" in verdict["detail"]
 
 
 @pytest.mark.parametrize(

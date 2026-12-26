@@ -63,11 +63,11 @@ class TestCheckUv:
         assert chk.passed is True
         assert chk.level == "ok"
 
-    def test_missing_is_optional_warning_with_remedy(self) -> None:
+    def test_missing_is_optional_information_with_remedy(self) -> None:
         with patch("grimoire.cli.cmd_up.shutil.which", return_value=None):
             chk = check_uv()
         assert chk.passed is True  # optional — never fails doctor
-        assert chk.level == "warn"
+        assert chk.level == "info"
         assert chk.remedy
 
 
@@ -76,7 +76,7 @@ class TestCheckDocker:
         with patch("grimoire.cli.cmd_up.shutil.which", return_value=None):
             chk = check_docker()
         assert chk.passed is True
-        assert chk.level == "warn"
+        assert chk.level == "info"
         assert "docker not found" in chk.detail
         assert chk.remedy
 
@@ -99,7 +99,7 @@ class TestCheckDocker:
         ):
             chk = check_docker()
         assert chk.passed is True
-        assert chk.level == "warn"
+        assert chk.level == "info"
         assert "daemon" in chk.detail
         assert chk.remedy
 
@@ -113,7 +113,7 @@ class TestCheckDocker:
         ):
             chk = check_docker()
         assert chk.passed is True
-        assert chk.level == "warn"
+        assert chk.level == "info"
 
 
 class TestCheckQdrant:
@@ -136,7 +136,7 @@ class TestCheckQdrant:
         with patch("grimoire.cli.cmd_up._tcp_reachable", return_value=False):
             chk = check_qdrant(tmp_path)
         assert chk.passed is True
-        assert chk.level == "warn"
+        assert chk.level == "info"
         assert chk.remedy.startswith("docker run")
 
     def test_unreachable_remedy_uses_compose_file_when_present(
@@ -161,7 +161,7 @@ class TestCheckOllama:
         with patch("grimoire.cli.cmd_up._tcp_reachable", return_value=False):
             chk = check_ollama()
         assert chk.passed is True
-        assert chk.level == "warn"
+        assert chk.level == "info"
         assert "gpu-box" in chk.detail
 
 
@@ -233,7 +233,7 @@ class TestCheckMcpJson:
         checks = check_mcp_json(tmp_path)
         assert len(checks) == 1
         assert checks[0].passed is False
-        assert "not valid JSON" in checks[0].detail
+        assert "est mal écrit" in checks[0].detail
 
     def test_flag_arguments_are_not_treated_as_paths(self, tmp_path: Path) -> None:
         (tmp_path / ".mcp.json").write_text(
@@ -339,7 +339,7 @@ class TestCheckWeaviate:
         assert chk is not None
         assert chk.level == "warn"
         assert chk.passed is True  # informative, never blocking
-        assert "not reachable" in chk.detail
+        assert "ne répond pas" in chk.detail
 
 
 class TestCheckNeo4j:
@@ -421,7 +421,7 @@ class TestCheckRedis:
             chk = check_redis(tmp_path)
         assert chk is not None
         assert chk.level == "warn"
-        assert "durable stores unaffected" in chk.detail
+        assert "le reste de la mémoire marche" in chk.detail
 
 
 class TestMemoryConfigHelper:
@@ -488,7 +488,7 @@ class TestDoctorEnvIntegration:
             patch("grimoire.cli.cmd_up.shutil.which", return_value=None),
             patch("grimoire.cli.cmd_up.socket.create_connection", side_effect=OSError("down")),
         ):
-            result = runner.invoke(cli_app, ["doctor", str(init_project)])
+            result = runner.invoke(cli_app, ["doctor", str(init_project), "--all"])
         assert result.exit_code == 0
         assert "uv not found" in result.output
         assert "docker not found" in result.output
@@ -540,7 +540,7 @@ class TestDoctorEnvIntegration:
             patch("grimoire.cli.cmd_up.shutil.which", return_value=None),
             patch("grimoire.cli.cmd_up.socket.create_connection", side_effect=OSError("down")),
         ):
-            result = runner.invoke(cli_app, ["doctor", str(init_project)])
+            result = runner.invoke(cli_app, ["doctor", str(init_project), "--all"])
         assert result.exit_code == 1
         assert "no-such-binary-xyz" in result.output
 
@@ -575,7 +575,7 @@ class TestDoctorFix:
     def test_fix_regenerates_wrappers_and_mcp_json(self, runner, cli_app, project_with_agent: Path) -> None:
         p_which, p_run, p_sock = self._env_ok()
         with p_which, p_run, p_sock:
-            result = runner.invoke(cli_app, ["doctor", str(project_with_agent), "--fix"])
+            result = runner.invoke(cli_app, ["doctor", str(project_with_agent), "--fix", "--all"])
         assert result.exit_code == 0
         wrapper = project_with_agent / ".github" / "agents" / "helper.agent.md"
         assert wrapper.is_file()
@@ -591,9 +591,9 @@ class TestDoctorFix:
     ) -> None:
         p_which, p_run, p_sock = self._env_ok()
         with p_which, p_run, p_sock:
-            result = runner.invoke(cli_app, ["doctor", str(project_with_agent)])
+            result = runner.invoke(cli_app, ["doctor", str(project_with_agent), "--all"])
         assert result.exit_code == 1
-        assert "grimoire doctor . --fix" in result.output
+        assert "grimoire doctor --fix" in result.output
 
     def test_repair_is_idempotent(self, project_with_agent: Path) -> None:
         first = repair_project_artifacts(project_with_agent)

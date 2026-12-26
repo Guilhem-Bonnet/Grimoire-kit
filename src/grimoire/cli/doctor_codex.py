@@ -49,8 +49,8 @@ def check_codex_hooks(target: Path) -> list[EnvCheck]:
                 "codex_hooks",
                 passed=True,
                 level="warn",
-                detail=f"{rel} is not valid JSON: Codex runs none of its hooks",
-                remedy="fix its syntax, then run `grimoire up` (or `grimoire host sync --host codex`)",
+                detail=f"Le fichier {rel} est mal écrit : Codex ne lance aucune protection.",
+                remedy="corrige le fichier, puis lance grimoire up",
             )
         ]
     commands = _kit_commands(data)
@@ -62,10 +62,9 @@ def check_codex_hooks(target: Path) -> list[EnvCheck]:
             passed=True,
             level="warn",
             detail=(
-                f"{len(commands)} Grimoire hook(s) in {rel}: approbation requise via /hooks — Codex runs a "
-                "project hook only once it is trusted, and trust is tied to the hook's hash (re-review after "
-                "each regeneration); the kit cannot read that approval, so the guard stays advisory"
+                f"Codex ne lance les {len(commands)} protection(s) de {rel} qu'avec ton accord, à redonner après "
+                "chaque mise à jour : approbation requise via /hooks. Grimoire ne peut pas vérifier que c'est fait."
             ),
-            remedy="open Codex in this project, run `/hooks` and trust the Grimoire hooks",
+            remedy="ouvre Codex dans ce projet, tape /hooks et approuve les protections Grimoire",
         )
     ]

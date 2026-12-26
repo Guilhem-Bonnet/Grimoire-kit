@@ -195,7 +195,10 @@ def test_doctor_marks_a_preview_host(fake_path: Path, tmp_path: Path) -> None:
     (tmp_path / ".github").mkdir()
     (tmp_path / ".github" / "copilot-instructions.md").write_text("# c\n", encoding="utf-8")
     (check,) = check_acp_hosts(tmp_path)
-    assert "preview" in check.detail
+    assert check.level == "warn" and "GitHub Copilot" in check.detail and "`copilot --acp`" in check.remedy
+
+    (check,) = check_acp_hosts(tmp_path, probe=lambda _command, _cwd: None)
+    assert check.level == "ok" and "preview" in check.detail
 
 
 @pytest.mark.skipif(os.name != "posix", reason="le faux binaire est un script à shebang")

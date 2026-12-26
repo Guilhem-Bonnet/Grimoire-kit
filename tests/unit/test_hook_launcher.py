@@ -219,7 +219,7 @@ def test_doctor_flags_a_missing_relative_script(tmp_path: Path, monkeypatch: pyt
         tmp_path, monkeypatch, f"tools/grimoire-hook {_HOOK_ARGS}"
     )
     assert check.level == "fail"
-    assert "tools/grimoire-hook (not found)" in check.detail
+    assert "tools/grimoire-hook (introuvable)" in check.detail
     assert "--control-file" not in check.detail  # le programme seul, pas ses arguments
 
 
@@ -230,7 +230,7 @@ def test_doctor_flags_a_non_executable_relative_script(tmp_path: Path, monkeypat
         tmp_path, monkeypatch, f"tools/grimoire-hook {_HOOK_ARGS}"
     )
     assert check.level == "fail"
-    assert "(not executable)" in check.detail
+    assert "(non exécutable)" in check.detail
 
 
 @pytest.mark.skipif(os.name == "nt", reason="un script sans extension n'est pas lançable sous Windows")
@@ -248,7 +248,7 @@ def test_doctor_accepts_a_project_dir_variable_with_arguments(
 def test_doctor_still_flags_a_venv_only_hook_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (check,) = _doctor_on_project_script(tmp_path, monkeypatch, "grimoire-hook --host copilot --event Stop")
     assert check.level == "fail"
-    assert "(not found)" in check.detail
+    assert "(introuvable)" in check.detail
 
 
 def test_relative_script_cannot_escape_the_project(tmp_path: Path) -> None:

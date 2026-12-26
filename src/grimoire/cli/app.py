@@ -752,41 +752,26 @@ def validate(
     ctx: typer.Context,
     path: Path = _validate_path_arg,
 ) -> None:
-    """Validate project-context.yaml against the Grimoire schema.
+    """Vérifier les réglages du projet, dans project-context.yaml.
 
-    [dim]Examples:[/dim]
-      [cyan]grimoire validate .[/cyan]          Validate current project
-      [cyan]grimoire validate -o json .[/cyan]  JSON output for CI
+    [cyan]grimoire validate[/cyan]            Le projet du dossier courant
+    [cyan]grimoire validate -o json .[/cyan]  Pour un programme
     """
-    from grimoire.core.validator import validate_config
-    from grimoire.tools._common import load_yaml
+    from grimoire.core.validator import validate_project
 
-    fmt = _get_fmt(ctx)
-    target = path.resolve()
-    config_path = target / "project-context.yaml"
-
-    if not config_path.is_file():
-        if fmt == "json":
-            typer.echo(json.dumps({"valid": False, "errors": [{"path": "", "message": "project-context.yaml not found"}]}, indent=2))
-        else:
-            console.print("[red]No project-context.yaml found.[/red]")
-        raise typer.Exit(1)
-
-    data = load_yaml(config_path)
-    errors = validate_config(data, project_root=target)
-
-    if fmt == "json":
+    errors = validate_project(path.resolve())
+    if _get_fmt(ctx) == "json":
         items = [{"path": e.path, "message": e.message} for e in errors]
         typer.echo(json.dumps({"valid": not errors, "errors": items, "count": len(errors)}, indent=2))
         raise typer.Exit(0 if not errors else 1)
 
     if not errors:
-        console.print("[green]project-context.yaml is valid.[/green]")
+        console.print("[green]project-context.yaml est bien écrit.[/green]")
         raise typer.Exit(0)
 
-    console.print(f"[red]Found {len(errors)} validation error(s):[/red]\n")
+    console.print(f"[red]{len(errors)} chose{'s' if len(errors) > 1 else ''} à corriger dans project-context.yaml :[/red]\n")
     for err in errors:
-        console.print(f"  [red]•[/red] {err}")
+        console.print(f"  • {err}", markup=False)
     raise typer.Exit(1)
 
 

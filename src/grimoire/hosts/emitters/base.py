@@ -785,12 +785,14 @@ def conflict_exits(labels: list[str] | tuple[str, ...]) -> str:
     )
 
 
-def host_conflict_detail(plan: EmitPlan, project_root: Path, alias: str) -> str:
-    """Fichiers de *plan* que le kit préserve sans que le projet l'ait déclaré ; vide s'il n'y en a pas (lu à blanc)."""
+def host_conflict(plan: EmitPlan, project_root: Path, alias: str) -> tuple[str, str] | None:
+    """``(constat, issues)`` pour les fichiers de *plan* préservés sans que le projet l'ait déclaré (lu à blanc)."""
     skipped = apply_plan(plan, project_root, dry_run=True).skipped
     if not skipped:
-        return ""
-    return f"Hôte {alias} : {', '.join(skipped)} préservé(s), non synchronisé(s) — {conflict_exits(skipped)}"
+        return None
+    paths = ", ".join(conflict_path(label) for label in skipped)
+    detail = f"Grimoire n'a pas mis à jour {paths} ({alias}) pour ne pas écraser ta version : ton assistant garde l'ancienne."
+    return detail, conflict_exits(skipped).removeprefix("issues : ")
 
 
 class Emitter:

@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from grimoire.core.missing_extra import missing_extra
 from grimoire.memory.backends._qdrant_mixin import QdrantStorageMixin
 from grimoire.memory.backends.base import BackendStatus, MemoryBackend
 from grimoire.memory.embedding import DEFAULT_MODEL, EmbeddingEngineError, LazyEmbedder, build_embedder
@@ -28,9 +29,7 @@ def _require_qdrant() -> Any:
 
         return qdrant_client
     except ImportError:
-        raise ImportError(
-            "qdrant-client is not installed. Run:\n  pip install grimoire-kit[qdrant]"
-        ) from None
+        raise ImportError(missing_extra("qdrant-client", "qdrant")) from None
 
 
 class QdrantBackend(QdrantStorageMixin, MemoryBackend):

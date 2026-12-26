@@ -15,7 +15,7 @@ from grimoire.hosts.emitters.base import (
     apply_plans,
     conflict_exits,
     conflict_path,
-    host_conflict_detail,
+    host_conflict,
     owned_managed_paths,
 )
 from grimoire.hosts.emitters.claude_code import ClaudeCodeEmitter
@@ -71,7 +71,7 @@ __all__ = [
     "conflict_exits",
     "conflict_path",
     "emitter_for",
-    "host_conflict_detail",
+    "host_conflict",
     "owned_managed_paths",
     "supported_hosts",
 ]

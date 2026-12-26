@@ -1,0 +1,12 @@
+- feat(cli): `grimoire doctor` répond en quelques lignes : le verdict, puis ce qui est à réparer et ce qui est à surveiller, avec la commande qui répare
+- feat(cli): `grimoire doctor --all` affiche la liste complète des contrôles, fermée par la même conclusion
+- feat(cli): les messages d'échec et d'avertissement de `doctor` sont des phrases françaises simples, la commande à lancer est à part (`remedy`)
+- feat(cli): un outil facultatif absent (uv, Docker, Qdrant ou Ollama non choisi) est une information et plus un avertissement, dans `doctor` comme dans `up` (le champ `level` et le total `warnings` du JSON changent)
+- feat(cli): sur un projet neuf, `doctor` répond « Tout va bien » : la personne qui valide les besoins n'est réclamée qu'une fois un besoin écrit, et l'essai payant de l'arrêt d'une action risquée n'est proposé que si Grimoire lance des sessions seul
+- fix(cli): `doctor` nomme les fichiers de l'outil qui ont changé et donne la commande qui réinstalle selon l'installation (`uv tool`, `pipx` ou `pip`) ; un outil en retard sur le projet renvoie à `grimoire update`
+- fix(memoire): quand un complément facultatif manque (Qdrant, Neo4j, chromadb, tantivy, fastembed), le message donne la commande qui marche pour ton installation, au lieu d'un `pip install` qui échoue avec `pipx` ou `uv tool`
+- feat(cli): `grimoire agent override keep <nom>` garde ta version d'un agent après relecture ; `doctor` ne propose `convert` que quand la conversion est possible
+- feat(cli): `doctor` dit quand le dossier `_grimoire/kit` a disparu, et quand les réglages d'autonomie sont mal écrits
+- fix(cli): `doctor` regarde l'adresse de la mémoire que le projet utilise vraiment, et prévient quand elle est en panne même en `backend: auto`
+- fix(cli): `grimoire validate` nomme la ligne d'un `project-context.yaml` mal écrit, au lieu de « Unexpected error »
+- fix(cli): `grimoire agent override convert` ne plante plus quand Grimoire a ajouté un champ à l'agent, et refuse au lieu de perdre un champ ou un commentaire à toi

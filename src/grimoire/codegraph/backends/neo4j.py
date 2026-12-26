@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from grimoire.codegraph.schemas import CodeEdge, CodeNode, ImpactQuery, ImpactResult, NodeKind
+from grimoire.core.missing_extra import missing_extra
 
 if TYPE_CHECKING:
     from grimoire.codegraph.graph import CodeGraph
@@ -25,9 +26,7 @@ except ImportError:
 
 def _require_neo4j() -> Any:
     if not _NEO4J_AVAILABLE:
-        raise ImportError(
-            "neo4j driver not installed. Run:\n  pip install grimoire-kit[neo4j]"
-        )
+        raise ImportError(missing_extra("neo4j", "neo4j"))
     import neo4j
 
     return neo4j

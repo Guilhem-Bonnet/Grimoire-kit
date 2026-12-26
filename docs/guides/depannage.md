@@ -482,7 +482,7 @@ L'agent ne peut pas se réparer seul, puisque ses outils sont refusés : la suit
 **Fix** (dans l'ordre) :
 
 ```bash
-grimoire doctor   # hook_commands nomme la commande qui ne se lance pas, hook_timeout un délai trop court
+grimoire doctor   # nomme la commande qui ne se lance pas, ou le délai trop court
 grimoire up       # réinstalle les hooks avec le lanceur trouvé sur ce poste et le délai courant
 ```
 

@@ -36,16 +36,10 @@ def task_unification_entry(project_root: Path) -> dict[str, Any] | None:
             "detail": "Mission Ledger en phase avec le board du standard.",
         }
     if not status["ledger_exists"]:
-        detail = (
-            "board du standard sans Mission Ledger (ADR-007) — "
-            "`grimoire task migrate-standard .` pour l'ouvrir"
-        )
+        detail = "Les tâches du tableau ne sont pas encore suivies par Grimoire : leur avancement reste invisible."
     else:
         missing = len(status["missing_in_ledger"])
-        detail = (
-            f"{missing} tâche(s) du board absente(s) du Mission Ledger (ADR-007) — "
-            "`grimoire task migrate-standard .` pour les importer"
-        )
+        detail = f"{missing} tâche(s) du tableau ne sont pas suivies par Grimoire : leur avancement reste invisible."
     return {
         "name": "task_unification",
         "passed": True,

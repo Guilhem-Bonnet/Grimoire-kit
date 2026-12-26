@@ -19,7 +19,7 @@ def check_instruction_files(target: Path) -> list[EnvCheck]:
     try:
         result = doctor_check(target)
     except Exception as exc:  # jamais un doctor cassé pour un scan : le dire, sans échouer
-        return [EnvCheck("instruction_files", passed=True, level="warn", detail=f"scan impossible ({type(exc).__name__})")]
+        return [EnvCheck("instruction_files", passed=True, level="warn", detail=f"La recherche de consignes piégées a échoué, ce point n'est pas vérifié ({type(exc).__name__}).")]
     if result["passed"]:
         return [EnvCheck("instruction_files", passed=True, level="ok", detail=result["detail"])]
     return [EnvCheck(
