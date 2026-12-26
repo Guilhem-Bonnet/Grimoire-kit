@@ -161,13 +161,14 @@ def test_un_nom_suffit_et_l_assistant_du_projet_s_ouvre(fleet_workspace: Page, s
     expect(page.locator(".pl-fleet .tbl-wrap .pl-name", has_text="Site de la boulangerie d’été")).to_be_visible()
 
 
-def test_une_creation_inachevee_se_dit_et_rien_n_est_coche_en_silence(fleet_workspace: Page, served_fleet: tuple[str, Path]) -> None:
+@pytest.mark.parametrize("failed", ["standard", "doctor"])
+def test_une_etape_ratee_se_dit_et_rien_n_est_coche_en_silence(fleet_workspace: Page, failed: str) -> None:
     page = fleet_workspace
     sent: list[dict[str, Any]] = []
 
     def unfinished(route: Route) -> None:
         sent.append(route.request.post_data_json)
-        steps = [{"step": "init", "status": "done", "detail": ""}, {"step": "standard", "status": "failed", "detail": "écriture refusée"}]
+        steps = [{"step": "init", "status": "done", "detail": ""}, {"step": failed, "status": "failed", "detail": "écriture refusée"}]
         route.fulfill(json={"slug": "demi", "run": {"ok": False, "steps": steps}})
 
     # Les suggestions portent sur le projet ouvert dans le cockpit, pas sur celui qui n'existe pas encore.
@@ -177,16 +178,25 @@ def test_une_creation_inachevee_se_dit_et_rien_n_est_coche_en_silence(fleet_work
     form = _open_form(page)
     form.get_by_label("Comment s’appelle ton projet ?").fill("Demi")
     form.get_by_role("button", name="Créer le projet").click()
-    expect(form.get_by_role("status")).to_have_text("Le projet n’a pas été créé en entier : écriture refusée.")
+    if failed == "standard":  # `doctor` ne crée rien : ce qu'il signale se lit dans le projet
+        expect(form.get_by_role("status")).to_have_text("Le projet est créé, mais une étape a échoué : écriture refusée.")
+        assert "scope=all" in page.url
+        form.get_by_role("button", name="Ouvrir le projet").click()
+    page.wait_for_url(lambda url: "project=demi" in url, wait_until="commit")
     assert sent[0]["needs"] == []
-    assert "scope=all" in page.url, "l'assistant d'un projet inachevé ne s'ouvre pas"
 
 
-def test_un_dossier_deja_pris_est_refuse_sans_rien_perdre(fleet_workspace: Page, served_fleet: tuple[str, Path]) -> None:
+def test_un_dossier_deja_pris_s_ouvre_sans_rien_perdre(fleet_workspace: Page, served_fleet: tuple[str, Path]) -> None:
     _served, root = served_fleet
+    # Un code qui existe déjà, mais que le cockpit ne connaît pas : la liste ne le montre pas.
+    (root / "vieux-code" / ".git").mkdir(parents=True)
     form = _open_form(fleet_workspace)
-    form.get_by_label("Comment s’appelle ton projet ?").fill("Projet existant")
+    form.get_by_label("Comment s’appelle ton projet ?").fill("Vieux code")
     form.get_by_role("button", name="Créer le projet").click()
     expect(form.get_by_role("status")).to_contain_text("Il y a déjà un projet dans ce dossier")
-    expect(form.get_by_label("Où le ranger sur cet ordinateur ?")).to_have_value(str(root / "projet-existant"))
+    expect(form.get_by_label("Où le ranger sur cet ordinateur ?")).to_have_value(str(root / "vieux-code"))
     expect(form.get_by_role("button", name="Créer le projet")).to_be_enabled()
+    form.get_by_role("button", name="Ouvrir ce projet").click()
+    fleet_workspace.wait_for_url(lambda url: "project=vieux-code" in url, wait_until="commit")
+    fleet_workspace.wait_for_selector("body[data-ready='1']", timeout=30_000)
+    expect(fleet_workspace.locator("#canvas")).to_contain_text("Grimoire")  # la suite : l'installer dans ce dossier

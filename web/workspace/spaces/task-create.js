@@ -95,8 +95,11 @@ function talkInstead(ctx, askWhere) {
 function projectField(projects, preferred) {
   const select = el('select', null, null, { name: 'project', 'data-role': 'new-task-project' });
   const known = (wanted) => projects.some(({ slug }) => slug === wanted);
-  if (preferred !== state.preferred && known(preferred)) state.project = preferred; // le filtre vient de changer
-  state.preferred = preferred;
+  if (preferred !== state.preferred) { // le filtre vient de changer : il ne défait que son propre choix
+    if (known(preferred)) state.project = preferred;
+    else if (state.project === state.preferred) state.project = '';
+    state.preferred = preferred;
+  }
   if (!known(state.project)) state.project = projects.length === 1 ? projects[0].slug : '';
   if (!state.project) select.append(new Option(projects.length ? 'Choisis un projet' : 'Aucun projet à ouvrir', ''));
   for (const project of projects) select.append(new Option(choiceName(project, projects), project.slug, false, project.slug === state.project));

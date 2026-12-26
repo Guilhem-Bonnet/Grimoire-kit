@@ -225,7 +225,7 @@ def _with_hint(profile: HostProfile, reason: str) -> str:
     hint = install_hint(profile)
     if hint:
         return f"{reason} ; installer ou réparer : `{hint}`"
-    return f"{reason} ; installez l'adaptateur ACP de {profile.display_name} (voir sa documentation)"
+    return f"{reason} ; installe l'adaptateur ACP de {profile.display_name} (voir sa documentation)"
 
 
 def usable_map(
@@ -361,15 +361,15 @@ def start_failure_remedy(root: Path) -> str:
     alias = chosen_alias(root)
     host_id = resolve_host(alias) if alias else None
     if host_id is None:
-        return " Choisissez un autre assistant."
+        return " Choisis un autre assistant."
     profile = profile_for(host_id)
     hint = install_hint(profile)
     fix = (
-        f"installez ou réparez-le : `{hint}`"
+        f"installe ou répare-le : `{hint}`"
         if hint
-        else f"installez ou réparez l'adaptateur ACP de {profile.display_name} (voir sa documentation)"
+        else f"installe ou répare l'adaptateur ACP de {profile.display_name} (voir sa documentation)"
     )
-    return f" « {profile.display_name} » ne démarre pas : {fix}, ou choisissez un autre assistant."
+    return f" « {profile.display_name} » ne démarre pas : {fix}, ou choisis un autre assistant."
 
 
 def chosen_alias(root: Path, *, launch: bool = True) -> str:

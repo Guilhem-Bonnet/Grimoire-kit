@@ -156,7 +156,7 @@ export function createNotify({ live, openDecisions, refresh, button, announce })
     if (permission !== 'granted') {
       on = false;
       paintButton();
-      say('Notifications refusées par le navigateur : autorisez-les pour ce site.');
+      say('Notifications refusées par le navigateur : autorise-les pour ce site.');
       return false;
     }
     on = true;

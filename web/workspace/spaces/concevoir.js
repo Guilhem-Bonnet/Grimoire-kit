@@ -680,7 +680,7 @@ export async function mount(root, ctx) {
         `Propriétés, puis « Enregistrer » pour écrire sur disque (non enregistré tant que non cliqué).`,
     );
     state.notice = {
-      text: `Nœud ${candidate} ajouté au brouillon : complétez sa référence dans Propriétés, puis « Enregistrer » l'écrit sur disque.`,
+      text: `Nœud ${candidate} ajouté au brouillon : complète sa référence dans Propriétés, puis « Enregistrer » l'écrit sur disque.`,
       tone: '',
     };
     render();
@@ -720,7 +720,7 @@ export async function mount(root, ctx) {
       return;
     }
     if (!state.selectedId) {
-      root.replaceChildren(ctx.empty('Concevoir — Workflow', 'Aucun parcours sélectionné : revenez au niveau Projet.', ''));
+      root.replaceChildren(ctx.empty('Concevoir — Workflow', 'Aucun parcours sélectionné : reviens au niveau Projet.', ''));
       return;
     }
     if (!state.blueprint) {
@@ -845,7 +845,7 @@ export async function mount(root, ctx) {
   function renderNoeud() {
     ctx.docbar.setViews([], null);
     if (!graphAvailable || !state.blueprint || !state.selectedNodeId) {
-      root.replaceChildren(ctx.empty('Concevoir — Nœud', 'Aucun nœud sélectionné : revenez au niveau Workflow et choisissez-en un.', ''));
+      root.replaceChildren(ctx.empty('Concevoir — Nœud', 'Aucun nœud sélectionné : reviens au niveau Workflow et choisis-en un.', ''));
       return;
     }
     const bp = state.blueprint;
@@ -906,7 +906,7 @@ export async function mount(root, ctx) {
     } else if (activeTab === 'cout') {
       const pressure = pressureForNode(node.id);
       if (!pressure) {
-        body.append(el('p', { class: 'cv-msg' }, "Simulez le workflow pour estimer la pression de contexte de ce nœud."));
+        body.append(el('p', { class: 'cv-msg' }, "Simule le workflow pour estimer la pression de contexte de ce nœud."));
       } else {
         body.append(
           dotWord(pressure.verdict === 'ok' ? 'ok' : pressure.verdict === 'warn' ? 'warn' : 'bad', pressure.verdict),

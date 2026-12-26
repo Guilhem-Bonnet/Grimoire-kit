@@ -210,7 +210,7 @@ def suggest_needs(
             suggestions.append(
                 NeedSuggestion(
                     "project-discovery",
-                    "projet vierge — cadrez avant de construire "
+                    "projet vierge — cadre avant de construire "
                     "(grimoire cadrage : brief → exigences → cahier des charges)",
                     (scan.project_type,),
                 )

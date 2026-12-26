@@ -196,7 +196,7 @@ def _load(root: Path, chantier: str | None) -> dict[str, Any] | None:
             return None
         data = json.loads(raw)
     except (OSError, ValueError, RecursionError) as exc:
-        raise ValueError(f"{STATE_FILE} illisible ({exc.__class__.__name__}) : corrigez-le ou supprimez-le") from exc
+        raise ValueError(f"{STATE_FILE} illisible ({exc.__class__.__name__}) : corrige-le ou supprime-le") from exc
     if not isinstance(data, dict) or data.get("depth") not in DEPTHS:
         raise ValueError(f"{STATE_FILE} invalide : profondeur absente ou inconnue ({', '.join(DEPTHS)})")
     if "kind" in data:
@@ -414,7 +414,7 @@ def answer(
     if skip and not text:
         raise ValueError("écarter un angle exige une raison")
     if not unknown and not skip and not text:
-        raise ValueError("la réponse est vide : donnez-la, ou --unknown")
+        raise ValueError("la réponse est vide : donne-la, ou --unknown")
     state = _load(root, chantier)
     if state is None:
         interview_plan(root, chantier)

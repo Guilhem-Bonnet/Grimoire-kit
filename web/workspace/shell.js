@@ -2652,7 +2652,7 @@ function renderReadOnlyBanner() {
     const copy = mk('button', { type: 'button', class: 'btn', 'data-ro-action': 'copy', text: 'Copier la commande' });
     copy.title = `Ajoute ce projet au cockpit : ${command}`;
     copy.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(command); copy.textContent = 'Commande copiée'; } catch { copy.textContent = 'Copie refusée : recopiez la commande'; }
+      try { await navigator.clipboard.writeText(command); copy.textContent = 'Commande copiée'; } catch { copy.textContent = 'Copie refusée : recopie la commande'; }
     });
     actions.append(toType(mk('code', { class: 'mono', text: command })), copy);
   }
@@ -3424,7 +3424,7 @@ async function main() {
   } catch (error) {
     $('canvas').append(empty(
       'API locale injoignable',
-      "Cette coque se sert elle-même : ouvrez-la depuis `grimoire serve` ou `grimoire cockpit serve`.",
+      "Cette coque se sert elle-même : ouvre-la depuis `grimoire serve` ou `grimoire cockpit serve`.",
       'grimoire serve',
       { label: 'Réessayer', run: () => location.reload() },
     ));

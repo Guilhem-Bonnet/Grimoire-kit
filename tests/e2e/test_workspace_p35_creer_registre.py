@@ -298,6 +298,26 @@ def test_nouvelle_tache_en_vue_globale_demande_d_abord_le_projet(page_p35: tuple
     expect(page.locator("#inspector-body")).to_contain_text("Écrite pour le voisin")
 
 
+def test_une_tache_creee_hors_du_filtre_s_ouvre_quand_meme(page_p35: tuple[Page, dict[str, Any]]) -> None:
+    page, srv = page_p35
+    _open(page, srv, "?scope=all", "travail")
+    shown, where = page.locator("select[data-role='project']"), page.locator("[data-role='new-task-project']")
+    mine = next(o.get_attribute("value") for o in shown.locator("option").all()[1:] if o.get_attribute("value") != "voisin-p35")
+    shown.select_option(value=mine)
+    page.locator("[data-role='new-task']").click()
+    expect(where).to_have_value(mine)
+    # Le filtre avait choisi pour elle : sans filtre, plus rien n'est choisi. Ce qu'elle choisit, elle, reste.
+    shown.select_option(value="")
+    expect(where).to_have_value("")
+    shown.select_option(value=mine)
+    where.select_option(value="voisin-p35")
+    page.locator("[data-role='new-task-title']").fill("Loin du filtre")
+    page.locator("[data-role='new-task-acceptance']").fill("elle s'ouvre")
+    page.locator("[data-role='new-task-submit']").click()
+    page.locator("[data-role='new-task-done'] [data-role='open-created']").click()
+    expect(page.locator("#inspector-body")).to_contain_text("Loin du filtre")
+
+
 def test_nouvelle_tache_ouverte_sur_le_projet_regarde(page_p35: tuple[Page, dict[str, Any]]) -> None:
     """Lot 1 : un projet enrôlé autre que le projet servi n'est plus en
     lecture seule — « Nouvelle tâche » y ouvre son formulaire."""

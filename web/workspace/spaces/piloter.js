@@ -774,7 +774,7 @@ async function renderSetupWizard(ctx, options) {
     try {
       const plan = await ctx.api.setupPlan(fields.payload({ planOnly: true }));
       preview.hidden = false;
-      preview.replaceChildren(text('p', 'lbl', 'Plan écrit dans _grimoire/setup-plan.json — terminez :'));
+      preview.replaceChildren(text('p', 'lbl', 'Plan écrit dans _grimoire/setup-plan.json — termine :'));
       const code = document.createElement('code');
       code.className = 'mono';
       code.textContent = plan.initCommand;
@@ -1382,7 +1382,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
         ctx.dock.echo(`grimoire upgrade-flow run --executor interactive${slug ? ' # ' + slug : ''}`);
         confirmBtn.disabled = true;
         confirmBtn.textContent = 'Mise à jour en cours…';
-        const progress = row(dot('acc'), text('span', 'lbl', "Mise à jour en cours — jusqu'à une minute, ne fermez pas cet onglet."));
+        const progress = row(dot('acc'), text('span', 'lbl', "Mise à jour en cours — jusqu'à une minute, ne ferme pas cet onglet."));
         preview.append(progress);
         const result = await ctx.api.updateProject(slug, true).catch((error) => ({ ok: false, error: error.message }));
         progress.remove();
@@ -1399,7 +1399,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
             const [kind, ...path] = item.split(':');
             list.append(text('li', 'mono', path.join(':') + (kind === 'archived' ? ' (déjà mis de côté dans _archive/)' : '')));
           }
-          preview.append(text('div', 'lbl', "Serait supprimé (rien ne l'est sans vous) :"), list);
+          preview.append(text('div', 'lbl', "Serait supprimé (rien ne l'est sans toi) :"), list);
         }
         if (awaiting && result.removalsError) {
           preview.append(text('div', 'lbl', `Impossible de lister ce qui serait supprimé (${result.removalsError}). Corrige, puis relance.`));
@@ -1542,7 +1542,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
     reviewPreview.replaceChildren();
     reviewPreview.append(text('div', null, copied
       ? 'Copié dans le presse-papiers :'
-      : 'Presse-papiers indisponible — copiez ce texte à la main :'));
+      : 'Presse-papiers indisponible — copie ce texte à la main :'));
     const pasteCode = document.createElement('code');
     pasteCode.className = 'mono';
     pasteCode.textContent = toPaste;

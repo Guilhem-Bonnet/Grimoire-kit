@@ -1428,7 +1428,7 @@ function decisionCard(ctx, task, portfolio, onWritten) {
     }
     appendQuestionForm(ctx, box, task, question, { portfolio, locked, onWritten, grouped: open.length > 1, ref });
   }
-  if (locked) node.append(text('div', 'ex-decision-note', "le cockpit est en lecture seule : ouvrez l'atelier de ce projet, ou affichez « Tous les projets »"));
+  if (locked) node.append(text('div', 'ex-decision-note', "le cockpit est en lecture seule : ouvre l'atelier de ce projet, ou affiche « Tous les projets »"));
   return node;
 }
 
@@ -1487,13 +1487,13 @@ function decisionDetails(task, q, ref, { fullText }) {
     copy.addEventListener('click', async () => {
       // `copyText` appelle le presse-papiers dans le geste même (permission du navigateur).
       if (await copyText(hint.resume_command, copy)) {
-        setActionStatus(status, 'Commande copiée : collez-la dans un terminal pour reprendre la session.', 'ok');
+        setActionStatus(status, 'Commande copiée : colle-la dans un terminal pour reprendre la session.', 'ok');
         return;
       }
       // Repli : la commande est sélectionnée, prête pour Ctrl+C.
       const selection = window.getSelection();
       if (selection) selection.selectAllChildren(code);
-      setActionStatus(status, 'Copie refusée par le navigateur : la commande est sélectionnée, copiez-la (Ctrl+C).');
+      setActionStatus(status, 'Copie refusée par le navigateur : la commande est sélectionnée, copie-la (Ctrl+C).');
     });
     box.append(code, copy, status);
     add('Reprendre', box);
@@ -1803,7 +1803,7 @@ function acceptMergedBlock(ctx, onWritten) {
   const form = document.createElement('div');
   form.hidden = true;
   form.dataset.role = 'accept-merged-form';
-  const note = text('p', 'lbl', 'Geste d’humain : saisissez la clé de contrôle (lue dans le terminal).');
+  const note = text('p', 'lbl', 'Geste d’humain : saisis la clé de contrôle (lue dans le terminal).');
   const key = document.createElement('input');
   key.type = 'password';
   key.className = 'input';
@@ -2060,12 +2060,12 @@ function sessionBlock(session, { resume = true } = {}) {
         await navigator.clipboard.writeText(session.resume_command);
         feedback.textContent = 'commande copiée — à coller dans un terminal';
       } catch {
-        feedback.textContent = 'copie impossible ici : recopiez la commande ci-dessus';
+        feedback.textContent = 'copie impossible ici : recopie la commande ci-dessus';
       }
     });
     block.append(btn);
   } else {
-    block.append(text('p', 'lbl', "cet outil n'a pas de commande de reprise connue : reprenez la session par son identifiant"));
+    block.append(text('p', 'lbl', "cet outil n'a pas de commande de reprise connue : reprends la session par son identifiant"));
   }
   block.append(feedback);
   return block;
@@ -2511,13 +2511,13 @@ launch.textContent = project ? `Lancer la session dans ${projectLabel || project
     copy.addEventListener('click', async () => {
       // `copyText` appelle le presse-papiers dans le geste même (permission du navigateur).
       if (await copyText(commande.texte, copy)) {
-        setActionStatus(status, 'Commande copiée : collez-la dans un terminal pour lancer la session.', 'ok');
+        setActionStatus(status, 'Commande copiée : colle-la dans un terminal pour lancer la session.', 'ok');
         return;
       }
       // Repli : la commande est sélectionnée, prête pour Ctrl+C.
       const selection = window.getSelection();
       if (selection) selection.selectAllChildren(code);
-      setActionStatus(status, 'Copie refusée par le navigateur : la commande est sélectionnée, copiez-la (Ctrl+C).');
+      setActionStatus(status, 'Copie refusée par le navigateur : la commande est sélectionnée, copie-la (Ctrl+C).');
     });
     box.append(code, copy, status);
     equiv.append(box);
@@ -2850,7 +2850,7 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
         || MOVE_LABEL[target] || `Passer en ${COLUMN_LABEL[target] || target}`);
     btn.disabled = locked;
     if (locked) {
-      gateRow.append(text('div', 'lbl', "le cockpit est en lecture seule : ouvrez l'atelier de ce projet, ou affichez « Tous les projets »"));
+      gateRow.append(text('div', 'lbl', "le cockpit est en lecture seule : ouvre l'atelier de ce projet, ou affiche « Tous les projets »"));
     }
     const send = (action, body) => (portfolio
       ? ctx.api.portfolioTaskAction(taskId, action, body, project)
@@ -3005,9 +3005,9 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
         ctx.dock.echo(detail.resume_command);
         try {
           await navigator.clipboard.writeText(detail.resume_command);
-          setActionStatus(resumeStatus, 'Commande copiée : collez-la dans un terminal pour reprendre la session.', 'ok');
+          setActionStatus(resumeStatus, 'Commande copiée : colle-la dans un terminal pour reprendre la session.', 'ok');
         } catch {
-          setActionStatus(resumeStatus, 'Copie refusée par le navigateur : recopiez la commande ci-dessus.', 'bad');
+          setActionStatus(resumeStatus, 'Copie refusée par le navigateur : recopie la commande ci-dessus.', 'bad');
         }
       });
       resumeRow.append(resumeBtn);
@@ -3618,7 +3618,12 @@ export async function mount(root, ctx) {
   const newTask = (projects = null) => newTaskBlock(ctx, {
     projects, preferred: scope.slug,
     onCreated: (task, project) => { selected = { id: task.id, project }; draw(); },
-    onOpen: (id, project) => { selected = { id, project }; if (view === 'sessions' || view === 'decisions') view = 'board4'; draw(); },
+    onOpen: (id, project) => {
+      selected = { id, project };
+      if (view === 'sessions' || view === 'decisions') view = 'board4';
+      if (project !== scope.slug) Object.assign(scope, { state: '', slug: '', live: false }); // le filtre la cacherait
+      draw();
+    },
     onChange: () => draw(),
     columnLabel: (b) => stateWords(b)[0],
   });
@@ -3635,7 +3640,7 @@ export async function mount(root, ctx) {
       viewLabels().map((v) => ({
         ...v,
         disabled: true,
-        disabledReason: "Aucune liste de tâches : ouvrez-en une d'abord.",
+        disabledReason: "Aucune liste de tâches : ouvre-en une d'abord.",
       })),
       null,
       () => {},

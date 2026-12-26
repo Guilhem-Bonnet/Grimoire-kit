@@ -359,7 +359,7 @@ export async function mount(root, ctx) {
     const sub = data.projects.length
       ? `${plural(data.projects.length, 'projet', 'projets')}.${dead ? ` ${plural(dead, 'introuvable', 'introuvables')}.` : ''}`
       : 'Aucun projet pour l’instant.';
-    wrap.append(spaceHead('Projets', sub, formula('grimoire cockpit list')));
+    wrap.append(spaceHead('Gérer les projets', sub, formula('grimoire cockpit list')));
     const bar = el('div', 'rg-bar');
     const scan = button('Chercher dans un dossier…', { iconName: 'search', role: 'registry-open-scan' });
     const add = button('Ajouter un dossier…', { iconName: 'plus', role: 'registry-open-add' });

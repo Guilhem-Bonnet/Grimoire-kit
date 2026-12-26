@@ -35,7 +35,7 @@ function formula(command) {
       await navigator.clipboard.writeText(command);
       button.title = 'Commande copiée';
     } catch {
-      button.title = 'Copie refusée : recopiez la commande';
+      button.title = 'Copie refusée : recopie la commande';
     }
   });
   return button;

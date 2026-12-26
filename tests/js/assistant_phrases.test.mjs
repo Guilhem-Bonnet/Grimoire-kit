@@ -67,7 +67,7 @@ test('il dit pourquoi il a raccroché, sauf quand c’est la personne', () => {
 
 test('sans la voix, la raison du serveur suffit : elle dit aussi quoi faire', () => {
   assert.equal(noVoice('le mode vocal est éteint'), 'Tu ne peux pas encore me parler à voix haute : le mode vocal est éteint.');
-  assert.equal(noVoice('ouvrez un projet.'), 'Tu ne peux pas encore me parler à voix haute : ouvrez un projet.');
+  assert.equal(noVoice('ouvre un projet.'), 'Tu ne peux pas encore me parler à voix haute : ouvre un projet.');
 });
 
 test('le coût dit la durée, les jetons et qui paie', () => {

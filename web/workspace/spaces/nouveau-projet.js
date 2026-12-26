@@ -196,7 +196,7 @@ export async function setupFields(ctx, wrap, options = {}) {
 
 /** Pourquoi le projet n'a pas été créé, et quoi faire. */
 function whyNot(error) {
-  if (error.code === 409) return 'Il y a déjà un projet dans ce dossier : ouvre-le depuis la liste, ou choisis un autre dossier.';
+  if (error.code === 409) return 'Il y a déjà un projet dans ce dossier : ouvre-le, ou choisis un autre dossier.';
   if (error.code === 403) return 'Grimoire ne peut pas écrire à cet endroit : choisis un dossier dans ton dossier personnel, ou à côté d’un de tes projets.';
   return failureText(error);
 }
@@ -209,6 +209,10 @@ function projectForm(ctx, { onCreated, onCancel }) {
   const choices = el('div', { class: 'tech-only' });
   const status = actionStatus();
   const submit = el('button', { type: 'submit', class: 'btn pri', text: 'Créer le projet' });
+  // Un dossier déjà pris s'ouvre ; s'il manquait à la liste, il y entre.
+  const existing = el('button', { type: 'button', class: 'btn', hidden: true, text: 'Ouvrir ce projet', on: { click: () => {
+    ctx.api.registryAdd(folder.value.trim()).then(({ slug }) => onCreated(slug), (error) => setActionStatus(status, failureText(error), 'bad'));
+  } } });
 
   const home = el('span', { hidden: true, text: ' « ~ » est ton dossier personnel.' });
 
@@ -220,7 +224,7 @@ function projectForm(ctx, { onCreated, onCancel }) {
     explainHome();
   };
   name.addEventListener('input', proposeFolder);
-  folder.addEventListener('input', () => { chosen = folder.value !== ''; explainHome(); });
+  folder.addEventListener('input', () => { chosen = folder.value !== ''; existing.hidden = true; explainHome(); });
   ctx.api.projects().then(({ projects = [] }) => { usual = usualFolder(openable(projects)); proposeFolder(); }, () => { /* elle l'écrit */ });
   const details = setupFields(ctx, choices, { prefill: false, askName: false });
 
@@ -236,15 +240,14 @@ function projectForm(ctx, { onCreated, onCancel }) {
       const fields = await details;
       ctx.dock.echo(`grimoire up ${path} ${fields.summary()}`);
       const { slug, run } = await ctx.api.createProject(fields.payload({ path, name: name.value.trim() }));
-      const failed = (run?.steps || []).find((step) => step.status === 'failed');
-      if (failed) {
-        submit.disabled = false;
-        setActionStatus(status, `Le projet n’a pas été créé en entier : ${failed.detail || failed.step}.`, 'bad');
-        return;
-      }
-      onCreated(slug);
+      // `doctor` ne crée rien : ce qu'il signale se lit dans le projet.
+      const failed = (run?.steps || []).find((done) => done.status === 'failed' && done.step !== 'doctor');
+      if (!failed) { onCreated(slug); return; }
+      setActionStatus(status, `Le projet est créé, mais une étape a échoué : ${failed.detail || failed.step}.`, 'bad');
+      submit.replaceWith(el('button', { type: 'button', class: 'btn pri', text: 'Ouvrir le projet', on: { click: () => onCreated(slug) } }));
     } catch (error) {
       submit.disabled = false;
+      existing.hidden = error.code !== 409;
       setActionStatus(status, `Le projet n’a pas été créé. ${whyNot(error)}`, 'bad');
     }
   }
@@ -254,7 +257,7 @@ function projectForm(ctx, { onCreated, onCancel }) {
     fieldRow('Où le ranger sur cet ordinateur ?', folder),
     el('p', { class: 'lbl' }, 'Tu peux garder ce dossier. S’il n’existe pas, il est créé ; s’il existe, rien n’y est supprimé.', home),
     choices,
-    el('div', { class: 'pl-new-actions' }, submit, el('button', { type: 'button', class: 'btn', text: 'Annuler', on: { click: onCancel } })),
+    el('div', { class: 'pl-new-actions' }, submit, existing, el('button', { type: 'button', class: 'btn', text: 'Annuler', on: { click: onCancel } })),
     status);
 }
 

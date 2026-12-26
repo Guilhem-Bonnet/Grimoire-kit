@@ -32,7 +32,7 @@ function formula(command) {
       await navigator.clipboard.writeText(command);
       button.title = 'Commande copiée';
     } catch {
-      button.title = 'Copie refusée : recopiez la commande';
+      button.title = 'Copie refusée : recopie la commande';
     }
   });
   return button;
@@ -405,7 +405,7 @@ function autonomyCard(ctx, data, pilot, onChanged) {
 
   grant.addEventListener('click', async () => {
     const picked = boxes.filter((box) => box.checked).map((box) => box.value);
-    if (!picked.length) { status.textContent = 'nommez au moins un geste couvert'; return; }
+    if (!picked.length) { status.textContent = 'nomme au moins un geste couvert'; return; }
     try {
       await ctx.api.mandateGrant({
         gestures: picked,

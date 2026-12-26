@@ -30,9 +30,10 @@ import {
 
 
 const WINDOW_LABEL = { 60: '1 h', 240: '4 h', 1440: '24 h' };
+const NOBODY = 'Chaque agent apparaît ici dès qu’il travaille.';
 
 const LIVENESS = {
-  active: { label: 'vivante', tone: 'acc', icon: 'i-session-live' },
+  active: { label: 'en cours', tone: 'acc', icon: 'i-session-live' },
   waiting: { label: 'attend une réponse', tone: 'warn', icon: 'alert' },
   silent: { label: 'muette', tone: '', icon: 'i-session-unknown' },
   ended: { label: 'terminée', tone: 'ok', icon: 'i-session-done' },
@@ -88,10 +89,10 @@ function attentionFor(data) {
 function sentence(data) {
   const sessions = data.sessions || [];
   const projects = new Set(sessions.map((session) => session.project).filter(Boolean));
-  if (!sessions.length) return `Aucune session dans la fenêtre de ${WINDOW_LABEL[data.window_minutes] || `${data.window_minutes} min`}.`;
+  if (!sessions.length) return `Aucun agent n’a travaillé depuis ${WINDOW_LABEL[data.window_minutes] || `${data.window_minutes} min`}.`;
   const live = sessions.filter((session) => session.liveness === 'active' || session.liveness === 'waiting').length;
   const parts = [plural(sessions.length, 'session', 'sessions')];
-  if (live) parts.push(`${live} ${live > 1 ? 'vivantes' : 'vivante'}`);
+  if (live) parts.push(`${live} en cours`);
   if (projects.size) parts.push(plural(projects.size, 'projet', 'projets'));
   return parts.join(', ') + '.';
 }
@@ -99,9 +100,9 @@ function sentence(data) {
 function windowSegment(current, onPick) {
   const seg = el('div', 'seg fl-seg');
   seg.setAttribute('role', 'group');
-  seg.setAttribute('aria-label', 'Fenêtre');
+  seg.setAttribute('aria-label', 'Période');
   for (const minutes of WINDOW_CHOICES) {
-    const button = el('button', 'btn', WINDOW_LABEL[minutes] || `${minutes} min`);
+    const button = el('button', '', WINDOW_LABEL[minutes] || `${minutes} min`);
     button.type = 'button';
     button.dataset.window = String(minutes);
     button.setAttribute('aria-pressed', String(minutes === current));
@@ -116,7 +117,7 @@ function viewSegment(current, onPick) {
   seg.setAttribute('role', 'group');
   seg.setAttribute('aria-label', 'Vue');
   for (const [id, label] of [['fils', 'Fils'], ['terminaux', 'Terminaux']]) {
-    const button = el('button', 'btn', label);
+    const button = el('button', '', label);
     button.type = 'button';
     button.dataset.view = id;
     button.setAttribute('aria-pressed', String(id === current));
@@ -131,7 +132,7 @@ function modelJourney(session) {
   const lanes = Array.isArray(session.lanes) ? session.lanes.filter((lane) => lane && lane.model) : [];
   const box = el('div');
   if (!lanes.length && !(session.model_changes || []).length) {
-    box.append(el('p', 'fl-note', `Un seul modèle sur la fenêtre : ${modelLabel(session.model && (session.model.current || session.model.requested))}.`));
+    box.append(el('p', 'fl-note', `Un seul modèle : ${modelLabel(session.model && (session.model.current || session.model.requested))}.`));
     return box;
   }
   const list = el('ul', 'fl-journey');
@@ -224,7 +225,7 @@ function renderDetail(ctx, session) {
     pre.textContent = text;
     terminal.append(pre);
   } else {
-    terminal.append(el('p', 'fl-note', 'Aucun appel d’outil lu dans la fenêtre.'));
+    terminal.append(el('p', 'fl-note', 'Aucun outil appelé sur cette période.'));
   }
   box.append(terminal);
 
@@ -484,7 +485,7 @@ function renderTerminals(ctx, data, state) {
   const grid = el('div', 'fl-terms');
   const sessions = data.sessions || [];
   if (!sessions.length) {
-    grid.append(el('p', 'fl-note', 'Aucun terminal dans la fenêtre.'));
+    grid.append(el('p', 'fl-note', NOBODY));
     return grid;
   }
   for (const session of sessions) {
@@ -506,7 +507,7 @@ function renderTerminals(ctx, data, state) {
       pre.textContent = text;
       card.append(pre);
     } else {
-      card.append(el('p', 'fl-term-empty', 'Aucun appel d’outil lu dans la fenêtre.'));
+      card.append(el('p', 'fl-term-empty', 'Aucun outil appelé sur cette période.'));
     }
     const pick = () => {
       state.selected = session.id;
@@ -596,7 +597,7 @@ export async function mount(root, ctx) {
     if (view === 'terminaux') {
       wrap.append(renderTerminals(ctx, data, state));
     } else if (!(data.sessions || []).length) {
-      wrap.append(el('p', 'fl-note', 'Aucun fil dans la fenêtre : aucune session Claude Code n’a écrit de journal récemment.'));
+      wrap.append(el('p', 'fl-note', NOBODY));
     } else {
       drawnWidth = root.clientWidth;
       wrap.append(renderThreads(ctx, data, state, drawnWidth));

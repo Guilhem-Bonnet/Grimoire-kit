@@ -188,8 +188,8 @@ export function createHistory(ctx, slug, hooks) {
       const back = findOnlyBlock(saved.phase && saved.phase.blocks, block.old_text);
       const undo = back ? async () => ownWrite(() => ctx.api.atelierBloc(slug, back.id, block.text, { fp: back.fp, prev: back.prev, next: back.next, twins: back.twins, text: back.text })) : null;
       setAck(restoredText('Le bloc', planned), { undo });
-      hooks.say('Bloc restauré (non commité).');
-      if (hooks.reload) await hooks.reload('Bloc restauré (non commité).', 'ok');
+      hooks.say('Bloc restauré.');
+      if (hooks.reload) await hooks.reload('Bloc restauré.', 'ok');
       if (guard && hooks.guarded) hooks.guarded(guard);
       await refreshCompare();
     } catch (cause) {

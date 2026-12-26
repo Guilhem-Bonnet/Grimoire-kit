@@ -334,7 +334,11 @@ def test_tous_les_projets(alpha: Page) -> None:
 def test_tous_les_projets_un_clic_ouvre_la_limite_du_projet(alpha: Page) -> None:
     page = alpha
     open_scope_all(page, "#depenses")
-    page.locator(f"{PAGE} [data-role='projects']").get_by_role("button", name="projet-beta").click()
+    row = page.locator(f"{PAGE} [data-project='projet-beta']")
+    name, spent = row.get_by_role("button", name="projet-beta"), row.locator(".dp-row-value")
+    middle = "(n) => { const r = document.createRange(); r.selectNodeContents(n); const b = r.getBoundingClientRect(); return b.top + b.height / 2; }"
+    assert abs(name.evaluate(middle) - spent.evaluate(middle)) <= 2, "le nom et son chiffre sont sur la même ligne"
+    name.click()
     expect(page.locator(f"{PAGE} [data-role='limit']")).to_be_visible(timeout=30_000)
     assert page.evaluate("() => window.GrimoireWorkspace.scope.project") == "projet-beta"
 
