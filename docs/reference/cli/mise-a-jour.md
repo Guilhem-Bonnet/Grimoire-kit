@@ -114,7 +114,7 @@ cible (ou fournir la dépendance via `--find-links`).
 | `unknown` | Pas de `RECORD` pour comparer |
 | `modified` | Au moins un fichier diffère de ce qui a été installé : `doctor` échoue, `verify-install` sort en 1 |
 
-`grimoire doctor` affiche le niveau hors ligne ; `grimoire verify-install --online` va jusqu'à la comparaison avec
+`grimoire doctor --all` affiche le niveau hors ligne ; `grimoire verify-install --online` va jusqu'à la comparaison avec
 la wheel publiée (pour une pré-version installée : celle de sa release GitHub). Les fichiers de chaque release (wheel, sdist, SBOM CycloneDX de la wheel seule, `SHA256SUMS`)
 portent aussi une attestation de provenance Sigstore : `gh attestation verify <fichier> --repo Guilhem-Bonnet/Grimoire-kit`.
 

@@ -1,0 +1,4 @@
+- feat(cli): `grimoire doctor` répond en quelques lignes : le verdict, puis ce qui est à réparer et ce qui est à surveiller, avec la commande qui répare
+- feat(cli): `grimoire doctor --all` affiche la liste complète des contrôles, fermée par la même conclusion
+- feat(cli): les messages d'échec et d'avertissement de `doctor` sont des phrases françaises simples, la commande à lancer est à part (`remedy`)
+- feat(cli): un outil facultatif absent (uv, Docker, Qdrant ou Ollama non choisi) est une information et plus un avertissement, dans `doctor` comme dans `up` (le champ `level` et le total `warnings` du JSON changent)

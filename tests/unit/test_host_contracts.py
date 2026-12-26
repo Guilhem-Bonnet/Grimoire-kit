@@ -626,4 +626,4 @@ class TestBrakeState:
         result = CliRunner().invoke(app, ["doctor", str(tmp_path), "-o", "json"])
         checks = _json.loads(result.output)["checks"]
         brake = next(c for c in checks if c["name"] == "host_brake")
-        assert brake["status"] == "unproved" and brake["host_version"] == "9.9.9" and "probe_host" in brake["detail"]
+        assert brake["status"] == "unproved" and brake["host_version"] == "9.9.9" and "probe_host" in brake["remedy"]

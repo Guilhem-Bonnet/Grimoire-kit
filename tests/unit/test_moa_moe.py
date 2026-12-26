@@ -99,7 +99,7 @@ def test_moa_moe_doctor_keeps_malformed_governance_visible(tmp_path: Path, roles
     verdict = moa_moe_verdict(tmp_path)
     assert verdict is not None
     assert verdict["level"] == "warn"
-    assert "governance mal formée" in verdict["detail"]
+    assert "governance de project-context.yaml est mal écrite" in verdict["detail"]
 
 
 @pytest.mark.parametrize(

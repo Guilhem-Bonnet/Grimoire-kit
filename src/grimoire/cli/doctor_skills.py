@@ -52,11 +52,11 @@ def apply_skill_spec_check(project_root: Path, results: list[dict[str, Any]]) ->
             broken.append(f"{safe_text(path.name)} : {violation}")
     if broken:
         detail = (
-            f"{len(broken)} écart(s) à la spec Agent Skills : "
+            f"{len(broken)} défaut(s) dans les compétences (skills) du projet, ton assistant peut les ignorer : "
             + " ; ".join(broken)
-            + " — corrigez le skill (règles : https://agentskills.io/specification)"
         )
-        entry: dict[str, Any] = {"name": "skill_spec", "passed": True, "level": "warn", "detail": detail}
+        remedy = "corrige ces fichiers (règles : https://agentskills.io/specification)"
+        entry: dict[str, Any] = {"name": "skill_spec", "passed": True, "level": "warn", "detail": detail, "remedy": remedy}
         results.append(entry)
         return
     ok_detail = f"{len(sources)} skill(s) conformes à la spec Agent Skills"

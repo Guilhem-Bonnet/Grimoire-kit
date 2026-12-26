@@ -141,15 +141,16 @@ lue dans `coverage.xml`) et carte des tests.
 
 ### `grimoire doctor`
 
-Diagnostique la santé du projet (8 vérifications).
+Dit si le projet va bien, et sinon quoi faire. Par défaut, seuls le verdict, ce qui est à réparer et ce qui est à surveiller s'affichent, chacun avec sa commande quand elle est connue.
 
 ```bash
-grimoire doctor [PATH] [--fix]
+grimoire doctor [PATH] [--fix] [--all]
 ```
 
 | Option | Description |
 |--------|-------------|
 | `--fix` | Auto-correction des répertoires manquants |
+| `--all` | La liste complète, un contrôle par ligne (la sortie JSON est la même avec ou sans) |
 
 Vérifie : config YAML, répertoires, archétype, backend, validation sémantique, dépendances optionnelles, version Python.
 Elle lance aussi le serveur MCP `grimoire` déclaré dans `.mcp.json` (`grimoire-mcp --help`), seulement si c'est celui du `grimoire` en cours ou celui de ton `PATH` ; sinon elle dit « démarrage non vérifié » et donne la commande.

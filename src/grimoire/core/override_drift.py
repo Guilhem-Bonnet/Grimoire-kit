@@ -213,9 +213,8 @@ def describe_drift(drift: OverrideDrift) -> tuple[str, str]:
     if drift.override_kind == "partial":
         frozen = ", ".join(drift.frozen_fields) or "aucun"
         return "warn", (
-            f"Override « {drift.name} » ({drift.override_ref}) : le kit "
-            f"({drift.kit_ref}) a changé depuis — champs figés par l'override : {frozen}. "
-            "Le corps et les autres champs suivent déjà le kit."
+            f"Ta version personnalisée de « {drift.name} » ({drift.override_ref}) garde d'anciennes valeurs : "
+            f"Grimoire ({drift.kit_ref}) a changé depuis. Champs figés : {frozen}."
         )
 
     sections = []
@@ -225,9 +224,8 @@ def describe_drift(drift: OverrideDrift) -> tuple[str, str]:
         sections.append(f"section(s) retirée(s) côté kit : {', '.join(drift.removed_sections)}")
     sections.append(f"corps : Δ{drift.body_line_delta:+d} ligne(s)")
     return "warn", (
-        f"Override « {drift.name} » ({drift.override_ref}) obsolète : le kit "
-        f"({drift.kit_ref}) a changé depuis sa copie — {'; '.join(sections)}. "
-        f"Choix : conserver, `grimoire agent override convert {drift.name}`, ou retirer."
+        f"Ta version personnalisée de « {drift.name} » ({drift.override_ref}) est obsolète : Grimoire "
+        f"({drift.kit_ref}) a changé depuis ta copie ({'; '.join(sections)}). Tu peux aussi la garder ou la retirer."
     )
 
 

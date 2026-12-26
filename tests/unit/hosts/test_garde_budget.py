@@ -253,7 +253,7 @@ def test_doctor_flags_a_non_numeric_timeout_as_invalid(tmp_path: Path, timeout: 
     _settings_with_guard(tmp_path, timeout)
     (check,) = check_guard_timeout(tmp_path)
     assert (check.name, check.passed, check.level) == ("hook_timeout", False, "warn")
-    assert "invalid timeout" in check.detail
+    assert "n'est pas un nombre de secondes" in check.detail
     assert json.dumps(timeout) in check.detail
 
 
@@ -270,7 +270,7 @@ def test_hook_timeout_surfaces_in_grimoire_doctor(tmp_path: Path) -> None:
     checks = {c["name"]: c for c in json.loads(result.output)["checks"]}
     assert "hook_timeout" in checks, sorted(checks)
     assert checks["hook_timeout"]["passed"] is False
-    assert "invalid timeout" in checks["hook_timeout"]["detail"]
+    assert "n'est pas un nombre de secondes" in checks["hook_timeout"]["detail"]
 
 
 def test_doctor_says_nothing_without_a_fail_closed_guard(tmp_path: Path) -> None:

@@ -20,7 +20,8 @@ def apply_notify_check(results: list[dict[str, Any]], project_root: Path) -> Non
         return
     problem = command_problem(command)
     detail = (
-        f"notify.command illisible ({problem}) : aucune notification ne partira"
+        f"La commande d'alerte du projet (notify.command) est illisible, tu ne seras pas prévenu : {problem}"
         if problem else "notify.command lisible"
     )
-    results.append({"name": "notify_command", "passed": not problem, "detail": detail, "level": "warn" if problem else "ok"})
+    results.append({"name": "notify_command", "passed": not problem, "detail": detail, "level": "warn" if problem else "ok",
+                    **({"remedy": "corrige la commande de notification dans les réglages du cockpit"} if problem else {})})

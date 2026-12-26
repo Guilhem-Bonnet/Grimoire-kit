@@ -292,7 +292,7 @@ def drifted_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def test_doctor_warn_nomme_l_agent_et_ne_fail_jamais(drifted_project: Path) -> None:
-    proc = _grimoire(["doctor", "."], drifted_project)
+    proc = _grimoire(["doctor", ".", "--all"], drifted_project)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     output = proc.stdout + proc.stderr
     assert "WARN" in output

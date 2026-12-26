@@ -59,7 +59,7 @@ Un skill est **écarté**, avec sa raison, jamais renommé :
 | Même nom qu'un skill du kit | à renommer ; la version du kit reste servie |
 | Dossier trop fourni | au plus 500 fichiers examinés par dossier |
 
-`grimoire doctor` affiche `skills servis par MCP : N (extension io.modelcontextprotocol/skills)` et nomme les skills écartés ; ce n'est qu'une information, jamais un échec. Le serveur journalise aussi chaque exclusion sur sa sortie d'erreur au démarrage.
+`grimoire doctor --all` affiche `skills servis par MCP : N (extension io.modelcontextprotocol/skills)` et nomme les skills écartés ; ce n'est qu'une information, jamais un échec. Le serveur journalise aussi chaque exclusion sur sa sortie d'erreur au démarrage.
 
 ## Ce qui reste émis en fichiers
 

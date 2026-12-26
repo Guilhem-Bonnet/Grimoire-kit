@@ -196,7 +196,7 @@ def test_doctor_fails_when_the_configured_backend_is_mempalace(monkeypatch: pyte
 
     entry = next(item for item in results if item["name"] == "mempalace_native_index")
     assert entry["passed"] is False
-    assert "local" in str(entry["detail"]) and "lexical" in str(entry["detail"])
+    assert "local" in str(entry["remedy"]) and "lexical" in str(entry["remedy"])
 
 
 def test_doctor_warns_when_another_backend_is_configured(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -291,7 +291,7 @@ def test_doctor_signale_une_pile_memoire_non_demarree(monkeypatch: pytest.Monkey
 
     assert results[0]["name"] == "memory_stack_started"
     assert results[0]["level"] == "warn"
-    assert "grimoire memory up --profile complet" in str(results[0]["detail"])
+    assert "grimoire memory up --profile complet" in str(results[0]["remedy"])
 
 
 @pytest.mark.parametrize(("ok", "attendu"), [(True, True), (False, False)])

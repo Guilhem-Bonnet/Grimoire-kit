@@ -247,7 +247,7 @@ rules:
     per_session: {max_writes: 800, max_tool_calls: 3000}
 """,
     )
-    result = runner.invoke(app, ["doctor", str(tmp_path)])
+    result = runner.invoke(app, ["doctor", str(tmp_path), "--all"])
     assert "WARN" in result.output
     assert "global-block" in result.output
     assert "tool_pattern" in result.output
@@ -278,7 +278,7 @@ rules:
     per_session: {max_writes: 50}
 """,
     )
-    result = runner.invoke(app, ["doctor", str(tmp_path)])
+    result = runner.invoke(app, ["doctor", str(tmp_path), "--all"])
     assert "policy_budget_guard" not in result.output or "WARN" not in result.output.split(
         "policy_budget_guard"
     )[0]
@@ -339,7 +339,7 @@ rules:
     assert guard["level"] == "warn"
     assert guard["passed"] is True
     assert "session-duration-budget" in guard["detail"]
-    assert "max_duration_min" in guard["detail"]
+    assert "max_duration_min" in guard["remedy"]
 
 
 def test_doctor_does_not_warn_on_a_generous_or_scoped_duration_budget(tmp_path: Path) -> None:
@@ -454,12 +454,12 @@ def test_doctor_fails_on_an_invalid_policies_file(tmp_path: Path, monkeypatch: p
     data = json.loads(result.output)
     guard = next(c for c in data["checks"] if c["name"] == "policy_budget_guard")
     assert guard["passed"] is False
-    assert "policies.yaml invalide" in guard["detail"]
+    assert "policies.yaml est invalide" in guard["detail"]
     assert "champ `description` manquant" in guard["detail"]
 
-    text = runner.invoke(app, ["doctor", str(tmp_path)])
+    text = runner.invoke(app, ["doctor", str(tmp_path), "--all"])
     assert "FAIL" in text.output
-    assert "policies.yaml invalide" in text.output
+    assert "policies.yaml est invalide" in text.output
 
 
 def test_doctor_warns_on_a_short_global_duration_window(tmp_path: Path) -> None:
@@ -479,6 +479,6 @@ rules:
     per_session: {max_writes: 800, max_tool_calls: 3000, max_duration_min: 60}
 """,
     )
-    result = runner.invoke(app, ["doctor", str(tmp_path)])
+    result = runner.invoke(app, ["doctor", str(tmp_path), "--all"])
     assert "short-window" in result.output
     assert "max_duration_min" in result.output

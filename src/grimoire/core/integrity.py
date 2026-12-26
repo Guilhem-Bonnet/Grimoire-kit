@@ -441,7 +441,7 @@ def integrity_checks(project_root: Path) -> list[tuple[str, bool, str]]:
         more = f" (+{len(dead) - 3})" if len(dead) > 3 else ""
         records.append((
             "paths_resolve", False,
-            f"{len(dead)} chemin(s) du kit cité(s) mais absent(s) : {shown}{more}",
+            f"{len(dead)} fichier(s) de Grimoire cité(s) mais absent(s), tes agents vont buter dessus : {shown}{more}",
         ))
     else:
         records.append(("paths_resolve", True, "tous les chemins du kit cités se résolvent"))
@@ -450,7 +450,7 @@ def integrity_checks(project_root: Path) -> list[tuple[str, bool, str]]:
     if roster.routed_but_absent:
         records.append((
             "roster_coherent", False,
-            f"{len(roster.routed_but_absent)} agent(s) routé(s) mais non installé(s) : "
+            f"{len(roster.routed_but_absent)} agent(s) prévu(s) pour répondre mais non installé(s), ces demandes resteront sans réponse : "
             + ", ".join(roster.routed_but_absent),
         ))
     elif roster.maps_found:
@@ -465,7 +465,7 @@ def integrity_checks(project_root: Path) -> list[tuple[str, bool, str]]:
         more = f" (+{len(missing) - 5})" if len(missing) > 5 else ""
         records.append((
             "agents_referenced", False,
-            f"{len(missing)} agent(s) référencé(s) mais absent(s) (manifeste ou projection hôte) : {shown}{more}",
+            f"{len(missing)} agent(s) annoncé(s) par le projet mais absent(s), tu ne pourras pas les appeler : {shown}{more}",
         ))
     elif referenced_agent_names(project_root):
         records.append((

@@ -95,6 +95,6 @@ class TestDoctorAgentFreshness:
     def test_check_never_fails_doctor(self, runner: CliRunner, init_project: Path) -> None:
         """Signal seulement : `agent_freshness` ne fait jamais échouer `doctor`."""
         _record_dispatch(init_project, "concierge", days_ago=100)
-        result = runner.invoke(app, ["doctor", str(init_project)])
+        result = runner.invoke(app, ["doctor", str(init_project), "--all"])
         assert result.exit_code == 0
         assert "WARN" in result.output

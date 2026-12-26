@@ -139,7 +139,7 @@ class TestServerBoot:
         spec = {"mcpServers": {"grimoire": {"type": "http", "url": "http://127.0.0.1:9/mcp"}}}
         (project / ".mcp.json").write_text(json.dumps(spec), encoding="utf-8")
 
-        assert "not reachable" in self._check(project).detail
+        assert "ne répond pas" in self._check(project).detail
 
     def test_another_command_is_neither_executed_nor_said_ok(self, project: Path) -> None:
         witness = project / "ran"

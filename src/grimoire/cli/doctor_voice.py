@@ -51,7 +51,8 @@ def apply_voice_check(project_data: Any, results: list[dict[str, Any]]) -> None:
                 "name": "voice_extra",
                 "passed": True,
                 "level": "warn",
-                "detail": f"Vocal : extra voice non installé ({mode}) — {install_hint()}",
+                "detail": "Le vocal est activé, mais son module n'est pas installé : tu ne peux pas parler à Grimoire.",
+                "remedy": install_hint(),
             }
         )
 
@@ -69,6 +70,8 @@ def apply_voice_check(project_data: Any, results: list[dict[str, Any]]) -> None:
                 if cache is not None and not cache.ok:
                     ok, reason = False, cache.reason
         detail = f"Vocal, {label} (voice.{kind}: {choice.engine}) : {reason}"
+        if not ok:
+            detail = f"La {label} vocale ne marche pas avec « {choice.engine} » : {reason}"
         if kind == "tts" and choice.engine == "qwen3-tts-clone":
             from grimoire.voice.qwen_tts_engine import EXPECTED_MEMORY_GB
 

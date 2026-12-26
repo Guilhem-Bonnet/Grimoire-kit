@@ -45,8 +45,8 @@ def _check(profile: HostProfile, target: Path, probe: Probe) -> EnvCheck:
             name,
             passed=True,
             level="warn",
-            detail=f"{profile.display_name}{preview} ne répond pas au chat du cockpit (`{shown}`) — {exc}",
-            remedy=profile.acp_note or f"Vérifier `{shown}` ; le chat se replie sur le kanban.",
+            detail=f"{profile.display_name}{preview} ne répond pas au chat du cockpit : tu ne peux pas lui parler de là (`{shown}` : {exc})",
+            remedy=profile.acp_note or f"Vérifie `{shown}` ; en attendant, le chat écrit dans le kanban.",
         )
     return EnvCheck(
         name,

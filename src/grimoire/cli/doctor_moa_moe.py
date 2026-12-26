@@ -40,8 +40,8 @@ def _disarmed(project_root: Path, mode: str) -> str:
     if not count:
         return ""
     return (
-        f" ; {count} validation(s) d'exigence scellée(s) pour ce projet alors que le gate est en {mode} : "
-        "repassé de block à warn ou section governance retirée ? Vérifiez que c'est voulu"
+        f" Des besoins ont déjà été validés ({count}), mais le blocage des besoins non validés est réglé sur {mode} : "
+        "vérifie que c'est voulu."
     )
 
 
@@ -63,18 +63,18 @@ def moa_moe_verdict(project_root: Path) -> dict[str, Any] | None:
             return None
         return {
             "name": "moa_moe", "passed": True, "level": "warn",
-            "detail": f"section governance mal formée : {problem} — la MOA n'est pas reconnue, aucune exigence "
-            "ne peut être validée",
+            "detail": "La section governance de project-context.yaml est mal écrite, personne ne peut valider "
+            f"les besoins du projet : {problem}",
+            "remedy": "corrige la section governance de project-context.yaml",
         }
     mode = gov.requirement_mode
     disarmed = _disarmed(project_root, mode)
     if not gov.declared:
         return {
             "name": "moa_moe", "passed": True, "level": "warn",
-            "detail": (
-                "governance.roles absent de project-context.yaml : nommez la MOA (l'humain qui porte le "
-                "besoin et prononce la recette) — governance: {roles: {moa: \"Prénom Nom\"}}"
-            ) + disarmed,
+            "detail": "Personne n'est désigné pour valider ce que le projet doit faire (la MOA) : "
+            "aucun besoin ne sera validé." + disarmed,
+            "remedy": 'ajoute `governance: {roles: {moa: "Prénom Nom"}}` à project-context.yaml',
         }
     return {
         "name": "moa_moe", "passed": True, "level": "warn" if disarmed else "ok", "moa": gov.moa, "moe": gov.moe,

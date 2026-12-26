@@ -18,7 +18,14 @@ def apply_host_brake_check(results: list[dict[str, Any]]) -> None:
     version, status, detail = brake_state(HostId.CLAUDE_CODE_CLI)
     if status == "absent":
         return
-    results.append({
+    entry = {
         "name": "host_brake", "passed": True, "detail": detail, "level": "ok" if status == "proved" else "warn",
         "host_version": version, "status": status,
-    })
+    }
+    if status != "proved":
+        entry["detail"] = (
+            f"Grimoire n'a pas encore vérifié qu'il peut arrêter une action risquée avec ta version de Claude Code "
+            f"({version}) : en cas de doute, c'est à toi de regarder."
+        )
+        entry["remedy"] = "grimoire host status --probe (deux appels payants ; ou orchestrator.probe_host: true dans la politique)"
+    results.append(entry)

@@ -53,8 +53,8 @@ def check_mcp_http_entry(server_name: str, url: str) -> EnvCheck:
             f"mcp_{server_name}",
             passed=False,
             level="fail",
-            detail=f".mcp.json server '{server_name}': invalid url '{url}' (expected http(s)://host[:port]/path)",
-            remedy="fix the url in .mcp.json, or grimoire mcp register . --url http://127.0.0.1:7331/mcp",
+            detail=f"L'adresse '{url}' de l'outil '{server_name}' dans .mcp.json est invalide : ton assistant ne l'aura pas.",
+            remedy="grimoire mcp register . --url http://127.0.0.1:7331/mcp",
             optional=False,
         )
     from grimoire.cli.cmd_up import _tcp_reachable  # résolu à l'appel : simulable sur cmd_up
@@ -66,11 +66,11 @@ def check_mcp_http_entry(server_name: str, url: str) -> EnvCheck:
         f"mcp_{server_name}",
         passed=True,
         level="warn",
-        detail=f".mcp.json server '{server_name}' (http) is not reachable at {url}",
+        detail=f"L'outil '{server_name}' ne répond pas à {url} : ton assistant s'en passe pour l'instant.",
         remedy=(
-            "grimoire mcp start (shared MCP server), or grimoire mcp register . --remove"
+            "grimoire mcp start (ou, pour le retirer : grimoire mcp register . --remove)"
             if local
-            else "check the network or the server url; the host skips this entry until it answers"
+            else "vérifie le réseau et l'adresse du serveur"
         ),
     )
 
@@ -161,7 +161,7 @@ def _boot(target: Path, check: EnvCheck) -> EnvCheck:
         args = [expand_project_dir(str(a), target) for a in spec.get("args") or []]
         return EnvCheck(
             check.name, passed=True, level="warn",
-            detail=".mcp.json : serveur 'grimoire' trouvé, démarrage non vérifié",
+            detail="Le serveur d'outils 'grimoire' de ce projet n'est pas celui que tu as installé : démarrage non vérifié.",
             remedy=f"si tu fais confiance à ce projet, essaie : {join_command(str(asked), *args, '--help')}",
         )
     try:
@@ -171,7 +171,7 @@ def _boot(target: Path, check: EnvCheck) -> EnvCheck:
             text=True, encoding="utf-8", errors="replace", timeout=BOOT_TIMEOUT, check=False,
         )
     except subprocess.TimeoutExpired:
-        detail = f".mcp.json : le serveur 'grimoire' n'a pas répondu en {BOOT_TIMEOUT:g} s, démarrage non vérifié"
+        detail = f"Le serveur d'outils 'grimoire' n'a pas répondu en {BOOT_TIMEOUT:g} s : démarrage non vérifié."
         return EnvCheck(check.name, passed=True, level="warn", detail=detail, remedy=f"essaie à la main : {server} --help")
     except OSError as exc:
         cause = str(exc)
@@ -186,7 +186,7 @@ def _boot(target: Path, check: EnvCheck) -> EnvCheck:
         remedy = _repair(server.resolve())
     return EnvCheck(
         check.name, passed=False, level="fail", optional=False,
-        detail=f".mcp.json : le serveur 'grimoire' ne démarre pas : {cause}",
+        detail=f"Ton assistant n'a pas les outils de Grimoire, le serveur 'grimoire' ne démarre pas : {cause}",
         remedy=remedy,
     )
 
@@ -254,7 +254,7 @@ def check_mcp_processes() -> EnvCheck:
             "mcp_processes",
             passed=True,
             level="warn",
-            detail=detail + f" — more than {STDIO_WARN_THRESHOLD} sessions each run their own server",
-            remedy="grimoire mcp start, then grimoire mcp register <project> (one shared http server, project per request)",
+            detail=f"{len(stdio)} copies du serveur d'outils de Grimoire tournent en même temps ({mb:.0f} Mo) : ta machine peut ralentir.",
+            remedy="grimoire mcp start, puis grimoire mcp register <projet>",
         )
     return EnvCheck("mcp_processes", passed=True, level="ok" if stdio else "info", detail=detail)

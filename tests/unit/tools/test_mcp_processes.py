@@ -68,7 +68,7 @@ def test_doctor_warns_above_the_threshold(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr("grimoire.tools.mcp_processes.scan", lambda *a, **k: _stdio(11))
     chk = check_mcp_processes()
     assert chk.name == "mcp_processes" and chk.passed is True and chk.level == "warn"
-    assert "11 grimoire-mcp stdio process(es) alive, 550 MB RSS" in chk.detail
+    assert "11 copies du serveur d'outils de Grimoire tournent en même temps (550 Mo)" in chk.detail
     assert "grimoire mcp start" in chk.remedy
 
 
@@ -103,8 +103,8 @@ def test_doctor_checks_the_http_entry_of_mcp_json(tmp_path: Path, monkeypatch: p
     monkeypatch.setattr(cmd_up, "_tcp_reachable", lambda url, port, **k: port == 7331)
     by_name = {c.name: c for c in check_mcp_json(tmp_path)}
     assert by_name["mcp_grimoire-http"].level == "ok"
-    assert by_name["mcp_badport"].passed is False and "invalid url" in by_name["mcp_badport"].detail
-    assert by_name["mcp_ftp"].passed is False and "invalid url" in by_name["mcp_ftp"].detail
+    assert by_name["mcp_badport"].passed is False and "est invalide" in by_name["mcp_badport"].detail
+    assert by_name["mcp_ftp"].passed is False and "est invalide" in by_name["mcp_ftp"].detail
 
     monkeypatch.setattr(cmd_up, "_tcp_reachable", lambda url, port, **k: False)
     chk = {c.name: c for c in check_mcp_json(tmp_path)}["mcp_grimoire-http"]
