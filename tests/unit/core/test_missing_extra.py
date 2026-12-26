@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import builtins
 import importlib
+import os
 from pathlib import Path
 from typing import Any
 
@@ -19,12 +20,17 @@ SRC = Path(__file__).parents[3] / "src" / "grimoire"
 ALLOWED = {"mcp/server.py", "hosts/emitters/copilot_setup.py", "tools/memory_link.py"}
 
 
+#: L'invite de commandes de Windows ne connaît que les guillemets doubles.
+QUOTED = '"grimoire-kit[neo4j]"' if os.name == "nt" else "'grimoire-kit[neo4j]'"
+
+
 @pytest.mark.parametrize(
     ("manager", "expected"),
     [
-        (("pipx", "/u/pipx"), "pipx install --force 'grimoire-kit[neo4j]'"),
-        (("uv", None), "uv tool install --force 'grimoire-kit[neo4j]'"),
+        (("pipx", "/u/pipx"), f"pipx install --force {QUOTED}"),
+        (("uv", None), f"uv tool install --force {QUOTED}"),
     ],
+    ids=["pipx", "uv"],
 )
 def test_the_command_follows_the_installation(
     monkeypatch: pytest.MonkeyPatch, manager: tuple[str, str | None], expected: str

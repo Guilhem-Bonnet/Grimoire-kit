@@ -1224,8 +1224,8 @@ def _accept_repair(project_root: Path, proposal: Proposal) -> dict[str, Any]:
             f"{new!r} n'est pas la correction que Grimoire calcule pour {old!r} : rien n'est écrit, à corriger à la main"
         )
 
-    source, _, rest = proposal.artifact_ref.partition(":")
-    line_str, sep, _target_shown = rest.partition(" → ")
+    cited, sep, _target_shown = proposal.artifact_ref.partition(" → ")
+    source, _, line_str = cited.rpartition(":")
     if not sep:
         raise RuntimeError(f"référence illisible : {proposal.artifact_ref!r}")
     try:
