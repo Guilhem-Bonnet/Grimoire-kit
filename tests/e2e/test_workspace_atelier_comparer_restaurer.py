@@ -112,7 +112,7 @@ def _doc(browser: Browser, url: str, slug: str, viewport: tuple[int, int] = (144
     context = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]}, reduced_motion="reduce")
     page = context.new_page()
     try:
-        page.goto(f"{url}/workspace/index.html#atelier?chantier={slug}", wait_until="domcontentloaded")
+        page.goto(f"{url}/workspace/index.html#atelier?chantier={slug}&phase=brief", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=APPEAR_MS)
         page.locator(".at-sheet").wait_for(timeout=APPEAR_MS)
         yield page

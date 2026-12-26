@@ -24,14 +24,16 @@ function el(tag, className, text, attrs) {
 }
 
 /** Le moteur du panneau en mots simples : « Questions guidées, sans IA » ou « Avec l'agent <nom> ». */
-export function engineBadge(view) {
-  const label = (view.moteur && view.moteur.label) || (view.agent && view.agent.available ? 'Avec l’agent de ton outil' : 'Questions guidées, sans IA');
+export function engineBadge(view, { alone = false } = {}) {
+  const said = !alone && view.moteur && view.moteur.label;
+  const label = said || (!alone && view.agent && view.agent.available ? 'Avec l’agent de ton outil' : 'Questions guidées, sans IA');
   return el('p', 'at-asst-engine', label, { 'data-role': 'engine-label', 'data-engine': (view.moteur && view.moteur.id) || '' });
 }
 
 /**
  * `hooks` : `focus()` la phase affichée, `reload(message)` recharge le document, `say(message)` la ligne d'état,
- * `refresh()` relit l'état de l'assistant. Rend `{ render(view) }` : le nœud du panneau guidé pour la vue donnée.
+ * `refresh()` relit l'état de l'assistant, `unfold()` rend sa place au document replié. Rend `{ render(view) }` : le nœud du
+ * panneau guidé pour la vue donnée.
  */
 export function createGuided(ctx, slug, hooks) {
   const drafts = new Map(); // brouillon par question, gardé d'un rendu à l'autre
@@ -185,7 +187,7 @@ export function createGuided(ctx, slug, hooks) {
         : `Toutes les questions du kit sont posées. ${av ? avancementText(av) : ''}.`, { 'data-role': 'guided-done' }));
       if (av && av.etat !== 'complet') body.append(el('p', 'at-muted', 'Complète les points restants directement dans le document : clique un bloc pour l’écrire.'));
       const row = el('div', 'at-asst-row');
-      row.append(previous(guide));
+      row.append(button('Voir le document', 'show-document', () => hooks.unfold(), { primary: true }), previous(guide));
       body.append(row);
       return body;
     }
@@ -195,5 +197,9 @@ export function createGuided(ctx, slug, hooks) {
     return body;
   };
 
-  return { render };
+  /** Pose la première question sans attendre un second clic ; un entretien déjà commencé reprend où il en était. */
+  const start = (v) => (v?.guide?.available && !v.guide.started && !busy
+    ? act({ geste: 'guide-demarrer' }, '') : null);
+
+  return { render, start };
 }

@@ -135,6 +135,16 @@ _INTROS: dict[str, str] = {
 }
 
 
+#: Les formulations d'avant : un document posé par une ancienne version reste un document où rien n'est écrit.
+_PAST_INTROS: dict[str, tuple[str, ...]] = {
+    "exigences": (
+        "Le QUOI, jamais le COMMENT. Chaque exigence Must porte au moins un critère d'acceptation vérifiable.",
+        "Le QUOI, jamais le COMMENT. Chaque exigence Must porte au moins un critère d'acceptation vérifiable. "
+        "Identifiez-les (« - REQ-001 [Must] : … », critères en sous-liste) : `grimoire cadrage plan` en tire les tâches.",
+    ),
+}
+
+
 def _template(phase: Phase, project_name: str) -> str:
     lines = [
         "---",
@@ -175,6 +185,12 @@ def _section_filled(body_lines: list[str]) -> bool:
         line.strip() and not line.strip().startswith(PLACEHOLDER)
         for line in body_lines
     )
+
+
+def only_template(phase: Phase, text: str) -> bool:
+    """Rien n'a été écrit dans *text* : chaque ligne est celle du gabarit de *phase*, d'aujourd'hui ou d'une version passée."""
+    known = set(_template(phase, "").splitlines()) | {f"_{intro}_" for intro in _PAST_INTROS.get(phase.id, ())}
+    return all(line.rstrip() in known or (i == 2 and line.startswith("projet: ")) for i, line in enumerate(text.splitlines()))
 
 
 def phase_report(root: Path, phase: Phase, chantier: str | None = None) -> dict[str, Any]:

@@ -254,7 +254,7 @@ def test_a_chantier_link_opens_that_chantier(browser: Browser, project_on: tuple
     for page in _doc(browser, url, slug):
         page.locator("a.at-ref-chantier").click()
         page.wait_for_function("(s) => location.hash.includes('chantier=' + s)", arg=target, timeout=WAIT_MS)
-        expect(page.locator(".at-head-doc .at-title")).to_contain_text("Chantier Cible", timeout=WAIT_MS)
+        expect(page.get_by_role("heading", name="Chantier Cible")).to_be_visible(timeout=WAIT_MS)
 
 
 # ── Palette ─────────────────────────────────────────────────────────────────
