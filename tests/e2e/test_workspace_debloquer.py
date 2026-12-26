@@ -25,7 +25,7 @@ from .test_workspace_a_traiter_p32 import _block, _grimoire, _init, _task
 
 HOME_NAME, OTHER_NAME = "Atelier Sud", "Studio Est"
 TITLES = ["Choisir la photo", "Rédiger le menu", "Fixer les horaires", "Trouver le logo", "Écrire l'accueil"]
-OTHER_TITLE = "Valider la carte"
+OTHER_TITLE, OTHER_CARD = "Valider la carte", "Commander les menus"
 FIELD = "Donne ce qui manque"
 BUTTON = "Envoyer et débloquer"
 
@@ -39,7 +39,7 @@ def served(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, Any]]
     _init(home, HOME_NAME, env)
     _init(other, OTHER_NAME, env)
     tasks = {}
-    for folder, title in [(home, title) for title in TITLES] + [(other, OTHER_TITLE)]:
+    for folder, title in [(home, title) for title in TITLES] + [(other, OTHER_TITLE), (other, OTHER_CARD)]:
         tasks[title] = _task(folder, title, env)
         _block(folder, tasks[title], "il manque une information", env)
     for folder in (home, other):
@@ -103,14 +103,16 @@ def _capture(page: Page, name: str) -> None:
 def test_a_traiter_envoie_le_message_puis_fait_repartir(browser: Browser, served: dict[str, Any], scope: str, title: str) -> None:
     page = _open(browser, served, f"?project={served['home']}#a-traiter" if scope == "home" else "?scope=all#a-traiter")
     writes = _writes(page)
-    _pick(page, title)
+    page.locator(".at-row", has_text=title).get_by_role("link", name="Débloquer").click()
     detail = page.locator("#inspector-body .at-detail")
-    expect(detail.get_by_role("link", name="Débloquer")).not_to_have_class("btn pri at-act")
+    expect(detail.locator("h3")).to_have_text(title)
+    expect(detail.get_by_label(FIELD)).to_be_focused()
+    expect(detail.get_by_role("link", name="Voir la tâche")).to_have_class("btn at-act")
     _capture(page, f"debloquer-a-traiter-{scope}")
     detail.get_by_label(FIELD).fill("La photo est dans le dossier partagé.")
     detail.get_by_role("button", name=BUTTON).click()
     expect(page.locator("#toast")).to_contain_text("C’est noté : la tâche repart.")
-    expect(page.locator(".at-row", has_text=title).and_(page.locator("[data-kind='task_blocked']"))).to_have_count(0)
+    expect(page.locator(".at-row", has_text=title)).to_have_count(0)  # ni bloquée, ni « consigne à lire » : c'est fait
     assert [action for action, _url, _body in writes] == ["comment", "move"]
     assert writes[0][2]["text"] == "La photo est dans le dossier partagé."
     assert writes[0][2]["kind"] == "directive"
@@ -158,6 +160,39 @@ def test_champ_vide_passage_refuse_second_essai_et_saisie_gardee(browser: Browse
     page.context.close()
 
 
+def test_sans_reseau_rien_n_est_perdu_et_un_nouvel_essai_envoie_tout(browser: Browser, served: dict[str, Any]) -> None:
+    title = TITLES[4]
+    page = _open(browser, served, f"?project={served['home']}#a-traiter")
+    _pick(page, title)
+    detail = page.locator("#inspector-body .at-detail")
+    page.route("**/comment*", lambda route: route.abort())
+    detail.get_by_label(FIELD).fill("Bienvenue chez nous.")
+    detail.get_by_role("button", name=BUTTON).click()
+    expect(detail.get_by_role("status")).to_contain_text("Échec")
+    expect(detail.get_by_label(FIELD)).to_have_value("Bienvenue chez nous.")
+    page.unroute("**/comment*")
+    writes = _writes(page)
+    detail.get_by_role("button", name=BUTTON).click()
+    expect(page.locator("#toast")).to_contain_text("C’est noté : la tâche repart.")
+    assert [action for action, _url, _body in writes] == ["comment", "move"]
+    page.context.close()
+
+
+def test_la_fiche_en_vue_tous_les_projets_ecrit_dans_le_bon_projet(browser: Browser, served: dict[str, Any]) -> None:
+    page = _open(browser, served, "?scope=all#a-traiter")
+    writes = _writes(page)
+    _pick(page, OTHER_CARD)
+    page.locator("#inspector-body").get_by_role("link", name="Voir la tâche").click()
+    card = page.locator("[data-role='gate-card']")
+    card.get_by_label(FIELD).fill("Vingt exemplaires.")
+    card.get_by_role("button", name=BUTTON).click()
+    expect(page.locator("#toast")).to_contain_text("C’est noté : la tâche repart.")
+    assert [action for action, _url, _body in writes] == ["comment", "move"]
+    assert all(f"project={served['other']}" in url for _action, url, _body in writes)
+    assert page.evaluate("() => window.GrimoireWorkspace.scope.all") is True
+    page.context.close()
+
+
 def test_la_fiche_a_le_formulaire_en_premier_et_un_double_clic_n_envoie_qu_une_fois(
     browser: Browser, served: dict[str, Any]
 ) -> None:
@@ -179,9 +214,10 @@ def test_la_fiche_a_le_formulaire_en_premier_et_un_double_clic_n_envoie_qu_une_f
 def test_sur_un_telephone_le_formulaire_s_atteint_et_tient(browser: Browser, served: dict[str, Any]) -> None:
     title = TITLES[3]
     page = _open(browser, served, f"?project={served['home']}#a-traiter", width=390)
-    page.locator(".at-row", has_text=title).locator(".at-title").click()
+    page.locator(".at-row", has_text=title).get_by_role("link", name="Débloquer").click()
     detail = page.locator("#inspector-body")
     field = detail.get_by_label(FIELD)
+    expect(field).to_be_focused()
 
     def fits() -> None:
         expect(field).to_be_in_viewport()

@@ -132,8 +132,8 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 #: Un type que :data:`SECTIONS` ne connaît pas tombe ici : jamais perdu.
 OTHER_SECTION = ("other", "Autre")
 
-#: Les états où plus aucune session ne lira une consigne.
-_FINISHED_STATES = frozenset({"closed", "cancelled"})
+#: Aucune session ne tient la tâche : sa consigne sera lue au départ, ou n'a plus à l'être.
+_NOBODY_READS = frozenset({"proposed", "ready", "closed", "cancelled"})
 
 KINDS: tuple[str, ...] = tuple(kind for _, _, kinds in SECTIONS for kind in kinds)
 _SECTION_OF: dict[str, tuple[str, int]] = {
@@ -601,7 +601,7 @@ def _collect_ledger(read: _ProjectRead, now: datetime, host_probe: SessionProbe 
             _item(read, TASK_BLOCKED, task.id, task.title, str(card.get("blocked_reason") or "bloquée"),
                   since=since, task_id=task.id)
         unread = unread_directives(card)
-        if unread and task.status.value not in _FINISHED_STATES:
+        if unread and task.status.value not in _NOBODY_READS:
             _item(read, DIRECTIVE_UNACKED, task.id, task.title,
                   f"{unread} consigne{'s' if unread > 1 else ''} en attente de lecture par la session",
                   since=since, task_id=task.id, unread=unread)

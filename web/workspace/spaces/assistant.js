@@ -61,7 +61,6 @@ function chooseProject(canvas, ctx, projects) {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
     event.preventDefault();
     if (!field.value.trim()) return;
-    if (projects.length === 1) { pick(projects[0].slug); return; }
     which.textContent = 'Pour quel projet ?';
     buttons[0].focus();
   });

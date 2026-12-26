@@ -131,10 +131,10 @@ export function situation(task, now = Date.now()) {
   return presenceSituation(task.presence || {}, now, task.board);
 }
 
-/** Les noms des huit colonnes du ledger. */
 /** Là où repart une tâche débloquée. */
 export const UNBLOCK_TO = 'ready';
 
+/** Les noms des huit colonnes du ledger. */
 export const COLUMN_LABEL = {
   proposed: 'Proposée', ready: 'Prête', in_progress: 'En cours', blocked: 'Bloquée',
   // `archived` ne reçoit que des tâches annulées (`_TO_BOARD` : CANCELLED → archived).

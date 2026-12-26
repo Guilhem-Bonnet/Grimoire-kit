@@ -160,8 +160,7 @@ function readOnlyReason(ctx) {
 
 /** L'action en ligne : un vrai lien (copiable, ouvrable dans un autre onglet),
  *  ou un bouton désactivé qui renvoie à la raison en lecture seule. */
-function actionNode(ctx, item, { primary = false } = {}) {
-  const verb = kindOf(item).action;
+function actionNode(ctx, item, { primary = false, verb = kindOf(item).action, run = () => open(ctx, item) } = {}) {
   if (ctx.host.readOnly) {
     const button = node('button', 'btn at-act', verb);
     button.type = 'button';
@@ -177,7 +176,7 @@ function actionNode(ctx, item, { primary = false } = {}) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
-    open(ctx, item);
+    run();
   });
   return link;
 }
@@ -312,7 +311,7 @@ function renderDetail(ctx, item, reread) {
     box.append(node('span', 'at-eyebrow tech-only', 'Ce que le contrôle refuse'), list);
   }
   const actions = node('div', 'at-actions');
-  actions.append(actionNode(ctx, item, { primary: !unblock }));
+  actions.append(actionNode(ctx, item, unblock ? { verb: 'Voir la tâche' } : { primary: true }));
   box.append(actions);
   if (ctx.host.readOnly) box.append(node('p', 'at-lead', readOnlyReason(ctx)));
   const command = cliOf(item);
@@ -423,6 +422,14 @@ export async function mount(root, ctx) {
       if (reveal) row.el.scrollIntoView({ block: 'nearest' });
     }
     if (remember) ctx.setItem?.({ item: row.group.id });
+  };
+
+  /** L'action d'une ligne : une tâche bloquée se débloque ici, dans le détail (replié sur un téléphone) ; le reste ouvre sa page. */
+  const act = ({ id, lead }) => {
+    if (lead.kind !== 'task_blocked') { open(ctx, lead); return; }
+    select(id);
+    ctx.openPanel?.('inspector', { detail: true });
+    ctx.inspector.querySelector('.debloquer textarea')?.focus();
   };
 
   // Le filtre des tuiles : une section d'API, ou rien. Il ne fait que cacher les
@@ -562,7 +569,7 @@ export async function mount(root, ctx) {
         const head = node('span', 'at-head');
         head.append(title, chips);
         text.append(head, sub);
-        li.append(pastille, text, sinceNode(item), rowActionsOf(ctx, item), actionNode(ctx, item));
+        li.append(pastille, text, sinceNode(item), rowActionsOf(ctx, item), actionNode(ctx, item, { run: () => act(group) }));
         li.addEventListener('click', () => {
           select(group.id, { focus: true });
           // Sur un téléphone le détail est replié : la ligne qui attend une réponse le montre.
@@ -685,7 +692,7 @@ export async function mount(root, ctx) {
     onMove: (row) => select(row.dataset.item, { focus: true }),
     onActivate: (row) => {
       const hit = rows.find((r) => r.el === row);
-      if (hit && !ctx.host.readOnly) open(ctx, hit.item);
+      if (hit && !ctx.host.readOnly) act(hit.group);
     },
   });
 
