@@ -56,6 +56,16 @@ def load_catalog() -> dict[str, dict[str, Any]]:
     return {}
 
 
+def shipped_agent_names() -> set[str]:
+    """Names of the agent files past or present kit versions shipped (``x.tpl.md`` lands as ``x.md``).
+
+    An agent is rendered at install time, so its digest is not always in the catalog. Its name is: a name
+    no kit version ever shipped was written by the project.
+    """
+    paths = (str(entry.get("path", "")) for entry in load_catalog().values())
+    return {p.rsplit("/", 1)[-1].replace(".tpl.", ".") for p in paths if p.startswith("archetypes/")}
+
+
 def digest_of(path: Path) -> str:
     """SHA-256 of *path*, or ``""`` when it cannot be read."""
     try:

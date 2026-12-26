@@ -19,6 +19,9 @@ seul ne peut pas prouver.
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -34,6 +37,26 @@ pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais
 def cockpit_upgrade_workspace(cockpit_upgrade_workspace: Page) -> Page:
     return avec_details_techniques(cockpit_upgrade_workspace)
 
+
+#: Un fichier que le kit ne livre plus revient pendant la mise à jour : elle attend alors une décision.
+_COMES_BACK = """
+import sys
+from grimoire.tools import project_upgrade
+project_upgrade.projected_removals = lambda _root: ["orphan:.claude/agents/revenant.md"]
+from grimoire.cli.app import cli
+sys.argv = ["grimoire", "upgrade-flow", "run", "--json"]
+cli()
+"""
+
+
+@pytest.fixture(scope="module")
+def waiting_upgrade(served_cockpit_upgrade: tuple[str, str, Path]) -> tuple[str, str, Path]:
+    done = subprocess.run(
+        [sys.executable, "-c", _COMES_BACK], cwd=served_cockpit_upgrade[2], env={**os.environ, "GRIMOIRE_NO_COCKPIT": "1"},
+        capture_output=True, text=True, encoding="utf-8", check=False, timeout=180,
+    )
+    assert json.loads(done.stdout.strip().splitlines()[-1])["stopped_at"] == "destructive", done.stderr
+    return served_cockpit_upgrade
 
 
 def _goto(page: Page, space: str) -> None:
@@ -85,14 +108,16 @@ def test_confirmer_depuis_piloter_fait_apparaitre_une_proposition(
     )
 
     preview_text = preview.inner_text()
-    assert "s'est arrêté au checkpoint final" in preview_text, (
+    assert "Mise à jour terminée." in preview_text, (
         "le message de confirmation doit rester affiché, pas disparaître au refresh des propositions"
     )
     for node_label in ("Sauvegarde", "Aperçu", "Application", "Destructif"):
         assert node_label in preview_text, f"le déroulé nœud par nœud doit nommer « {node_label} »"
-    assert "checkpoint destructif en attente" in workspace.locator("body").inner_text(), (
-        "le badge Kit doit passer à un état explicite après un run arrêté au checkpoint"
-    )
+    # L'agent que le kit ne livre plus est rangé, pas supprimé : l'écran le dit, il n'y a rien à décider.
+    assert "1 ancien fichier du kit rangé dans le dossier orphans/ de la sauvegarde." in preview_text
+    root = served_cockpit_upgrade[2]
+    assert list((root / "_archive").glob("*/orphans/**/memory-keeper.md"))
+    assert "checkpoint destructif en attente" not in workspace.locator("body").inner_text()
 
 
 def _flow_runs(page: Page, served: str, slug: str) -> dict:
@@ -107,19 +132,17 @@ def _open_project_sheet(page: Page) -> None:
 
 
 def test_un_apercu_apres_un_checkpoint_pendant_garde_le_signal_et_ne_compte_aucun_run(
-    cockpit_upgrade_workspace: Page, served_cockpit_upgrade: tuple[str, str, Path]
+    cockpit_upgrade_workspace: Page, waiting_upgrade: tuple[str, str, Path]
 ) -> None:
     """P07 (revue UX B2) : après un run arrêté, non décidé, au checkpoint
-    `destructive` (test précédent, fixture de session partagée), un aperçu
-    créait un run ordinaire qui devenait « le dernier » — la pastille repassait
-    à « aligné » et « Revoir dans l'IDE » disparaissait au rechargement.
+    `destructive`, un aperçu créait un run ordinaire qui devenait « le dernier » ;
+    la pastille repassait à « aligné » et « Revoir dans l'IDE » disparaissait au rechargement.
     L'aperçu ne compte plus comme run, son message dit ce qu'il a écrit, et la
     fiche rechargée signale toujours le checkpoint.
     """
-    served, slug, root = served_cockpit_upgrade
+    served, slug, root = waiting_upgrade
     before = _flow_runs(cockpit_upgrade_workspace, served, slug)
-    pending = [r for r in before["runs"] if r["status"] == "checkpointed" and r["currentNode"] == "destructive"]
-    assert pending, f"le test précédent doit avoir laissé un checkpoint pendant : {before}"
+    assert any(r["status"] == "checkpointed" and r["currentNode"] == "destructive" for r in before["runs"]), before
 
     workspace = cockpit_upgrade_workspace
     _open_project_sheet(workspace)
@@ -153,20 +176,14 @@ def test_un_apercu_apres_un_checkpoint_pendant_garde_le_signal_et_ne_compte_aucu
 
 
 def test_un_run_plus_recent_non_checkpointe_ne_masque_pas_le_checkpoint_pendant(
-    cockpit_upgrade_workspace: Page, served_cockpit_upgrade: tuple[str, str, Path]
+    cockpit_upgrade_workspace: Page, waiting_upgrade: tuple[str, str, Path]
 ) -> None:
     """P07 : le checkpoint `destructive` pendant d'un run ancien reste signalé
     quand un run plus récent n'est pas checkpointé (cas qui régressait quand la
-    fiche ne lisait que `upgradeRuns[0]`). Le run ancien est celui laissé par le
-    test de confirmation (fixture de session partagée) ; le run récent est une
-    métadonnée sans kernel (`status` nul), retirée en fin de test.
+    fiche ne lisait que `upgradeRuns[0]`). Le run récent est une métadonnée sans
+    kernel (`status` nul), retirée en fin de test.
     """
-    served, slug, root = served_cockpit_upgrade
-    before = _flow_runs(cockpit_upgrade_workspace, served, slug)
-    assert any(r["status"] == "checkpointed" and r["currentNode"] == "destructive" for r in before["runs"]), (
-        f"le test de confirmation doit avoir laissé un checkpoint pendant : {before}"
-    )
-
+    served, slug, root = waiting_upgrade
     newer = root / "_grimoire-runtime-output" / "flows" / "WFI-project-upgrade-recent-sans-checkpoint.json"
     newer.write_text(
         json.dumps({

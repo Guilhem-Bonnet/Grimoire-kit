@@ -79,6 +79,11 @@ def _fail(ctx: typer.Context, message: str, *, json_flag: bool = False) -> None:
     raise typer.Exit(1)
 
 
+def set_aside_line(count: int, folder: str) -> str:
+    old = f"{count} anciens fichiers du kit rangés" if count > 1 else "1 ancien fichier du kit rangé"
+    return f"{old} dans {folder}"
+
+
 def _fail_run(
     ctx: typer.Context,
     message: str,
@@ -415,7 +420,7 @@ def upgrade_flow_review(
         _fail(
             ctx,
             f"outil grimoire {gap['installed']} plus ancien que le kit du projet {gap['aligned']} : "
-            "`pipx upgrade grimoire-kit` / `pip install -U grimoire-kit` avant de revoir les décisions "
+            "lance `grimoire self update` avant de revoir les décisions "
             "— un outil en retard peut ignorer des catégories de proposition qu'un kit plus récent écrit déjà.",
             json_flag=json_flag,
         )
@@ -539,9 +544,7 @@ def _print_decision(run_id: str, plan: dict[str, Any] | None) -> None:
     else:
         console.print("Il reste une décision à prendre. Voici ce qui serait supprimé :")
         for item in plan["items"]:
-            kind, _, path = str(item).partition(":")
-            note = " (déjà mis de côté dans _archive/)" if kind == "archived" else ""
-            console.print(f"  - {path}{note}", markup=False, highlight=False, soft_wrap=True)
+            console.print(f"  - {str(item).partition(':')[2]}", markup=False, highlight=False, soft_wrap=True)
     if plan is None or plan.get("error"):
         gesture = "corrige ce qui empêche la lecture, puis relance la mise à jour"
     else:
@@ -580,6 +583,7 @@ def _node_handlers(node_outputs: dict[str, dict[str, Any]]) -> dict[str, Any]:
         propose_memory_links,
         propose_needs_hosts,
         propose_override_migrations,
+        set_aside,
         verify_upgrade,
     )
 
@@ -599,7 +603,7 @@ def _node_handlers(node_outputs: dict[str, dict[str, Any]]) -> dict[str, Any]:
     def _orphans(root: Path) -> dict[str, Any]:
         report = find_orphans(root)
         archive_orphans(root, report)
-        return report.to_dict()
+        return {**report.to_dict(), "moved": set_aside(root)}
 
     def _overrides(root: Path) -> dict[str, Any]:
         return {"proposals": [p.slug for p in propose_override_migrations(root)]}
@@ -684,7 +688,7 @@ def upgrade_flow_run(
     from grimoire.flows.engine import FlowEngine, log_repairs
     from grimoire.flows.executor import InteractiveNodeExecutor
     from grimoire.proposals import list_proposals
-    from grimoire.tools.project_upgrade import bundled_blueprint_path
+    from grimoire.tools.project_upgrade import archive_root, bundled_blueprint_path
 
     if executor not in ("interactive", "dispatch"):
         _fail(ctx, f"--executor inconnu : {executor!r} (attendu : interactive, dispatch)", json_flag=json_flag)
@@ -883,6 +887,7 @@ def upgrade_flow_run(
         return
     if not dry_run:
         _close_replaced(engine, root, [other for other, _ in pending if other != run_id])
+    moved = (node_outputs.get("orphans") or {}).get("moved") or []
 
     if _fmt(ctx, json_flag=json_flag) == "json":
         typer.echo(json.dumps(
@@ -890,6 +895,7 @@ def upgrade_flow_run(
                 "ok": True, "run_id": run_id, "done": done, "stopped_at": stopped_at,
                 "repairs_proposed": repairs_proposed,
                 "backup_path": (node_outputs.get("backup") or {}).get("tarball"),
+                "moved": moved,
                 "removals": (plan or {}).get("items") or [],
                 "removals_error": (plan or {}).get("error"),
             },
@@ -909,5 +915,8 @@ def upgrade_flow_run(
         _print_decision(run_id, plan)
     else:
         console.print("Mise à jour terminée.")
+    if moved:
+        folder = archive_root(root).relative_to(root).as_posix()
+        console.print(set_aside_line(len(moved), f"{folder}/orphans/"), soft_wrap=True)
     if not dry_run and (waiting := sum(p.status == "pending" for p in list_proposals(root, sync=False))):
         console.print(f"{waiting} proposition(s) attendent ta réponse : `grimoire proposals list`.")

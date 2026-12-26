@@ -14,6 +14,7 @@ import json
 import shlex
 import sys
 from collections.abc import Sequence
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
@@ -78,27 +79,48 @@ def is_newer(candidate: str, installed: str) -> bool:
 
 
 def _detect_manager() -> tuple[str, str | None]:
-    """Gestionnaire qui a installé grimoire-kit : ``("uv" | "pipx" | "pip", binaire)``."""
+    """Gestionnaire qui a installé le grimoire en cours : ``("uv" | "pipx" | "pip", binaire)``.
+
+    ``uv tool`` et ``pipx`` laissent leur reçu à la racine de l'environnement qu'ils gèrent. Il faut aussi que
+    leur commande écrive là : installé avec ``UV_TOOL_DIR`` ou ``pipx --global``, elle en poserait un autre à côté.
+    """
     import shutil
-    import subprocess
 
-    def _lists_grimoire(tool_bin: str, sub: list[str]) -> bool:
-        try:
-            result = subprocess.run(
-                [tool_bin, *sub],
-                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
-            )
-        except Exception:  # detection is best-effort; failure means "not here"
-            return False
-        return "grimoire-kit" in result.stdout
-
-    uv_bin = shutil.which("uv")
-    if uv_bin and _lists_grimoire(uv_bin, ["tool", "list"]):
-        return "uv", uv_bin
-    pipx_bin = shutil.which("pipx")
-    if pipx_bin and _lists_grimoire(pipx_bin, ["list", "--short"]):
-        return "pipx", pipx_bin
+    for kind, receipt in (("uv", "uv-receipt.toml"), ("pipx", "pipx_metadata.json")):
+        if (Path(sys.prefix) / receipt).is_file() and (binary := shutil.which(kind)):
+            theirs = _receipt_file((kind, binary))
+            if theirs is not None and theirs.parent.resolve() == Path(sys.prefix).resolve():
+                return kind, binary
     return "pip", None
+
+
+def _pip(verb: str) -> list[str]:
+    """``pip <verb>`` pour cet environnement ; un ``.venv`` créé par uv n'a pas ``pip``, uv fait le travail."""
+    import shutil
+
+    if find_spec("pip") is None:
+        return [shutil.which("uv") or "uv", "pip", verb, "--python", sys.executable]
+    return [sys.executable, "-m", "pip", verb]
+
+
+def _would_not_last() -> str | None:
+    """Pourquoi une mise à jour sur place échouerait ou serait perdue, et le bon geste ; sinon ``None``."""
+    import shutil
+
+    from grimoire.tools import install_trust as trust
+
+    here = Path(sys.prefix).resolve()
+    if (sources := trust.editable_sources()) is not None:
+        return f"ce Grimoire tourne depuis ses sources. Mets-les à jour avec git pull, dans {sources}"
+    lock = here.parent / "uv.lock"
+    if lock.is_file() and 'name = "grimoire-kit"' in lock.read_text(encoding="utf-8"):
+        return f"uv fixe sa version dans ce projet. Lance dans {here.parent} : uv sync --upgrade-package grimoire-kit"
+    if cache := next((folder for folder in here.parents if (folder / "CACHEDIR.TAG").is_file()), None):
+        run = "pipx run --no-cache --spec grimoire-kit" if cache.name == "pipx" else "uvx --from grimoire-kit@latest"
+        return f"ce Grimoire est dans un dossier temporaire, la mise à jour serait perdue. Lance-le avec : {run} grimoire"
+    if find_spec("pip") is None and shutil.which("uv") is None:
+        return "il faut uv pour cet environnement, et uv est introuvable. Installe-le ou ajoute-le à ton PATH, puis relance"
+    return None
 
 
 def detect_update_cmd() -> tuple[list[str], str]:
@@ -116,17 +138,15 @@ def detect_update_cmd() -> tuple[list[str], str]:
         return [binary, "tool", "upgrade", "grimoire-kit"], "uv tool upgrade grimoire-kit"
     if kind == "pipx" and binary:
         return [binary, "upgrade", "grimoire-kit"], "pipx upgrade grimoire-kit"
-    return (
-        [sys.executable, "-m", "pip", "install", "--upgrade", "grimoire-kit"],
-        "pip install --upgrade grimoire-kit",
-    )
+    cmd = [*_pip("install"), "--upgrade", "grimoire-kit"]
+    return cmd, join_command(*cmd)
 
 
 def uninstall_hint() -> str:
     """La commande qui retire l'outil, selon la façon dont il a été installé."""
     kind, _ = _detect_manager()
     return {"uv": "uv tool uninstall grimoire-kit", "pipx": "pipx uninstall grimoire-kit"}.get(
-        kind, f"{sys.executable} -m pip uninstall grimoire-kit"
+        kind, join_command(*_pip("uninstall"), "grimoire-kit")
     )
 
 
@@ -162,7 +182,7 @@ def extras_install_cmd(
         return [binary, "tool", "install", "--force", *carry, name], hint
     if kind == "pipx" and binary:
         return [binary, "install", "--force", name], hint
-    return [sys.executable, "-m", "pip", "install", name], hint
+    return [*_pip("install"), name], hint
 
 
 def extras_install_hint(extras: Sequence[str]) -> str:
@@ -213,7 +233,7 @@ def verified_install_cmd(
         pip_args = shlex.join(["--no-index", "--only-binary", ":all:", "--find-links", where]) if where else ""
         return [binary, "install", "--force", *([f"--pip-args={pip_args}"] if where else []), spec]
     local = ["--no-index", "--only-binary", ":all:", "--find-links", where] if where else []
-    return [sys.executable, "-m", "pip", "install", "--upgrade", *local, spec]
+    return [*_pip("install"), "--upgrade", *local, spec]
 
 
 def _query_dir(argv: list[str]) -> Path | None:
@@ -254,7 +274,7 @@ def registry_install_cmd(manager: tuple[str, str | None], extras: list[str], car
         return join_command("uv", "tool", "install", "--force", *carry, name)
     if kind == "pipx":
         return join_command("pipx", "install", "--force", name)
-    return join_command("pip", "install", "--upgrade", name)
+    return join_command(*_pip("install"), "--upgrade", name)
 
 
 
@@ -388,6 +408,9 @@ def run_update(
             installed=installed, latest=latest, channel=channel, source=origin, **extra,
         )
         return installed, ""
+
+    if not check and (why := _would_not_last()) is not None:
+        raise refuse(why)
 
     with tempfile.TemporaryDirectory(prefix="grimoire-update-") as scratch:
         try:

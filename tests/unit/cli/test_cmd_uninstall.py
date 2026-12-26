@@ -76,6 +76,7 @@ def _without_guards(after: dict[str, bytes | None], before: dict[str, bytes | No
 @pytest.fixture(autouse=True)
 def _no_package_manager(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(updater, "_detect_manager", lambda: ("pip", None))
+    monkeypatch.setattr(updater, "find_spec", lambda _name: object())
 
 
 def _write(root: Path, files: dict[str, str]) -> None:

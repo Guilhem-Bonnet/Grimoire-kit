@@ -185,9 +185,10 @@ class TestExtrasInstaller:
         assert argv == ["/p/pipx", "install", "--force", "grimoire-kit[qdrant]"]
         assert hint.startswith("pipx install")
 
-    def test_plain_environment_falls_back_to_the_interpreters_pip(self) -> None:
+    def test_plain_environment_falls_back_to_the_interpreters_pip(self, monkeypatch: pytest.MonkeyPatch) -> None:
         import sys
 
+        monkeypatch.setattr(updater, "find_spec", lambda _name: object())
         argv, hint = updater.extras_install_cmd(["search"], manager=("pip", None))
         assert argv == [sys.executable, "-m", "pip", "install", "grimoire-kit[search]"]
         assert "pip install" in hint

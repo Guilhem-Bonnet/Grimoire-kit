@@ -160,6 +160,7 @@ def test_a_confirmed_run_surfaces_the_backup_path_and_node_statuses(
             "done": ["backup", "preview", "orphans", "apply", "overrides", "memory", "needs-hosts", "verify"],
             "stopped_at": "destructive",
             "backup_path": "/tmp/projet/_archive/2026-09-14-pre-3.50.2",
+            "moved": ["_grimoire/kit/agents/ancien.md"],
             "repairs_proposed": 2,
         })
         stderr = ""
@@ -167,6 +168,7 @@ def test_a_confirmed_run_surfaces_the_backup_path_and_node_statuses(
     monkeypatch.setattr(project_update.subprocess, "run", lambda *a, **k: _Ok())
     report = project_update.update_project(project, dry_run=False)
     assert report["backupPath"] == "/tmp/projet/_archive/2026-09-14-pre-3.50.2"
+    assert report["moved"] == ["_grimoire/kit/agents/ancien.md"]
     assert report["repairsProposed"] == 2
     by_id = {n["id"]: n["status"] for n in report["nodes"]}
     assert by_id["backup"] == "fait"
