@@ -347,7 +347,7 @@ def _foreign_reason(containers: list[dict[str, Any]], project_root: Path) -> str
     names = ", ".join(f"« {c['name']} » ({c['owner']})" for c in foreign)
     return (
         f"pile empruntée : {names} appartient au Compose d'un autre projet que {project_root.name} — "
-        "agissez depuis le projet propriétaire, jamais depuis l'emprunteur"
+        "agis depuis le projet propriétaire, jamais depuis l'emprunteur"
     )
 
 
@@ -403,7 +403,7 @@ def _memory_plan(project_root: Path, env: ActionEnv, params: dict[str, Any]) -> 
     plan = _Plan("memory.compose", {"profile": str(params.get("profile") or "complet")})
     config = project_root / "project-context.yaml"
     if not config.is_file():
-        plan.blockers.append("project-context.yaml absent — lancez d'abord `grimoire init`")
+        plan.blockers.append("project-context.yaml absent — lance d'abord `grimoire init`")
         return plan
     try:
         built = (env.build_memory_plan or memory_setup.build_memory_plan)(project_root, profile=plan.params["profile"])
@@ -498,7 +498,7 @@ def _slot_plan(project_root: Path, env: ActionEnv, params: dict[str, Any]) -> _P
     plan = _Plan("memory.slot", {k: v for k, v in params.items() if k in ("op", "kind", "slot", "name", "location", "redis_mode")})
     config = project_root / "project-context.yaml"
     if not config.is_file():
-        plan.blockers.append("project-context.yaml absent — lancez d'abord `grimoire init`")
+        plan.blockers.append("project-context.yaml absent — lance d'abord `grimoire init`")
         return plan
     changes, blockers, warnings, facts = slots.assign_changes(config, params, _registry(env))
     plan.blockers.extend(blockers)
@@ -549,7 +549,7 @@ def _split_plan(project_root: Path, env: ActionEnv, params: dict[str, Any]) -> _
     plan = _Plan("memory.split", {"kind": kind})
     config = project_root / "project-context.yaml"
     if not config.is_file():
-        plan.blockers.append("project-context.yaml absent — lancez d'abord `grimoire init`")
+        plan.blockers.append("project-context.yaml absent — lance d'abord `grimoire init`")
         return plan
     plan.blockers.extend(slots.split_blockers(config, kind))
     if plan.blockers:
@@ -754,7 +754,7 @@ def _restart_plan(project_root: Path, env: ActionEnv, params: dict[str, Any]) ->
         return plan
     target = next((c for c in view["containers"] if c["kind"] == kind), None)
     if target is None:
-        plan.blockers.append(f"aucun conteneur local pour {kind} : démarrez d'abord la pile")
+        plan.blockers.append(f"aucun conteneur local pour {kind} : démarre d'abord la pile")
         return plan
     if target["relation"] == "foreign":
         plan.blockers.append(_foreign_reason([target], project_root) or "conteneur emprunté")
@@ -890,22 +890,22 @@ def apply_action(
         raise FileNotFoundError(f"{action} : classe {spec.klass}, pas de route apply")
     run_id, empreinte = str(body.get("plan_id") or ""), str(body.get("empreinte") or "")
     if not run_id or not empreinte:
-        return _refus(action, "plan_id et empreinte requis : demandez d'abord un plan")
+        return _refus(action, "plan_id et empreinte requis : demande d'abord un plan")
     rows, error = _read_journal(project_root)
     if error:
         return _refus(action, f"{error} : pas de journal, pas d'effet")
     recorded, later = _find_plan(rows, run_id)
     if recorded is None or recorded.get("action") != action:
-        return _refus(action, "aucun plan correspondant au journal — demandez un plan")
+        return _refus(action, "aucun plan correspondant au journal — demande un plan")
     if any(r.get("event") == "apply_started" for r in later):
-        return _refus(action, "ce plan a déjà été appliqué — demandez un nouveau plan")
+        return _refus(action, "ce plan a déjà été appliqué — demande un nouveau plan")
     if empreinte != recorded.get("empreinte"):
         return _refus(action, "empreinte différente de celle du plan consigné")
     if datetime.fromisoformat(str(recorded["expire"])) < env.now():
-        return _refus(action, "plan expiré — demandez un nouveau plan")
+        return _refus(action, "plan expiré — demande un nouveau plan")
     plan = _build_plan(project_root, env, action, dict(recorded.get("params") or {}))
     if plan.fingerprint != empreinte:
-        return _refus(action, "l'état a changé depuis le plan — demandez un plan à jour", empreinte=plan.fingerprint)
+        return _refus(action, "l'état a changé depuis le plan — demande un plan à jour", empreinte=plan.fingerprint)
     if plan.blockers:
         return _refus(action, f"préconditions fausses : {'; '.join(plan.blockers)}")
     if plan.needs_confirmation and body.get("confirm") is not True:

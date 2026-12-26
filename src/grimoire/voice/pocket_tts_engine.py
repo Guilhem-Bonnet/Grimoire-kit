@@ -86,7 +86,7 @@ class PocketTextToSpeech(TextToSpeech):
                 if _is_url(voice):
                     raise EngineUnavailableError(
                         f"la voix « {voice} » est une URL : rien n'est téléchargé sans ton accord "
-                        "(voice.allow_download: true) — nommez une voix du cache ou un fichier local"
+                        "(voice.allow_download: true) — nomme une voix du cache ou un fichier local"
                     )
                 self._require_cached(voice)
             self._states[voice] = self._model.get_state_for_audio_prompt(voice)

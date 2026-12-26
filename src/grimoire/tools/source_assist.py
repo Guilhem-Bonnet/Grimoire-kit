@@ -240,7 +240,7 @@ def _readiness(project_root: Path) -> tuple[str, str, dict[str, Any] | None, boo
             "enabled": False,
             "model": "",
             "available": False,
-            "reason": "assistance désactivée : définissez `source.assist.model` dans project-context.yaml",
+            "reason": "assistance désactivée : définis `source.assist.model` dans project-context.yaml",
         }, False
 
     base_url = ollama_base_url()
@@ -300,7 +300,7 @@ def assist_status(project_root: Path) -> dict[str, Any]:
             "model": model,
             "available": False,
             "loading": True,
-            "reason": "chargement du modèle, réessayez dans quelques secondes",
+            "reason": "chargement du modèle, réessaie dans quelques secondes",
         }
     return {"enabled": True, "model": model, "available": True, "loading": False, "reason": None}
 
@@ -478,7 +478,7 @@ def assist_view(project_root: Path, body: dict[str, Any]) -> dict[str, Any]:
         # Filet de sécurité si ce clic a devancé le premier
         # `assist_status` — celui-ci a normalement déjà lancé le chargement.
         _trigger_warm_up(base_url, model)
-        return {"available": False, "reason": f"le modèle local {model!r} charge encore, réessayez dans quelques secondes"}
+        return {"available": False, "reason": f"le modèle local {model!r} charge encore, réessaie dans quelques secondes"}
 
     cooling = cooling_down_entry(root, _PROVIDER_ID, now=datetime.now(UTC))
     if cooling is not None:

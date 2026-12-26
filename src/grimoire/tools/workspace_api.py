@@ -448,7 +448,7 @@ def tasks_view(
         if tu_status["enrolled"] and tu_status["board_exists"]:
             payload["note"] = (
                 "les tâches déclarées par le standard ne sont pas encore dans la liste des tâches — "
-                "migrez les tâches déjà déclarées, ou ouvrez-en une nouvelle avec `grimoire task add`"
+                "migre les tâches déjà déclarées, ou ouvres-en une nouvelle avec `grimoire task add`"
             )
             payload["migration_available"] = True
         else:
@@ -918,7 +918,7 @@ def file_diff(project_root: Path, raw_path: str | None) -> dict[str, Any]:
             f"identique à ce que le kit a livré en {shipped['version']}"
             if shipped
             else "contenu inconnu du catalogue du kit : ce fichier n'a pas été livré tel quel, "
-            "et le catalogue ne garde que des empreintes — créez un override pour comparer"
+            "et le catalogue ne garde que des empreintes — crée un override pour comparer"
         ),
     }
 

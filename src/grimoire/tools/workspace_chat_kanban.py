@@ -39,9 +39,9 @@ def pick_task(service: TaskService, task_id: str | None) -> str:
         return live[0]
     if not live:
         raise ValueError(
-            "aucune tâche n'est tenue par une session : réclamez-en une, ou nommez la tâche visée (task_id)"
+            "aucune tâche n'est tenue par une session : réclames-en une, ou nomme la tâche visée (task_id)"
         )
-    raise ValueError(f"plusieurs tâches sont tenues ({', '.join(live)}) : nommez la tâche visée (task_id)")
+    raise ValueError(f"plusieurs tâches sont tenues ({', '.join(live)}) : nomme la tâche visée (task_id)")
 
 
 def post(root: Path, text: str, task_id: str | None = None) -> dict[str, str]:

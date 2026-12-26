@@ -73,7 +73,7 @@ def resolve_reference(voice: str | None) -> Reference:
     """La référence livrée, ou le WAV local désigné par ``voice`` (avec son ``.txt`` voisin)."""
     if voice and _is_url(voice):
         raise EngineUnavailableError(
-            f"la voix « {voice} » est une URL : rien n'est téléchargé — nommez un fichier WAV local "
+            f"la voix « {voice} » est une URL : rien n'est téléchargé — nomme un fichier WAV local "
             "(avec un .txt voisin portant sa transcription)"
         )
     audio = Path(voice).expanduser() if voice else _DATA_DIR / "reference-fr.wav"

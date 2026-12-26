@@ -255,11 +255,13 @@ def test_liste_groupee_par_urgence_une_ligne_par_element(page: Page, served_inbo
     # La première ligne est choisie : son détail est dans l'inspecteur.
     assert page.locator(".at-row").first.get_attribute("aria-current") == "true"
     assert QUESTION_TITLE in page.locator("#inspector-body .at-detail h3").inner_text()
+    expect(page.get_by_label("Donne ce qui manque")).to_have_count(0)  # réservé aux tâches bloquées
 
 
 def test_l_action_ouvre_travail_sur_la_tache_dans_la_portee_du_projet(page: Page, served_inbox: dict[str, str]) -> None:
     _open(page, served_inbox, f"?project={served_inbox['home']}#a-traiter")
-    _row(page, BLOCKED_TITLE).locator(".at-act").click()
+    _row(page, BLOCKED_TITLE).locator(".at-title").click()
+    page.locator("#inspector-body").get_by_role("link", name="Voir la tâche").click()
     page.wait_for_function("() => window.GrimoireWorkspace.space === 'travail'")
     page.wait_for_function(
         "title => document.querySelector('#inspector-body').innerText.includes(title)", arg=BLOCKED_TITLE
@@ -274,7 +276,8 @@ def test_l_action_garde_la_portee_tous_les_projets_et_pose_la_tache(page: Page, 
     page.wait_for_selector(".at-row[data-kind='task_blocked']")
     projects = {row.inner_text() for row in page.locator(".at-row .at-project").all()}
     assert {HOME_NAME, STUDIO} <= projects
-    _row(page, BLOCKED_TITLE).locator(".at-act").click()
+    _row(page, BLOCKED_TITLE).locator(".at-title").click()
+    page.locator("#inspector-body").get_by_role("link", name="Voir la tâche").click()
     page.wait_for_function("() => window.GrimoireWorkspace.space === 'travail'")
     page.wait_for_function(
         "title => document.querySelector('#inspector-body').innerText.includes(title)", arg=BLOCKED_TITLE
@@ -402,12 +405,10 @@ def test_j_et_k_parcourent_les_lignes_et_entree_ouvre_l_action(page: Page, serve
     assert _fragment(page)[1]["item"] == [rows.nth(2).get_attribute("data-item")]
     assert BLOCKED_TITLE in page.locator("#inspector-body .at-detail h3").inner_text()
 
+    # Entrée fait comme le bouton de la ligne : la réponse s'écrit ici.
     page.keyboard.press("Enter")
-    page.wait_for_function("() => window.GrimoireWorkspace.space === 'travail'")
-    page.wait_for_function(
-        "title => document.querySelector('#inspector-body').innerText.includes(title)", arg=BLOCKED_TITLE
-    )
-    assert _fragment(page) == ("travail", {"task": [served_inbox["blocked"]]})
+    expect(page.get_by_label("Donne ce qui manque")).to_be_focused()
+    assert _fragment(page)[0] == "a-traiter"
 
 
 def test_un_lien_profond_rouvre_la_ligne_choisie(page: Page, served_inbox: dict[str, str]) -> None:
@@ -457,8 +458,8 @@ def test_p63_detail_contexte_paires_action_existante_et_equivalent_cli(page: Pag
     assert detail.locator(".at-lead").inner_text() == BLOCKED_REASON
     keys = detail.locator(".at-kv dt").all_inner_texts()
     assert "Tâche" in keys and "En attente" in keys
-    # Une seule action, celle de la ligne : rien de nouveau ne s'écrit depuis l'interface.
-    assert detail.locator(".at-actions a, .at-actions button").all_inner_texts() == ["Débloquer"]
+    # Sous le formulaire, un seul lien : vers la tâche.
+    assert detail.locator(".at-actions a, .at-actions button").all_inner_texts() == ["Voir la tâche"]
     assert detail.locator(".at-equiv .at-formula").inner_text().replace("\n", "").strip() == (
         f"›grimoire task show {served_inbox['blocked']}"
     )
@@ -527,9 +528,9 @@ def test_p52_a_390_px_une_colonne_une_action_par_decision_sans_defilement_horizo
             action = shot.locator(f".at-row[data-kind='{kind}'] .at-act")
             assert action.is_visible()
         # L'action reste atteignable d'un appui : elle ouvre bien l'écran de décision.
-        _row(shot, BLOCKED_TITLE).locator(".at-act").click()
+        _row(shot, QUESTION_TITLE).locator(".at-act").click()
         shot.wait_for_function("() => window.GrimoireWorkspace.space === 'travail'")
-        assert _fragment(shot) == ("travail", {"task": [served_inbox["blocked"]]})
+        assert _fragment(shot)[1]["task"] == [served_inbox["question"]]
     finally:
         context.close()
 

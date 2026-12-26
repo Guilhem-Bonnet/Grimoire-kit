@@ -315,6 +315,19 @@ def test_restore_a_block_by_the_existing_block_route(repo: Repo) -> None:
     assert repo.brief.read_bytes() == before
 
 
+def test_un_document_mal_encode_n_est_jamais_ecrase(repo: Repo) -> None:
+    block = next(p for p in repo.compare(repo.shas[0], "working")["phases"] if p["id"] == "brief")["blocks"][0]
+    repo.brief.write_bytes("# Brief\n\nÉté\n".encode("latin-1"))
+    before = repo.brief.read_bytes()
+
+    with pytest.raises(ValueError, match="modifie-le hors du cockpit"):
+        wa.edit_block(repo.root, repo.slug, block["id"], {
+            "text": "Hiver", "block_fp": block["fp"], "prev": "", "next": "", "twins": block["twins"], "base": block["text"],
+        })
+
+    assert repo.brief.read_bytes() == before
+
+
 # ── Restaurer une phase ──────────────────────────────────────────────────────────────────────────────────
 
 

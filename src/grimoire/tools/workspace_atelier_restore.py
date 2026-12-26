@@ -344,7 +344,7 @@ def apply(root: Path, slug: str, body: dict[str, Any]) -> dict[str, Any]:
             current_bytes = phase.path.read_bytes()
             current = current_bytes.decode("utf-8")
         except UnicodeDecodeError as exc:
-            raise ValueError(f"{core.filename} n'est pas de l'UTF-8 : modifiez-le hors du cockpit") from exc
+            raise ValueError(f"{core.filename} n'est pas de l'UTF-8 : modifie-le hors du cockpit") from exc
         if atelier_blocs.fingerprint(current) != expected:
             raise wa.ConflictError(f"{core.filename} a changé depuis la lecture : rien n'est restauré", reason="fichier-modifie")
         empty = _empty_version(phase.id, text)

@@ -41,7 +41,7 @@ def _disarmed(project_root: Path, mode: str) -> str:
         return ""
     return (
         f" ; {count} validation(s) d'exigence scellée(s) pour ce projet alors que le gate est en {mode} : "
-        "repassé de block à warn ou section governance retirée ? Vérifiez que c'est voulu"
+        "repassé de block à warn ou section governance retirée ? Vérifie que c'est voulu"
     )
 
 
@@ -72,7 +72,7 @@ def moa_moe_verdict(project_root: Path) -> dict[str, Any] | None:
         return {
             "name": "moa_moe", "passed": True, "level": "warn",
             "detail": (
-                "governance.roles absent de project-context.yaml : nommez la MOA (l'humain qui porte le "
+                "governance.roles absent de project-context.yaml : nomme la MOA (l'humain qui porte le "
                 "besoin et prononce la recette) — governance: {roles: {moa: \"Prénom Nom\"}}"
             ) + disarmed,
         }

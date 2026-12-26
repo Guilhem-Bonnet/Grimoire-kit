@@ -4,7 +4,7 @@
 import { el } from '../assistant/dom.js';
 import { openable } from '../project_choice.js';
 import { actionStatus, failureText, icon, setActionStatus } from '../shell.js';
-import { folderName, usualFolder } from './nouveau-projet-logic.js';
+import { folderName, folderSentence, usualFolder } from './nouveau-projet-logic.js';
 
 const text = (tag, className, value) => el(tag, { class: className, text: value });
 
@@ -216,19 +216,36 @@ function projectForm(ctx, { onCreated, onCancel }) {
 
   const home = el('span', { hidden: true, text: ' « ~ » est ton dossier personnel.' });
 
+  // Une phrase à la place du chemin ; le champ ne vient que si on veut le changer, ou s'il faut le corriger.
+  const said = el('span');
+  const fullPath = el('span', { class: 'tech-only' });
+  const change = el('button', { type: 'button', class: 'as-link', text: 'Changer', on: { click: () => { showFolder(); folder.focus(); } } });
+  const sentence = el('p', { class: 'lbl', 'data-role': 'new-project-where' }, said, ' ', change, ' ', fullPath);
+  const where = el('div', { hidden: true },
+    fieldRow('Où le ranger sur cet ordinateur ?', folder),
+    el('p', { class: 'lbl' }, 'Tu peux garder ce dossier. S’il n’existe pas, il est créé ; s’il existe, rien n’y est supprimé.', home));
+  const showFolder = () => { where.hidden = false; sentence.hidden = true; };
+
   let usual = usualFolder([]);
   let chosen = false; // la personne a écrit son dossier : le nom ne le change plus
   const explainHome = () => { home.hidden = !folder.value.startsWith('~'); };
   const proposeFolder = () => {
     if (!chosen) folder.value = folderName(name.value) && usual + folderName(name.value);
     explainHome();
+    said.textContent = folderSentence(folder.value || usual);
+    fullPath.textContent = folder.value || usual;
   };
+  proposeFolder();
   name.addEventListener('input', proposeFolder);
   folder.addEventListener('input', () => { chosen = folder.value !== ''; existing.hidden = true; explainHome(); });
   ctx.api.projects().then(({ projects = [] }) => { usual = usualFolder(openable(projects)); proposeFolder(); }, () => { /* elle l'écrit */ });
   const details = setupFields(ctx, choices, { prefill: false, askName: false });
 
-  const ask = (field, message) => { setActionStatus(status, message, 'bad'); field.focus(); };
+  const ask = (field, message) => {
+    if (field === folder) showFolder();
+    setActionStatus(status, message, 'bad');
+    field.focus();
+  };
   async function create(event) {
     event.preventDefault();
     const path = folder.value.trim();
@@ -248,14 +265,15 @@ function projectForm(ctx, { onCreated, onCancel }) {
     } catch (error) {
       submit.disabled = false;
       existing.hidden = error.code !== 409;
+      if ([400, 403, 409].includes(error.code)) showFolder(); // on ne corrige pas ce qu'on ne voit pas
       setActionStatus(status, `Le projet n’a pas été créé. ${whyNot(error)}`, 'bad');
     }
   }
 
   return el('form', { class: 'pl-new', novalidate: true, 'aria-label': 'Nouveau projet', on: { submit: create } },
     fieldRow('Comment s’appelle ton projet ?', name),
-    fieldRow('Où le ranger sur cet ordinateur ?', folder),
-    el('p', { class: 'lbl' }, 'Tu peux garder ce dossier. S’il n’existe pas, il est créé ; s’il existe, rien n’y est supprimé.', home),
+    sentence,
+    where,
     choices,
     el('div', { class: 'pl-new-actions' }, submit, existing, el('button', { type: 'button', class: 'btn', text: 'Annuler', on: { click: onCancel } })),
     status);

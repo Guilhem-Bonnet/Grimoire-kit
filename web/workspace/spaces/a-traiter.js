@@ -28,6 +28,7 @@ import { ALREADY_SAID, FALLBACK, HYGIENE, KINDS, reasonWords, summaryWords, titl
 import { moaGuide, MOA_KINDS } from './a-traiter-moa.js';
 import { copyText, glyph, kpiRow, listNav, rowActions, spaceHead } from '../shell.js';
 import { agoText } from '../live.js';
+import { debloquerForm } from './debloquer.js';
 import { mountSince } from './a-traiter-since.js';
 import { groupSections } from './a-traiter-group.js';
 
@@ -159,8 +160,7 @@ function readOnlyReason(ctx) {
 
 /** L'action en ligne : un vrai lien (copiable, ouvrable dans un autre onglet),
  *  ou un bouton désactivé qui renvoie à la raison en lecture seule. */
-function actionNode(ctx, item, { primary = false } = {}) {
-  const verb = kindOf(item).action;
+function actionNode(ctx, item, { primary = false, verb = kindOf(item).action, run = () => open(ctx, item) } = {}) {
   if (ctx.host.readOnly) {
     const button = node('button', 'btn at-act', verb);
     button.type = 'button';
@@ -176,7 +176,7 @@ function actionNode(ctx, item, { primary = false } = {}) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
-    open(ctx, item);
+    run();
   });
   return link;
 }
@@ -258,9 +258,12 @@ function moaBlock(moa) {
 }
 
 /** Le détail de l'élément choisi, dans le panneau de droite : de quoi il
- *  s'agit, depuis quand, ce que le serveur sait de sa référence, la même
- *  action que la ligne (rien de nouveau ne s'écrit d'ici), et l'équivalent CLI. */
-function renderDetail(ctx, item) {
+ *  s'agit, depuis quand, ce que le serveur sait de sa référence, l'action de la
+ *  ligne (une tâche bloquée reçoit ici ce qui lui manque), et l'équivalent CLI. */
+function renderDetail(ctx, item, reread) {
+  // Redessiner sous les doigts fermerait le clavier d'un téléphone : ce détail attend la fin de la saisie.
+  const active = document.activeElement;
+  if (active?.tagName === 'TEXTAREA' && active.closest('.at-detail')?.dataset.item === item.id) return;
   const kind = kindOf(item);
   const ref = item.ref || {};
   const moa = moaGuide(item);
@@ -277,6 +280,10 @@ function renderDetail(ctx, item) {
     held.dataset.role = 'pilot-reason';
     box.append(held);
   }
+  const unblock = item.kind === 'task_blocked' && !ctx.host.readOnly
+    ? debloquerForm(ctx, { id: ref.task_id, project: ctx.scope.all ? item.project.slug : undefined, onDone: reread })
+    : null;
+  if (unblock) box.append(unblock);
   const at = Date.parse(item.since || '');
   box.append(kv([
     ['Projet', ctx.scope.all ? projectName(item) : ''],
@@ -304,7 +311,7 @@ function renderDetail(ctx, item) {
     box.append(node('span', 'at-eyebrow tech-only', 'Ce que le contrôle refuse'), list);
   }
   const actions = node('div', 'at-actions');
-  actions.append(actionNode(ctx, item, { primary: true }));
+  actions.append(actionNode(ctx, item, unblock ? { verb: 'Voir la tâche' } : { primary: true }));
   box.append(actions);
   if (ctx.host.readOnly) box.append(node('p', 'at-lead', readOnlyReason(ctx)));
   const command = cliOf(item);
@@ -409,12 +416,20 @@ export async function mount(root, ctx) {
       const act = r.el.querySelector('a.at-act');
       if (act) act.classList.toggle('pri', on);
     }
-    renderDetail(ctx, row.item);
+    renderDetail(ctx, row.item, () => refresh());
     if (focus) {
       row.el.focus({ preventScroll: !reveal });
       if (reveal) row.el.scrollIntoView({ block: 'nearest' });
     }
     if (remember) ctx.setItem?.({ item: row.group.id });
+  };
+
+  /** L'action d'une ligne : une tâche bloquée se débloque ici, dans le détail (replié sur un téléphone) ; le reste ouvre sa page. */
+  const act = ({ id, lead }) => {
+    if (lead.kind !== 'task_blocked') { open(ctx, lead); return; }
+    select(id);
+    ctx.openPanel?.('inspector', { detail: true });
+    ctx.inspector.querySelector('.debloquer textarea')?.focus();
   };
 
   // Le filtre des tuiles : une section d'API, ou rien. Il ne fait que cacher les
@@ -554,8 +569,12 @@ export async function mount(root, ctx) {
         const head = node('span', 'at-head');
         head.append(title, chips);
         text.append(head, sub);
-        li.append(pastille, text, sinceNode(item), rowActionsOf(ctx, item), actionNode(ctx, item));
-        li.addEventListener('click', () => select(group.id, { focus: true }));
+        li.append(pastille, text, sinceNode(item), rowActionsOf(ctx, item), actionNode(ctx, item, { run: () => act(group) }));
+        li.addEventListener('click', () => {
+          select(group.id, { focus: true });
+          // Sur un téléphone le détail est replié : la ligne qui attend une réponse le montre.
+          if (item.kind === 'task_blocked') ctx.openPanel?.('inspector', { detail: true });
+        });
         list.append(li);
         rows.push({ item, group, el: li });
       }
@@ -673,7 +692,7 @@ export async function mount(root, ctx) {
     onMove: (row) => select(row.dataset.item, { focus: true }),
     onActivate: (row) => {
       const hit = rows.find((r) => r.el === row);
-      if (hit && !ctx.host.readOnly) open(ctx, hit.item);
+      if (hit && !ctx.host.readOnly) act(hit.group);
     },
   });
 

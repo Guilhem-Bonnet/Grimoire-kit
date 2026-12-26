@@ -179,7 +179,7 @@ def scaffold_task_artifacts(
     if facts is None:
         msg = (
             f"Tâche {normalized_task_id!r} inconnue du Mission Ledger et du board : "
-            f'rien à scaffolder. Ouvrez-la d\'abord : grimoire task add "<titre>" '
+            f'rien à scaffolder. Ouvre-la d\'abord : grimoire task add "<titre>" '
             f'--acceptance "<critère>" --project-root {root}'
         )
         raise ValueError(msg)
