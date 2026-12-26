@@ -1,0 +1,2 @@
+- fix(up): sous Windows, changer d'équipe d'agents range aussi les savoir-faire de l'ancienne équipe. Git y réécrit les fins de ligne, et Grimoire prenait ces fichiers pour les tiens ; `grimoire migrate`, `grimoire uninstall` et le cockpit ne s'y trompent plus non plus.
+- fix(doctor): `grimoire doctor` ne parle plus de « tâches automatiques » dans un projet qui n'a aucun minuteur.

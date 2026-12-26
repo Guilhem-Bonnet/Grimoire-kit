@@ -237,7 +237,7 @@ def test_refusal_is_frozen(
     monkeypatch.setenv("GRIMOIRE_COCKPIT_HOME", str(root / "ck"))
     if patch:
         patch(monkeypatch)
-    raw = body if isinstance(body, bytes) else json.dumps(body).replace("<T>", str(root)).encode()
+    raw = body if isinstance(body, bytes) else json.dumps(body).replace("<T>", root.as_posix()).encode()
     try:
         status, payload = _cockpit_http.request(port, "POST", path, data=raw, headers=headers, timeout=10)
     except _cockpit_http.RETRIED:
@@ -245,7 +245,7 @@ def test_refusal_is_frozen(
     if expected[1] is None and expected != COUPEE:  # le message nomme des chemins de la machine
         payload = None
     elif payload is not None:
-        payload = json.loads(json.dumps(payload, ensure_ascii=False).replace(str(root), "<T>"))
+        payload = {k: v.replace(str(root), "<T>").replace("\\", "/") if isinstance(v, str) else v for k, v in payload.items()}
     assert (status, payload) == expected
 
 

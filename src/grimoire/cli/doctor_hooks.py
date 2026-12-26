@@ -342,11 +342,12 @@ def check_hook_path(target: Path) -> list[EnvCheck]:
     Le tick lance ses sessions avec le ``PATH`` réduit de ``timer._unit_path``.
     Un hook qui réécrit une commande vers un programme absent de ce ``PATH``
     fait échouer la session en 127 : le worker s'arrête au premier geste. Silence
-    quand tout se résout — ce contrôle ne fait jamais échouer ``doctor`` : une
-    unité n'est peut-être pas installée.
+    quand tout se résout, et sans minuteur posé : personne ne lancera ce tick.
     """
-    from grimoire.missions.timer import _unit_path
+    from grimoire.missions.timer import _unit_path, plan_timer
 
+    if not plan_timer(target).timer_path.is_file():
+        return []
     # Même calcul que `timer._path_line` : l'interpréteur qui pose le minuteur
     # est celui qui exécute `doctor`, et son dossier porte `grimoire-hook`.
     unit_path = _unit_path(os.environ.get("PATH", ""), Path(sys.executable).parent, target)

@@ -193,6 +193,7 @@ def test_un_fichier_de_controle_ferme_se_dit_avec_son_nom_et_le_geste(tmp_path: 
     assert "pas le droit de lire" in refus and folder.name in refus and "Rends-lui l'accès" in refus
 
 
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="Windows ne change pas de fuseau en cours de programme")
 @pytest.mark.parametrize(
     ("fuseau", "utc", "quand"),
     [

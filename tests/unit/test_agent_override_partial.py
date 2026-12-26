@@ -404,6 +404,10 @@ def _grimoire(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
+#: Toujours le même agent, et pas `concierge` : sa fiche liste les agents du projet, donc elle change avec eux.
+DRIFTED = "security-auditor"
+
+
 @pytest.fixture(scope="module")
 def drifted_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Un vrai projet initialisé, avec une copie intégrale rendue périmée."""
@@ -414,9 +418,7 @@ def drifted_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
     if not (root / "_grimoire" / "kit" / "agents").is_dir():
         pytest.skip(f"`grimoire init` indisponible ici : {created.stderr[-400:]}")
 
-    # Toujours le même agent, et pas `concierge` : sa fiche liste les agents du projet, donc elle change avec eux.
-    agent_name = "security-auditor"
-    kit_path = root / KIT_AGENTS / f"{agent_name}.md"
+    kit_path = root / KIT_AGENTS / f"{DRIFTED}.md"
     kit_text = kit_path.read_text(encoding="utf-8")
     override_dir = root / OVERRIDE_AGENTS
     override_dir.mkdir(parents=True, exist_ok=True)
@@ -428,7 +430,7 @@ def drifted_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
     # façon fidèle de simuler « le kit a bougé depuis que cette copie a été
     # prise » est une empreinte enregistrée qui ne correspond à aucune version
     # installée, jamais une modification transitoire du fichier kit.
-    (override_dir / f"{agent_name}.md").write_text(
+    (override_dir / f"{DRIFTED}.md").write_text(
         kit_text.replace("---\n", "---\nkit_source_hash: 0000000000000000\n", 1), encoding="utf-8"
     )
     return root
@@ -443,7 +445,7 @@ def test_doctor_warn_nomme_l_agent_et_ne_fail_jamais(drifted_project: Path) -> N
 
 
 def test_up_liste_sans_toucher(drifted_project: Path) -> None:
-    agent_name = next(p.stem for p in (drifted_project / OVERRIDE_AGENTS).glob("*.md"))
+    agent_name = DRIFTED
     override_path = drifted_project / OVERRIDE_AGENTS / f"{agent_name}.md"
     before = override_path.read_text(encoding="utf-8")
 
@@ -458,7 +460,7 @@ def test_up_liste_sans_toucher(drifted_project: Path) -> None:
 def test_up_ne_dit_en_retard_que_ce_que_doctor_signale(drifted_project: Path) -> None:
     """Un agent à soi n'est pas une copie ; une copie sans empreinte n'est pas « en retard », on n'en sait rien."""
     agents = drifted_project / OVERRIDE_AGENTS
-    stale = next(p.stem for p in agents.glob("*.md"))
+    stale = DRIFTED
     unstamped = next(p for p in sorted((drifted_project / KIT_AGENTS).glob("*.md")) if p.stem not in (stale, "custom-agent"))
     (agents / unstamped.name).write_text(unstamped.read_text(encoding="utf-8"), encoding="utf-8")
     _write(agents / "relecteur-seo.md", ["name: relecteur-seo", "description: Relit les pages publiques"], "Tu relis.\n")
@@ -471,7 +473,7 @@ def test_up_ne_dit_en_retard_que_ce_que_doctor_signale(drifted_project: Path) ->
 
 
 def test_cli_convert_dry_run_puis_reel(drifted_project: Path) -> None:
-    agent_name = next(p.stem for p in (drifted_project / OVERRIDE_AGENTS).glob("*.md"))
+    agent_name = DRIFTED
     override_path = drifted_project / OVERRIDE_AGENTS / f"{agent_name}.md"
     before = override_path.read_text(encoding="utf-8")
 

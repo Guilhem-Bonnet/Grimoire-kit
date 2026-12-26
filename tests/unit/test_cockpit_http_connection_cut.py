@@ -105,7 +105,7 @@ def test_le_cockpit_lit_le_corps_avant_de_refuser(cockpit_port: int, path: str, 
 @pytest.mark.no_session_token
 @pytest.mark.parametrize(
     ("token", "body", "status"),
-    [("", b'{"action": "rm"}', 403), ("", b" " * (9 << 20), 403), ("ok", b'{"action"', 400), ("ok", b"[" * 4096, 400)],
+    [("", b'{"action": "rm"}', 403), ("", b" " * (9 << 20), 403), ("ok", b'{"action"', 400), ("ok", b'"' + b"x" * 4096, 400)],
     ids=["refus-de-la-garde", "refus-de-la-garde-9-Mio", "corps-illisible", "corps-illisible-long"],
 )
 def test_la_requete_qui_suit_un_refus_est_servie(cockpit_port: int, token: str, body: bytes, status: int) -> None:
