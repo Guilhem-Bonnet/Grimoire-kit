@@ -258,8 +258,8 @@ function moaBlock(moa) {
 }
 
 /** Le détail de l'élément choisi, dans le panneau de droite : de quoi il
- *  s'agit, depuis quand, ce que le serveur sait de sa référence, la même
- *  action que la ligne (rien de nouveau ne s'écrit d'ici), et l'équivalent CLI. */
+ *  s'agit, depuis quand, ce que le serveur sait de sa référence, l'action de la
+ *  ligne (une tâche bloquée reçoit ici ce qui lui manque), et l'équivalent CLI. */
 function renderDetail(ctx, item, reread) {
   // Redessiner sous les doigts fermerait le clavier d'un téléphone : ce détail attend la fin de la saisie.
   const active = document.activeElement;
