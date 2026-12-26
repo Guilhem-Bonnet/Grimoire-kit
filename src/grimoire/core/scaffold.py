@@ -26,6 +26,7 @@ from grimoire.core import layout
 from grimoire.core.archetype_resolver import ResolvedArchetype
 from grimoire.core.config import governance_block as _governance_block
 from grimoire.core.expertises import _safe_skill_source
+from grimoire.core.kit_hashes import shipped_by_kit
 from grimoire.core.scanner import ScanResult
 from grimoire.core.stack_skills import detected_stack_skill_slugs
 from grimoire.core.standard_generation import GITIGNORE_MARKER, GITIGNORE_SECTION
@@ -610,8 +611,8 @@ class ProjectScaffolder:
         return variables
 
     def _filled_in(self, fc: FileCopy) -> bool:
-        """The blank agent the kit hands out has become someone's agent: it is theirs, wherever they filled it in."""
-        return _is_agent_markdown(fc.dst) and self._agent_identity(fc.src) is None and self._agent_identity(fc.dst) is not None
+        """The kit hands out a blank agent to fill in: written in, even halfway, it is theirs. Still blank, it is refreshed."""
+        return _is_agent_markdown(fc.dst) and self._agent_identity(fc.src) is None and shipped_by_kit(fc.dst) is None
 
     @staticmethod
     def _agent_identity(path: Path) -> tuple[str, str] | None:

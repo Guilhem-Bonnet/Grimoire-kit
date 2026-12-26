@@ -1483,6 +1483,7 @@ class TestSelfUpdate:
     def _ordinary_install(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """La suite tourne depuis les sources, où ``self update`` refuse : ici, une installation ordinaire."""
         monkeypatch.setattr("grimoire.cli.updater._would_not_last", lambda: None)
+        monkeypatch.setattr("grimoire.cli.updater._still_old", lambda _latest: None)  # rien n'est vraiment installé
 
     @patch("grimoire.cli.app.is_online", return_value=False)
     def test_self_update_offline(self, _mock_online: MagicMock) -> None:

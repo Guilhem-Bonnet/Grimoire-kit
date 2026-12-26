@@ -4,7 +4,7 @@
 - fix(cli): là où une mise à jour serait perdue au lancement suivant (Grimoire lancé depuis ses sources, projet géré par uv, `uvx`), `grimoire update` s'arrête et donne la bonne commande.
 - fix(cli): `grimoire update` marche dans un environnement créé par `uv venv`, qui n'a pas `pip`.
 - fix(upgrade): un agent que tu as écrit ou rempli dans `_grimoire/kit/agents/` reste en place, même s'il porte le nom d'un ancien agent du kit. Une copie d'agent que tu as modifiée (`.claude/agents/`, `.github/agents/`…) aussi. La mise à jour les rangeait dans `_archive/…/orphans/` sans le dire : pour en reprendre un, copie-le dans `_grimoire/overrides/agents/`.
-- fix(up): le modèle `_grimoire/kit/agents/custom-agent.md` n'est plus remis à blanc par `grimoire up` une fois que tu l'as rempli.
+- fix(up): le modèle `_grimoire/kit/agents/custom-agent.md` n'est plus remis à blanc par `grimoire up` une fois que tu y as écrit.
 - fix(upgrade): `.github/skills` et le fichier de démarrage de Copilot (`copilot-setup-steps.yml`) font partie de la sauvegarde : une ligne que tu y avais ajoutée était réécrite sans copie.
 - fix(upgrade): quand une mise à jour échoue après avoir rangé d'anciens fichiers du kit, elle dit combien et où.
 - fix(hosts): `grimoire host sync` ne supprime plus un fichier que le kit ne pose plus si tu l'as modifié.

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from grimoire.core.scaffold import (
     TIER_KIT,
     TIER_SEED,
@@ -80,20 +82,21 @@ class TestKitTier:
         assert dst.read_text(encoding="utf-8") == "version 2"
         assert "f" in result.copied_files
 
-    def test_the_blank_agent_is_mine_once_filled_in(self, tmp_path: Path) -> None:
+    def test_the_blank_agent_is_mine_once_written_in(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """The kit hands out ``custom-agent.md`` to be filled in: the next ``up`` wrote the blank one back over it."""
         scaffolder = _scaffolder(tmp_path)
         scaffolder.execute(scaffolder.plan())
         agent = tmp_path / "_grimoire/kit/agents/custom-agent.md"
         blank = agent.read_text(encoding="utf-8")
 
-        mine = blank.replace("{{agent_tag}}", "relecteur-sql") + "\nMa consigne.\n"
-        agent.write_text(mine, encoding="utf-8")
-        result = scaffolder.execute(scaffolder.plan())
-        assert agent.read_text(encoding="utf-8") == mine
-        assert "minimal/custom-agent" in result.preserved_files
+        for mine in (blank.replace("{{agent_tag}}", "relecteur-sql"), blank + "\nMa consigne, sans avoir changé le nom.\n"):
+            agent.write_text(mine, encoding="utf-8")
+            result = scaffolder.execute(scaffolder.plan())
+            assert agent.read_text(encoding="utf-8") == mine
+            assert "minimal/custom-agent" in result.preserved_files
 
-        agent.write_text(blank + "\nVieille version du modèle.\n", encoding="utf-8")
+        agent.write_text("Le modèle d'une ancienne version, intact.\n", encoding="utf-8")
+        monkeypatch.setattr("grimoire.core.scaffold.shipped_by_kit", lambda _path: {"version": "3.42.0"})
         scaffolder.execute(scaffolder.plan())
         assert agent.read_text(encoding="utf-8") == blank
 
