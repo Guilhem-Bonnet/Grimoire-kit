@@ -1,3 +1,4 @@
 - feat(cockpit): une tâche bloquée se débloque sur place : « Donne ce qui manque », puis « Envoyer et débloquer », depuis « À traiter » comme depuis la fiche de la tâche
 - feat(cockpit): en vue « Tous les projets », tu écris d'abord à l'assistant ce que tu veux faire, puis tu choisis le projet : le texte t'attend dans sa conversation
 - feat(cockpit): « Nouveau projet » dit en une phrase où le projet sera rangé, au lieu d'un long chemin ; « Changer » montre le champ
+- feat(cockpit): dans les dépenses de tous les projets, le nom d'un projet porte une flèche : on voit qu'il se clique

@@ -6,7 +6,7 @@
 // autoriser et tout arrêter sont les pauses de toute la machine déjà servies par `pilotage/machine/…`.
 // Aucun `innerHTML` : tout le texte passe par `textContent`.
 
-import { spaceHead } from '../shell.js';
+import { spaceHead, icon } from '../shell.js';
 import {
   CHOICES, EFFECT, SCALE, SOURCE_LABELS, UNIT, WHO_PAYS, blockedProjectsLine, cacheLine, capAlert, choiceFor, countedLine, headline,
   ignoredLine, limitSentence, parseMillions, priceLine, resetTime, runningLine, sourceRows, stopLines,
@@ -156,12 +156,13 @@ function projectsCard(ctx, view) {
     const head = el('div', 'dp-row-head');
     const open = el('button', 'dp-link dp-row-name', project.name, { type: 'button', title: `Régler la limite de ${project.name}` });
     open.addEventListener('click', () => ctx.scope.set(project.slug, '#depenses'));
+    open.append(icon('chevron'));
     head.append(open, el('span', 'dp-row-value', tokensText(project.tokens)));
     append(item, head, line(project.blocked && view.launches.allowed ? 'Lancements bloqués pour ce projet.' : ''));
     list.append(item);
   }
   if (!view.projects.length) section.append(line('Aucun projet enregistré.'));
-  append(section, list, line('Choisis un projet pour changer sa limite.', 'dp-note', { 'data-role': 'pick-project' }));
+  append(section, list, line('Clique sur un projet pour voir et changer sa limite.', 'dp-note', { 'data-role': 'pick-project' }));
   return section;
 }
 
