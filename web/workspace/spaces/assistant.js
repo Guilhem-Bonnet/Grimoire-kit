@@ -27,6 +27,8 @@ let chosen = '';
 /** Le nom des projets, par `slug` : c'est lui qui se lit. */
 const names = new Map();
 const nameOf = (slug) => names.get(slug) || slug;
+/** Écrit avant d'avoir choisi le projet : gardé jusqu'à ce choix, même si la personne va voir une autre page. */
+let wanted = '';
 
 export async function mount(canvas, ctx) {
   if (!ctx.scope.all) { converse(canvas, ctx, ctx.host.project); return; }
@@ -38,15 +40,37 @@ export async function mount(canvas, ctx) {
   else chooseProject(canvas, ctx, projects);
 }
 
-/** Un seul projet est concerné : la personne le choisit. */
+/** Un seul projet est concerné : la personne écrit ce qu'elle veut, puis le choisit. Rien ne part avant sa relecture. */
 function chooseProject(canvas, ctx, projects) {
   const mascot = createMascot(ctx.signal);
+  const pick = (slug) => {
+    if (wanted.trim()) sessionOf(slug).prepare(wanted.trim());
+    wanted = '';
+    goTo(ctx, slug);
+  };
+  const buttons = projects.length
+    ? projectButtons(projects, pick)
+    : [el('button', { type: 'button', class: 'btn pri', text: 'Ajouter un projet', on: { click: () => ctx.goto('projets') } })];
+  const which = el('p', { class: 'as-where', role: 'status' });
+  const field = el('textarea', {
+    class: 'as-input', rows: '1', enterkeyhint: 'go', placeholder: 'Dis-moi ce que tu veux faire', 'aria-label': 'Dis-moi ce que tu veux faire',
+  });
+  field.value = wanted;
+  field.addEventListener('input', () => { wanted = field.value; });
+  field.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    if (!field.value.trim()) return;
+    if (projects.length === 1) { pick(projects[0].slug); return; }
+    which.textContent = 'Pour quel projet ?';
+    buttons[0].focus();
+  });
   canvas.replaceChildren(el('section', { class: 'as', 'data-view': 'home', 'aria-label': 'Assistant' },
     el('div', { class: 'as-face' }, mascot.element),
     el('div', { class: 'as-hello' }, el('h2', { text: projects.length ? 'On parle de quel projet ?' : 'Il n’y a pas encore de projet ici.' })),
-    el('div', { class: 'as-starters' }, ...(projects.length
-      ? projectButtons(projects, (slug) => goTo(ctx, slug))
-      : [el('button', { type: 'button', class: 'btn pri', text: 'Ajouter un projet', on: { click: () => ctx.goto('projets') } })])),
+    projects.length ? el('div', { class: 'as-talk', 'data-call': 'off' }, field) : null,
+    which,
+    el('div', { class: 'as-starters' }, ...buttons),
     el('p', { class: 'as-foot' }))); // vide : sa place garde le choix au milieu de la page, comme l'accueil
 }
 

@@ -555,3 +555,35 @@ def test_une_demande_et_un_echec_s_annoncent_et_le_clavier_ne_se_perd_pas(page: 
 
     _say(page, "meurs maintenant")
     expect(announced.filter(has_text="Ça n’a pas marché")).to_have_count(1)
+
+
+def test_en_vue_tous_les_projets_on_ecrit_avant_de_choisir(browser: Browser, cockpit: Cockpit) -> None:
+    context = browser.new_context(viewport={"width": 1280, "height": 900}, color_scheme="light")
+    page = context.new_page()
+    page.goto(f"{cockpit.url}/workspace/index.html?scope=all#assistant")
+    field = page.get_by_label("Dis-moi ce que tu veux faire")
+    first = page.locator(".as-starters button").first
+    ask = page.get_by_text("Pour quel projet ?", exact=True)
+    expect(first).to_be_visible()
+    field.press("Enter")  # vide : rien à dire, les boutons suffisent
+    expect(ask).to_be_hidden()
+
+    field.fill("un carnet de recettes à partager")
+    field.press("Enter")
+    expect(ask).to_be_visible()
+    expect(first).to_be_focused()
+    _capture(page, "9c-ecrire-avant-de-choisir")
+    page.evaluate("() => window.GrimoireWorkspace.goto('projets')")
+    page.wait_for_function("() => window.GrimoireWorkspace.space === 'flotte'")
+    page.evaluate("() => window.GrimoireWorkspace.goto('assistant')")
+    expect(field).to_have_value("un carnet de recettes à partager")
+
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= 390
+    _capture(page, "9d-ecrire-avant-de-choisir-390")
+
+    page.locator(".as-starters").get_by_role("button", name="voyages").click()
+    expect(page.get_by_role("button", name="Projet : voyages")).to_be_visible()
+    expect(page.locator(".as-input")).to_have_value("un carnet de recettes à partager")
+    assert "un carnet de recettes à partager" not in cockpit.messages("voyages")
+    context.close()

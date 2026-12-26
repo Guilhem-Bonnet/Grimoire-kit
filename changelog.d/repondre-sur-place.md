@@ -1,1 +1,2 @@
 - feat(cockpit): une tâche bloquée se débloque sur place : « Donne ce qui manque », puis « Envoyer et débloquer », depuis « À traiter » comme depuis la fiche de la tâche
+- feat(cockpit): en vue « Tous les projets », tu écris d'abord à l'assistant ce que tu veux faire, puis tu choisis le projet : le texte t'attend dans sa conversation
