@@ -969,8 +969,30 @@ def find_orphans(target: Path) -> OrphanReport:
         if shipped_by_kit(path := layout.kit_dir(target) / name) is not None:
             report.orphans.append(OrphanAgent(name=f"{layout.KIT_DIR}/{name}", paths=(path,)))
 
+    report.orphans.extend(_left_behind(target))
     report.orphans.extend(find_deleted(target, known=roster).orphans)
     return report
+
+
+def _left_behind(target: Path) -> list[OrphanAgent]:
+    """Ce qu'une ancienne version a laissé là où seul ``up`` écrit : livré tel quel, et qu'il n'y remettrait plus.
+
+    Un fichier que cite un fichier de la personne reste en place : le ranger ferait un lien mort.
+    """
+    from grimoire.cli.cmd_up import kit_refresh_plan
+    from grimoire.core import layout
+    from grimoire.core.integrity import cited_by_the_project
+    from grimoire.core.kit_hashes import shipped_by_kit
+
+    found = [
+        path for name in layout.REFRESHED_KIT_SUBDIRS
+        for path in sorted((layout.kit_dir(target) / name).rglob("*"))
+        if path.is_file() and shipped_by_kit(path) is not None
+    ]
+    delivered = set(kit_refresh_plan(target).written_among(found, root=target))
+    old = {path.relative_to(target).as_posix(): path for path in found if path not in delivered}
+    cited = cited_by_the_project(target) if old else set()
+    return [OrphanAgent(name=name, paths=(path,)) for name, path in old.items() if name not in cited]
 
 
 def _free_path(path: Path) -> Path:
@@ -1040,7 +1062,7 @@ def projected_removals(target: Path) -> list[str]:
     # ``find_orphans`` passe sous silence ce qu'il ne peut pas lire : on le vérifie d'abord.
     for directory in (
         *layout.agent_dirs(target),
-        *(layout.kit_dir(target) / name for name in layout.RETIRED_KIT_SUBDIRS),
+        *(layout.kit_dir(target) / name for name in (*layout.RETIRED_KIT_SUBDIRS, *layout.REFRESHED_KIT_SUBDIRS)),
         *(target / tree for tree, _ in HOST_AGENT_DIRS),
     ):
         for path in files_or_raise(directory):

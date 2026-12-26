@@ -1,0 +1,3 @@
+- fix(cockpit): un projet installé avec une ancienne version n'est plus dit « en retard » pour toujours. Le cockpit comptait des fichiers que Grimoire ne livre plus, et qu'aucune mise à jour ne pouvait rattraper.
+- fix(update): `grimoire update` range les documents et les scripts de mémoire que Grimoire ne livre plus, comme il le faisait pour les agents. Ceux que tu as modifiés, ou qu'un de tes fichiers cite, restent en place.
+- fix(update): `grimoire update` met aussi à jour les scripts posés par `grimoire hooks install`, qui restaient à leur première version.

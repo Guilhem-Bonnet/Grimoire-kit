@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path, PurePath
@@ -211,6 +212,18 @@ class ScaffoldPlan:
     @property
     def total_operations(self) -> int:
         return len(self.directories) + len(self.copies) + len(self.templates)
+
+    def written_among(self, paths: Iterable[Path], *, root: Path) -> list[Path]:
+        """Those of *paths*, found under *root*, that this plan writes: by name or inside a folder it copies whole.
+
+        The scaffolder resolves its target, so both sides compare relative to the project: a project reached
+        through a link, or as ``.``, must not look like one the kit never wrote to.
+        """
+        home = root.resolve()
+        targets = [*(copy.dst for copy in self.copies), *(render.dst for render in self.templates)]
+        written = {target.relative_to(home) for target in targets}
+        named = ((path, path.relative_to(root)) for path in paths)
+        return [path for path, rel in named if not written.isdisjoint((rel, *rel.parents))]
 
 
 @dataclass
@@ -515,7 +528,10 @@ class ProjectScaffolder:
                 result.unchanged_files.append(label)
                 continue
             else:
+                mode = fc.dst.stat().st_mode if fc.dst.exists() else None
                 shutil.copy2(fc.src, fc.dst)
+                if mode is not None:
+                    fc.dst.chmod(mode)  # un script rendu exécutable le reste
             result.copied_files.append(label)
 
         for tr in plan.templates:
@@ -1045,6 +1061,12 @@ class ProjectScaffolder:
             src = fw / name
             if src.is_file():
                 p.copies.append(FileCopy(src=src, dst=dst_custom / name, label=f"framework/{name}"))
+
+        # Git hook scripts: `grimoire hooks install` puts them there, an update only refreshes the ones present.
+        for src in sorted((fw / "hooks").glob("*.sh")):
+            dst = self._kit_dir() / layout.HOOKS_SUBDIR / src.name
+            if dst.is_file():
+                p.copies.append(FileCopy(src=src, dst=dst, label=f"hooks/{src.name}"))
 
         # Prompt templates
         pt_src = fw / "prompt-templates"

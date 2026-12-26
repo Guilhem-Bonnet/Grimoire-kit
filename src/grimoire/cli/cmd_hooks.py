@@ -44,7 +44,7 @@ _MNEMO_SOURCE = "mnemo-consolidate.sh"
 #: Where the hook scripts become callable *from the project*. ``.git/hooks/``
 #: holds the copies git runs; pre-commit needs a tracked path it can spawn,
 #: and ``framework/hooks/`` only exists in a checkout of the kit itself.
-_PROJECT_HOOKS_DIR = f"{layout.KIT_DIR}/hooks"
+_PROJECT_HOOKS_DIR = f"{layout.KIT_DIR}/{layout.HOOKS_SUBDIR}"
 _PRECOMMIT_CONFIG_TEMPLATE = ".pre-commit-config.tpl.yaml"
 
 
