@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from grimoire.core.fsio import atomic_write, locked
 from grimoire.core.scanner import _is_excluded_dir
 
 logger = logging.getLogger(__name__)
@@ -132,7 +133,13 @@ def registry_file() -> Path:
 
 
 def state_file() -> Path:
+    """L'état du serveur (processus, port) : écrit à son démarrage, effacé à son arrêt."""
     return registry_home() / "cockpit.json"
+
+
+def preferences_file() -> Path:
+    """Les choix de la personne qui valent pour tous ses projets. À part de :func:`state_file`, qui s'efface."""
+    return registry_home() / "preferences.json"
 
 
 def slugify(text: str) -> str:
@@ -142,14 +149,16 @@ def slugify(text: str) -> str:
 
 # ── Registre ─────────────────────────────────────────────────────────────────
 
-def load_registry() -> list[dict[str, str]]:
-    f = registry_file()
-    if not f.is_file():
-        return []
+def _read_json(file: Path) -> Any:
+    """Le contenu de *file*, ou ``None`` : absent, illisible ou abîmé, il ne fait rien tomber."""
     try:
-        data = json.loads(f.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
-        return []
+        return json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def load_registry() -> list[dict[str, str]]:
+    data = _read_json(registry_file())
     return data if isinstance(data, list) else []
 
 
@@ -160,13 +169,7 @@ def save_registry(projects: list[dict[str, str]]) -> None:
 
 
 def read_state() -> dict[str, Any]:
-    f = state_file()
-    if not f.is_file():
-        return {}
-    try:
-        data = json.loads(f.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
-        return {}
+    data = _read_json(state_file())
     return data if isinstance(data, dict) else {}
 
 
@@ -174,6 +177,21 @@ def write_state(state: dict[str, Any]) -> None:
     f = state_file()
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+
+
+def read_preference(key: str) -> Any:
+    """Le choix de la personne rangé sous *key*, ou ``None`` si elle n'a rien choisi."""
+    data = _read_json(preferences_file())
+    return data.get(key) if isinstance(data, dict) else None
+
+
+def write_preference(key: str, value: Any) -> None:
+    """Range un choix (``None`` l'oublie) sans perdre celui qu'une autre page range au même moment."""
+    file = preferences_file()
+    with locked(file):
+        data = _read_json(file)
+        choices = {**(data if isinstance(data, dict) else {}), key: value}
+        atomic_write(file, json.dumps({k: v for k, v in choices.items() if v is not None}, indent=2, ensure_ascii=False) + "\n")
 
 
 def looks_grimoire(p: Path) -> bool:
@@ -350,7 +368,7 @@ def primary_slug() -> str:
 
 def selected_slug() -> str:
     """Projet courant : choix explicite s'il est encore valide, sinon primaire."""
-    chosen = str(read_state().get("selected_project", ""))
+    chosen = str(read_preference("selected_project") or "")
     if chosen and any(p.get("slug") == chosen for p in load_registry()):
         return chosen
     return primary_slug()
@@ -360,9 +378,7 @@ def set_selected_slug(slug: str) -> bool:
     """Persiste le projet courant. ``False`` si le slug n'est pas au registre."""
     if not any(p.get("slug") == slug for p in load_registry()):
         return False
-    state = read_state()
-    state["selected_project"] = slug
-    write_state(state)
+    write_preference("selected_project", slug)
     return True
 
 
@@ -373,12 +389,9 @@ def forget_selection_if_gone(kept: list[dict[str, str]]) -> None:
     projet primaire à chaque lecture, sans jamais le dire. Autant l'effacer au
     moment où l'entrée disparaît (``cockpit prune``, retrait depuis le cockpit).
     """
-    state = read_state()
-    if "selected_project" not in state:
-        return
-    if str(state.get("selected_project", "")) not in {str(p.get("slug", "")) for p in kept}:
-        state.pop("selected_project", None)
-        write_state(state)
+    chosen = read_preference("selected_project")
+    if chosen is not None and chosen not in {str(p.get("slug", "")) for p in kept}:
+        write_preference("selected_project", None)
 
 
 def projects_payload(*, selected: str | None = None) -> dict[str, Any]:

@@ -100,20 +100,25 @@ const HUNG_UP = {
 /** Pourquoi l'appel s'est fini, quand ce n'est pas la personne qui a raccroché. */
 export const hungUp = (reason) => HUNG_UP[reason] || '';
 
+/** Ce qui se télécharge pour entendre la personne : son poids, et son nom quand c'est le projet qui l'a choisi. */
+function whatComes({ download_mb: size, model, from_project: fromProject }) {
+  const weight = size ? `environ ${size} Mo` : 'un modèle dont je ne connais pas le poids';
+  return fromProject ? `«\u00a0${model}\u00a0», que demande ce projet : ${weight}` : weight; // espaces insécables : le nom ne se coupe pas
+}
+
 /**
  * Où en est la voix, d'après ce qu'en dit le serveur (`voice/config`) : `on` prête, `off` il manque l'accord de la personne,
  * `engine` un module à installer, `preparing` un téléchargement en cours, `failed` un téléchargement raté, `blocked` autre
  * chose, que dit le serveur. `text` l'explique, et dit quoi faire.
  */
 export function voiceStage({ available, mode, reason, setup }) {
-  const weight = setup.download_mb ? `environ ${setup.download_mb} Mo` : 'un modèle';
   if (available) return { stage: 'on', text: 'La voix est activée : clique sur « Parler » et parle-moi comme au téléphone.' };
-  if (setup.preparing) return { stage: 'preparing', text: `Je me prépare à t’entendre : je télécharge ${weight}, une seule fois. Tu peux m’écrire en attendant.` };
+  if (setup.preparing) return { stage: 'preparing', text: 'Je me prépare à t’entendre : je télécharge de quoi t’écouter, une seule fois. Tu peux m’écrire en attendant.' };
   if (setup.missing === 'engine') {
     return { stage: 'engine', text: 'Pour t’entendre, il me manque un module. Lance cette commande dans un terminal, sur l’ordinateur où tourne Grimoire, puis reviens ici.' };
   }
-  if (setup.missing && setup.failure) return { stage: 'failed', text: `Le téléchargement n’a pas marché : ${setup.failure}` };
-  if (setup.missing) return { stage: 'off', text: `Active la voix et parle-moi comme au téléphone. Je télécharge d’abord ${weight}, une seule fois.` };
+  if (setup.missing && setup.failure) return { stage: 'failed', text: `Le téléchargement n’a pas marché : ${setup.failure}.` };
+  if (setup.missing) return { stage: 'off', text: `Active la voix et parle-moi comme au téléphone. Je télécharge d’abord ${whatComes(setup)}, une seule fois.` };
   if (mode !== 'voice') return { stage: 'off', text: 'Active la voix et parle-moi comme au téléphone.' };
   return { stage: 'blocked', text: `Tu ne peux pas encore me parler à voix haute : ${reason}.` };
 }

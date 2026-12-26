@@ -350,7 +350,8 @@ export const api = {
   // Lot V2 : le message vocal. Le serveur local transcrit un WAV 16 kHz mono (base64) ; s'il manque quelque chose,
   // `voiceConfig` le dit (`available: false`, la raison, et `setup` : quoi faire). `voiceChoose` active ou désactive la voix.
   voiceConfig: () => get(WS + 'voice/config'),
-  voiceChoose: (on) => post(WS + 'voice/choice', { on, ...projectBody() }),
+  // `model` : le modèle à télécharger, tel que la page l'a nommé à la personne.
+  voiceChoose: (on, model = '') => post(WS + 'voice/choice', { on, model, ...projectBody() }),
   // Lot V3 : le message parlé de l'orchestrateur. La synthèse n'a lieu qu'à la lecture (`play`).
   voiceOutbox: () => get(WS + 'voice/outbox'),
   voiceInterview: () => get(WS + 'voice/interview'),

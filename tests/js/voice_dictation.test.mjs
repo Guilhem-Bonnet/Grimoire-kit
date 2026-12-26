@@ -206,8 +206,9 @@ test('activer la voix fait apparaître « Dicter », la désactiver le retire, s
   const buttons = [];
   globalThis.document = { createElement: () => { const b = element(); buttons.push(b); return b; } };
   let on = false;
-  const config = () => ({ available: on, mode: on ? 'voice' : 'text', reason: '', setup: { chosen: on } });
-  const api = { voiceConfig: async () => config(), voiceChoose: async (choice) => { on = choice; return config(); } };
+  const named = [];
+  const config = () => ({ available: on, mode: on ? 'voice' : 'text', reason: '', setup: { chosen: on, model: on ? '' : 'small' } });
+  const api = { voiceConfig: async () => config(), voiceChoose: async (choice, model) => { on = choice; named.push(model); return config(); } };
   const voice = createVoiceInput({ api, input: element(), slot: element(), note() {}, setStatus() {} });
   assert.equal(voice.config(), null, 'le serveur n’a encore rien dit');
   await voice.refresh();
@@ -216,4 +217,5 @@ test('activer la voix fait apparaître « Dicter », la désactiver le retire, s
   assert.deepEqual([buttons[0].hidden, voice.available(), voice.config().setup.chosen], [false, true, true]);
   await voice.choose(false);
   assert.deepEqual([buttons[0].hidden, voice.available()], [true, false]);
+  assert.deepEqual(named, ['small', ''], 'le clic redit le modèle que la page a nommé');
 });

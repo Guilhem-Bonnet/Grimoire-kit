@@ -268,7 +268,7 @@ export function createVoiceInput({ api, input, slot, note, setStatus, readOnly =
     },
     /** Active ou désactive la voix pour la personne, dans tous ses projets ; rejette si le cockpit refuse. */
     async choose(on) {
-      config = await api.voiceChoose(on);
+      config = await api.voiceChoose(on, config?.setup.model); // le modèle que la page vient de nommer
       placeButton();
     },
     /** Ce que le serveur dit de la voix (`voice/config`), ou `null` s'il n'a pas répondu. */

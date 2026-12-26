@@ -26,7 +26,7 @@ def apply_voice_check(project_data: Any, results: list[dict[str, Any]]) -> None:
         for problem in settings.problems
     )
     if not settings.enabled:
-        detail = "Voix : éteinte. Elle s'allume dans la page « Assistant », avec « Parler »"
+        detail = "Voix : éteinte. Pour l'allumer : page « Assistant », le nom de l'assistant en haut, puis « Activer la voix »"
         results.append({"name": "voice", "passed": True, "level": "info", "detail": detail})
         return
     results.extend((_engine_check("stt", settings.stt, settings), _engine_check("tts", settings.tts, settings)))
@@ -54,9 +54,12 @@ def _trouble(kind: Literal["stt", "tts"], choice: EngineChoice, settings: VoiceS
         spec = get_spec(kind, choice.engine)
     except EngineUnavailableError as exc:
         return exc.reason, ""
+    if kind == "stt" and not spec.modules:
+        return f"la page n'écoute pas avec « {choice.engine} »", "retire `stt:` sous `voice:` dans project-context.yaml"
     if not installed(spec):
         return f"le module « {choice.engine} » n'est pas installé{_weight(choice.engine)}", install_hint(spec.extra)
-    cache = None if settings.allow_download else model_cache(spec, dict(choice.options))
+    # Le modèle d'écoute ne se télécharge que d'un clic, quoi que dise le projet.
+    cache = None if settings.allow_download and kind == "tts" else model_cache(spec, dict(choice.options))
     if cache is None or cache.ok:
         return "", ""
     return f"le modèle de « {choice.engine} » n'est pas téléchargé{_weight(choice.engine)}", _DOWNLOAD[kind]

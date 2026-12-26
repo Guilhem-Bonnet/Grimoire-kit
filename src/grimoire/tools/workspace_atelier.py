@@ -107,16 +107,16 @@ def enabled(root: Path, flag: tuple[str, ...] = FLAG) -> bool:
     return node is True
 
 
-#: Les fonctions en test qui valent pour TOUT le cockpit de la machine (préférence de cockpit, ``cockpit.json``), pas pour
+#: Les fonctions en test qui valent pour TOUT le cockpit de la machine (préférence de la personne), pas pour
 #: un projet : la mascotte suit la personne d'un projet à l'autre et dans la vue « Tous les projets ».
 MACHINE_FEATURES_KEY = "test_features"
 
 
 def machine_pref(name: str) -> bool | None:
     """La préférence de cockpit de la machine pour ``name`` : ``True`` ou ``False`` si elle a été posée, sinon ``None``."""
-    from grimoire.tools.project_registry import read_state
+    from grimoire.tools.project_registry import read_preference
 
-    node = read_state().get(MACHINE_FEATURES_KEY)
+    node = read_preference(MACHINE_FEATURES_KEY)
     value = node.get(name) if isinstance(node, dict) else None
     return value if isinstance(value, bool) else None
 
@@ -179,12 +179,10 @@ def set_mascotte_machine(root: Path, on: Any) -> dict[str, Any]:
     """
     if not isinstance(on, bool):
         raise ValueError("`mascotte` (booléen) requis : true active, false éteint")
-    from grimoire.tools.project_registry import read_state, write_state
+    from grimoire.tools.project_registry import read_preference, write_preference
 
-    state = read_state()
-    node = state.get(MACHINE_FEATURES_KEY)
-    state[MACHINE_FEATURES_KEY] = {**(node if isinstance(node, dict) else {}), "mascotte": on}
-    write_state(state)
+    node = read_preference(MACHINE_FEATURES_KEY)
+    write_preference(MACHINE_FEATURES_KEY, {**(node if isinstance(node, dict) else {}), "mascotte": on})
     return features(root)
 
 

@@ -122,6 +122,12 @@ def test_pocket_local_voice_file_and_unknown_name_need_no_network(hf_cache, pock
     assert pocket_tts_engine.model_cached({"language": "fr", "voice": "inconnue"}) is True
 
 
+@pytest.mark.parametrize("voice", ["https://exemple.test/v.wav", f"hf://org/voix/v.wav@{REV}"])
+def test_pocket_voice_from_an_address_is_never_proven_cached(hf_cache, pocket_lib, voice) -> None:
+    _fill_french(hf_cache)
+    assert pocket_tts_engine.model_cached({"language": "fr", "voice": voice}) is False
+
+
 def test_pocket_http_source_cannot_be_proven_cached(hf_cache, pocket_lib) -> None:
     (pocket_lib / "french.yaml").write_text(CONFIG + "  extra: https://exemple.test/x.bin\n")
     _fill_french(hf_cache)
@@ -223,14 +229,46 @@ def test_engine_with_consent_lets_load_errors_through(hf_cache, engine_lib, monk
 # ── faster-whisper ─────────────────────────────────────────────────────────────
 
 
-def test_whisper_cached_snapshot_is_found(hf_cache) -> None:
-    _put(hf_cache, "Systran/faster-whisper-small", "model.bin")
-    assert faster_whisper_engine.model_cached({"model": "small"}) is True
+WHISPER_FILES = ("config.json", "tokenizer.json", "vocabulary.txt", "model.bin")
 
 
-def test_whisper_missing_snapshot_is_absent(hf_cache) -> None:
+def _whisper(cache: Path, repo: str, *without: str) -> None:
+    for name in WHISPER_FILES:
+        if name not in without:
+            _put(cache, repo, name)
+
+
+@pytest.mark.parametrize(
+    ("model", "repo"),
+    [
+        ("small", "Systran/faster-whisper-small"),
+        ("large", "Systran/faster-whisper-large-v3"),
+        ("turbo", "mobiuslabsgmbh/faster-whisper-large-v3-turbo"),
+        ("distil-large-v3", "Systran/faster-distil-whisper-large-v3"),
+    ],
+)
+def test_whisper_cached_snapshot_is_found(hf_cache, model, repo) -> None:
+    assert faster_whisper_engine.model_cached({"model": model}) is False
+    _whisper(hf_cache, repo)
+    assert faster_whisper_engine.model_cached({"model": model}) is True
+
+
+def test_whisper_another_model_is_not_this_one(hf_cache) -> None:
+    _whisper(hf_cache, "Systran/faster-whisper-large-v3")
     assert faster_whisper_engine.model_cached({"model": "small"}) is False
-    _put(hf_cache, "Systran/faster-whisper-large-v3", "model.bin")
+
+
+@pytest.mark.parametrize("lost", WHISPER_FILES)
+def test_whisper_download_cut_halfway_is_absent(hf_cache, lost) -> None:
+    """Le dossier existe, un fichier manque : la bibliothèque le tient pour bon, pas nous."""
+    _whisper(hf_cache, "Systran/faster-whisper-small", lost)
+    assert faster_whisper_engine.model_cached({"model": "small"}) is False
+
+
+def test_whisper_link_to_a_file_that_never_came_is_absent(hf_cache) -> None:
+    _whisper(hf_cache, "Systran/faster-whisper-small", "model.bin")
+    folder = hf_cache / "models--Systran--faster-whisper-small/snapshots" / REV
+    (folder / "model.bin").symlink_to(folder / "pas-encore-la")
     assert faster_whisper_engine.model_cached({"model": "small"}) is False
 
 
@@ -239,7 +277,9 @@ def test_whisper_local_dir_unknown_name_and_custom_repo(hf_cache, tmp_path) -> N
     assert faster_whisper_engine.model_cached({"model": "mon-modele"}) is None
     assert faster_whisper_engine.model_cached({"model": "org/custom"}) is False
     _put(hf_cache, "org/custom", "model.bin")
-    assert faster_whisper_engine.model_cached({"model": "org/custom"}) is True
+    assert faster_whisper_engine.model_cached({"model": "org/custom"}) is False
+    _put(hf_cache, "org/custom", "config.json")
+    assert faster_whisper_engine.model_cached({"model": "org/custom"}) is True, "le reste, tous les modèles ne l'ont pas"
 
 
 def test_whisper_other_failure_is_unknown(monkeypatch) -> None:
@@ -247,16 +287,6 @@ def test_whisper_other_failure_is_unknown(monkeypatch) -> None:
 
     monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda *_a, **_k: (_ for _ in ()).throw(MemoryError()))
     assert faster_whisper_engine.model_cached({"model": "small"}) is None
-
-
-def test_whisper_with_consent_lets_load_errors_through(fake_module) -> None:
-    class Boom:
-        def __init__(self, *_a: Any, **_k: Any) -> None:
-            raise OSError("réseau")
-
-    fake_module("faster_whisper", WhisperModel=Boom)
-    with pytest.raises(OSError, match="réseau"):
-        faster_whisper_engine.FasterWhisperSpeechToText(allow_download=True)
 
 
 def test_pocket_sources_in_lists_are_required_and_no_weights_key_is_fine(hf_cache, pocket_lib) -> None:

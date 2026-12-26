@@ -67,7 +67,10 @@ class PocketTextToSpeech(TextToSpeech):
         """Refuse de charger tant que le modèle de la langue et la voix ne sont pas prouvés dans le cache."""
         wanted = voice or _default_voice(self._language)
         if _is_url(wanted):
-            return  # refusée avec son propre message par _state, après le chargement du modèle
+            raise EngineUnavailableError(
+                f"la voix « {wanted} » est une URL : rien n'est téléchargé sans ton accord "
+                "(voice.allow_download: true) — nomme une voix du cache ou un fichier local"
+            )
         cached = model_cached({"language": self._language, "voice": wanted})
         if cached is None:
             raise EngineUnavailableError(
@@ -83,11 +86,6 @@ class PocketTextToSpeech(TextToSpeech):
     def _state(self, voice: str) -> Any:
         if voice not in self._states:
             if not self._allow_download:
-                if _is_url(voice):
-                    raise EngineUnavailableError(
-                        f"la voix « {voice} » est une URL : rien n'est téléchargé sans ton accord "
-                        "(voice.allow_download: true) — nomme une voix du cache ou un fichier local"
-                    )
                 self._require_cached(voice)
             self._states[voice] = self._model.get_state_for_audio_prompt(voice)
         return self._states[voice]
@@ -181,6 +179,8 @@ def model_cached(options: dict[str, Any]) -> bool | None:
 def _voice_cached(language: str, voice: Any) -> bool:
     """Une voix nommée de pocket-tts est-elle dans le cache ? Un fichier local ou un nom inconnu ne télécharge rien."""
     name = str(voice or "")
+    if _is_url(name):
+        return False
     if not name or Path(name).expanduser().is_file():
         return True
     from pocket_tts.utils.utils import _ORIGINS_OF_PREDEFINED_VOICES, get_predefined_voice

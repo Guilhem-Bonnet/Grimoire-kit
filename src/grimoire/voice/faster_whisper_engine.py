@@ -14,7 +14,11 @@ DEFAULT_MODEL = "small"
 
 
 class FasterWhisperSpeechToText(SpeechToText):
-    """Whisper en CTranslate2, sur CPU en int8 par défaut. Modèle pris dans le cache local sauf accord."""
+    """Whisper en CTranslate2, sur CPU en int8 par défaut.
+
+    Le modèle est pris dans le cache local : le charger ne télécharge rien, quoi que dise le projet. :func:`fetch_model` le
+    télécharge, d'un clic de la personne.
+    """
 
     def __init__(
         self,
@@ -22,7 +26,6 @@ class FasterWhisperSpeechToText(SpeechToText):
         model: str = DEFAULT_MODEL,
         device: str = "cpu",
         compute_type: str = "int8",
-        allow_download: bool = False,
         language: str | None = None,
         **_options: Any,
     ) -> None:
@@ -30,19 +33,11 @@ class FasterWhisperSpeechToText(SpeechToText):
 
         self.language = language
         try:
-            self._model = WhisperModel(
-                model,
-                device=device,
-                compute_type=compute_type,
-                local_files_only=not allow_download,
-            )
+            self._model = WhisperModel(model, device=device, compute_type=compute_type, local_files_only=True)
         except Exception as exc:
-            if allow_download:
-                raise
             if is_cache_miss(exc):
                 raise EngineUnavailableError(
-                    f"modèle Whisper « {model} » introuvable dans le cache local, et rien n'est téléchargé sans "
-                    f"ton accord (voice.allow_download: true) — {type(exc).__name__}"
+                    f"le modèle d'écoute « {model} » n'est pas téléchargé : la page « Assistant » le propose avec « Activer la voix »"
                 ) from None
             raise EngineUnavailableError(f"Whisper « {model} » n'a pas pu se charger ({_one_line(exc)})") from None
 
@@ -70,32 +65,44 @@ class FasterWhisperSpeechToText(SpeechToText):
         self._model = None
 
 
-_SYSTRAN_SIZES = frozenset(
-    {
-        "tiny",
-        "tiny.en",
-        "base",
-        "base.en",
-        "small",
-        "small.en",
-        "medium",
-        "medium.en",
-        "large-v1",
-        "large-v2",
-        "large-v3",
-    }
+_SIZES = (
+    "tiny", "tiny.en", "base", "base.en", "small", "small.en", "medium", "medium.en", "large-v1", "large-v2", "large-v3",
 )
+#: Où se trouve chaque modèle que faster-whisper nomme. Sa propre table, recopiée : la lire chargerait le moteur.
+_REPOS = {
+    **{size: f"Systran/faster-whisper-{size}" for size in _SIZES},
+    "large": "Systran/faster-whisper-large-v3",
+    "distil-small.en": "Systran/faster-distil-whisper-small.en",
+    "distil-medium.en": "Systran/faster-distil-whisper-medium.en",
+    "distil-large-v2": "Systran/faster-distil-whisper-large-v2",
+    "distil-large-v3": "Systran/faster-distil-whisper-large-v3",
+    "distil-large-v3.5": "distil-whisper/distil-large-v3.5-ct2",
+    "large-v3-turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+    "turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+}
+
+#: Ce qu'il faut pour charger n'importe quel modèle, et ce que les modèles livrés ont tous en plus.
+_NEEDED = ("model.bin", "config.json")
+_ALSO_SHIPPED = ("tokenizer.json", "vocabulary.*")
+
+
+def fetch_model(options: dict[str, Any]) -> None:
+    """Télécharge le modèle choisi dans le cache local, sans le charger en mémoire."""
+    from faster_whisper import download_model
+
+    download_model(str(options.get("model", DEFAULT_MODEL)))
 
 
 def model_cached(options: dict[str, Any]) -> bool | None:
-    """Le modèle choisi est-il dans le cache local ? Ne charge ni faster-whisper ni le modèle.
+    """Le modèle choisi est-il en entier dans le cache local ? Ne charge ni faster-whisper ni le modèle.
 
-    ``None`` : on ne sait pas (nom de modèle hors des tailles connues, huggingface_hub absent).
+    Un téléchargement coupé laisse un dossier que la bibliothèque tient pour bon : ses fichiers sont vérifiés un à un.
+    ``None`` : on ne sait pas (un nom que faster-whisper ne connaît pas, huggingface_hub absent).
     """
     model = str(options.get("model", DEFAULT_MODEL))
     if Path(model).is_dir():
         return True
-    repo = model if "/" in model else (f"Systran/faster-whisper-{model}" if model in _SYSTRAN_SIZES else None)
+    repo = model if "/" in model else _REPOS.get(model)
     if repo is None:
         return None
     try:
@@ -103,7 +110,8 @@ def model_cached(options: dict[str, Any]) -> bool | None:
     except ImportError:
         return None
     try:
-        snapshot_download(repo, local_files_only=True)
+        folder = Path(snapshot_download(repo, local_files_only=True))
     except Exception as exc:
         return False if is_cache_miss(exc) else None
-    return True
+    wanted = _NEEDED if "/" in model else (*_NEEDED, *_ALSO_SHIPPED)
+    return all(any(found.is_file() for found in folder.glob(name)) for name in wanted)

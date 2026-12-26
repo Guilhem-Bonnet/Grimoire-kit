@@ -1,3 +1,5 @@
 - feat(assistant): parler à l'assistant s'active d'un clic sur « Parler », sans modifier de fichier. Le choix te suit dans tous tes projets, sur cet ordinateur. S'il manque quelque chose, la page dit quoi, et combien il y a à télécharger.
 - feat(voix): un extra plus léger, `grimoire-kit[ecoute]`, suffit pour parler à l'assistant : environ 120 Mo à télécharger au lieu de 1 Go.
 - fix(doctor): `grimoire doctor` dit en mots simples ce qui empêche de se parler, et la commande qui le règle.
+- fix(cockpit): tes choix (la voix, la mascotte, le projet affiché) ne s'effacent plus quand le cockpit s'arrête ou redémarre.
+- fix(voix): un projet ne peut plus faire télécharger un modèle sans ton accord. Le modèle d'écoute attend ton clic, et la voix d'une adresse internet est refusée avant tout chargement.

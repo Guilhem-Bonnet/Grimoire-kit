@@ -28,9 +28,11 @@ class Computer:
     def __init__(self, missing: str = "") -> None:
         self.chosen: bool | None = None
         self.missing = missing
+        self.model = "small"  # celui que ce projet demande
         self.preparing = False
         self.failure = ""
         self.asked: list[bool] = []
+        self.silent = False
 
     def config(self) -> dict[str, Any]:
         on = self.chosen is True
@@ -43,25 +45,36 @@ class Computer:
                 "chosen": self.chosen,
                 "missing": self.missing,
                 "command": COMMAND if self.missing == "engine" else "",
-                "download_mb": 500 if self.missing == "model" else 0,
+                "model": self.model if self.missing == "model" else "",
+                "from_project": self.missing == "model" and self.model != "small",
+                "download_mb": 500 if self.missing == "model" and self.model == "small" else 0,
                 "preparing": self.preparing,
                 "failure": self.failure,
             },
         }
 
-    def choose(self, on: bool) -> None:
+    def choose(self, on: bool, announced: str) -> str:
+        """Le choix de la personne ; rend pourquoi il est refusé, comme le vrai serveur (``stt_service.choose_voice``)."""
         self.asked.append(on)
+        wanted = on and bool(announced) and self.missing == "model"
+        if wanted and announced != self.model:
+            return "ce qu'il faut télécharger a changé. Relis ce qui s'affiche, puis recommence"
         self.chosen = on
-        self.failure = ""
-        self.preparing = on and self.missing == "model"
+        if wanted:
+            self.failure, self.preparing = "", True
+        return ""
 
     def downloaded(self) -> None:
         self.preparing, self.missing = False, ""
 
     def answer(self, route: Route) -> None:
-        if route.request.method == "POST":
-            self.choose(json.loads(route.request.post_data or "{}")["on"])
-        route.fulfill(content_type="application/json", body=json.dumps(self.config()))
+        if self.silent:
+            route.abort()
+            return
+        body = json.loads(route.request.post_data or "{}") if route.request.method == "POST" else None
+        refused = "" if body is None else self.choose(body["on"], body["model"])
+        reply = {"error": refused} if refused else self.config()
+        route.fulfill(status=400 if refused else 200, content_type="application/json", body=json.dumps(reply))
 
 
 Opened = Callable[..., tuple[Page, Computer]]
@@ -139,6 +152,42 @@ def test_un_telechargement_rate_se_dit_et_se_relance(opened: Opened) -> None:
     assert computer.asked == [True, True]
 
 
+def test_un_modele_choisi_par_le_projet_se_nomme_et_ne_change_pas_sous_le_clic(opened: Opened) -> None:
+    page, computer = opened("model")
+    computer.model = "quelqu-un/gros-modele"
+    page.reload()
+    _fresh(page)
+    _speak(page).click()
+    panel = _panel(page)
+    expect(panel).to_contain_text("« quelqu-un/gros-modele », que demande ce projet")
+    _capture(page, "voix-6-modele-du-projet")
+
+    computer.model = "quelqu-un/autre-modele"
+    panel.get_by_role("button", name="Activer la voix").click()
+
+    expect(panel).to_contain_text("a changé")
+    expect(panel).to_contain_text("« quelqu-un/autre-modele », que demande ce projet")
+    assert not computer.preparing, "rien ne se télécharge sous un autre nom que celui affiché"
+    panel.get_by_role("button", name="Activer la voix").click()
+    expect(panel).to_contain_text("Je me prépare")
+
+
+def test_un_serveur_qui_ne_repond_plus_ne_fait_pas_oublier_le_telechargement(opened: Opened) -> None:
+    page, computer = opened("model")
+    _speak(page).click()
+    panel = _panel(page)
+    panel.get_by_role("button", name="Activer la voix").click()
+    expect(panel).to_contain_text("Je me prépare")
+    computer.silent = True
+    page.wait_for_timeout(3500)  # une lecture ratée au moins : la page redemande toutes les trois secondes
+    expect(panel).to_contain_text("Je me prépare")
+
+    computer.silent = False
+    computer.downloaded()
+
+    expect(panel.get_by_role("button", name="Parler", exact=True)).to_be_visible(timeout=WAIT_MS)
+
+
 def test_sans_le_module_la_commande_se_copie(opened: Opened) -> None:
     page, computer = opened("engine", permissions=["clipboard-read", "clipboard-write"])
 
@@ -151,9 +200,12 @@ def test_sans_le_module_la_commande_se_copie(opened: Opened) -> None:
     expect(panel).to_contain_text("Copiée")
     assert page.evaluate("() => navigator.clipboard.readText()") == COMMAND
     assert _mic_calls(page) == 0
-    computer.missing = ""  # la personne l'a installé
+    computer.missing = "model"  # la personne l'a installé ; il reste le modèle, que la page annonce avant de le télécharger
     panel.get_by_role("button", name="C’est installé").click()
-    expect(panel.get_by_role("button", name="Parler", exact=True)).to_be_visible()
+    expect(panel).to_contain_text("environ 500 Mo, une seule fois")
+    assert not computer.preparing
+    panel.get_by_role("button", name="Activer la voix").click()
+    expect(panel).to_contain_text("Je me prépare")
 
 
 def test_desactiver_la_voix_retire_parler_et_qui_repond_la_rend(opened: Opened) -> None:

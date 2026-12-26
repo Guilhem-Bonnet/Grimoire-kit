@@ -81,7 +81,9 @@ test('la voix : ce qui manque, et quoi faire, sans jamais nommer un fichier de r
     assert.doesNotMatch(view.text, /yaml|interaction|undefined/);
   }
   assert.match(stages[1][1].text, /environ 500 Mo, une seule fois/);
-  assert.match(said({ missing: 'model' }).text, /un modèle, une seule fois/, 'sans chiffre plutôt qu’un chiffre inventé');
+  assert.match(said({ missing: 'model' }).text, /un modèle dont je ne connais pas le poids, une seule fois/, 'sans chiffre plutôt qu’un chiffre inventé');
+  const theirs = said({ missing: 'model', model: 'quelqu-un/gros-modele', from_project: true }).text;
+  assert.match(theirs, /«\squelqu-un\/gros-modele\s», que demande ce projet/, 'un modèle choisi par le projet se nomme avant le clic');
   assert.match(stages[3][1].text, /disque plein/);
   assert.match(stages[5][1].text, /moteur inconnu/);
 });

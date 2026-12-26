@@ -14,8 +14,9 @@
       max_record_seconds: 120 # plafond d'un enregistrement (1 à 300)
       spoken_max_seconds: 45  # durée plafond du message parlé (5 à 300)
       incoming_ttl_seconds: 300 # délai de purge d'un enregistrement orphelin (30 à 86400)
-      allow_download: false # true = l'utilisateur accepte le téléchargement des modèles
-                            # (le seul interrupteur : il prime sur toute option d'un moteur)
+      allow_download: false # true = le modèle d'une voix qui lit peut se télécharger
+                            # (il prime sur toute option d'un moteur ; le modèle d'écoute, lui,
+                            # ne se télécharge que d'un clic dans la page « Assistant »)
 
 Un réglage illisible ne casse rien : il retombe sur son défaut et le problème est
 rapporté dans :attr:`VoiceSettings.problems`, que ``grimoire doctor`` affiche.
@@ -44,7 +45,7 @@ __all__ = [
 ]
 
 INTERACTION_MODES = ("text", "voice")
-#: Où le cockpit garde le choix de la personne, dans ses préférences.
+#: Le nom de ce choix dans les préférences de la personne.
 _CHOICE_KEY = "voice"
 #: Cinq minutes : assez pour enchaîner deux messages sans recharger le modèle,
 #: assez court pour rendre la mémoire quand la conversation est finie.
@@ -223,16 +224,16 @@ def settings_from_mapping(data: Any) -> VoiceSettings:
 
 def personal_choice() -> bool | None:
     """La voix allumée ou éteinte par la personne ; ``None`` si elle n'a rien choisi : le projet décide."""
-    from grimoire.tools.project_registry import read_state
+    from grimoire.tools.project_registry import read_preference
 
-    choice = read_state().get(_CHOICE_KEY)
+    choice = read_preference(_CHOICE_KEY)
     return choice if isinstance(choice, bool) else None
 
 
 def set_personal_choice(on: bool) -> None:
-    from grimoire.tools.project_registry import read_state, write_state
+    from grimoire.tools.project_registry import write_preference
 
-    write_state({**read_state(), _CHOICE_KEY: on})
+    write_preference(_CHOICE_KEY, on)
 
 
 def with_personal_choice(settings: VoiceSettings) -> VoiceSettings:

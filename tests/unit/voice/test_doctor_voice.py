@@ -55,11 +55,15 @@ def test_voice_mode_flags_a_model_missing_from_the_cache(monkeypatch: pytest.Mon
     assert out["voice_tts"]["level"] == "ok" and "remedy" not in out["voice_tts"]
 
 
-def test_voice_mode_with_download_consent_skips_the_cache_check(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_project_allows_the_download_of_a_reading_voice_never_of_the_listening_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr("grimoire.voice.engines._module_installed", lambda _m: True)
     monkeypatch.setattr("grimoire.voice.faster_whisper_engine.model_cached", lambda _o: False)
-    out = _run({"interaction": {"mode": "voice"}, "voice": {"allow_download": True}})
-    assert out["voice_stt"]["level"] == "ok"
+    monkeypatch.setattr("grimoire.voice.pocket_tts_engine.model_cached", lambda _o: False)
+    out = _run({"interaction": {"mode": "voice"}, "voice": {"tts": "pocket-tts", "allow_download": True}})
+    assert out["voice_tts"]["level"] == "ok"
+    assert out["voice_stt"]["level"] == "warn" and "Parler" in out["voice_stt"]["remedy"]
 
 
 def test_voice_mode_without_the_engine_says_what_to_install(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -78,10 +82,12 @@ def test_voice_mode_with_engines_installed_is_ok(monkeypatch: pytest.MonkeyPatch
     assert {out[k]["level"] for k in ("voice_stt", "voice_tts")} == {"ok"}
 
 
-def test_browser_fallback_is_available_without_extra(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_browser_can_read_aloud_but_the_page_does_not_listen_with_it(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("grimoire.voice.engines._module_installed", lambda _m: False)
     out = _run({"interaction": {"mode": "voice"}, "voice": {"stt": "browser", "tts": "browser"}})
-    assert out["voice_stt"]["level"] == "ok" and out["voice_tts"]["level"] == "ok"
+    assert out["voice_tts"]["level"] == "ok"
+    assert out["voice_stt"]["level"] == "warn" and "n'écoute pas avec" in out["voice_stt"]["detail"]
+    assert "stt:" in out["voice_stt"]["remedy"]
 
 
 def test_unknown_engine_and_bad_settings_are_reported() -> None:
