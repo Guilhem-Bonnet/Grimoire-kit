@@ -44,7 +44,7 @@ def _open(
         color_scheme="dark" if dark else "light",
     )
     page = context.new_page()
-    page.goto(f"{url}/workspace/index.html#atelier?chantier={slug}", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#atelier?chantier={slug}&phase=brief", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=APPEAR_MS)
     page.locator(".at-sheet").wait_for(timeout=APPEAR_MS)
     try:

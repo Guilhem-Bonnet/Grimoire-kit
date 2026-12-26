@@ -24,8 +24,9 @@ function el(tag, className, text, attrs) {
 }
 
 /** Le moteur du panneau en mots simples : « Questions guidées, sans IA » ou « Avec l'agent <nom> ». */
-export function engineBadge(view) {
-  const label = (view.moteur && view.moteur.label) || (view.agent && view.agent.available ? 'Avec l’agent de ton outil' : 'Questions guidées, sans IA');
+export function engineBadge(view, { alone = false } = {}) {
+  const said = !alone && view.moteur && view.moteur.label;
+  const label = said || (!alone && view.agent && view.agent.available ? 'Avec l’agent de ton outil' : 'Questions guidées, sans IA');
   return el('p', 'at-asst-engine', label, { 'data-role': 'engine-label', 'data-engine': (view.moteur && view.moteur.id) || '' });
 }
 
@@ -195,5 +196,9 @@ export function createGuided(ctx, slug, hooks) {
     return body;
   };
 
-  return { render };
+  /** Pose la première question sans attendre un second clic ; un entretien déjà commencé reprend où il en était. */
+  const start = (v) => (v?.guide?.available && !v.guide.started && !busy
+    ? act({ geste: 'guide-demarrer' }, '') : null);
+
+  return { render, start };
 }

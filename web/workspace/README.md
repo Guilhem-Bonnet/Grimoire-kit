@@ -422,6 +422,9 @@ La mascotte permanente, le bouton de l'Atelier, la palette et les raccourcis ouv
 conversation dans le cockpit. La mascotte permanente reçoit de `session.js` ce qui se passe (`factsOf`), et seulement après une
 première visite de la page : au démarrage, rien ne lit la conversation.
 
+- Dans l'Atelier, un document où rien n'est écrit s'ouvre sur `spaces/atelier-accueil.js` : en parler avec l'assistant (la
+  demande est préparée, l'envoi reste un geste de la personne), répondre aux questions du kit sans IA, ou voir le document
+  vide. L'adresse garde ce choix (`phase`, `questions`) : recharger la page ne le défait pas.
 - En vue « Tous les projets », la page demande d'abord de quel projet on parle ; « Projet : … », en haut, le rappelle et en
   change.
 - Grimoire absent du projet (`/api/health`, `kit.scaffolded` faux) : une ligne le dit et mène au guide.

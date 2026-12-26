@@ -30,6 +30,11 @@ Dans le cockpit, la page Atelier parle de **documents** et de leurs **parties** 
 ce sont les mêmes fichiers que les chantiers (`--chantier`) et les phases de la
 ligne de commande.
 
+Un document où rien n'est écrit s'ouvre sur la conversation, pas sur ses cases
+vides. Trois chemins : en parler avec l'assistant, répondre à des questions une à
+une (sans IA), ou voir le document vide. Dès qu'une partie contient quelque chose,
+le document s'ouvre directement.
+
 ## Trois façons de démarrer le cadrage
 
 ### 1. Le need `project-discovery`, au moment du setup

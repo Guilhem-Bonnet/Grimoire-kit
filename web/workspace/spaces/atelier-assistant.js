@@ -90,8 +90,10 @@ export function createAssistant(ctx, slug, hooks) {
   };
   pill.addEventListener('click', () => setOpen(true, { focus: true }));
   /** Ce qui attend, dit sur la pastille : question en cours, suggestions, permission. */
+  let byHand = false; // la personne a choisi les questions sans IA, même si un agent est là
+  const alone = (v) => Boolean(v && v.agent && (byHand || !v.agent.available));
   // Sans agent, la question guidée en cours (cadrage joué dans la page) attend la personne comme celle d'un agent.
-  const guidedAsking = (v) => Boolean(v && v.guide && v.guide.available && v.guide.started && !v.guide.finished && v.agent && !v.agent.available);
+  const guidedAsking = (v) => Boolean(alone(v) && v.guide && v.guide.available && v.guide.started && !v.guide.finished);
   const paintPill = () => {
     const v = view;
     const turn = (v && v.turn) || {};
@@ -241,8 +243,8 @@ export function createAssistant(ctx, slug, hooks) {
     const busy = Boolean(v.turn.mine);
     const where = v.current ? `${v.current.title}, ${PHASE_NAMES[v.current.phase] || v.current.phase}` : '';
     const progress = v.avancement ? avancementText(v.avancement) : ''; // court : le panneau est une colonne étroite
-    main.append(head(progress), engineBadge(v), v.agent.available ? engineNote(v) : '');
-    if (!v.agent.available) { main.append(guided.render(v)); return; }
+    main.append(head(progress), engineBadge(v, { alone: alone(v) }), alone(v) ? '' : engineNote(v));
+    if (alone(v)) { main.append(guided.render(v)); return; }
     const body = el('div', 'at-asst-body');
     main.append(body);
     if (v.error) { body.append(el('p', 'at-error', v.error, { role: 'alert' })); return; }
@@ -439,6 +441,17 @@ export function createAssistant(ctx, slug, hooks) {
   const onVisible = () => { if (!document.hidden && skippedHidden) { skippedHidden = false; tick(); } };
   document.addEventListener('visibilitychange', onVisible);
   ctx.signal.addEventListener('abort', () => document.removeEventListener('visibilitychange', onVisible));
-  tick();
-  return { element: bar, pill, layout, challenge, sync: syncMascotte, refresh: () => { signature = ''; return tick(); } };
+  const first = tick();
+  /** Les questions du kit, une à la fois, au centre de la page. */
+  const askMe = async () => {
+    byHand = true;
+    setOpen(true, { remember: false });
+    big = true; // pour cette fois : la taille choisie avec « Agrandir » reste celle de la personne
+    paintBig();
+    await first;
+    signature = '';
+    render();
+    await guided.start(view);
+  };
+  return { element: bar, pill, layout, challenge, askMe, sync: syncMascotte, refresh: () => { signature = ''; return tick(); } };
 }

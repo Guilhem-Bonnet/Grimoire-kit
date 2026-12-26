@@ -1,0 +1,2 @@
+- feat(cockpit): dans l'Atelier, un document où rien n'est écrit s'ouvre sur la conversation : « En parler avec l'assistant » ou « Répondre à des questions, sans IA » ; ses cases vides ne se montrent que si tu le demandes
+- feat(cockpit): les questions sans IA se choisissent même quand un assistant est installé, commencent tout de suite et occupent le centre de la page

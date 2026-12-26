@@ -177,6 +177,16 @@ def _section_filled(body_lines: list[str]) -> bool:
     )
 
 
+def only_template(phase: Phase, text: str) -> bool:
+    """Rien n'a été écrit dans *text* : il n'y a que le gabarit de *phase*, celui d'aujourd'hui ou d'une version passée."""
+    lines = text.splitlines()
+    if lines[:1] == ["---"] and "---" in lines[1:]:
+        lines = lines[lines.index("---", 1) + 1 :]
+    intro = [line for line in lines if line.startswith("_") and line.endswith("_")][:1]  # sa formulation a changé avec le temps
+    skeleton = {"", f"# {phase.title}", *intro, *(f"## {section}" for section in phase.sections)}
+    return all(line.strip() in skeleton or line.startswith(PLACEHOLDER) for line in lines)
+
+
 def phase_report(root: Path, phase: Phase, chantier: str | None = None) -> dict[str, Any]:
     """État d'une phase : absent / vide / partiel / rempli, par section."""
     rel = _rel_dir(chantier)

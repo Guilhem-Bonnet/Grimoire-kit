@@ -45,7 +45,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, ClassVar
 
-from grimoire.core.cadrage import PHASES, cadrage_dir
+from grimoire.core.cadrage import PHASES, Phase, cadrage_dir, only_template
 from grimoire.core.cadrage import status as cadrage_status
 
 PREFIX = "/api/workspace/"
@@ -375,6 +375,10 @@ def _guidance(root: Path, name: str | None, phases: list[dict[str, Any]], avance
     return guidance.reste_a_faire(phases, interview, str(avancement.get("erreur") or ""))
 
 
+def _untouched(definition: Phase, phase: dict[str, Any]) -> bool:
+    return bool(phase["readable"]) and not phase["suggestions"] and not phase["comments"] and only_template(definition, phase["markdown"])
+
+
 def document(root: Path, slug: str) -> dict[str, Any]:
     from grimoire.core.chantiers import list_chantiers
 
@@ -405,6 +409,8 @@ def document(root: Path, slug: str) -> dict[str, Any]:
         "chantier": _chantier_row(root, found),
         "phases": phases,
         "avancement": avancement,
+        # Rien d'écrit, de répondu ni de proposé : la page s'ouvre sur la conversation, pas sur des cases vides.
+        "vierge": avancement["etat"] == "a-cadrer" and all(map(_untouched, PHASES, phases)),
         "reste_a_faire": reste,  # ce qu'il manque pour valider, d'après le même critère que `cadrage check` (lecture seule)
         "taches": _safe_tasks(root, found.slug),  # ce que « Valider et découper » a créé
         "avertissements": loop.duplicate_requirements(phases),

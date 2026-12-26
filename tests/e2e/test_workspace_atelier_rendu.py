@@ -65,7 +65,7 @@ def _open(browser: Browser, url: str, slug: str, *, width: int = 1440, height: i
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
-    page.goto(f"{url}/workspace/index.html#atelier?chantier={slug}", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#atelier?chantier={slug}&phase=brief", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=APPEAR_MS)
     page.locator(f"{SECTION} .at-md").first.wait_for(timeout=APPEAR_MS)
     try:
@@ -242,7 +242,7 @@ def _open_template(browser: Browser, url: str, slug: str) -> Iterator[tuple[Page
     page = context.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
-    page.goto(f"{url}/workspace/index.html#atelier?chantier={slug}", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#atelier?chantier={slug}&phase=brief", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=APPEAR_MS)
     page.locator(f"{SECTION} [data-role='empty-slot']").first.wait_for(timeout=APPEAR_MS)
     try:

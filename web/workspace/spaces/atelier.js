@@ -28,6 +28,7 @@ import { createRefs, flash } from './atelier-liens.js';
 import { atelierHash, exigenceBlocks, reqFromParams } from './atelier-liens-logic.js';
 import { createReading } from './atelier-lecture.js';
 import { createSync } from './atelier-synchro.js';
+import { createWelcome } from './atelier-accueil.js';
 import { annexMessage } from './atelier-synchro-logic.js';
 import { createDevalidation } from './atelier-devalidation.js';
 import { buildOutline } from './atelier-document-logic.js';
@@ -120,6 +121,19 @@ function withCode(node, text) {
 }
 
 const open = (ctx, slug, phase) => ctx.goto('atelier', phase ? { chantier: slug, phase } : { chantier: slug });
+
+/**
+ * Le projet que l'Atelier affiche. En vue globale il n'y en a pas de courant : les lectures vont au projet servi, que
+ * `status` nomme ; celui choisi dans l'Assistant n'y est pour rien.
+ */
+const projectOf = (ctx) => ctx.host.project || ctx.host.status?.project || ctx.host.status?.slug;
+
+function backButton(ctx) {
+  const back = el('button', 'at-btn ghost at-back', null, { type: 'button' });
+  back.append(icon('i-act-back'), 'Tous les documents');
+  back.addEventListener('click', () => ctx.goto('atelier', {}));
+  return back;
+}
 
 // ── Bibliothèque (artboard « Rangement ») ───────────────────────────────────
 
@@ -502,12 +516,7 @@ function documentView(ctx, root, slug, doc, phaseFocus, chantiers = null) {
   let lockUntil = 0; // juste après un clic sur une phase, le défilement ne la redécide pas
   const narrow = () => root.clientWidth < WIDE_MIN;
   // Lot 5 : le chat sait quel chantier est ouvert (et quelle phase) ; la barre de l'assistant guide le cadrage.
-  const tellAssistant = () => setAtelierContext({
-    slug, phase: focusId, titre: doc.chantier.titre,
-    // Le projet que l'Atelier affiche. En vue globale il n'y en a pas de courant : les lectures vont au projet servi, que
-    // `status` nomme ; celui choisi dans l'Assistant n'y est pour rien.
-    project: ctx.host.project || ctx.host.status?.project || ctx.host.status?.slug,
-  });
+  const tellAssistant = () => setAtelierContext({ slug, phase: focusId, titre: doc.chantier.titre, project: projectOf(ctx) });
   tellAssistant();
   // Le document suit son fichier : l'empreinte que porte chaque réponse du pouls de l'assistant décide (voir `atelier-synchro.js`).
   const sync = createSync(ctx, { doc: () => state.doc, docAt: () => (writing > 0 ? Infinity : docAt), reload: () => reload(), sheet, notify: (message, options) => notifier.push(message, options) });
@@ -1121,9 +1130,6 @@ function documentView(ctx, root, slug, doc, phaseFocus, chantiers = null) {
     for (const phase of state.doc.phases) drawSection(phase);
   };
 
-  const back = el('button', 'at-btn ghost', null, { type: 'button' });
-  back.append(icon('i-act-back'), 'Tous les documents');
-  back.addEventListener('click', () => ctx.goto('atelier', {}));
   const title = el('h2', 'at-title', chantier.titre || chantier.slug);
   // L'état et la date de modification suivent les écritures : repeints à chaque rechargement du document.
   const metaText = (c) => [
@@ -1143,11 +1149,10 @@ function documentView(ctx, root, slug, doc, phaseFocus, chantiers = null) {
     metaNode.nodeValue = metaText(c);
   };
   // En-tête compact : retour, titre et statut, dates, avancement (pastille dépliable) sur une seule ligne.
-  back.classList.add('at-back');
   const head = el('div', 'at-head at-head-doc');
   const ident = el('div', 'at-ident');
   ident.append(title, meta);
-  head.append(back, ident, loop.pill);
+  head.append(backButton(ctx), ident, loop.pill);
   drawAll();
   // Une seule barre collante : phases, déroulé en quatre étapes, « Valider et découper » et son état, pastille de l'assistant
   // replié. L'aide MOA et l'aperçu du découpage s'ouvrent sous elle ; le document et l'assistant viennent ensuite côte à côte.
@@ -1196,6 +1201,7 @@ function documentView(ctx, root, slug, doc, phaseFocus, chantiers = null) {
   refs.mount();
   root.replaceChildren(view);
   assist.layout(); // le choix mémorisé, ou la largeur, décide si le panneau est déplié
+  if (params.questions) assist.askMe();
   // Le tiroir (écran étroit) recouvre le bas de la fenêtre : la toile garde une marge d'autant, et les notifications le dépassent.
   const lift = () => {
     const drawer = narrow() && !assist.element.hidden;
@@ -1241,6 +1247,17 @@ export async function mount(root, ctx) {
         ctx.api.atelierChantiers().then((data) => data.chantiers || []).catch(() => null),
       ]);
       if (ctx.signal.aborted) return;
+      const { phase, req, lecture } = ctx.params; // une adresse qui vise l'intérieur du document demande le document
+      if (doc.vierge && !phase && !req && !lecture) {
+        const project = projectOf(ctx);
+        const first = doc.phases[0].id;
+        setAtelierContext({ slug, phase: first, titre: doc.chantier.titre, project });
+        root.replaceChildren(page(ctx, backButton(ctx), createWelcome(ctx, doc, {
+          project,
+          show: (view) => ctx.goto('atelier', { chantier: slug, phase: first, ...(view === 'questions' ? { questions: '1' } : {}) }),
+        })));
+        return;
+      }
       documentView(ctx, root, slug, doc, ctx.params.phase, rows);
       return;
     }

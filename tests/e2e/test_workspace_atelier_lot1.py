@@ -130,7 +130,7 @@ def test_new_chantier_and_kit_error(browser: Browser, project_on: tuple[str, Pat
         expect(alert).to_contain_text("existe déjà", use_inner_text=True)
         field.fill("Un troisième chantier")
         field.press("Enter")
-        page.locator("[data-role='atelier-status']").wait_for(state="attached", timeout=APPEAR_MS)
+        expect(page.get_by_role("heading", name="Un troisième chantier")).to_be_visible(timeout=APPEAR_MS)
         assert (root / "_grimoire" / "cadrage" / "un-troisieme-chantier" / "chantier.yaml").is_file()
 
 
@@ -170,7 +170,7 @@ def test_other_block_changed_while_typing_does_not_block_the_edit(
     url, root = project_on
     made = new_chantier(root, "Saisie et agent sur deux blocs")
     path = root / "_grimoire" / "cadrage" / made.slug / "01-brief.md"
-    for page in _open(browser, url, f"#atelier?chantier={made.slug}"):
+    for page in _open(browser, url, f"#atelier?chantier={made.slug}&phase=brief"):
         block = page.locator(".at-blk").filter(has=page.locator("[data-role='empty-slot']")).first  # un bloc resté au gabarit (son invite)
         block.wait_for(timeout=APPEAR_MS)
         block.click()
@@ -191,7 +191,7 @@ def test_same_block_changed_while_typing_shows_both_versions_and_keeps_the_input
     url, root = project_on
     made = new_chantier(root, "Saisie et agent sur le meme bloc")
     path = root / "_grimoire" / "cadrage" / made.slug / "01-brief.md"
-    for page in _open(browser, url, f"#atelier?chantier={made.slug}"):
+    for page in _open(browser, url, f"#atelier?chantier={made.slug}&phase=brief"):
         block = page.locator(".at-blk").filter(has=page.locator("[data-role='empty-slot']")).first  # un bloc resté au gabarit (son invite)
         block.wait_for(timeout=APPEAR_MS)
         block.click()
