@@ -27,6 +27,9 @@ def test_la_fiche_entiere_est_exactement_la_reunion_des_sections(real_project: P
     for key in workspace_sheet.SECTION_NAMES:
         if key == "capacity":
             continue  # dépend de l'horloge (heure de l'instantané) : comparée par sa forme ci-dessous
+        if key == "health":  # un âge en minutes, relu à chaque appel
+            for sheet in (parts, full):
+                sheet[key]["activity"].pop("ageMinutes")
         assert parts[key] == full[key], f"la section {key} diffère de la fiche entière"
     assert parts["capacity"].keys() == full["capacity"].keys()
 
