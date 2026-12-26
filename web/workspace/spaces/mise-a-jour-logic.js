@@ -5,7 +5,7 @@ const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 /** Les étapes d'une mise à jour. L'identité (`id`) est celle du blueprint `project-upgrade`, le libellé est pour la personne. */
 const STEP_LABELS = {
   backup: 'Sauvegarde', preview: 'Aperçu', orphans: 'Anciens agents', apply: 'Nouveaux fichiers',
-  overrides: 'Tes copies d’agents', memory: 'Mémoire', 'needs-hosts': 'Assistants',
+  overrides: 'Tes copies d’agents', memory: 'Mémoire du projet', 'needs-hosts': 'Assistants',
   verify: 'Vérification', destructive: 'Fichiers à retirer',
 };
 

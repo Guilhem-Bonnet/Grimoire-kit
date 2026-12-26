@@ -4,4 +4,5 @@
 - fix(maj): un projet neuf ne reçoit plus, à sa première mise à jour, quatre ou cinq propositions que personne ne pouvait accepter ; celles déjà écrites se ferment seules
 - fix(maj): une note de la mémoire trouve l'agent dont elle parle ; la recherche découpait mal les mots et n'aboutissait jamais
 - fix(cockpit): quand il n'y a rien à mettre à jour, l'écran le dit au lieu de proposer « Mettre à jour maintenant »
+- fix(cockpit): dans Travail, un tableau qui arrive en retard ne fait plus perdre un clic, le champ en cours de saisie ni le projet choisi pour une nouvelle tâche
 - docs(guides): « Mettre à jour un projet » tient en une page ; les étapes et les fichiers écrits passent dans la référence
