@@ -653,10 +653,10 @@ def test_moa_requirement_doctor_warns_when_gate_disarmed_after_validation(tmp_pa
     assert (
         verdict is not None
         and verdict["level"] == "warn"
-        and "validation(s) d'exigence scellée(s)" in verdict["detail"]
+        and "Des besoins ont déjà été validés" in verdict["detail"]
     )
     _project(root, moa=None, gate="block")
-    assert "scellée" in moa_moe_verdict(root)["detail"]  # type: ignore[index]
+    assert "déjà été validés" in moa_moe_verdict(root)["detail"]  # type: ignore[index]
     assert rg.sealed_validations(root) == 1
 
 

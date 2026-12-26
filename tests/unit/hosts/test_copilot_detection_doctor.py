@@ -124,9 +124,9 @@ def test_old_format_file_is_flagged_for_regeneration(tmp_path: Path) -> None:
     assert check.level == "warn"
     assert check.passed  # un avertissement ne fait pas échouer doctor
     assert check.level == "warn"
-    assert "no `version: 1`" in check.detail
-    assert "no `matcher`" in check.detail
-    assert "`timeout` instead of `timeoutSec`" in check.detail
+    assert "`version: 1` absent" in check.detail
+    assert "sans `matcher`" in check.detail
+    assert "`timeout` au lieu de `timeoutSec`" in check.detail
     assert "grimoire up" in check.remedy
 
 
@@ -140,7 +140,7 @@ def test_guard_without_matcher_is_flagged_even_at_version_1(tmp_path: Path) -> N
     check = _by_name(tmp_path)["copilot_hook_format"]
     assert check.level == "warn"
     assert check.passed  # un avertissement ne fait pas échouer doctor
-    assert "no `matcher`" in check.detail
+    assert "sans `matcher`" in check.detail
 
 
 def test_foreign_hook_files_are_ignored(tmp_path: Path) -> None:
@@ -159,7 +159,7 @@ def test_claude_and_copilot_both_wired_is_a_hedged_warning(tmp_path: Path) -> No
     assert check.level == "warn"
     assert check.passed  # un avertissement ne fait pas échouer doctor
     assert check.level == "warn"
-    assert "does not say whether identical entries are deduplicated" in check.detail
+    assert "peut se lancer deux fois" in check.detail
     assert "--host claude-code" in check.detail
 
 

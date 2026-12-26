@@ -550,22 +550,22 @@ class GrimoireConfig:
         issues: list[str] = []
 
         if self.memory.backend == "qdrant-server" and not self.memory.qdrant_url:
-            issues.append("Memory backend is 'qdrant-server' but qdrant_url is empty")
+            issues.append("La mémoire est réglée sur un serveur Qdrant sans son adresse (qdrant_url) : tes souvenirs vont dans un fichier du projet.")
         if self.memory.backend == "weaviate-server" and not self.memory.weaviate_url:
-            issues.append("Memory backend is 'weaviate-server' but weaviate_url is empty")
+            issues.append("La mémoire est réglée sur Weaviate sans adresse (weaviate_url) : elle ne marchera pas.")
         if self.memory.backend == "ollama" and not self.memory.ollama_url:
-            issues.append("Memory backend is 'ollama' but ollama_url is empty")
+            issues.append("La mémoire est réglée sur Ollama sans son adresse (ollama_url) : Grimoire prend celui de cette machine.")
         if self.memory.short_term_backend == "redis" and not self.memory.redis_url:
-            issues.append("Memory short_term_backend is 'redis' but redis_url is empty")
+            issues.append("La mémoire courte est réglée sur Redis sans adresse (redis_url) : elle ne marchera pas.")
         if any(layer == "neo4j" for layer in (
             self.memory.knowledge_graph,
             self.memory.memory_graph,
             self.memory.code_graph,
             self.memory.task_memory,
         )) and not self.memory.neo4j_uri:
-            issues.append("A Neo4j memory layer is enabled but neo4j_uri is empty")
+            issues.append("La mémoire utilise Neo4j sans adresse (neo4j_uri) : cette partie ne marchera pas.")
         if not self.project.name.strip():
-            issues.append("Project name is blank")
+            issues.append("Le projet n'a pas de nom (project.name dans project-context.yaml).")
 
         return issues
 

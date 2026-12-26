@@ -17,6 +17,8 @@ from grimoire.cli.env_checks import EnvCheck
 from grimoire.hosts.hook_launcher import command_program, hook_program_problem
 
 _HOOK_PROGRAMS = frozenset({"grimoire-hook", "grimoire-hook.exe"})
+_REASONS = {"not found": "introuvable", "not executable": "non exécutable",
+            "not launchable on this OS": "non lançable sur ce système", "outside the project": "hors du projet"}
 
 
 def _program(command: str) -> str:
@@ -78,6 +80,10 @@ def _generated_hook_commands(target: Path) -> list[tuple[str, str, bool]]:
     return found
 
 
+#: Le programme du kit manque : la même commande pour les hooks et pour le serveur MCP, donc dite une seule fois.
+INSTALL_KIT_REMEDY = "lance uv tool install grimoire-kit, puis grimoire host sync"
+
+
 def check_hook_commands(target: Path) -> list[EnvCheck]:
     """Chaque commande de hook générée se lance-t-elle dans l'environnement de l'hôte ? (issue #760)
 
@@ -93,7 +99,8 @@ def check_hook_commands(target: Path) -> list[EnvCheck]:
         program = _program(command)
         reason = hook_program_problem(program, target)
         if reason:
-            closed = ", onFailure: block — every guarded tool call will be refused" if fails_closed else ""
+            closed = ", et chaque action surveillée sera refusée" if fails_closed else ""
+            reason = _REASONS.get(reason, reason)
             problems.add(f"{relpath}: {program} ({reason}{closed})")
     broken = sorted(problems)
     if broken:
@@ -101,11 +108,8 @@ def check_hook_commands(target: Path) -> list[EnvCheck]:
             "hook_commands",
             passed=False,
             level="fail",
-            detail="hook program not launchable outside the active venv: " + "; ".join(broken),
-            remedy=(
-                "install the kit for the host (uv tool install grimoire-kit, or pipx), "
-                "or run `grimoire host sync` to write the venv path into the hooks"
-            ),
+            detail="Des protections de Grimoire ne peuvent pas se lancer : " + "; ".join(broken),
+            remedy=INSTALL_KIT_REMEDY,
             optional=False,
         )]
     return [EnvCheck(
@@ -176,23 +180,23 @@ def check_guard_timeout(target: Path) -> list[EnvCheck]:
     problems: list[str] = []
     if invalid:
         problems.append(
-            f"PreToolUse guard fails closed with an invalid timeout ({'; '.join(invalid)}) — not a number of seconds"
+            f"La protection de Claude Code a un délai qui n'est pas un nombre de secondes ({'; '.join(invalid)})."
         )
     if short:
         problems.append(
-            f"PreToolUse guard fails closed with timeout {'; '.join(short)} "
-            f"(< {FAIL_CLOSED_TIMEOUT} s) — a slow answer under load is refused by Claude Code"
+            f"La protection de Claude Code a un délai trop court ({'; '.join(short)}, minimum {FAIL_CLOSED_TIMEOUT} s) : "
+            "elle peut refuser des commandes normales quand ta machine est chargée."
         )
     if problems:
-        remedy = "run `grimoire up` to re-emit the guard with its current timeout"
+        remedy = "grimoire up"
         if any(item.startswith(_CLAUDE_SETTINGS[1]) for item in invalid + short):
             # `up` n'écrit pas le fichier local : la correction y reste à la main.
-            remedy += f"; set a timeout >= {FAIL_CLOSED_TIMEOUT} (seconds) in {_CLAUDE_SETTINGS[1]}"
+            remedy = f"lance grimoire up, puis mets un timeout d'au moins {FAIL_CLOSED_TIMEOUT} (secondes) dans {_CLAUDE_SETTINGS[1]}"
         return [EnvCheck(
             "hook_timeout",
             passed=False,
             level="warn",
-            detail="; ".join(problems),
+            detail=" ".join(problems),
             remedy=remedy,
         )]
     return [EnvCheck(
@@ -222,10 +226,9 @@ def copilot_declared_off(target: Path) -> bool:
 
 
 #: Ce qui fait réellement quelque chose pour des fichiers Copilot hérités d'un hôte déclaré hors liste.
-COPILOT_LEFTOVER_REMEDY = (
-    "run `grimoire host sync --prune-disabled` to remove the leftover Copilot files, or add `copilot` to "
-    "`hosts.enabled` in project-context.yaml and run `grimoire up` to keep and update them"
-)
+COPILOT_LEFTOVER_REMEDY = "grimoire host sync --prune-disabled"
+#: L'autre issue, dite à côté : la commande proposée se copie telle quelle.
+COPILOT_LEFTOVER_KEEP = "to keep them, add `copilot` to hosts.enabled, then run `grimoire up`"
 
 
 def check_copilot_guard_timeout(target: Path) -> list[EnvCheck]:
@@ -279,7 +282,7 @@ def check_copilot_guard_timeout(target: Path) -> list[EnvCheck]:
             level="info",
             detail=(
                 f"Copilot is not in hosts.enabled; leftover guard timeout below {GUARD_TIMEOUT} s "
-                f"({'; '.join(short)}) is not maintained by `grimoire up`"
+                f"({'; '.join(short)}) is not maintained by `grimoire up`; {COPILOT_LEFTOVER_KEEP}"
             ),
             remedy=COPILOT_LEFTOVER_REMEDY,
         )]
@@ -289,11 +292,10 @@ def check_copilot_guard_timeout(target: Path) -> list[EnvCheck]:
             passed=False,
             level="warn",
             detail=(
-                f"Copilot PreToolUse guard timeout below {GUARD_TIMEOUT} s ({'; '.join(short)}) — "
-                "GitHub Copilot lets a tool call through when a hook times out, so a short timeout "
-                "leaves more calls unjudged under load"
+                f"La protection de Copilot a un délai trop court ({'; '.join(short)}, minimum {GUARD_TIMEOUT} s) : "
+                "des actions peuvent passer sans être vérifiées quand ta machine est chargée."
             ),
-            remedy="run `grimoire up` to re-emit the Copilot hooks with the current timeout",
+            remedy="grimoire up",
         )]
     return [EnvCheck(
         "hook_timeout_copilot",
@@ -355,9 +357,8 @@ def check_hook_path(target: Path) -> list[EnvCheck]:
         "hook_path",
         passed=True,
         level="warn",
-        detail="hook program not resolvable in the tick unit's PATH: " + "; ".join(problems),
+        detail="Les tâches automatiques ne trouveront pas certaines protections et s'arrêteront : " + "; ".join(problems),
         remedy=(
-            "move the hook program out of a temporary directory, or link it into a "
-            "directory the unit PATH keeps (next to `claude`, `gh`, `git` or `node`)"
+            "sors ce programme du dossier temporaire, ou fais un lien vers lui à côté de `claude`, `gh`, `git` ou `node`"
         ),
     )]

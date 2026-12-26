@@ -37,10 +37,9 @@ def profile_floor_entry(project_root: Path) -> dict[str, Any] | None:
                 "passed": True,
                 "level": warn,
                 "detail": (
-                    f"profil « {declared} » sans plancher committé : un `profile:` abaissé dans "
-                    f"standard-profile.yaml relâche tous les seuils sans trace. Crée `{rel}` "
-                    f"(`floor: {declared}`) et committe-le."
+                    f"Le niveau d'exigence « {declared} » peut être abaissé sans que personne le voie."
                 ),
+                "remedy": f"crée `{rel}` avec `floor: {declared}`, puis committe-le",
             }
         return None
     written = (project_root / PROFILE_FLOOR_FILE).is_file()
@@ -50,9 +49,9 @@ def profile_floor_entry(project_root: Path) -> dict[str, Any] | None:
             "passed": True,
             "level": warn,
             "detail": (
-                f"`{rel}` n'a pas de champ `floor:` valide ({', '.join(PROFILE_LADDER)}) : "
-                f"« {floor} » s'applique par défaut (fail-closed). Corrige le fichier."
+                f"`{rel}` n'a pas de champ `floor:` valide : par précaution, le niveau « {floor} » s'applique."
             ),
+            "remedy": f"écris dans `{rel}` un `floor:` parmi {', '.join(PROFILE_LADDER)}",
         }
     if profile_below_floor(declared, floor):
         return {
@@ -60,9 +59,10 @@ def profile_floor_entry(project_root: Path) -> dict[str, Any] | None:
             "passed": True,
             "level": warn,
             "detail": (
-                f"profil déclaré « {declared} » sous le plancher « {floor} » : le plancher s'applique "
-                "(`policy.floor_applied` tracé). Relève `profile:` ou retire le plancher en connaissance de cause."
+                f"Le niveau demandé « {declared} » est plus bas que le minimum du projet « {floor} » : "
+                "c'est le minimum qui s'applique."
             ),
+            "remedy": "relève `profile:` dans _grimoire/standard/standard-profile.yaml",
         }
     return {"name": "profile_floor", "passed": True, "detail": f"Plancher de profil « {floor} » committé, respecté."}
 

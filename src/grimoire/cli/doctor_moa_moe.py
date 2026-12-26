@@ -9,6 +9,8 @@ from typing import Any
 from grimoire.core.config import GrimoireConfig
 from grimoire.core.exceptions import GrimoireConfigError
 
+_NEEDS_FILE = "04-exigences.md"
+
 
 def _governance_problem(config_path: Path) -> str:
     """L'erreur de la section ``governance`` seule, quand c'est elle qui rend la configuration illisible ; sinon ``""``."""
@@ -40,15 +42,16 @@ def _disarmed(project_root: Path, mode: str) -> str:
     if not count:
         return ""
     return (
-        f" ; {count} validation(s) d'exigence scellée(s) pour ce projet alors que le gate est en {mode} : "
-        "repassé de block à warn ou section governance retirée ? Vérifie que c'est voulu"
+        f"Des besoins ont déjà été validés ({count}), mais un besoin non validé n'est plus bloqué "
+        f"(réglage : {mode}). Vérifie que c'est voulu."
     )
 
 
 def moa_moe_verdict(project_root: Path) -> dict[str, Any] | None:
     """Verdict du contrôle, ou ``None`` quand la configuration est absente ou illisible pour une autre raison.
 
-    Jamais FAIL : une section absente est un avertissement, un projet existant ne casse pas. Une section
+    Jamais FAIL : une section absente est un avertissement dès qu'un besoin est écrit, une information avant : un projet
+    neuf n'a rien à valider. Une section
     ``governance`` mal formée reste visible ici (#1342, relecture de M1) au lieu de disparaître derrière l'erreur
     générale de configuration : c'est elle qui fixe le gate d'exigence (lot M3).
     """
@@ -63,24 +66,29 @@ def moa_moe_verdict(project_root: Path) -> dict[str, Any] | None:
             return None
         return {
             "name": "moa_moe", "passed": True, "level": "warn",
-            "detail": f"section governance mal formée : {problem} — la MOA n'est pas reconnue, aucune exigence "
-            "ne peut être validée",
+            "detail": "La section governance de project-context.yaml est mal écrite, personne ne peut valider "
+            f"les besoins du projet : {problem}",
+            "remedy": "corrige la section governance de project-context.yaml",
         }
     mode = gov.requirement_mode
     disarmed = _disarmed(project_root, mode)
     if not gov.declared:
+        waiting = bool(disarmed) or _needs_written(project_root)
         return {
-            "name": "moa_moe", "passed": True, "level": "warn",
-            "detail": (
-                "governance.roles absent de project-context.yaml : nomme la MOA (l'humain qui porte le "
-                "besoin et prononce la recette) — governance: {roles: {moa: \"Prénom Nom\"}}"
-            ) + disarmed,
+            "name": "moa_moe", "passed": True, "level": "warn" if waiting else "info",
+            "detail": "Personne n'est désigné pour valider ce que le projet doit faire (la MOA) : "
+            + (f"aucun besoin ne sera validé.{f' {disarmed}' if disarmed else ''}" if waiting
+               else "sans effet tant qu'aucun besoin n'est écrit."),
+            "remedy": 'ajoute `governance: {roles: {moa: "Prénom Nom"}}` à project-context.yaml',
         }
-    return {
-        "name": "moa_moe", "passed": True, "level": "warn" if disarmed else "ok", "moa": gov.moa, "moe": gov.moe,
-        "requirement_gate": mode,
-        "detail": f"MOA : {gov.moa} — MOE : {gov.moe} — gate d'exigence : {mode}" + disarmed,
+    found: dict[str, Any] = {
+        "name": "moa_moe", "passed": True, "level": "ok", "moa": gov.moa, "moe": gov.moe, "requirement_gate": mode,
+        "detail": f"MOA : {gov.moa} — MOE : {gov.moe} — gate d'exigence : {mode}",
     }
+    if disarmed:
+        found.update(level="warn", detail=disarmed, remedy="remets `requirement_gate: block` sous governance, "
+                     "dans project-context.yaml")
+    return found
 
 
 #: Les états regroupés pour la ligne de synthèse : proposées, validées (en cours de réalisation), livrées en attente de
@@ -99,11 +107,26 @@ def _chantiers(project_root: Path) -> list[str | None]:
     found: list[str | None] = [None]
     try:
         for entry in sorted(base.iterdir()):
-            if entry.is_dir() and (entry / "04-exigences.md").is_file():
+            if entry.is_dir() and (entry / _NEEDS_FILE).is_file():
                 found.append(entry.name)
     except OSError:
         pass
     return found
+
+
+def _needs_written(project_root: Path) -> bool:
+    """Un fichier d'exigences dit autre chose que son gabarit, numéroté ou non ; illisible, il compte comme écrit."""
+    from grimoire.core.cadrage import PHASES, cadrage_dir, only_template
+
+    phase = next(p for p in PHASES if p.filename == _NEEDS_FILE)
+    for chantier in _chantiers(project_root):
+        path = cadrage_dir(project_root, chantier) / _NEEDS_FILE
+        try:
+            if path.is_file() and not only_template(phase, path.read_text(encoding="utf-8", errors="replace")):
+                return True
+        except OSError:
+            return True
+    return False
 
 
 def requirement_journey(project_root: Path) -> dict[str, int] | None:

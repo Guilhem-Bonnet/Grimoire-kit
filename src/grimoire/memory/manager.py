@@ -118,6 +118,22 @@ def _resolve_auto(config: GrimoireConfig) -> str:
     return _best_local_backend()
 
 
+def resolved_backend(config: GrimoireConfig) -> str:
+    """Le moteur de mémoire que ce projet utilise vraiment : ``auto`` est résolu."""
+    declared = config.memory.backend
+    return declared if declared != _BACKEND_AUTO else _resolve_auto(config)
+
+
+def qdrant_server(config: GrimoireConfig, project_root: Path) -> str:
+    """L'adresse du serveur Qdrant qui garde la mémoire du projet ; ``""`` quand elle est ailleurs (fichier, Weaviate…)."""
+    backend_id = resolved_backend(config)
+    if backend_id not in (_BACKEND_QDRANT_LOCAL, _BACKEND_QDRANT_SERVER, _BACKEND_OLLAMA):
+        return ""
+    declared = "" if backend_id == _BACKEND_QDRANT_LOCAL else config.memory.qdrant_url
+    kind, where = qdrant_home.location(declared, project_root.resolve(), config.memory.collection_prefix)
+    return where if kind == "qdrant_url" else ""
+
+
 def _embedding_kwargs(mem: Any) -> dict[str, Any]:
     """Embedding options shared by every engine-backed vector backend."""
     return {
@@ -139,7 +155,7 @@ def _create_backend(config: GrimoireConfig, project_root: Path | None = None) ->
         behaviour) but this is discouraged — always pass a root.
     """
     mem = config.memory
-    backend_id = mem.backend if mem.backend != _BACKEND_AUTO else _resolve_auto(config)
+    backend_id = resolved_backend(config)
     root = (project_root or Path()).resolve()
 
     if backend_id == _BACKEND_LOCAL:
@@ -209,7 +225,7 @@ def store_identity(config: GrimoireConfig, project_root: Path | None = None) -> 
     replis (variables d'environnement, chemins par défaut) que les backends.
     """
     mem = config.memory
-    backend_id = mem.backend if mem.backend != _BACKEND_AUTO else _resolve_auto(config)
+    backend_id = resolved_backend(config)
     root = (project_root or Path()).resolve()
     memory_dir = root / "_grimoire" / "_memory"
     prefix = mem.collection_prefix
@@ -442,8 +458,7 @@ class MemoryManager(MemoryGesturesMixin):
         except Exception as exc:
             raise GrimoireMemoryError(f"Failed to initialise memory backend: {exc}") from exc
         root = (project_root or Path()).resolve()
-        mem = config.memory
-        backend_id = mem.backend if mem.backend != _BACKEND_AUTO else _resolve_auto(config)
+        backend_id = resolved_backend(config)
         sidecar = MemorySidecar(root / "_grimoire" / "_memory" / "palace_sidecar.sqlite3")
         memory_graph, graph_sync_issue = _create_memory_graph_bounded(config)
         hot_memory, hot_memory_issue = _create_hot_memory(config)

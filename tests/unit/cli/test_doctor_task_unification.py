@@ -61,7 +61,7 @@ class TestDoctorTaskUnification:
         check = next(c for c in data["checks"] if c["name"] == "task_unification")
         assert check["passed"] is True  # jamais un FAIL — ADR-007 point 4
         assert check["level"] == "warn"
-        assert "migrate-standard" in check["detail"]
+        assert "migrate-standard" in check["remedy"]
         # Jamais de correction automatique : la commande le dit, ne l'exécute pas.
         from grimoire.missions.service import DEFAULT_LEDGER_RELPATH
 

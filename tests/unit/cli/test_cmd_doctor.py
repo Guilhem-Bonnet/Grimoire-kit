@@ -42,7 +42,7 @@ def test_a_crashing_check_is_reported_by_name_and_the_others_still_run(
     assert checks["kit_integrity"] == {
         "name": "kit_integrity",
         "passed": False,
-        "detail": "contrôle kit_integrity interrompu : RuntimeError : cassé",
+        "detail": "Ce point n'est pas vérifié, contrôle kit_integrity interrompu : RuntimeError : cassé",
     }
     assert checks["python"]["passed"]
 
@@ -75,16 +75,20 @@ def test_render_tags_each_result(result: dict[str, object], line: str) -> None:
     assert out.getvalue().strip() == line
 
 
-def test_render_shows_the_remedy_only_when_asked_and_needed() -> None:
+def test_render_shows_the_remedy_only_when_needed() -> None:
     result = {"name": "n", "passed": True, "detail": "d", "level": "warn", "remedy": "grimoire up"}
     shown, hidden = io.StringIO(), io.StringIO()
-    render(result, Console(file=shown, width=200), remedy=True)
-    render(result, Console(file=hidden, width=200))
+    render(result, Console(file=shown, width=200))
+    render({**result, "level": "ok"}, Console(file=hidden, width=200))
     assert "remedy: grimoire up" in shown.getvalue() and "remedy" not in hidden.getvalue()
 
 
 def test_rarely_reached_findings_keep_their_shape(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    drifts = [SimpleNamespace(name="a", status="fresh"), SimpleNamespace(name="b", status="stale")]
+    drifts = [
+        SimpleNamespace(name="a", status="fresh"),
+        SimpleNamespace(name="b", status="stale", convertible=True),
+        SimpleNamespace(name="c", status="stale", convertible=False),
+    ]
     monkeypatch.setattr("grimoire.core.override_drift.project_override_drift", lambda _t: drifts)
     monkeypatch.setattr("grimoire.core.override_drift.describe_drift", lambda _d: ("warn", "b a bougé"))
     monkeypatch.setattr("grimoire.tools.cost_model.rate_card_age_warning", lambda _d: "tarifs anciens")
@@ -97,9 +101,11 @@ def test_rarely_reached_findings_keep_their_shape(project: Path, monkeypatch: py
     result = runner.invoke(app, ["doctor", str(project), "-o", "json"])
 
     checks = {c["name"]: c for c in json.loads(result.stdout)["checks"]}
-    assert checks["override_drift_b"] == {"name": "override_drift_b", "passed": True, "detail": "b a bougé", "level": "warn"}
+    assert checks["override_drift_b"] == {"name": "override_drift_b", "passed": True, "detail": "b a bougé", "level": "warn",
+                                         "remedy": "grimoire agent override convert b"}
+    assert checks["override_drift_c"]["remedy"] == "grimoire agent override keep c"
     assert "override_drift_a" not in checks
     assert checks["model_rates_dated"]["detail"] == "avertissement : tarifs anciens"
-    assert checks["semantic"] == {"name": "semantic", "passed": False, "detail": "clé douteuse"}
+    assert checks["semantic"] == {"name": "semantic", "passed": False, "detail": "clé douteuse", "remedy": "grimoire validate"}
     assert checks["agent_freshness"]["detail"] == "Fraîcheur des agents non évaluée : illisible"
     assert checks["agent_freshness"]["level"] == "info"

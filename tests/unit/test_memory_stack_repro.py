@@ -56,9 +56,10 @@ class TestRedisCommand:
         assert PINNED.search(cmd.split()[-1]) and "latest" not in cmd
 
     def test_other_docker_run_remedies_are_pinned(self) -> None:
-        from grimoire.cli import cmd_up
+        from grimoire.cli import doctor_services
 
-        assert PINNED.search(cmd_up._QDRANT_DOCKER_RUN) and "--restart unless-stopped" in cmd_up._QDRANT_DOCKER_RUN
+        for command in (doctor_services._QDRANT_DOCKER_RUN, doctor_services._WEAVIATE_DOCKER_RUN):
+            assert PINNED.search(command) and "--restart unless-stopped" in command
 
 
 class _Docker:

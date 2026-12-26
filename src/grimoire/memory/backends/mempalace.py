@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from grimoire.core.missing_extra import missing_extra
 from grimoire.memory.backends.base import BackendStatus, MemoryBackend, MemoryEntry
 from grimoire.memory.chromadb_native_probe import ensure_native_index
 from grimoire.memory.taxonomy import build_taxonomy
@@ -28,9 +29,7 @@ def _require_chromadb() -> Any:
 
         return chromadb
     except ImportError:
-        raise ImportError(
-            "chromadb is not installed. Run:\n  pip install grimoire-kit[mempalace]"
-        ) from None
+        raise ImportError(missing_extra("chromadb", "mempalace")) from None
 
 
 def _build_where(user_id: str = "", filters: dict[str, str] | None = None) -> dict[str, Any] | None:

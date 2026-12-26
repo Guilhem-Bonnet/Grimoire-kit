@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from grimoire.codegraph.schemas import CodeEdge, CodeNode
+from grimoire.core.missing_extra import missing_extra
 from grimoire.evidence.schemas import EvidencePack, VerificationVerdict
 from grimoire.memory.backends.base import MemoryEntry
 from grimoire.memory.sidecar import DiaryRecord, KnowledgeFact
@@ -97,7 +98,7 @@ def _require_neo4j() -> Any:
 
         return GraphDatabase
     except ImportError:
-        raise ImportError("neo4j is not installed. Run:\n  pip install grimoire-kit[neo4j]") from None
+        raise ImportError(missing_extra("neo4j", "neo4j")) from None
 
 
 @dataclass(frozen=True, slots=True)

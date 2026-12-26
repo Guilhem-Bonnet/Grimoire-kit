@@ -141,15 +141,16 @@ lue dans `coverage.xml`) et carte des tests.
 
 ### `grimoire doctor`
 
-Diagnostique la santé du projet (8 vérifications).
+Dit si le projet va bien, et sinon quoi faire. Par défaut, seuls le verdict, ce qui est à réparer et ce qui est à surveiller s'affichent, chacun avec sa commande quand elle est connue.
 
 ```bash
-grimoire doctor [PATH] [--fix]
+grimoire doctor [PATH] [--fix] [--all]
 ```
 
 | Option | Description |
 |--------|-------------|
 | `--fix` | Auto-correction des répertoires manquants |
+| `--all` | La liste complète, un contrôle par ligne (la sortie JSON est la même avec ou sans) |
 
 Vérifie : config YAML, répertoires, archétype, backend, validation sémantique, dépendances optionnelles, version Python.
 Elle lance aussi le serveur MCP `grimoire` déclaré dans `.mcp.json` (`grimoire-mcp --help`), seulement si c'est celui du `grimoire` en cours ou celui de ton `PATH` ; sinon elle dit « démarrage non vérifié » et donne la commande.
@@ -165,7 +166,8 @@ grimoire status [PATH]
 
 ### `grimoire validate`
 
-Valide `project-context.yaml` contre le schéma Grimoire.
+Vérifie les réglages du projet dans `project-context.yaml` : une valeur que Grimoire ne comprend pas, ou un fichier mal
+écrit, avec sa ligne. Le code de sortie est 1 dès qu'il y a quelque chose à corriger.
 
 ```bash
 grimoire validate [PATH]
@@ -222,6 +224,22 @@ rapporté comme un changement de profil, jamais comme `done`.
 L'écriture est différentielle : sans nouvelle version du kit, aucun fichier
 n'est touché et le rapport indique `kit artifacts already up to date`. La
 commande est donc sûre à lancer à tout moment.
+
+### `grimoire agent override`
+
+Quand Grimoire change un agent dont tu as ta propre version (`_grimoire/overrides/agents/`), `grimoire doctor` le dit et
+donne la commande à lancer : `convert` si seuls des réglages diffèrent, `keep` sinon.
+
+```bash
+grimoire agent override keep <nom>                # garder ta version, après l'avoir relue
+grimoire agent override convert <nom> --dry-run   # voir ce que ta copie deviendrait
+grimoire agent override convert <nom>             # n'y laisser que tes changements
+```
+
+`keep` ne change que l'empreinte notée dans l'en-tête (`kit_source_hash`) : `doctor` n'en parle plus, jusqu'au prochain
+changement de cet agent. `convert` refuse quand le texte de l'agent a été modifié, ou quand
+l'en-tête porte un champ ou un commentaire à toi qu'elle ne saurait pas garder. Le détail est dans
+[Créer un agent](../../guides/creer-un-agent.md).
 
 ### `grimoire migrate`
 

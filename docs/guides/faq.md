@@ -48,7 +48,7 @@ memory:
 ### Comment vérifier que mon projet est bien configuré ?
 
 ```bash
-grimoire doctor    # 8 checks automatiques
+grimoire doctor    # ce qui est à réparer, avec la commande (--all : la liste complète)
 grimoire validate  # Validation du schéma YAML
 grimoire diff      # Drift vs archétype par défaut
 ```
@@ -132,8 +132,8 @@ Consultez le [Changelog](../reference/changelog.md) ou sur GitHub : [CHANGELOG.m
 
 Suivez les indications affichées. Les causes fréquentes :
 
-- `project-context.yaml` manquant → `grimoire init`
-- Répertoires manquants → `grimoire up`
+- Grimoire n'est pas encore dans ce dossier → `grimoire start`
+- Dossiers manquants → `grimoire doctor --fix`
 - Backend configuré sans URL → vérifiez la section `memory:`
 
 ### L'auto-complétion ne fonctionne pas

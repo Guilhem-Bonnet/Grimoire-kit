@@ -327,7 +327,7 @@ def test_doctor_warns_on_a_short_copilot_guard_timeout(tmp_path: Path) -> None:
     (check,) = check_copilot_guard_timeout(tmp_path)
     assert check.name == "hook_timeout_copilot"
     assert check.level == "warn" and not check.passed
-    assert "10 s" in check.detail and "times out" in check.detail
+    assert "10 s" in check.detail and "sans être vérifiées" in check.detail
     assert "grimoire up" in check.remedy
 
 

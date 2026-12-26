@@ -66,7 +66,7 @@ class TestDoctorToolVersion:
         assert check["level"] == "warn"
         assert "0.0.1" in check["detail"]
         assert aligned in check["detail"]
-        assert "pipx upgrade grimoire-kit" in check["detail"]
+        assert check["remedy"] == "grimoire update"
 
     def test_ok_when_the_running_tool_matches_the_project_kit(
         self, runner: CliRunner, real_project: Path, monkeypatch: pytest.MonkeyPatch

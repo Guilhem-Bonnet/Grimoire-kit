@@ -303,7 +303,7 @@ class TestAgentRoutingMapPartialOverrides:
 class TestDoctorReportsThem:
     def test_doctor_passes_on_a_sound_install(self, tmp_path: Path) -> None:
         _install(tmp_path)
-        result = CliRunner().invoke(app, ["doctor", str(tmp_path)])
+        result = CliRunner().invoke(app, ["doctor", str(tmp_path), "--all"])
         assert "tous les chemins du kit cités se résolvent" in result.output
         assert "carte de routage cohérente" in result.output
 
@@ -314,8 +314,8 @@ class TestDoctorReportsThem:
             target.read_text(encoding="utf-8") + "\nCharger `_grimoire/kit/absent.md`.\n",
             encoding="utf-8",
         )
-        result = CliRunner().invoke(app, ["doctor", str(tmp_path)])
-        assert "chemin(s) du kit cité(s) mais absent(s)" in result.output
+        result = CliRunner().invoke(app, ["doctor", str(tmp_path), "--all"])
+        assert "fichier(s) de Grimoire cité(s) mais absent(s)" in result.output
         assert "_grimoire/kit/absent.md" in result.output
 
     def test_doctor_fails_on_a_ghost_agent(self, tmp_path: Path) -> None:
@@ -329,8 +329,8 @@ class TestDoctorReportsThem:
             ),
             encoding="utf-8",
         )
-        result = CliRunner().invoke(app, ["doctor", str(tmp_path)])
-        assert "routé(s) mais non installé(s)" in result.output
+        result = CliRunner().invoke(app, ["doctor", str(tmp_path), "--all"])
+        assert "prévu(s) pour répondre mais non installé(s)" in result.output
         assert "quick-flow-solo-dev" in result.output
 
 
@@ -386,13 +386,13 @@ class TestManifestAndHostReferences:
         with manifest.open("a", encoding="utf-8") as fh:
             fh.write("phantom-agent,phantom-agent.md,ops,Agent disparu,\n")
 
-        result = CliRunner().invoke(app, ["doctor", str(tmp_path)])
-        assert "référencé(s) mais absent(s)" in result.output
+        result = CliRunner().invoke(app, ["doctor", str(tmp_path), "--all"])
+        assert "annoncé(s) par le projet mais absent(s)" in result.output
         assert "phantom-agent" in result.output
 
     def test_doctor_passes_when_references_are_sound(self, tmp_path: Path) -> None:
         _install(tmp_path)
-        result = CliRunner().invoke(app, ["doctor", str(tmp_path)])
+        result = CliRunner().invoke(app, ["doctor", str(tmp_path), "--all"])
         assert "tous les agents référencés" in result.output
 
 
@@ -415,11 +415,11 @@ class TestScope:
         )
 
         assert not has_kit_tier(tmp_path)
-        result = CliRunner().invoke(app, ["doctor", str(tmp_path)])
+        result = CliRunner().invoke(app, ["doctor", str(tmp_path), "--all"])
         # D'autres checks peuvent légitimement échouer sur un tel projet ; ce qui
         # compte est qu'aucun des deux nouveaux ne s'exprime.
-        assert "chemin(s) du kit cité(s) mais absent(s)" not in result.output
-        assert "routé(s) mais non installé(s)" not in result.output
+        assert "fichier(s) de Grimoire cité(s) mais absent(s)" not in result.output
+        assert "prévu(s) pour répondre mais non installé(s)" not in result.output
         assert "tous les chemins du kit cités se résolvent" not in result.output
 
     def test_a_scaffolded_project_is_checked(self, tmp_path: Path) -> None:
@@ -427,7 +427,7 @@ class TestScope:
 
         _install(tmp_path)
         assert has_kit_tier(tmp_path)
-        result = CliRunner().invoke(app, ["doctor", str(tmp_path)])
+        result = CliRunner().invoke(app, ["doctor", str(tmp_path), "--all"])
         assert "tous les chemins du kit cités se résolvent" in result.output
 
 

@@ -37,11 +37,9 @@ def _memory_stack_check(cfg: GrimoireConfig, results: list[dict[str, Any]]) -> N
     missing = unreached_configured_services(cfg.memory)
     if not missing:
         return
-    detail = (
-        f"memory stack not started ({', '.join(missing)}): "
-        f"grimoire memory up --profile {cfg.memory.layer_profile} --start --apply"
-    )
-    results.append({"name": "memory_stack_started", "passed": True, "detail": detail, "level": "warn"})
+    detail = f"La mémoire prévue pour ce projet n'est pas démarrée ({', '.join(missing)}) : il ne se souviendra pas de tout."
+    remedy = f"grimoire memory up --profile {cfg.memory.layer_profile} --start --apply"
+    results.append({"name": "memory_stack_started", "passed": True, "detail": detail, "level": "warn", "remedy": remedy})
 
 
 def _native_index_check(cfg: GrimoireConfig, results: list[dict[str, Any]]) -> None:
@@ -60,15 +58,17 @@ def _native_index_check(cfg: GrimoireConfig, results: list[dict[str, Any]]) -> N
 
     mempalace_configured = cfg.memory.backend == "mempalace"
     detail = (
-        f"{verdict.detail} — replis : « local » ou « lexical »"
+        f"La mémoire choisie (mempalace) ne peut pas marcher sur cette machine : {verdict.detail}"
         if mempalace_configured
-        else f"{verdict.detail} — sans effet sur ce projet (backend « {cfg.memory.backend} »)"
+        else f"Sans effet sur ce projet, qui utilise la mémoire « {cfg.memory.backend} » : {verdict.detail}"
     )
     entry: dict[str, Any] = {
         "name": "mempalace_native_index",
         "passed": not mempalace_configured,
         "detail": detail,
     }
-    if not mempalace_configured:
+    if mempalace_configured:
+        entry["remedy"] = "mets memory.backend à « local » ou « lexical » dans project-context.yaml"
+    else:
         entry["level"] = "warn"
     results.append(entry)

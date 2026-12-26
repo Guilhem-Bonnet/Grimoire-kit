@@ -41,12 +41,13 @@ def _check(profile: HostProfile, target: Path, probe: Probe) -> EnvCheck:
     try:
         probe(command, target)
     except AcpError as exc:
+        why = str(exc).replace("\n--- stderr de l'agent ---\n", " : ")
         return EnvCheck(
             name,
             passed=True,
             level="warn",
-            detail=f"{profile.display_name}{preview} ne répond pas au chat du cockpit (`{shown}`) — {exc}",
-            remedy=profile.acp_note or f"Vérifier `{shown}` ; le chat se replie sur le kanban.",
+            detail=f"Tu ne peux pas parler à {profile.display_name} depuis le tableau de bord : `{shown}` ne répond pas ({why}).",
+            remedy=f"essaie `{shown}` dans un terminal, ou choisis un autre assistant dans le tableau de bord",
         )
     return EnvCheck(
         name,

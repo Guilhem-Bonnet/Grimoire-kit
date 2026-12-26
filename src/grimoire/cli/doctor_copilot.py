@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from grimoire.cli.doctor_hooks import (
+    COPILOT_LEFTOVER_KEEP,
     COPILOT_LEFTOVER_REMEDY,
     _generated_hook_commands,
     _launches_grimoire_hook,
@@ -62,17 +63,17 @@ def _kit_hook_files(target: Path) -> list[tuple[str, dict[str, Any]]]:
 def _format_problems(data: dict[str, Any]) -> list[str]:
     problems: list[str] = []
     if data.get("version") != 1:
-        problems.append("no `version: 1`")
+        problems.append("`version: 1` absent")
     for event, entries in data["hooks"].items():
         specs = [s for s in (entries if isinstance(entries, list) else []) if isinstance(s, dict)]
         if event.lower() == "pretooluse" and not any(s.get("matcher") for s in specs):
-            problems.append(f"{event} guard has no `matcher`")
+            problems.append(f"protection {event} sans `matcher`")
         if any(k in s for s in specs for k in _LEGACY_OS_KEYS) and not all(
             "bash" in s or "powershell" in s for s in specs
         ):
-            problems.append("per-OS keys `windows`/`linux`/`osx` without `bash`/`powershell`")
+            problems.append("`windows`/`linux`/`osx` sans `bash`/`powershell`")
         if any("timeout" in s and "timeoutSec" not in s for s in specs):
-            problems.append("`timeout` instead of `timeoutSec`")
+            problems.append("`timeout` au lieu de `timeoutSec`")
     return list(dict.fromkeys(problems))
 
 
@@ -88,7 +89,10 @@ def check_copilot_hook_format(target: Path) -> list[EnvCheck]:
                 "copilot_hook_format",
                 passed=True,
                 level="info",
-                detail="Copilot is not in hosts.enabled; leftover hook file(s) in an older format: " + "; ".join(old),
+                detail=(
+                    "Copilot is not in hosts.enabled; leftover hook file(s) in an older format: "
+                    f"{'; '.join(old)}; {COPILOT_LEFTOVER_KEEP}"
+                ),
                 remedy=COPILOT_LEFTOVER_REMEDY,
             )
         ]
@@ -98,8 +102,8 @@ def check_copilot_hook_format(target: Path) -> list[EnvCheck]:
                 "copilot_hook_format",
                 passed=True,
                 level="warn",
-                detail="Copilot hook file(s) in an older format: " + "; ".join(old),
-                remedy="run `grimoire up` to regenerate the Copilot hooks in the current format",
+                detail="Les protections de Copilot sont dans un ancien format et peuvent ne pas marcher : " + "; ".join(old),
+                remedy="grimoire up",
             )
         ]
     return [
@@ -126,19 +130,17 @@ def check_copilot_hooks_doubled(target: Path) -> list[EnvCheck]:
     if not claude:
         return []
     hosts = sorted({m.group(1) for _, cmd in claude if (m := _HOST_ARG.search(cmd))})
-    identity = f" (they launch the kit with --host {', '.join(hosts)})" if hosts else ""
+    identity = f", avec --host {', '.join(hosts)}" if hosts else ""
     return [
         EnvCheck(
             "copilot_hooks_doubled",
             passed=True,
             level="warn",
             detail=(
-                "Claude Code and Copilot hooks are both wired for the kit: GitHub documents that Copilot also "
-                "reads .claude/settings.json and runs all hook entries from all sources, and does not say "
-                "whether identical entries are deduplicated — the guard may run twice, and the .claude "
-                f"entries{identity} may run under another host identity than Copilot's"
+                "Claude Code et Copilot sont tous deux branchés : comme Copilot lit aussi .claude/settings.json, "
+                f"la protection peut se lancer deux fois{identity}."
             ),
-            remedy="keep one of the two hosts enabled in the project config, or check a Copilot session log for a doubled guard",
+            remedy="garde un seul des deux assistants dans hosts.enabled de project-context.yaml",
         )
     ]
 
@@ -166,13 +168,10 @@ def check_copilot_claude_hooks_only(target: Path) -> list[EnvCheck]:
             passed=True,
             level="warn",
             detail=(
-                "Copilot is enabled or detected for this project but only .claude/settings.json launches the "
-                "kit: Copilot also runs those hooks (GitHub hooks reference), with Claude Code's matcher, which "
-                "leaves file reads and searches to Claude Code's permission table — Copilot has none, so the "
-                "secret-read refusal does not run under Copilot"
+                "Copilot est utilisé ici, mais les protections ne sont branchées que sur Claude Code (.claude/settings.json) : "
+                "sous Copilot, rien n'empêche la lecture de tes secrets."
             ),
-            remedy="enable the copilot host (`hosts.enabled` in project-context.yaml) and run `grimoire up` "
-            "to write .github/hooks/grimoire-*.json",
+            remedy="ajoute `copilot` à hosts.enabled dans project-context.yaml, puis lance grimoire up",
         )
     ]
 
@@ -208,7 +207,7 @@ def check_copilot_mcp(target: Path) -> list[EnvCheck]:
     from grimoire.hosts.emitters.copilot_mcp import VSCODE_MCP, server_entry
 
     rel = VSCODE_MCP.as_posix()
-    remedy = "run `grimoire up` (or `grimoire host sync --host copilot`) to write it; existing servers are kept"
+    remedy = "grimoire host sync --host copilot"
     path = target / VSCODE_MCP
     try:
         data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
@@ -218,8 +217,8 @@ def check_copilot_mcp(target: Path) -> list[EnvCheck]:
                 "copilot_mcp",
                 passed=True,
                 level="warn",
-                detail=f"{rel} is not valid JSON",
-                remedy=f"fix its syntax, then {remedy}",
+                detail=f"Le fichier {rel} est mal écrit : Copilot n'a pas les outils de Grimoire.",
+                remedy=f"corrige le fichier, puis lance {remedy}",
             )
         ]
     servers = data.get("servers") if isinstance(data, dict) else None
@@ -230,7 +229,7 @@ def check_copilot_mcp(target: Path) -> list[EnvCheck]:
                 "copilot_mcp",
                 passed=True,
                 level="warn",
-                detail=f"Copilot is enabled or detected but {rel} declares no `grimoire` MCP server (VS Code reads `servers` there)",
+                detail=f"Copilot n'a pas les outils de Grimoire : {rel} ne déclare pas le serveur `grimoire`.",
                 remedy=remedy,
             )
         ]
@@ -261,7 +260,10 @@ def check_copilot_logs(target: Path) -> list[EnvCheck]:
         return []
     location = copilot_logs_location(target)
     level = "warn" if location.problem else "info"
-    return [EnvCheck("copilot_logs", passed=True, level=level, detail=location.message)]
+    detail = location.message
+    if location.problem:
+        detail = f"La consommation de Copilot n'est pas comptée, ses journaux sont introuvables : {location.problem}"
+    return [EnvCheck("copilot_logs", passed=True, level=level, detail=detail)]
 
 
 def check_copilot_hooks(target: Path) -> list[EnvCheck]:

@@ -60,7 +60,7 @@ def test_voice_mode_without_extra_warns(monkeypatch: pytest.MonkeyPatch) -> None
     out = _run({"interaction": {"mode": "voice"}})
     assert out["voice_extra"]["level"] == "warn"
     assert out["voice_stt"]["level"] == "warn"
-    assert "interaction.mode: voice" in out["voice_extra"]["detail"]
+    assert "Le vocal est activé" in out["voice_extra"]["detail"]
 
 
 def test_voice_mode_with_engines_installed_is_ok(monkeypatch: pytest.MonkeyPatch) -> None:

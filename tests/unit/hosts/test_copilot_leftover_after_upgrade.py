@@ -47,7 +47,7 @@ def test_hote_declare_hors_liste_un_garde_herite_n_est_pas_une_panne(tmp_path: P
     assert check.passed and check.level == "info"  # ne fait plus échouer `upgrade-flow`
     assert "not in hosts.enabled" in check.detail and "10 s" in check.detail
     # La consigne agit : élaguer, ou activer l'hôte puis `up` (et non un `up` sans effet).
-    assert "--prune-disabled" in check.remedy and "hosts.enabled" in check.remedy
+    assert check.remedy == "grimoire host sync --prune-disabled" and "to keep them" in check.detail
     (fmt,) = check_copilot_hook_format(project)
     assert fmt.passed and fmt.level == "info" and "older format" in fmt.detail and "--prune-disabled" in fmt.remedy
 

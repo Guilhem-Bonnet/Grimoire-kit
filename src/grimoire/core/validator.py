@@ -57,7 +57,7 @@ from typing import Any
 from grimoire.core.exceptions import GrimoireValidationError
 from grimoire.core.project_types import VALID_PROJECT_TYPES
 
-__all__ = ["ValidationError", "rust_backend_available", "validate_config"]
+__all__ = ["ValidationError", "rust_backend_available", "validate_config", "validate_project"]
 
 try:
     import grimoire_schema_core as _rust_core
@@ -76,7 +76,7 @@ class ValidationError:
     suggestion: str = ""
 
     def __str__(self) -> str:
-        s = f"[{self.path}] {self.message}"
+        s = f"[{self.path}] {self.message}" if self.path else self.message
         if self.suggestion:
             s += f"  → {self.suggestion}"
         return s
@@ -283,6 +283,22 @@ def validate_config(
     if _use_rust_backend():
         return _validate_config_rust(data)
     return _validate_config_python(data, project_root=project_root)
+
+
+def validate_project(project_root: Path) -> list[ValidationError]:
+    """Les erreurs de ``project-context.yaml``, fichier absent ou mal écrit compris : jamais une exception."""
+    from grimoire.tools._common import load_yaml
+
+    path = project_root / "project-context.yaml"
+    if not path.is_file():
+        return [ValidationError("", "project-context.yaml est absent.", "Lance grimoire start pour installer Grimoire ici.")]
+    try:
+        data = load_yaml(path)
+    except OSError as exc:
+        mark = getattr(exc.__cause__, "problem_mark", None)
+        where = f"mal écrit à la ligne {mark.line + 1}" if mark else f"illisible : {exc}"
+        return [ValidationError("", f"project-context.yaml est {where}.", "")]
+    return validate_config(data, project_root=project_root)
 
 
 def _validate_config_rust(data: Any) -> list[ValidationError]:

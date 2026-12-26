@@ -247,7 +247,7 @@ def test_raising_or_creating_the_floor_is_ordinary_work(governed: Path) -> None:
 def test_doctor_names_a_missing_floor_in_governed(governed: Path) -> None:
     entry = profile_floor_entry(governed)
     assert entry is not None and entry["level"] == "warn"
-    assert "sans plancher" in entry["detail"] and "profile-floor.yaml" in entry["detail"]
+    assert "peut être abaissé" in entry["detail"] and "profile-floor.yaml" in entry["remedy"]
 
 
 def test_doctor_is_quiet_below_governed_and_outside_the_standard(governed: Path, tmp_path_factory: Any) -> None:
@@ -262,10 +262,10 @@ def test_doctor_reports_floor_state(governed: Path) -> None:
     assert ok is not None and "level" not in ok and "respecté" in ok["detail"]
     _declare(governed, "starter")
     below = profile_floor_entry(governed)
-    assert below is not None and below["level"] == "warn" and "sous le plancher" in below["detail"]
+    assert below is not None and below["level"] == "warn" and "plus bas que le minimum" in below["detail"]
     _floor(governed, "floor: platinum\n")
     broken = profile_floor_entry(governed)
-    assert broken is not None and broken["level"] == "warn" and "fail-closed" in broken["detail"]
+    assert broken is not None and broken["level"] == "warn" and "par précaution" in broken["detail"]
 
 
 def test_a_forged_cache_entry_cannot_erase_the_floor(governed: Path) -> None:

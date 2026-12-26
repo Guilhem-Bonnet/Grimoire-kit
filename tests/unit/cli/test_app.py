@@ -250,18 +250,18 @@ class TestDoctor:
         return tmp_path
 
     def test_doctor_healthy(self, healthy_project: Path) -> None:
-        result = runner.invoke(app, ["doctor", str(healthy_project)])
+        result = runner.invoke(app, ["doctor", str(healthy_project), "--all"])
         assert result.exit_code == 0
         assert "OK" in result.output
 
     def test_doctor_no_config(self, tmp_path: Path) -> None:
-        result = runner.invoke(app, ["doctor", str(tmp_path)])
+        result = runner.invoke(app, ["doctor", str(tmp_path), "--all"])
         assert result.exit_code == 1
         assert "FAIL" in result.output
 
     def test_doctor_invalid_config(self, tmp_path: Path) -> None:
         (tmp_path / "project-context.yaml").write_text("project:\n  description: no name\n", encoding="utf-8")
-        result = runner.invoke(app, ["doctor", str(tmp_path)])
+        result = runner.invoke(app, ["doctor", str(tmp_path), "--all"])
         assert result.exit_code == 1
 
     def test_doctor_missing_dirs(self, tmp_path: Path) -> None:
@@ -269,7 +269,7 @@ class TestDoctor:
         (tmp_path / "project-context.yaml").write_text(
             "project:\n  name: test\n",
         encoding="utf-8",)
-        result = runner.invoke(app, ["doctor", str(tmp_path)])
+        result = runner.invoke(app, ["doctor", str(tmp_path), "--all"])
         assert result.exit_code == 1
         assert "FAIL" in result.output
 
@@ -291,7 +291,7 @@ class TestDoctor:
 
     def test_doctor_agents_discoverable_pass(self, healthy_project_with_copilot: Path) -> None:
         # Copilot enabled and synced -> its .github/agents wrappers exist — check green.
-        result = runner.invoke(app, ["doctor", str(healthy_project_with_copilot)])
+        result = runner.invoke(app, ["doctor", str(healthy_project_with_copilot), "--all"])
         assert result.exit_code == 0
         assert "agent wrapper" in result.output
 
@@ -301,9 +301,9 @@ class TestDoctor:
         import shutil
 
         shutil.rmtree(healthy_project_with_copilot / ".github" / "agents")
-        result = runner.invoke(app, ["doctor", str(healthy_project_with_copilot)])
+        result = runner.invoke(app, ["doctor", str(healthy_project_with_copilot), "--all"])
         assert result.exit_code == 1
-        assert "cannot discover" in result.output
+        assert "VS Code ne les voit pas" in result.output
 
     def test_doctor_agents_discoverable_is_silent_when_copilot_is_not_enabled(
         self, healthy_project: Path
@@ -311,16 +311,16 @@ class TestDoctor:
         """Issue #177 : Copilot désactivé (défaut d'un `init` Claude-only) ne
         doit jamais faire échouer ce check — l'absence de wrapper est
         attendue, pas une panne."""
-        result = runner.invoke(app, ["doctor", str(healthy_project)])
+        result = runner.invoke(app, ["doctor", str(healthy_project), "--all"])
         assert result.exit_code == 0
-        assert "cannot discover" not in result.output
+        assert "VS Code ne les voit pas" not in result.output
 
     def test_doctor_shows_project_name(self, healthy_project: Path) -> None:
-        result = runner.invoke(app, ["doctor", str(healthy_project)])
+        result = runner.invoke(app, ["doctor", str(healthy_project), "--all"])
         assert healthy_project.name in result.output
 
     def test_doctor_shows_version(self, healthy_project: Path) -> None:
-        result = runner.invoke(app, ["doctor", str(healthy_project)])
+        result = runner.invoke(app, ["doctor", str(healthy_project), "--all"])
         assert "grimoire-kit" in result.output
 
 
@@ -477,17 +477,27 @@ class TestValidate:
     def test_valid(self, project: Path) -> None:
         result = runner.invoke(app, ["validate", str(project)])
         assert result.exit_code == 0
-        assert "valid" in result.output.lower()
+        assert "project-context.yaml est bien écrit." in result.output
 
     def test_invalid(self, tmp_path: Path) -> None:
         (tmp_path / "project-context.yaml").write_text("user:\n  skill_level: 'god'\n", encoding="utf-8")
         result = runner.invoke(app, ["validate", str(tmp_path)])
         assert result.exit_code == 1
-        assert "error" in result.output.lower()
+        assert "2 choses à corriger" in result.output and "[user.skill_level]" in result.output
 
     def test_no_config(self, tmp_path: Path) -> None:
         result = runner.invoke(app, ["validate", str(tmp_path)])
         assert result.exit_code == 1
+        assert "project-context.yaml est absent." in result.output and "grimoire start" in result.output
+
+    def test_a_broken_file_names_its_line(self, tmp_path: Path) -> None:
+        """Avant : « Unexpected error: Cannot parse YAML », sans la ligne, sur la commande que doctor conseille."""
+        (tmp_path / "project-context.yaml").write_text("project:\n  name: t\nmemory: [\n", encoding="utf-8")
+        result = runner.invoke(app, ["validate", str(tmp_path)])
+        assert result.exit_code == 1 and isinstance(result.exception, SystemExit)
+        assert "project-context.yaml est mal écrit à la ligne " in result.output
+        data = json.loads(runner.invoke(app, ["-o", "json", "validate", str(tmp_path)]).output)
+        assert data["valid"] is False and data["count"] == 1
 
     def test_in_help(self) -> None:
         # "validate" lives behind --all since #552 (condensed first-hour --help).
@@ -1308,7 +1318,7 @@ class TestDoctorFixture:
     """Tests for ``grimoire doctor`` using shared init_project fixture."""
 
     def test_doctor_ok_with_fixture(self, init_project: Path) -> None:
-        result = runner.invoke(app, ["doctor", str(init_project)])
+        result = runner.invoke(app, ["doctor", str(init_project), "--all"])
         assert result.exit_code == 0
         assert "OK" in result.output
 
@@ -1326,7 +1336,7 @@ class TestDoctorFixture:
     def test_validate_ok_with_fixture(self, init_project: Path) -> None:
         result = runner.invoke(app, ["validate", str(init_project)])
         assert result.exit_code == 0
-        assert "valid" in result.output.lower()
+        assert "project-context.yaml est bien écrit." in result.output
 
     def test_status_ok_with_fixture(self, init_project: Path) -> None:
         result = runner.invoke(app, ["status", str(init_project)])
@@ -1938,7 +1948,7 @@ class TestDoctorFix:
         shutil.rmtree(tmp_path / "_grimoire-output")
         assert not (tmp_path / "_grimoire-output").is_dir()
 
-        result = runner.invoke(app, ["doctor", str(tmp_path), "--fix"])
+        result = runner.invoke(app, ["doctor", str(tmp_path), "--fix", "--all"])
         assert result.exit_code == 0
         assert (tmp_path / "_grimoire-output").is_dir()
         assert "--fix" in result.output or "created" in result.output.lower()
@@ -4183,7 +4193,7 @@ class TestDiscoverFooter:
         return tmp_path
 
     def test_doctor_names_a_discovery_command_on_fresh_project(self, fresh_project: Path) -> None:
-        result = runner.invoke(app, ["doctor", str(fresh_project)])
+        result = runner.invoke(app, ["doctor", str(fresh_project), "--all"])
         assert result.exit_code == 0, result.output
         assert "Discover" in result.output
         assert "grimoire" in result.output.split("Discover")[1]
@@ -4198,7 +4208,7 @@ class TestDiscoverFooter:
             "grimoire.core.project_capabilities.unexploited_hints",
             return_value=[],
         ):
-            result = runner.invoke(app, ["doctor", str(fresh_project)])
+            result = runner.invoke(app, ["doctor", str(fresh_project), "--all"])
         assert "Discover" not in result.output
 
     def test_status_footer_silent_when_everything_exploited(self, fresh_project: Path) -> None:
@@ -4219,7 +4229,7 @@ class TestDiscoverFooter:
         opt-out is active for this invocation, even on an unregistered project
         (which would otherwise always earn the cockpit hint)."""
         result = runner.invoke(
-            app, ["doctor", str(fresh_project)], env={"GRIMOIRE_NO_COCKPIT": "1"}
+            app, ["doctor", str(fresh_project), "--all"], env={"GRIMOIRE_NO_COCKPIT": "1"}
         )
         assert result.exit_code == 0, result.output
         assert "grimoire cockpit" not in result.output
@@ -4241,9 +4251,9 @@ class TestDoctorMemoryStackNotStarted:
         monkeypatch.setattr(
             "grimoire.tools.memory_setup.unreached_configured_services", lambda *a, **k: ["weaviate", "neo4j"]
         )
-        result = runner.invoke(app, ["doctor", str(tmp_path)])
+        result = runner.invoke(app, ["doctor", str(tmp_path), "--all"])
         assert result.exit_code == 0, result.output
-        assert "memory stack not started (weaviate, neo4j)" in result.output
+        assert "n'est pas démarrée (weaviate, neo4j)" in " ".join(result.output.split())
         assert "--start --apply" in result.output
 
         as_json = runner.invoke(app, ["-o", "json", "doctor", str(tmp_path)])

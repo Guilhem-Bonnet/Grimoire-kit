@@ -130,7 +130,7 @@ def format_freshness_detail(report: FreshnessReport) -> tuple[str, str]:
     too_recent_note = ""
     if too_recent:
         names = ", ".join(e.name for e in too_recent)
-        too_recent_note = f" — trop récent(s) pour juger : {names}"
+        too_recent_note = f" (trop récent(s) pour juger : {names})"
 
     if not report.judged:
         span = report.journal_span_days
@@ -152,7 +152,7 @@ def format_freshness_detail(report: FreshnessReport) -> tuple[str, str]:
         f"{e.name} (jamais)" if e.last_seen is None else f"{e.name} (il y a {e.days_since} j)" for e in stale
     ]
     return "warn", (
-        f"{len(stale)} agent(s) sans invocation depuis {report.threshold_days} j : "
+        f"{len(stale)} agent(s) que personne n'a appelé(s) depuis {report.threshold_days} j : "
         + ", ".join(parts)
         + too_recent_note
     )

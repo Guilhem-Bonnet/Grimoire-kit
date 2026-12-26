@@ -141,7 +141,7 @@ def test_doctor_names_a_fail_closed_guard_whose_program_does_not_launch(tmp_path
     )
     (check,) = check_hook_commands(tmp_path)
     assert not check.passed
-    assert "onFailure: block" in check.detail
+    assert "chaque action surveillée sera refusée" in check.detail
 
 
 def test_budget_refusals_are_journaled_as_holds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

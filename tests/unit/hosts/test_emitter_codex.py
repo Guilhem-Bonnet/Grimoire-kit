@@ -352,4 +352,4 @@ def test_doctor_warns_that_codex_hooks_need_approval(governed: Path) -> None:
     assert check.level == "warn" and "approbation requise via /hooks" in check.detail
     (governed / ".codex/hooks.json").write_text("{", encoding="utf-8")
     (broken,) = check_codex_hooks(governed)
-    assert "not valid JSON" in broken.detail
+    assert "est mal écrit" in broken.detail

@@ -22,6 +22,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from grimoire.core.missing_extra import missing_extra
 from grimoire.memory.backends.base import BackendStatus, MemoryBackend, MemoryEntry
 from grimoire.memory.supersession import carries_state_mark
 from grimoire.memory.taxonomy import build_taxonomy, entry_matches_filters
@@ -43,9 +44,7 @@ def _require_tantivy() -> Any:
 
         return tantivy
     except ImportError:
-        raise ImportError(
-            "tantivy is not installed. Run:\n  pip install grimoire-kit[search]"
-        ) from None
+        raise ImportError(missing_extra("tantivy", "search")) from None
 
 
 def _first(values: Any) -> str:

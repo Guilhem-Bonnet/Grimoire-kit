@@ -35,6 +35,7 @@ from grimoire.cli.doctor_acp import check_acp_hosts
 from grimoire.cli.doctor_codex import check_codex_hooks
 from grimoire.cli.doctor_copilot import check_copilot_hooks
 from grimoire.cli.doctor_hooks import (
+    INSTALL_KIT_REMEDY,
     check_copilot_guard_timeout,
     check_guard_timeout,
     check_hook_commands,
@@ -49,6 +50,7 @@ from grimoire.cli.doctor_mcp import (
     check_project_sources,
     launcher_name,
 )
+from grimoire.cli.doctor_services import check_neo4j, check_ollama, check_qdrant, check_redis, check_weaviate
 from grimoire.cli.env_checks import EnvCheck
 from grimoire.cli.up_report import render_report
 from grimoire.core import layout
@@ -69,15 +71,6 @@ console = Console(stderr=True)
 # Fast-probe budgets — never blocking.
 _SOCKET_TIMEOUT = 0.5
 _SUBPROCESS_TIMEOUT = 2.0
-
-_QDRANT_DEFAULT_URL = "http://localhost:6333"
-_OLLAMA_DEFAULT_URL = "http://localhost:11434"
-_QDRANT_COMPOSE_FILE = "docker-compose.memory.yml"
-_MEMORY_TARGET_COMPOSE_FILE = "docker-compose.memory-target.yml"
-_QDRANT_DOCKER_RUN = (
-    "docker run -d --name qdrant --restart unless-stopped -p 6333:6333 "
-    "-v qdrant_storage:/qdrant/storage qdrant/qdrant:v1.19.1"
-)
 
 # Directories reconciled by ``up`` (mirrors app.py doctor requirements).
 _RECONCILE_DIRS = ("_grimoire", "_grimoire-output", "_grimoire/_memory")
@@ -112,7 +105,7 @@ def check_uv() -> EnvCheck:
     return EnvCheck(
         "env_uv",
         passed=True,
-        level="warn",
+        level="info",
         detail="uv not found on PATH (optional, speeds up Python installs)",
         remedy="curl -LsSf https://astral.sh/uv/install.sh | sh",
     )
@@ -124,7 +117,7 @@ def check_docker() -> EnvCheck:
         return EnvCheck(
             "env_docker",
             passed=True,
-            level="warn",
+            level="info",
             detail="docker not found on PATH (optional, needed for Qdrant/Weaviate services)",
             remedy="install Docker: https://docs.docker.com/get-docker/",
         )
@@ -143,139 +136,9 @@ def check_docker() -> EnvCheck:
     return EnvCheck(
         "env_docker",
         passed=True,
-        level="warn",
+        level="info",
         detail="docker CLI present but the daemon is not reachable",
         remedy="start the daemon: sudo systemctl start docker",
-    )
-
-
-def check_qdrant(target: Path | None = None) -> EnvCheck:
-    """Optional: is Qdrant reachable (GRIMOIRE_QDRANT_URL or localhost:6333)?"""
-    url = os.environ.get("GRIMOIRE_QDRANT_URL", "").strip() or _QDRANT_DEFAULT_URL
-    if _tcp_reachable(url, 6333):
-        return EnvCheck("env_qdrant", passed=True, level="ok", detail=f"Qdrant reachable at {url}")
-    remedy = _QDRANT_DOCKER_RUN
-    if target is not None and (target / _QDRANT_COMPOSE_FILE).is_file():
-        remedy = f"docker compose -f {_QDRANT_COMPOSE_FILE} up -d"
-    return EnvCheck(
-        "env_qdrant",
-        passed=True,
-        level="warn",
-        detail=f"Qdrant not reachable at {url} (optional, semantic memory)",
-        remedy=remedy,
-    )
-
-
-def _memory_config(target: Path) -> Any | None:
-    """Best-effort ``memory:`` section of *target*, or ``None`` when unreadable.
-
-    Probes for Weaviate / Neo4j / Redis are emitted only when the project
-    actually declares them, so an unconfigured project never collects three
-    warnings about services it does not use.
-    """
-    config_path = target / "project-context.yaml"
-    if not config_path.is_file():
-        return None
-    try:
-        return GrimoireConfig.from_yaml(config_path).memory
-    except (GrimoireConfigError, OSError):
-        return None
-
-
-def check_weaviate(target: Path | None = None) -> EnvCheck | None:
-    """Optional: is the declared Weaviate server reachable?
-
-    Returns ``None`` when the project does not declare Weaviate.
-    """
-    mem = _memory_config(target) if target is not None else None
-    url = (mem.weaviate_url if mem else "").strip()
-    if not url and not (mem and mem.backend == "weaviate-server"):
-        return None
-    url = url or "http://localhost:8080"
-    if _tcp_reachable(url, 8080):
-        return EnvCheck("env_weaviate", passed=True, level="ok", detail=f"Weaviate reachable at {url}")
-    remedy = f"docker compose -f {_MEMORY_TARGET_COMPOSE_FILE} up -d"
-    if target is not None and not (target / _MEMORY_TARGET_COMPOSE_FILE).is_file():
-        remedy = "docker run -d --name weaviate --restart unless-stopped -p 8080:8080 semitechnologies/weaviate:1.35.19"
-    return EnvCheck(
-        "env_weaviate",
-        passed=True,
-        level="warn",
-        detail=f"Weaviate declared but not reachable at {url} (semantic memory is down)",
-        remedy=remedy,
-    )
-
-
-def check_neo4j(target: Path | None = None) -> EnvCheck | None:
-    """Optional: is the declared Neo4j graph reachable, with its password set?
-
-    Returns ``None`` when no Memory OS layer is routed to Neo4j.  A missing
-    password environment variable is reported even when the socket answers:
-    every graph write would fail on authentication, silently, at runtime.
-    """
-    mem = _memory_config(target) if target is not None else None
-    if mem is None:
-        return None
-    routed = mem.neo4j_uri.strip() or any(
-        layer == "neo4j"
-        for layer in (mem.knowledge_graph, mem.memory_graph, mem.code_graph, mem.task_memory)
-    )
-    if not routed:
-        return None
-    url = mem.neo4j_uri.strip() or "bolt://localhost:7687"
-    if not _tcp_reachable(url, 7687):
-        return EnvCheck(
-            "env_neo4j",
-            passed=True,
-            level="warn",
-            detail=f"Neo4j declared but not reachable at {url} (graph projections are down)",
-            remedy=f"docker compose -f {_MEMORY_TARGET_COMPOSE_FILE} up -d",
-        )
-    password_env = mem.neo4j_password_env or "GRIMOIRE_NEO4J_PASSWORD"
-    if not os.environ.get(password_env, "").strip():
-        return EnvCheck(
-            "env_neo4j",
-            passed=True,
-            level="warn",
-            detail=f"Neo4j reachable at {url} but ${password_env} is unset — graph writes will fail to authenticate",
-            remedy=f"export {password_env}=<password>",
-        )
-    return EnvCheck("env_neo4j", passed=True, level="ok", detail=f"Neo4j reachable at {url} (${password_env} set)")
-
-
-def check_redis(target: Path | None = None) -> EnvCheck | None:
-    """Optional: is the declared Redis hot-memory layer reachable?
-
-    Returns ``None`` when the project does not route short-term memory to Redis.
-    """
-    mem = _memory_config(target) if target is not None else None
-    if mem is None or (mem.short_term_backend != "redis" and not mem.redis_url.strip()):
-        return None
-    from grimoire.tools.memory_setup import _START_COMMANDS
-
-    url = mem.redis_url.strip() or "redis://localhost:6379/0"
-    if _tcp_reachable(url, 6379):
-        return EnvCheck("env_redis", passed=True, level="ok", detail=f"Redis hot memory reachable at {url}")
-    return EnvCheck(
-        "env_redis",
-        passed=True,
-        level="warn",
-        detail=f"Redis declared but not reachable at {url} (hot memory is down, durable stores unaffected)",
-        remedy=_START_COMMANDS["redis"],
-    )
-
-
-def check_ollama() -> EnvCheck:
-    """Optional: is Ollama reachable (GRIMOIRE_OLLAMA_URL or localhost:11434)?"""
-    url = os.environ.get("GRIMOIRE_OLLAMA_URL", "").strip() or _OLLAMA_DEFAULT_URL
-    if _tcp_reachable(url, 11434):
-        return EnvCheck("env_ollama", passed=True, level="ok", detail=f"Ollama reachable at {url}")
-    return EnvCheck(
-        "env_ollama",
-        passed=True,
-        level="warn",
-        detail=f"Ollama not reachable at {url} (optional, local embeddings)",
-        remedy="ollama serve (install: https://ollama.com/download)",
     )
 
 
@@ -313,7 +176,7 @@ def check_embedding_model(target: Path | None = None) -> EnvCheck:
             "env_embedding_model",
             passed=True,
             level="warn",
-            detail=f"memory.embedding_model_path points at nothing usable: {resolved}",
+            detail=f"Le modèle de recherche est introuvable dans {resolved} : la recherche en mémoire ne marchera pas.",
             remedy="grimoire memory bundle install <archive> --configure",
         )
 
@@ -334,7 +197,7 @@ def check_embedding_model(target: Path | None = None) -> EnvCheck:
             "env_embedding_model",
             passed=True,
             level="warn",
-            detail="memory.embedding_offline is set but no local model is declared",
+            detail="Le projet est réglé hors ligne, sans modèle de recherche : la recherche en mémoire ne marchera pas.",
             remedy="grimoire memory bundle install <archive> --configure",
         )
     return EnvCheck(
@@ -398,8 +261,8 @@ def check_mcp_json(target: Path) -> list[EnvCheck]:
             "mcp_json",
             passed=False,
             level="fail",
-            detail=f".mcp.json is not valid JSON: {exc}",
-            remedy="fix the syntax or regenerate it: grimoire doctor . --fix (after removing the broken file)",
+            detail=f"Le fichier .mcp.json est mal écrit, ton assistant n'a pas les outils du projet : {exc}",
+            remedy="corrige le fichier, ou supprime-le puis lance grimoire doctor --fix",
             optional=False,
         )]
 
@@ -419,8 +282,8 @@ def check_mcp_json(target: Path) -> list[EnvCheck]:
                 f"mcp_{server_name}",
                 passed=False,
                 level="fail",
-                detail=f".mcp.json server '{server_name}' entry is not an object",
-                remedy="fix .mcp.json or regenerate it: grimoire doctor . --fix (after removing the broken entry)",
+                detail=f"Dans .mcp.json, l'outil '{server_name}' est mal écrit : ton assistant ne l'aura pas.",
+                remedy="corrige .mcp.json, ou retire cette entrée puis lance grimoire doctor --fix",
                 optional=False,
             ))
             continue
@@ -431,15 +294,16 @@ def check_mcp_json(target: Path) -> list[EnvCheck]:
         command = str(spec.get("command", "")).strip()
         launcher = launcher_name(command) if command else ""
         is_package_launcher = launcher in _PACKAGE_LAUNCHERS
+        command_ok = True
         if command:
             # Ce que voit l'hôte qui lance le serveur : PATH sans le venv actif (#760).
             command = expand_project_dir(command, target)
             command_ok = shutil.which(command, path=path_without_active_venv()) is not None or _resolve_ref(target, command)
             if not command_ok:
                 if is_package_launcher:
-                    broken.append(f"launcher '{command}' not found on PATH")
+                    broken.append(f"programme de lancement '{command}' introuvable")
                 else:
-                    broken.append(f"command '{command}' not found on PATH")
+                    broken.append(f"programme '{command}' introuvable")
         args = spec.get("args", [])
         package_spec: str | None = None
         if isinstance(args, list):
@@ -454,21 +318,16 @@ def check_mcp_json(target: Path) -> list[EnvCheck]:
                         package_spec = arg_str
                     continue
                 if _looks_like_path(arg_str) and not _resolve_ref(target, arg_str):
-                    broken.append(f"path '{arg_str}' does not exist")
+                    broken.append(f"fichier '{arg_str}' absent")
         if broken:
-            remedy = (
-                f"install {launcher} (it is not on PATH) or fix the '{server_name}' entry in .mcp.json"
-                if is_package_launcher
-                else (
-                    f"install the missing tool globally (e.g. uv tool install grimoire-kit for grimoire-mcp) "
-                    f"or fix the '{server_name}' entry in .mcp.json (docs/troubleshooting.md §18)"
-                )
-            )
+            remedy = f"corrige l'entrée '{server_name}' de .mcp.json"
+            if not command_ok:
+                remedy = INSTALL_KIT_REMEDY if launcher == "grimoire-mcp" else f"installe {launcher}, ou {remedy}"
             checks.append(EnvCheck(
                 f"mcp_{server_name}",
                 passed=False,
                 level="fail",
-                detail=f".mcp.json server '{server_name}': {'; '.join(broken)}",
+                detail=f"L'outil '{server_name}' de .mcp.json ne peut pas démarrer, ton assistant ne l'aura pas : {'; '.join(broken)}",
                 remedy=remedy,
                 optional=False,
             ))
@@ -506,7 +365,7 @@ def run_env_checks(target: Path) -> list[EnvCheck]:
         check_docker(),
         check_qdrant(target),
         *[chk for chk in optional_memory if chk is not None],
-        check_ollama(),
+        check_ollama(target),
         check_embedding_model(target),
         *check_grimoire_boot(target, check_mcp_json(target)),
         check_mcp_processes(),

@@ -189,6 +189,16 @@ def uninstall_hint() -> str:
     )
 
 
+def reinstall_hint() -> str:
+    """La commande qui remet les fichiers de l'outil tels qu'ils ont été publiés, à la même place."""
+    from grimoire.__version__ import __version__
+
+    kind, _ = _detect_manager()
+    return {"uv": "uv tool upgrade --reinstall grimoire-kit", "pipx": "pipx reinstall grimoire-kit"}.get(
+        kind, join_command(*_pip("install"), "--force-reinstall", "--no-deps", f"grimoire-kit=={__version__}")
+    )
+
+
 def extras_install_cmd(
     extras: Sequence[str],
     *,

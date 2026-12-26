@@ -117,7 +117,7 @@ dépendance). `complet` (Weaviate + Neo4j + Redis) est retenu dès que Docker
 répond : `-y` vaut consentement et démarre la pile (Docker Compose, gabarits du
 kit) ; `--memory-stack up` donne le même consentement hors `-y` (script, CI).
 Sans l'un ni l'autre, `complet` est configuré mais rien n'est démarré, et
-`grimoire doctor` le signale (« memory stack not started »).
+`grimoire doctor` le signale (« La mémoire prévue pour ce projet n'est pas démarrée »).
 
 Un service mémoire tournant déjà sur la machine (Weaviate, Qdrant, Ollama)
 n'est **jamais** attaché automatiquement, même si `init` l'a détecté ; le
@@ -239,26 +239,21 @@ grimoire setup --check
 grimoire doctor
 ```
 
-Sortie attendue (extrait) :
+Quand tout va bien, la réponse tient en trois lignes (le numéro de version et le
+compte varient) :
 
 ```text
-  OK  project-context.yaml found
-  OK  Config valid — project: Demo
-  OK  _grimoire/ present
-  OK  Archetype configured: minimal
-  OK  7 VS Code agent wrapper(s) in .github/agents/
-  OK  uv available (/home/user/.local/bin/uv)
-  OK  docker daemon reachable (server 29.6.1)
-  OK  Qdrant reachable at http://localhost:6333
-  OK  Ollama reachable at http://localhost:11434
-  OK  .mcp.json server 'grimoire' resolves (grimoire-mcp)
-
-17/17 checks passed
+Grimoire 3.140.0, projet « Demo »
+Tout va bien : 34 contrôles passés.
+Pour les voir un par un : grimoire doctor --all
 ```
 
-Les checks d'environnement (uv, docker, Qdrant, Ollama) sont optionnels : un
-avertissement affiche la commande de remédiation exacte sans bloquer. Une
-référence cassée dans `.mcp.json` est en revanche une erreur.
+Sinon, `doctor` liste d'abord ce qui est « À réparer », puis ce qui est « À
+surveiller », avec la commande qui répare quand il la connaît. `grimoire doctor
+--all` affiche tous les contrôles un par un.
+
+Docker, uv, Qdrant et Ollama sont facultatifs : leur absence n'est pas un
+avertissement. Une référence cassée dans `.mcp.json` est en revanche une erreur.
 
 Pour réparer un projet (wrappers agents ou `.mcp.json` manquants) :
 

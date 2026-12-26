@@ -127,7 +127,7 @@ def _env(manager: FakeManager | None = None, doctor: dict[str, Any] | None = Non
         now=lambda: NOW,
         build_memory_plan=_plan_deterministe,
     )
-    view = doctor or {"ok": True, "code": 0, "timed_out": False, "lines": ["✓ tout va bien"]}
+    view = doctor or {"timed_out": False, "code": 0, "checks": [{"name": "config_valid", "passed": True, "detail": "ok"}]}
     mgr = manager or FakeManager()
     return fl.LaunchEnv(
         actions=actions,
@@ -214,9 +214,39 @@ def test_une_verification_en_ecart_arrete_le_lancement_et_garde_le_remede(tmp_pa
 
 def test_doctor_en_ecart_dit_la_reparation(tmp_path: Path) -> None:
     root = _project(tmp_path / "kit")
-    bad = _env(doctor={"ok": False, "code": 1, "timed_out": False, "lines": ["✗ wrapper manquant", "✓ config"]})
+    broken = {"name": "f", "passed": False, "detail": "wrapper manquant", "remedy": "grimoire doctor --fix"}
+    fine = {"name": "c", "passed": True, "detail": "config"}
+    bad = _env(doctor={"code": 1, "timed_out": False, "checks": [broken, fine]})
     (finding,) = fl.doctor_findings(root, bad)
-    assert finding["state"] == "bad" and "wrapper manquant" in finding["detail"] and "--fix" in finding["remedy"]
+    assert finding["state"] == "bad" and finding["detail"] == "wrapper manquant" and "--fix" in finding["remedy"]
+
+
+@pytest.mark.parametrize(("name", "passed"), [("env_qdrant", True), ("notify_command", False)])
+def test_doctor_a_surveiller_se_dit_sans_bloquer(tmp_path: Path, name: str, passed: bool) -> None:
+    """Un service arrêté laisse doctor en code 0 : le premier lancement le dit quand même, et classe comme lui."""
+    watched = {"name": name, "passed": passed, "level": "warn", "detail": "La mémoire ne répond pas."}
+    env = _env(doctor={"code": 0, "timed_out": False, "checks": [watched, {"name": "c", "passed": True, "detail": "config"}]})
+    (finding,) = fl.doctor_findings(tmp_path, env)
+    assert finding["state"] == "warn" and "1 point à surveiller" in finding["detail"]
+
+
+@pytest.mark.parametrize("view", [{"timed_out": True, "code": None, "checks": None}, {"timed_out": False, "code": 3, "checks": None}])
+def test_un_doctor_muet_n_est_jamais_dit_bon(tmp_path: Path, view: dict[str, Any]) -> None:
+    (finding,) = fl.doctor_findings(tmp_path, _env(doctor=view))
+    assert finding["state"] == "bad" and "grimoire doctor" in finding["remedy"]
+
+
+def test_doctor_checks_lit_la_sortie_pour_programme(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Le vrai ``doctor``, pas un texte à deviner : les noms et les niveaux arrivent jusqu'au premier lancement."""
+    from grimoire.tools import workspace_exec
+
+    seen = workspace_exec.doctor_checks(_project(tmp_path / "p"), timeout=60)
+    assert seen["timed_out"] is False
+    assert {"config_exists", "config_valid"} <= {c["name"] for c in seen["checks"]}
+    monkeypatch.setattr(
+        workspace_exec, "run_command", lambda *_a, **_k: {"stdout": "pas du JSON", "timed_out": False, "code": 3}
+    )
+    assert workspace_exec.doctor_checks(tmp_path) == {"timed_out": False, "code": 3, "checks": None}
 
 
 def test_echec_traduit_reessayer_et_sauter(tmp_path: Path) -> None:

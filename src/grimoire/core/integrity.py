@@ -147,6 +147,11 @@ def has_kit_tier(project_root: Path) -> bool:
     return (project_root / "_grimoire" / "kit").is_dir()
 
 
+def kit_is_missing(project_root: Path) -> bool:
+    """Ni agents ni méthodes de Grimoire ici, sous aucune des formes qu'une version a posées."""
+    return not has_kit_tier(project_root) and not any((project_root / old).is_dir() for old in layout.LEGACY_KIT_ROOTS)
+
+
 #: What a directory is to the nested-repository filter.
 #: A vendored clone, a submodule or a worktree checked out inside a project is
 #: not something this kit installed here: its paths answer to its own tree. A
@@ -433,7 +438,7 @@ def integrity_checks(project_root: Path) -> list[tuple[str, bool, str]]:
     the check anyway.
     """
     if not has_kit_tier(project_root):
-        return []
+        return []  # rien à tenir : un projet d'avant le kit, ou un kit effacé (`kit_is_missing`)
 
     records: list[tuple[str, bool, str]] = []
 
@@ -444,7 +449,7 @@ def integrity_checks(project_root: Path) -> list[tuple[str, bool, str]]:
         more = f" (+{len(dead) - 3})" if len(dead) > 3 else ""
         records.append((
             "paths_resolve", False,
-            f"{len(dead)} chemin(s) du kit cité(s) mais absent(s) : {shown}{more}",
+            f"{len(dead)} fichier(s) de Grimoire cité(s) mais absent(s), tes agents vont buter dessus : {shown}{more}",
         ))
     else:
         records.append(("paths_resolve", True, "tous les chemins du kit cités se résolvent"))
@@ -453,7 +458,7 @@ def integrity_checks(project_root: Path) -> list[tuple[str, bool, str]]:
     if roster.routed_but_absent:
         records.append((
             "roster_coherent", False,
-            f"{len(roster.routed_but_absent)} agent(s) routé(s) mais non installé(s) : "
+            f"{len(roster.routed_but_absent)} agent(s) prévu(s) pour répondre mais non installé(s), ces demandes resteront sans réponse : "
             + ", ".join(roster.routed_but_absent),
         ))
     elif roster.maps_found:
@@ -468,7 +473,7 @@ def integrity_checks(project_root: Path) -> list[tuple[str, bool, str]]:
         more = f" (+{len(missing) - 5})" if len(missing) > 5 else ""
         records.append((
             "agents_referenced", False,
-            f"{len(missing)} agent(s) référencé(s) mais absent(s) (manifeste ou projection hôte) : {shown}{more}",
+            f"{len(missing)} agent(s) annoncé(s) par le projet mais absent(s), tu ne pourras pas les appeler : {shown}{more}",
         ))
     elif referenced_agent_names(project_root):
         records.append((

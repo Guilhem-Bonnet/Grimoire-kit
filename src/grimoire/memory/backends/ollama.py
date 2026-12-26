@@ -22,6 +22,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
+from grimoire.core.missing_extra import missing_extra
 from grimoire.memory.backends._qdrant_mixin import QdrantStorageMixin
 from grimoire.memory.backends.base import BackendStatus, MemoryBackend
 
@@ -43,9 +44,7 @@ def _require_qdrant() -> Any:
 
         return qdrant_client
     except ImportError:
-        raise ImportError(
-            "qdrant-client is not installed. Run:\n  pip install grimoire-kit[qdrant]"
-        ) from None
+        raise ImportError(missing_extra("qdrant-client", "qdrant")) from None
 
 
 def ollama_embed(text: str, model: str, base_url: str, *, timeout: float = 10.0) -> list[float]:

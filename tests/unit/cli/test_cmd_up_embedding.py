@@ -73,7 +73,7 @@ def test_offline_without_a_model_is_flagged(tmp_path: Path) -> None:
     check = check_embedding_model(root)
 
     assert check.level == "warn"
-    assert "no local model is declared" in check.detail
+    assert "hors ligne, sans modèle" in check.detail
 
 
 def test_installed_bundle_not_wired_in_is_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
