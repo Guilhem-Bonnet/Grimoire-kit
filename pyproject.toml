@@ -246,20 +246,13 @@ ignore_missing_imports = true
 
 # Optional compiled cores (issue #354): never installed via pip/extras, only
 # ever present when a contributor ran `maturin develop` locally in
-# rust/grimoire-policies-core/ or rust/grimoire-schema-core/, or in their
-# respective dedicated Rust CI jobs. Absent everywhere else, including the
-# normal typecheck job — suppressed here rather than with an inline
-# `type: ignore` so the comment doesn't have to track whether mypy currently
-# sees it as "not found" or "found, untyped". `grimoire_hosts_core` is the
-# third such core (issue #354): rust/grimoire-hosts-core/.
-# `grimoire_flows_core` is the fourth: rust/grimoire-flows-core/.
-# `grimoire_dispatch_core` is the fifth: rust/grimoire-dispatch-core/.
-# `grimoire_traces_core` is the sixth: rust/grimoire-traces-core/.
-# `grimoire_acp_core` is the seventh: rust/grimoire-acp-core/.
+# rust/grimoire-<name>-core/, or in the dedicated Rust CI jobs. Absent
+# everywhere else, including the normal typecheck job — suppressed here rather
+# than with an inline `type: ignore` so the comment doesn't have to track
+# whether mypy currently sees it as "not found" or "found, untyped".
 [[tool.mypy.overrides]]
 module = [
     "grimoire_policies_core",
-    "grimoire_schema_core",
     "grimoire_hosts_core",
     "grimoire_flows_core",
     "grimoire_dispatch_core",

@@ -33,6 +33,7 @@ from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
 from grimoire.core import layout
+from grimoire.core.exceptions import GrimoireError
 from grimoire.core.kit_hashes import load_catalog, shipped_by_kit
 from grimoire.missions.liveness import DEFAULT_ACTIVE_MINUTES, DEFAULT_ACTIVE_WINDOW, recent_sign
 from grimoire.tools.blueprint_telemetry import event_files
@@ -334,6 +335,16 @@ def _last_up_version(project_root: Path) -> str | None:
     return text or None
 
 
+def _refreshed_by_up(project_root: Path, behind: list[Path]) -> list[Path]:
+    """Parmi *behind*, ce que ``grimoire up`` réécrirait. Réglages illisibles : la liste reste telle quelle."""
+    from grimoire.cli.cmd_up import kit_refresh_plan
+
+    try:
+        return list(kit_refresh_plan(project_root).written_among(behind, root=project_root))
+    except (OSError, GrimoireError):
+        return behind
+
+
 def kit_alignment(project_root: Path) -> dict[str, Any]:
     """Le contenu de ce projet est-il la dernière révision que le kit connaît ?
 
@@ -350,7 +361,7 @@ def kit_alignment(project_root: Path) -> dict[str, Any]:
     catalog_available = bool(newest)
 
     versions: dict[str, int] = {}
-    behind: list[str] = []
+    behind: list[Path] = []
     own = 0
     total = 0
     if kit_dir.is_dir():
@@ -366,7 +377,10 @@ def kit_alignment(project_root: Path) -> dict[str, Any]:
             versions[version] = versions.get(version, 0) + 1
             latest = newest.get(str(entry.get("path", "")), version)
             if _version_key(version) < _version_key(latest):
-                behind.append(str(path.relative_to(project_root)))
+                behind.append(path)
+    # Un fichier que le kit ne livre plus n'est pas en retard : aucune mise à jour ne le réécrirait.
+    if behind:
+        behind = _refreshed_by_up(project_root, behind)
 
     aligned = max(versions, key=_version_key) if versions else None
     tool = project_tool_version(project_root)
@@ -375,7 +389,7 @@ def kit_alignment(project_root: Path) -> dict[str, Any]:
         "aligned": aligned,
         "upToDate": bool(versions) and not behind,
         "behind": len(behind),
-        "behindFiles": behind[:20],
+        "behindFiles": [str(path.relative_to(project_root)) for path in behind[:20]],
         "projectOwned": own,
         "tracked": total,
         # Sans catalogue, on ne reconnaît rien : le dire évite d'afficher

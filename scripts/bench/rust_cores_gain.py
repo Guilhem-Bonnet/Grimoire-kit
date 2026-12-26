@@ -86,7 +86,7 @@ NOT_MEASURED = "non mesuré"
 
 
 # --------------------------------------------------------------------------
-# Les sept crates
+# Les six crates
 # --------------------------------------------------------------------------
 
 
@@ -115,12 +115,6 @@ CRATES: tuple[Crate, ...] = (
         "GRIMOIRE_POLICIES_BACKEND",
         ("grimoire.policies.engine", "grimoire.policies.temporal"),
         ("tests/unit/test_policies_rust_parity.py",),
-    ),
-    Crate(
-        "schema",
-        "GRIMOIRE_SCHEMA_BACKEND",
-        ("grimoire.core.schema", "grimoire.core.validator"),
-        ("tests/unit/test_schema_validator_rust_parity.py",),
     ),
     Crate(
         "hosts",
@@ -313,50 +307,6 @@ def cases_policies(ctx: Context) -> list[Case]:
             f"{len(big_engine._rules)} règles (100 fabriquées)",
             lambda _b: big_engine.evaluate(destructive_req),
             verdict_canon,
-            realistic=False,
-        ),
-    ]
-
-
-def cases_schema(ctx: Context) -> list[Case]:
-    from ruamel.yaml import YAML
-
-    from grimoire.core.schema import generate_schema
-    from grimoire.core.validator import validate_config
-
-    config_path = ctx.project / "project-context.yaml"
-    config = YAML(typ="safe").load(_read(config_path))
-    big: dict[str, Any] = {
-        "project": {"name": "bench", "description": "", "type": "generic", "stack": []},
-        "user": {"name": "Dev", "language": "Français", "skill_level": "intermediate"},
-    }
-    for i in range(190):
-        big[f"unknown_section_{i:03d}"] = {"value": i, "nested": {"a": 1, "b": [1, 2, 3]}}
-
-    def errors_canon(errors: Any) -> Any:
-        return sorted((e.path, e.message, e.suggestion or "") for e in errors)
-
-    return [
-        Case(
-            "schema",
-            "generate_schema",
-            "aucune entrée (schéma fixe)",
-            lambda _b: generate_schema(),
-            lambda s: json.dumps(s, sort_keys=True),
-        ),
-        Case(
-            "schema",
-            "validate_config — project-context.yaml d'un `grimoire init`",
-            f"{len(config)} sections, {config_path.stat().st_size} octets",
-            lambda _b: validate_config(config),
-            errors_canon,
-        ),
-        Case(
-            "schema",
-            "validate_config — 190 sections inconnues",
-            f"{len(big)} sections fabriquées",
-            lambda _b: validate_config(big),
-            errors_canon,
             realistic=False,
         ),
     ]
@@ -678,7 +628,6 @@ def cases_acp(ctx: Context) -> list[Case]:
 
 CASE_BUILDERS: dict[str, Callable[[Context], list[Case]]] = {
     "policies": cases_policies,
-    "schema": cases_schema,
     "hosts": cases_hosts,
     "flows": cases_flows,
     "dispatch": cases_dispatch,
@@ -914,9 +863,6 @@ def _targets(project: Path) -> list[Target]:
             "projet `grimoire init`",
             ("hosts",),
         )
-    )
-    targets.append(
-        Target("grimoire check", "grimoire", ["check", str(project)], "", "projet `grimoire init`", ("schema",))
     )
     return targets
 
@@ -1400,7 +1346,7 @@ def render(report: dict[str, Any]) -> str:
     workflow = report["workflow"]
     out.append(
         f"\n`rust-cores.yml` : {workflow['total_lines']} lignes, {workflow['jobs']} jobs ; "
-        f"{workflow['shared_lines']} lignes communes aux sept crates (en-tête, `changes`, `rust-gate`)."
+        f"{workflow['shared_lines']} lignes communes à toutes les crates (en-tête, `changes`, `rust-gate`)."
     )
     ci = report.get("ci")
     if isinstance(ci, str):
