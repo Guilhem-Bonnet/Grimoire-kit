@@ -274,17 +274,18 @@ def test_a_single_wheel_beside_its_sums_installs_too(tmp_path: Path) -> None:
 
 def test_uv_and_pipx_get_their_own_offline_flags(tmp_path: Path) -> None:
     bundle = _bundle(tmp_path / "bundle")
-    for manager, expected in (("uv", "--offline"), ("pipx", "--pip-args=--no-index")):
+    for receipt, expected in (("uv-receipt.toml", "--offline"), ("pipx_metadata.json", "--pip-args=--no-index")):
         calls: list[list[str]] = []
-
-        def which(name: str, manager: str = manager) -> str | None:
-            return f"/usr/bin/{name}" if name == manager else None
+        env = tmp_path / receipt
+        env.mkdir()
+        (env / receipt).touch()  # chaque outil laisse son reçu à la racine de l'environnement
 
         def recording(cmd, *, sink: list[list[str]] = calls, **_kw):
             sink.append(list(cmd))
-            return MagicMock(stdout="grimoire-kit 3.0.0\n", returncode=0)
+            return MagicMock(returncode=0)
 
-        with patch("grimoire.cli.app.__version__", "3.0.0"), patch("shutil.which", side_effect=which), \
+        with patch("grimoire.cli.app.__version__", "3.0.0"), patch("sys.prefix", str(env)), \
+             patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"), \
              patch("grimoire.tools.install_trust.installed_extras", return_value=[]), \
              patch("subprocess.run", side_effect=recording):
             result = runner.invoke(app, ["self", "update", "--from", str(bundle)])

@@ -1395,10 +1395,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
             : 'Mise à jour terminée.'));
         if (awaiting && result.removals?.length) {
           const list = document.createElement('ul');
-          for (const item of result.removals) {
-            const [kind, ...path] = item.split(':');
-            list.append(text('li', 'mono', path.join(':') + (kind === 'archived' ? ' (déjà mis de côté dans _archive/)' : '')));
-          }
+          for (const item of result.removals) list.append(text('li', 'mono', item.replace(/^orphan:/, '')));
           preview.append(text('div', 'lbl', "Serait supprimé (rien ne l'est sans toi) :"), list);
         }
         if (awaiting && result.removalsError) {

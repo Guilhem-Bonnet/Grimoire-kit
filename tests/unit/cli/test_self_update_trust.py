@@ -110,22 +110,23 @@ def test_pypi_without_a_digest_is_a_refusal() -> None:
     assert mock_run.call_count == 0
 
 
-@pytest.mark.parametrize("manager", ["uv", "pipx"])
-def test_the_install_goes_through_the_manager_that_owns_the_environment(manager: str) -> None:
-    def which(name: str) -> str | None:
-        return f"/usr/bin/{name}" if name == manager else None
+#: Le reçu que chaque outil laisse à la racine de l'environnement qu'il a créé.
+_RECEIPTS = {"uv": "uv-receipt.toml", "pipx": "pipx_metadata.json"}
 
-    listing = MagicMock(stdout="grimoire-kit 3.0.0\n")
-    ok = MagicMock(returncode=0)
+
+@pytest.mark.parametrize("manager", ["uv", "pipx"])
+def test_the_install_goes_through_the_manager_that_owns_the_environment(manager: str, tmp_path: Path) -> None:
+    (tmp_path / _RECEIPTS[manager]).touch()
     calls: list[list[str]] = []
 
     def run(cmd, **_kw):
         calls.append(list(cmd))
-        return listing if "list" in cmd else ok
+        return MagicMock(returncode=0)
 
     with patch("grimoire.cli.app.is_online", return_value=True), \
          patch("urllib.request.urlopen", FakeRelease()), \
-         patch("shutil.which", side_effect=which), \
+         patch("sys.prefix", str(tmp_path)), \
+         patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"), \
          patch("grimoire.tools.install_trust.installed_extras", return_value=[]), \
          patch("subprocess.run", side_effect=run):
         result = runner.invoke(app, ["self", "update"])
@@ -146,14 +147,10 @@ def _managed_update(
     ``on_install(cmd)`` joue ce que fait l'outil à l'installation (écrire son reçu).
     """
     calls: list[list[str]] = []
-
-    def which(name: str) -> str | None:
-        return f"/usr/bin/{name}" if name == manager else None
+    (state_dir / "grimoire-kit" / _RECEIPTS[manager]).touch()
 
     def run(cmd, **_kw):
         calls.append(list(cmd))
-        if "list" in cmd:
-            return MagicMock(stdout="grimoire-kit 3.0.0\n", returncode=0)
         if cmd[1:3] == ["tool", "dir"] or "environment" in cmd:
             return MagicMock(stdout=f"{state_dir}\n", returncode=0)
         if on_install is not None:
@@ -163,7 +160,8 @@ def _managed_update(
     with patch("grimoire.cli.app.is_online", return_value=True), \
          patch("grimoire.cli.app.__version__", installed), \
          patch("urllib.request.urlopen", FakeRelease()), \
-         patch("shutil.which", side_effect=which), \
+         patch("sys.prefix", str(state_dir / "grimoire-kit")), \
+         patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"), \
          patch("grimoire.tools.install_trust.installed_extras", return_value=["mcp"]), \
          patch("subprocess.run", side_effect=run):
         result = runner.invoke(app, ["self", "update"])
