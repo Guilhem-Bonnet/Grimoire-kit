@@ -347,9 +347,10 @@ export const api = {
   },
   ...chatRoutes(),
   chatOf: chatRoutes,
-  // Lot V2 : le message vocal. Le serveur local transcrit un WAV 16 kHz mono (base64) ; sans l'extra
-  // `voice`, `voiceConfig` le dit (`available: false`, avec la raison) et le bouton n'existe pas.
+  // Lot V2 : le message vocal. Le serveur local transcrit un WAV 16 kHz mono (base64) ; s'il manque quelque chose,
+  // `voiceConfig` le dit (`available: false`, la raison, et `setup` : quoi faire). `voiceChoose` active ou désactive la voix.
   voiceConfig: () => get(WS + 'voice/config'),
+  voiceChoose: (on) => post(WS + 'voice/choice', { on, ...projectBody() }),
   // Lot V3 : le message parlé de l'orchestrateur. La synthèse n'a lieu qu'à la lecture (`play`).
   voiceOutbox: () => get(WS + 'voice/outbox'),
   voiceInterview: () => get(WS + 'voice/interview'),

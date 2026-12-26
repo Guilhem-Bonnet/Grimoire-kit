@@ -68,6 +68,7 @@ test('une conversation vise son projet, et lui seul, quoi que montre la page', a
 
 test('aucun appel voice/ ne part en vue globale', async () => {
   await assert.rejects(api.voiceConfig(), /Voix indisponible/);
+  await assert.rejects(api.voiceChoose(true), /Voix indisponible/);
   await assert.rejects(api.voiceOutbox(), /Voix indisponible/);
   await assert.rejects(api.voiceInterview(), /Voix indisponible/);
   await assert.rejects(api.voiceTranscribe('AAAA'), /Voix indisponible/);

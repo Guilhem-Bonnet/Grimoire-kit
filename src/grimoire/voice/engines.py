@@ -50,11 +50,12 @@ __all__ = [
     "installed",
     "model_cache",
     "register_engine",
-    "voice_extra_installed",
 ]
 
 Kind = Literal["stt", "tts"]
 VOICE_EXTRA = "voice"
+#: Juste de quoi entendre la personne : huit fois plus léger que ``voice``, la réponse est lue par la voix du navigateur.
+LISTEN_EXTRA = "ecoute"
 
 
 def install_hint(extra: str = VOICE_EXTRA) -> str:
@@ -221,6 +222,7 @@ for _spec in (
         "Whisper (faster-whisper)",
         "grimoire.voice.faster_whisper_engine:FasterWhisperSpeechToText",
         ("faster_whisper",),
+        extra=LISTEN_EXTRA,
         cache_probe="grimoire.voice.faster_whisper_engine:model_cached",
     ),
     EngineSpec("browser", "stt", "Navigateur (Web Speech)", f"{__name__}:BrowserSpeechToText"),
@@ -297,11 +299,6 @@ def model_cache(spec: EngineSpec, options: dict[str, Any]) -> Availability | Non
         False,
         f"{spec.label} : modèle absent du cache local, rien n'est téléchargé sans voice.allow_download: true",
     )
-
-
-def voice_extra_installed() -> bool:
-    """Vrai quand les moteurs locaux de l'extra ``voice`` sont tous installés."""
-    return all(availability(spec).ok for spec in ENGINES.values() if spec.extra == VOICE_EXTRA and spec.modules)
 
 
 # ── Chargement à la demande ───────────────────────────────────────────────────

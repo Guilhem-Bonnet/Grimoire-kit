@@ -11,6 +11,7 @@ import { NOBODY, limitNotice, needsReading, pilotDecided, restLine, sayElsewhere
 import { elsewhere, sessionOf, watchSessions } from '../assistant/session.js';
 import { createStage } from '../assistant/stage.js';
 import { lastExchange, limitsOf, passages, waitedFor } from '../assistant/thread.js';
+import { createVoiceChoice } from '../assistant/voice_choice.js';
 import { createWho } from '../assistant/who.js';
 import { openable, projectButtons } from '../project_choice.js';
 import { phraseTaches, tasksOf } from './apercu-logic.js';
@@ -112,11 +113,12 @@ function converse(canvas, ctx, project) {
   const about = createAbout({ project: project || ctx.host.status?.slug, onRemove: () => { composer.focus(); draw(); } });
   const composer = createComposer({
     session, readOnly: () => ctx.host.readOnly, about, onActivity: draw, onRefused: () => who.glance(),
-    toConfirm: (...reply) => asks.confirm(...reply), onTrouble: sayTrouble,
+    toConfirm: (...reply) => asks.confirm(...reply), onTrouble: sayTrouble, onFirstTalk: () => voiceChoice.begin(),
   });
   const { call } = composer;
   const stage = createStage(mascot.element, call);
-  const who = createWho({ session, onChange: draw, voiceMissing: call.missing });
+  const voiceChoice = createVoiceChoice({ call, signal: ctx.signal });
+  const who = createWho({ session, onChange: draw, voice: call.voice, onVoice: voiceChoice.open });
   const asks = createAsks({ session, call, inOwnWords: composer.aim, onSettled: takeFocus });
   const history = createHistory({ session });
   const again = sheet({ title: 'On repart de zéro ?', name: 'restart', fill: restartQuestion });
@@ -151,7 +153,7 @@ function converse(canvas, ctx, project) {
   const root = el('section', { class: 'as', 'aria-label': 'Assistant', 'aria-live': 'off' },
     el('header', { class: 'as-top' }, who.pill, el('div', { class: 'as-top-more' }, subject || null, review, restart), guide, news),
     stage.face, hello, nobody, stage.text, asks.element, asks.said, composer.element, starters, where, foot, stage.spoken,
-    who.element, history.element, again.element);
+    who.element, voiceChoice.element, history.element, again.element);
 
   let wasAnswering = false;
   let trouble = { why: '', during: null }; // ce qui n'a pas marché (recommencer, lire à voix haute), tant que rien d'autre ne s'est dit

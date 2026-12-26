@@ -26,6 +26,18 @@ export function fillWhenNew(node, facts, make) {
 /** Une remarque de l'assistant, et la page où la suite se passe. */
 export const remarkWithLink = (text, link, href) => el('p', { class: 'as-remark' }, `${text} `, el('a', { class: 'as-link', href, text: link }));
 
+/** Une commande à copier : la personne la lance elle-même, la page n'exécute rien. */
+export function commandLine(command) {
+  const said = el('p', { class: 'as-voice', role: 'status' });
+  const copy = el('button', { type: 'button', class: 'btn', text: 'Copier', on: { click: async () => {
+    try {
+      await navigator.clipboard.writeText(command);
+      said.textContent = 'Copiée : colle-la dans un terminal.';
+    } catch { said.textContent = 'Le navigateur refuse la copie : sélectionne la commande à la main.'; }
+  } } });
+  return el('div', {}, el('div', { class: 'as-command' }, el('code', { text: command }), copy), said);
+}
+
 /** « Écouter » : dit un message à voix haute ; le même bouton l'arrête, dès que la voix se prépare. `call` : voir `call.js`. */
 export function listenButton(call) {
   let message = null;

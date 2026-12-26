@@ -1,4 +1,4 @@
-"""Reconnaissance par faster-whisper. Importé au chargement du moteur seulement (extra ``voice``)."""
+"""Reconnaissance par faster-whisper. Importé au chargement du moteur seulement (extra ``ecoute``, compris dans ``voice``)."""
 
 from __future__ import annotations
 

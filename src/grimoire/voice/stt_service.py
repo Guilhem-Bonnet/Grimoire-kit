@@ -1,9 +1,10 @@
 """Le message vocal entrant côté serveur : état du vocal, puis transcription locale d'un enregistrement.
 
-Deux entrées pour les routes du cockpit (``voice/config`` en lecture, ``voice/transcribe`` en écriture) :
+Trois entrées pour les routes du cockpit (``voice/config`` en lecture, ``voice/choice`` et ``voice/transcribe`` en écriture) :
 
-- :func:`voice_config` dit si le bouton d'enregistrement doit exister. Sans l'extra ``voice``, avec le
-  mode ``text`` ou avec un moteur client (navigateur), la réponse est ``available: false`` et sa raison.
+- :func:`voice_config` dit si on peut parler ici. Voix éteinte, moteur ou modèle absent, ou moteur client
+  (navigateur) : la réponse est ``available: false``, sa raison, et ce qu'il faut pour y arriver (``setup``).
+- :func:`choose_voice` allume ou éteint la voix pour la personne, sans toucher au projet (:mod:`grimoire.voice.activation`).
 - :func:`transcribe` décode l'audio (WAV en base64, JSON comme toute écriture du cockpit), contrôle son
   en-tête et sa durée (:func:`grimoire.voice.safety.check_wav`), le confie au moteur choisi (lot V1) avec une
   amorce tirée du projet, puis supprime le fichier (0600, sous le dossier d'exécution du projet,
@@ -22,22 +23,24 @@ from __future__ import annotations
 import base64
 import binascii
 import contextlib
+import importlib
 import subprocess
 from pathlib import Path
 from typing import Any
 
-from grimoire.voice import dictation
+from grimoire.voice import activation, dictation
 from grimoire.voice.engine_pool import PooledEngines, pool
 from grimoire.voice.engines import VoiceError, availability, get_spec
 from grimoire.voice.incoming import purge, recording
 from grimoire.voice.safety import ALLOWED_SAMPLE_RATES, check_wav
-from grimoire.voice.settings import MAX_RECORD_CEILING_S, VoiceSettings, load_voice_settings
+from grimoire.voice.settings import MAX_RECORD_CEILING_S, VoiceSettings, load_voice_settings, set_personal_choice
 
 __all__ = [
     "MAX_BODY_BYTES",
     "SAMPLE_RATE",
     "VoiceUnavailableError",
     "ceiling_body_bytes",
+    "choose_voice",
     "discard_body",
     "project_vocabulary",
     "reset_engines",
@@ -74,7 +77,7 @@ def reset_engines() -> None:
 
 def _unavailable_reason(settings: VoiceSettings) -> str | None:
     if not settings.enabled:
-        return "le mode vocal est éteint (interaction.mode: voice dans project-context.yaml pour l'allumer)"
+        return "la voix est éteinte ; elle s'allume dans la page « Assistant », avec « Parler »"
     try:
         spec = get_spec("stt", settings.stt.engine)
     except VoiceError as exc:
@@ -86,9 +89,12 @@ def _unavailable_reason(settings: VoiceSettings) -> str | None:
 
 
 def voice_config(root: Path, _query: Any = None) -> dict[str, Any]:
-    """Ce que la page doit savoir pour montrer (ou non) le bouton d'enregistrement."""
+    """Ce que la page doit savoir pour laisser parler la personne, ou lui dire ce qui manque."""
     settings = load_voice_settings(root)
+    setup = activation.state(settings)
     reason = _unavailable_reason(settings)
+    if reason is None and (setup["missing"] or setup["preparing"]):
+        reason = "il reste à télécharger de quoi t'entendre"
     dictation.expire()  # les transcriptions échues ne restent pas en mémoire
     purge(root, settings.incoming_ttl_s)  # démarrage du service vocal : les orphelins d'un arrêt brutal partent
     return {
@@ -98,7 +104,21 @@ def voice_config(root: Path, _query: Any = None) -> dict[str, Any]:
         "max_seconds": settings.max_record_s,
         "sample_rate": SAMPLE_RATE,
         "problems": list(settings.problems),
+        "setup": setup,
     }
+
+
+def choose_voice(root: Path, body: dict[str, Any]) -> dict[str, Any]:
+    """Allume ou éteint la voix pour cette personne, dans tous ses projets. L'allumer télécharge le modèle s'il manque."""
+    on = body.get("on")
+    if not isinstance(on, bool):
+        raise ValueError("`on` (booléen) requis : true allume la voix, false l'éteint")
+    set_personal_choice(on)
+    importlib.invalidate_caches()  # la personne vient peut-être d'installer le moteur
+    settings = load_voice_settings(root)
+    if on and activation.missing(settings) == "model":
+        activation.download.start(settings)
+    return voice_config(root)
 
 
 def max_audio_bytes(settings: VoiceSettings) -> int:

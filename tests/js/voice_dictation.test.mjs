@@ -201,3 +201,19 @@ test('pourquoi on ne peut pas parler : la raison du serveur, ou ce qui a empêch
   assert.equal(await reason(async () => { throw new Error('ouvre un projet'); }), 'ouvre un projet');
   assert.equal(await reason(async () => ({ available: true, mode: 'voice' })), '');
 });
+
+test('activer la voix fait apparaître « Dicter », la désactiver le retire, sans relire la page', async () => {
+  const buttons = [];
+  globalThis.document = { createElement: () => { const b = element(); buttons.push(b); return b; } };
+  let on = false;
+  const config = () => ({ available: on, mode: on ? 'voice' : 'text', reason: '', setup: { chosen: on } });
+  const api = { voiceConfig: async () => config(), voiceChoose: async (choice) => { on = choice; return config(); } };
+  const voice = createVoiceInput({ api, input: element(), slot: element(), note() {}, setStatus() {} });
+  assert.equal(voice.config(), null, 'le serveur n’a encore rien dit');
+  await voice.refresh();
+  assert.deepEqual([buttons[0].hidden, voice.available()], [true, false]);
+  await voice.choose(true);
+  assert.deepEqual([buttons[0].hidden, voice.available(), voice.config().setup.chosen], [false, true, true]);
+  await voice.choose(false);
+  assert.deepEqual([buttons[0].hidden, voice.available()], [true, false]);
+});

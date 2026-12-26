@@ -254,6 +254,9 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
 .as-option:disabled { opacity: .6; cursor: default; }
 .as-option[aria-pressed="true"] { border-color: var(--acc); background: var(--acc-soft); }
 .as-voice { margin: 0; font-size: var(--t-s); color: var(--ink2); }
+.as-command { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin: var(--sp-3) 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
+.as-command code { min-width: 0; font: var(--t-s)/1.5 var(--mono); overflow-wrap: anywhere; user-select: all; }
+.as-command .btn { flex: none; }
 .as-paid, .as-missing { margin: var(--sp-3) 0 0; font-size: var(--t-s); color: var(--ink3); }
 .as-missing summary { cursor: pointer; }
 .as-missing ul { margin: var(--sp-2) 0 0; padding-left: 1.2em; }

@@ -34,7 +34,10 @@ from grimoire.tools import workspace_atelier
 from .conftest import _serve_empty_project
 
 READY_MS = 30_000
-VOICE_ON = {"available": True, "reason": "", "mode": "voice", "max_seconds": 30, "sample_rate": 16000, "problems": []}
+VOICE_ON = {
+    "available": True, "reason": "", "mode": "voice", "max_seconds": 30, "sample_rate": 16000, "problems": [],
+    "setup": {"chosen": True, "missing": "", "command": "", "download_mb": 0, "preparing": False, "failure": ""},
+}
 VOICE_NONE = {**VOICE_ON, "available": False, "reason": "moteur vocal absent", "mode": "text"}
 TOGGLE = "[data-act='conversation']"
 STATUS = "[data-role='conversation-status']"

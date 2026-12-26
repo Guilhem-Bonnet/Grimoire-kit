@@ -104,9 +104,7 @@ function buttonView() {
       if (missing) toggleButton.setAttribute('aria-describedby', note.id);
       else toggleButton.removeAttribute('aria-describedby');
       note.hidden = !missing;
-      note.textContent = missing ? `Vocal indisponible : ${missing}. `
-        + 'Pour l’activer : interaction.mode: voice dans project-context.yaml, puis installer le moteur '
-        + '(pip install \'grimoire-kit[voice]\').' : '';
+      note.textContent = missing ? `Tu ne peux pas encore parler ici : ${missing}.` : '';
     },
   };
 }

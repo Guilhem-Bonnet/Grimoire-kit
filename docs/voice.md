@@ -4,7 +4,18 @@ audience: utilisateur
 
 # Mode vocal : ce que la voix peut faire, et ce qu'elle ne fait jamais
 
-Le mode vocal (`interaction: {mode: voice}` dans `project-context.yaml`) ajoute à la page « Assistant » les boutons « Dicter », « Parler » et « Écouter ». Il sert à saisir et à écouter, pas à décider.
+La voix ajoute à la page « Assistant » les boutons « Dicter », « Parler » et « Écouter ». Elle sert à saisir et à écouter, pas à décider.
+
+## Activer la voix
+
+Sur la page « Assistant », cliquez sur « Parler ». S'il ne manque rien, l'appel s'ouvre du même clic. Sinon, la page dit quoi faire :
+
+- **il manque le module d'écoute** : elle donne la commande à copier dans un terminal, sur l'ordinateur où tourne Grimoire. Cette commande ajoute l'extra `ecoute`, environ 120 Mo à télécharger sous Linux ;
+- **il manque le modèle d'écoute** : elle annonce son poids, environ 500 Mo pour le modèle par défaut, et ne le télécharge qu'après votre clic sur « Activer la voix ».
+
+Ce choix vaut pour vous, sur cet ordinateur et dans tous vos projets. Il n'écrit rien dans le projet. Pour revenir en arrière, cliquez sur le nom de l'assistant en haut à gauche, puis « Régler la voix » et « Désactiver la voix ».
+
+Un projet peut aussi proposer la voix à toute l'équipe, avec `interaction: {mode: voice}` dans `project-context.yaml`. Le choix de chacun passe avant ce réglage.
 
 ## Ce que la voix fait
 
@@ -33,7 +44,7 @@ L'enregistrement accepté est un WAV PCM 16 bits, mono, à 16 kHz, d'au moins 0,
 
 ## Où tourne le calcul
 
-Tout tourne sur la machine, dans le processus du cockpit : reconnaissance (faster-whisper) et synthèse (Qwen3-TTS, Pocket TTS) sont locales ; seule la voix du navigateur dépend du système. Aucun modèle n'est téléchargé sans `voice.allow_download: true`. Un seul moteur de reconnaissance et un seul moteur de synthèse sont chargés pour tout le cockpit, quel que soit le nombre de projets enrôlés ; ils se déchargent après `idle_unload_seconds` sans usage. Les reconnaissances passent une à la fois pour tout le processus, les synthèses aussi : deux projets qui dictent ou écoutent en même temps attendent leur tour. Des projets aux réglages vocaux différents se partagent l'unique emplacement, qui recharge le modèle à chaque alternance.
+Tout tourne sur la machine, dans le processus du cockpit : reconnaissance (faster-whisper) et synthèse (Qwen3-TTS, Pocket TTS) sont locales ; seule la voix du navigateur dépend du système. Aucun modèle n'est téléchargé sans votre accord : le clic sur « Activer la voix » pour le modèle d'écoute annoncé, `voice.allow_download: true` pour les autres. Un seul moteur de reconnaissance et un seul moteur de synthèse sont chargés pour tout le cockpit, quel que soit le nombre de projets enrôlés ; ils se déchargent après `idle_unload_seconds` sans usage. Les reconnaissances passent une à la fois pour tout le processus, les synthèses aussi : deux projets qui dictent ou écoutent en même temps attendent leur tour. Des projets aux réglages vocaux différents se partagent l'unique emplacement, qui recharge le modèle à chaque alternance.
 
 ## Ce qui est gardé
 
