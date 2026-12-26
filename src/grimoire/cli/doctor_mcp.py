@@ -119,7 +119,7 @@ def check_project_sources(target: Path) -> list[EnvCheck]:
     if not header:
         return []
     detail = f"{header} {', '.join(lines)}"
-    return [EnvCheck("project_sources", passed=True, level="warn", detail=detail)]
+    return [EnvCheck("project_sources", passed=True, level="warn", detail=detail, remedy="corrige ou retire ces fichiers")]
 
 
 def launcher_name(command: str) -> str:

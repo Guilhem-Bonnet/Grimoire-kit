@@ -40,8 +40,8 @@ def _disarmed(project_root: Path, mode: str) -> str:
     if not count:
         return ""
     return (
-        f" Des besoins ont déjà été validés ({count}), mais le blocage des besoins non validés est réglé sur {mode} : "
-        "vérifie que c'est voulu."
+        f"Des besoins ont déjà été validés ({count}), mais un besoin non validé n'est plus bloqué "
+        f"(réglage : {mode}). Vérifie que c'est voulu."
     )
 
 
@@ -73,14 +73,17 @@ def moa_moe_verdict(project_root: Path) -> dict[str, Any] | None:
         return {
             "name": "moa_moe", "passed": True, "level": "warn",
             "detail": "Personne n'est désigné pour valider ce que le projet doit faire (la MOA) : "
-            "aucun besoin ne sera validé." + disarmed,
+            "aucun besoin ne sera validé." + (f" {disarmed}" if disarmed else ""),
             "remedy": 'ajoute `governance: {roles: {moa: "Prénom Nom"}}` à project-context.yaml',
         }
-    return {
-        "name": "moa_moe", "passed": True, "level": "warn" if disarmed else "ok", "moa": gov.moa, "moe": gov.moe,
-        "requirement_gate": mode,
-        "detail": f"MOA : {gov.moa} — MOE : {gov.moe} — gate d'exigence : {mode}" + disarmed,
+    found: dict[str, Any] = {
+        "name": "moa_moe", "passed": True, "level": "ok", "moa": gov.moa, "moe": gov.moe, "requirement_gate": mode,
+        "detail": f"MOA : {gov.moa} — MOE : {gov.moe} — gate d'exigence : {mode}",
     }
+    if disarmed:
+        found.update(level="warn", detail=disarmed, remedy="remets `requirement_gate: block` sous governance, "
+                     "dans project-context.yaml")
+    return found
 
 
 #: Les états regroupés pour la ligne de synthèse : proposées, validées (en cours de réalisation), livrées en attente de

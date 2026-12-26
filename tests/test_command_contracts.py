@@ -158,10 +158,10 @@ class TestDoctorContract:
             "l'override n'a pas été repris par la carte de routage régénérée"
         )
 
-        doctor = _grimoire(["doctor", str(target)], tmp_path)
+        doctor = _grimoire(["doctor", str(target), "--all"], tmp_path)
         combined = doctor.stdout + doctor.stderr
         assert doctor.returncode == 0, combined
-        assert "routé(s) mais non installé(s)" not in combined, (
+        assert "prévu(s) pour répondre mais non installé(s)" not in combined, (
             "l'agent d'override est signalé comme fantôme par `doctor` — sortie :\n" + combined
         )
         assert "carte de routage cohérente" in combined

@@ -130,7 +130,7 @@ def format_freshness_detail(report: FreshnessReport) -> tuple[str, str]:
     too_recent_note = ""
     if too_recent:
         names = ", ".join(e.name for e in too_recent)
-        too_recent_note = f" — trop récent(s) pour juger : {names}"
+        too_recent_note = f" (trop récent(s) pour juger : {names})"
 
     if not report.judged:
         span = report.journal_span_days

@@ -256,7 +256,10 @@ def check_copilot_logs(target: Path) -> list[EnvCheck]:
         return []
     location = copilot_logs_location(target)
     level = "warn" if location.problem else "info"
-    return [EnvCheck("copilot_logs", passed=True, level=level, detail=location.message)]
+    detail = location.message
+    if location.problem:
+        detail = f"La consommation de Copilot n'est pas comptée, ses journaux sont introuvables : {location.problem}"
+    return [EnvCheck("copilot_logs", passed=True, level=level, detail=detail)]
 
 
 def check_copilot_hooks(target: Path) -> list[EnvCheck]:

@@ -22,7 +22,8 @@ def apply_voice_check(project_data: Any, results: list[dict[str, Any]]) -> None:
 
     settings = settings_from_mapping(project_data)
     entries: list[dict[str, Any]] = [
-        {"name": "voice_settings", "passed": True, "detail": problem, "level": "warn"} for problem in settings.problems
+        {"name": "voice_settings", "passed": True, "detail": f"Un réglage vocal est ignoré : {problem}", "level": "warn"}
+        for problem in settings.problems
     ]
 
     extra = voice_extra_installed()

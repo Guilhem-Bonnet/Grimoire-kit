@@ -124,3 +124,16 @@ def test_un_outil_facultatif_absent_reste_une_information(
     monkeypatch.setattr(cmd_up.shutil, "which", lambda *a, **kw: None)
     monkeypatch.setattr(cmd_up, "_tcp_reachable", lambda *a, **kw: False)
     assert getattr(cmd_up, probe)().level == "info"
+
+
+@pytest.mark.parametrize(("probe", "backend"), [("check_qdrant", "qdrant-server"), ("check_ollama", "ollama")])
+def test_un_service_choisi_par_le_projet_et_absent_avertit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, probe: str, backend: str
+) -> None:
+    from grimoire.cli import cmd_up
+
+    monkeypatch.setattr(cmd_up, "_tcp_reachable", lambda *a, **kw: False)
+    (tmp_path / "project-context.yaml").write_text(
+        f'project:\n  name: t\nmemory:\n  backend: "{backend}"\n', encoding="utf-8"
+    )
+    assert getattr(cmd_up, probe)(tmp_path).level == "warn"

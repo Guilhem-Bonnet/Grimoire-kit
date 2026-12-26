@@ -285,12 +285,12 @@ def _hosts_enabled(ctx: Context) -> Iterable[Result]:
 
 def _host_findings(target: Path, plan: Any, alias: str, *, enabled: bool) -> Iterable[Result]:
     """Un hôte activé sans fichier (WARN) ou au fichier préservé non déclaré (FAIL) ; désactivé orphelin (INFO)."""
-    from grimoire.hosts.emitters import host_conflict_detail, owned_managed_paths
+    from grimoire.hosts.emitters import host_conflict, owned_managed_paths
 
     owned = owned_managed_paths(plan, target)
     if enabled:
-        if conflict := host_conflict_detail(plan, target, alias):  # D-07 : `up` échoue dessus, doctor aussi
-            yield _result(f"host_sync_{alias}", conflict, passed=False)
+        if conflict := host_conflict(plan, target, alias):  # D-07 : `up` échoue dessus, doctor aussi
+            yield _result(f"host_sync_{alias}", conflict[0], passed=False, remedy=conflict[1])
         if not owned:
             yield _result(
                 f"host_missing_{alias}",
