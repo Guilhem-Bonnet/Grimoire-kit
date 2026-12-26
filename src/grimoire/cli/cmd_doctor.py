@@ -27,7 +27,7 @@ from grimoire.cli._shared import _log_operation, _timed_phase, output_format
 from grimoire.cli.app import _MEMORY_DIR, _REQUIRED_DIRS, console
 from grimoire.cli.doctor_summary import conclusion, severity, short_report, tally
 from grimoire.core import layout
-from grimoire.core.config import GrimoireConfig
+from grimoire.core.config import GrimoireConfig, badly_written_line
 from grimoire.core.exceptions import GrimoireConfigError
 
 Result = dict[str, Any]
@@ -63,8 +63,8 @@ def _config_valid(ctx: Context) -> Iterable[Result]:
     try:
         ctx.cfg = GrimoireConfig.from_yaml(ctx.target / "project-context.yaml")
     except GrimoireConfigError as exc:
-        if mark := getattr(exc.__cause__, "problem_mark", None):  # YAML mal écrit : la ligne suffit
-            detail = f"project-context.yaml est mal écrit à la ligne {mark.line + 1} : Grimoire ne lit plus tes réglages."
+        if line := badly_written_line(exc):
+            detail = f"project-context.yaml est mal écrit à la ligne {line} : Grimoire ne lit plus tes réglages."
             yield _result("config_valid", detail, passed=False, remedy="corrige cette ligne, puis relance grimoire doctor")
             return
         detail = f"Grimoire ne comprend pas un réglage de project-context.yaml : {exc.args[0]}"

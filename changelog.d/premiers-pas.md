@@ -6,3 +6,7 @@
 - feat(cli): les questions de `grimoire init` sont en français et plus courtes, et `grimoire registry list` dit à quoi sert chaque équipe, même hors d'un projet
 - fix(cli): l'équipe `agentic-standard` s'installait, puis `grimoire validate` refusait le projet
 - fix(maj): une mise à jour qui échoue dit pourquoi en une phrase, lue dans les données de `grimoire up`
+- fix(cli): `grimoire up` range la copie d'un agent que tu as supprimé ; avant, `grimoire doctor` conseillait `grimoire up`, qui répondait que tout était à jour
+- fix(cli): `grimoire up` s'arrête quand `project-context.yaml` est mal écrit et dit à quelle ligne ; avant, il ignorait tes réglages et répondait que tout allait bien
+- fix(cli): un aperçu (`--dry-run`) prévient quand la vraie commande échouerait, et un agent que tu as créé n'est plus dit « en retard »
+- fix(maj): ranger deux fois le même jour un agent retiré garde les deux versions

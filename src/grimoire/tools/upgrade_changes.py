@@ -15,7 +15,10 @@ from __future__ import annotations
 import difflib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from grimoire.core.archetype_resolver import ResolvedArchetype
 
 __all__ = [
     "Change",
@@ -135,11 +138,11 @@ def _count(base: str, head: str) -> tuple[int, int]:
     return added, removed
 
 
-def _pending(project_root: Path) -> tuple[dict[str, str], list[Change], int]:
+def _pending(project_root: Path, team: ResolvedArchetype | None = None) -> tuple[dict[str, str], list[Change], int]:
     from grimoire.cli.cmd_up import kit_refresh_plan
 
     root = project_root.resolve()
-    wanted = _wanted(kit_refresh_plan(root), root)
+    wanted = _wanted(kit_refresh_plan(root, team), root)
     changes: list[Change] = []
     unchanged = 0
     for rel in sorted(wanted):
@@ -157,9 +160,12 @@ def _pending(project_root: Path) -> tuple[dict[str, str], list[Change], int]:
     return wanted, changes, unchanged
 
 
-def changes_view(project_root: Path) -> dict[str, Any]:
-    """``GET /api/workspace/upgrade/changes`` — les changements, groupés par catégorie."""
-    _, changes, unchanged = _pending(project_root)
+def changes_view(project_root: Path, team: ResolvedArchetype | None = None) -> dict[str, Any]:
+    """``GET /api/workspace/upgrade/changes`` — les changements, groupés par catégorie.
+
+    *team* : l'équipe que le projet aurait, quand la commande en change.
+    """
+    _, changes, unchanged = _pending(project_root, team)
     by_category: dict[str, list[Change]] = {cat_id: [] for cat_id, _ in CATEGORIES}
     for change in changes:
         by_category[category_of(change.path)].append(change)

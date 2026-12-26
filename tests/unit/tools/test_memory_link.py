@@ -12,7 +12,7 @@ from grimoire.tools import memory_link as ml
 
 class TestBackendCatalogue:
     def test_catalogue_matches_cli_known_backends(self) -> None:
-        from grimoire.cli.cmd_init import KNOWN_BACKENDS
+        from grimoire.cli.install_choices import KNOWN_BACKENDS
 
         ids = {b["id"] for b in ml.BACKEND_CATALOGUE}
         assert ids == set(KNOWN_BACKENDS)

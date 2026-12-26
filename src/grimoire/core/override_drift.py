@@ -61,6 +61,9 @@ _STAMP_RE = re.compile(
     rf"""^(["']?{KIT_SOURCE_HASH_KEY}["']?[ \t]*:[ \t]*)("[^"\n]*"|'[^'\n]*'|[^\s#]+)""", re.MULTILINE
 )
 
+#: Une valeur entre guillemets et sa clé : un ``#`` y est du texte, pas un commentaire.
+_QUOTED_VALUE = re.compile(r"""^\s*(?:-\s+|[\w-]+\s*:\s*)(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')""")
+
 #: Hex characters kept from the SHA-256 digest — enough to make a collision
 #: between two different kit file revisions practically impossible for a
 #: drift signal (not a security boundary), short enough to read in a diff.
@@ -98,8 +101,8 @@ class OverrideDrift:
     current_hash: str
     """:func:`compute_kit_source_hash` of the kit file right now."""
     status: str
-    """``"fresh"`` (matches), ``"stale"`` (kit moved), or ``"unknown"``
-    (the override predates ``kit_source_hash``)."""
+    """``"fresh"`` (matches, or the kit has no such agent), ``"stale"`` (kit moved),
+    or ``"unknown"`` (the override predates ``kit_source_hash``)."""
     added_sections: tuple[str, ...] = ()
     """Frontmatter keys the kit has gained since the override was taken —
     only computed for a ``"full"`` override, whose frontmatter is a literal
@@ -126,7 +129,7 @@ def _lost_by_converting(
     lost = [str(k) for k, value in override_meta.items() if k not in carried and value != kit_meta.get(k)]
     header = FRONTMATTER_RE.match(override_text)
     lines = header.group(1).splitlines() if header else []
-    if any(re.search(r"(?:^|\s)#", line) and line.strip() not in kit_text for line in lines):
+    if any(re.search(r"(?:^|\s)#", _QUOTED_VALUE.sub("", line)) and line.strip() not in kit_text for line in lines):
         lost.append("tes commentaires")
     return tuple(lost)
 
@@ -157,7 +160,9 @@ def _drift_for(project_root: Path, agent: AgentSpec) -> OverrideDrift | None:
     recorded_raw = override_meta.get(KIT_SOURCE_HASH_KEY)
     recorded_hash = str(recorded_raw).strip() if recorded_raw not in (None, "") else _UNKNOWN
 
-    if recorded_hash == _UNKNOWN:
+    if current_hash == NO_KIT_SOURCE:
+        status = "fresh"  # agent de la personne : aucune version du kit à comparer
+    elif recorded_hash == _UNKNOWN:
         status = "unknown"
     elif recorded_hash == current_hash:
         status = "fresh"

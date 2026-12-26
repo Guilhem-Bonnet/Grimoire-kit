@@ -24,6 +24,7 @@ a `context:` entry or a `needs`/`hosts` declaration themselves. That door is
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -31,7 +32,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from importlib.resources import files
@@ -54,6 +55,7 @@ __all__ = [
     "archive_orphans",
     "backup_project",
     "bundled_blueprint_path",
+    "find_deleted",
     "find_orphans",
     "is_live_memory_path",
     "latest_backup_manifest",
@@ -887,17 +889,8 @@ class OrphanReport:
         return {"orphans": [o.to_dict() for o in self.orphans], "kept": [str(p) for p in self.kept]}
 
 
-#: Per-host agent directories a managed projection can live under, beyond
-#: the kit/overrides tiers ``layout.installed_agents`` already covers.
-_HOST_AGENT_DIRS: tuple[str, ...] = (".claude/agents", ".cursor/agents", ".codex/agents", ".gemini/agents")
-
-#: Same directories, paired with the file suffix a managed projection uses
-#: there — ``.github/agents`` alone uses ``.agent.md`` rather than ``.md``
-#: (see the ``github_candidate`` branch in :func:`find_orphans`). Shared by
-#: :func:`_ghost_managed_projections`, which — unlike :func:`find_orphans`'s
-#: main loop — has no ``primary_path`` to start from and must scan every
-#: host tree itself.
-_HOST_AGENT_DIRS_WITH_SUFFIX: tuple[tuple[str, str], ...] = (
+#: Où chaque assistant garde ses copies d'agents, et comment elles y sont nommées.
+_HOST_AGENT_DIRS: tuple[tuple[str, str], ...] = (
     (".claude/agents", ".md"),
     (".cursor/agents", ".md"),
     (".codex/agents", ".md"),
@@ -906,43 +899,40 @@ _HOST_AGENT_DIRS_WITH_SUFFIX: tuple[tuple[str, str], ...] = (
 )
 
 
-def _ghost_managed_projections(target: Path, *, known_names: set[str]) -> dict[str, list[Path]]:
-    """Managed host projections whose name has no source left in *any* tier at all (issue #510, point 2).
+def find_deleted(target: Path, *, known: Collection[str] = ()) -> OrphanReport:
+    """Les copies posées chez les assistants pour des agents qui n'existent plus dans aucun tier (issue #510).
 
-    A real Forge incident: ``.claude/agents/x.md`` and ``.github/agents/
-    x.agent.md`` both still carried ``grimoire:managed`` after an earlier
-    (buggy) orphan-archiving pass had removed the gabarit `custom-agent`
-    they projected from every tier — kit, overrides, custom, the
-    ``agent-manifest.csv`` that names it. Neither `host sync` (which only
-    ever writes what :func:`~grimoire.hosts.collect.build_surface`'s current
-    agent list resolves — a vanished source simply never appears in its
-    plan, so the ghost file is never revisited) nor the rest of
-    :func:`find_orphans` (which starts from :func:`~grimoire.core.layout.
-    installed_agents`, itself built from the very tiers the source is
-    missing from) ever look at a projection with no installed counterpart.
-    `grimoire doctor`'s ``agents_referenced`` check flags exactly this
-    shape — a host-managed marker with nothing behind it — but never
-    removes anything itself.
-
-    *known_names* is every name :func:`~grimoire.core.layout.
-    installed_agents` finds — a name in there has a real source somewhere
-    and is never a ghost, whatever this scan finds under a host tree.
+    ``host sync`` n'écrit que les agents du moment : la copie d'un agent disparu n'est plus jamais revue, et ``doctor``
+    la signale sans fin. Une copie que la personne a modifiée, ou que ``agents.custom_agents`` demande de garder, n'en
+    est pas une. *known* : des noms dont la source est ailleurs que dans les tiers.
     """
+    from grimoire.core import layout
     from grimoire.hosts.emitters.base import left_by_the_kit
 
-    ghosts: dict[str, list[Path]] = {}
-    for tree, suffix in _HOST_AGENT_DIRS_WITH_SUFFIX:
-        directory = target / tree
-        if not directory.is_dir():
-            continue
-        for path in sorted(directory.glob(f"*{suffix}")):
-            if not path.is_file():
-                continue
-            name = path.name[: -len(suffix)]
-            if name in known_names or not left_by_the_kit(path):
-                continue
-            ghosts.setdefault(name, []).append(path)
-    return ghosts
+    alive = {*layout.installed_agents(target), *_declared_agents(target), *known}
+    copies: dict[str, list[Path]] = {}
+    for tree, suffix in _HOST_AGENT_DIRS:
+        for path in sorted((target / tree).glob(f"*{suffix}")):
+            name = path.name.removesuffix(suffix)
+            if name not in alive and path.is_file() and left_by_the_kit(path):
+                copies.setdefault(name, []).append(path)
+    return OrphanReport(orphans=[OrphanAgent(name=name, paths=tuple(paths)) for name, paths in sorted(copies.items())])
+
+
+def _declared_agents(target: Path) -> set[str]:
+    """Les agents que ``project-context.yaml`` demande de garder."""
+    from grimoire.cli.cmd_up import _load_config_quiet
+
+    cfg = _load_config_quiet(target)
+    return set(cfg.agents.custom_agents) if cfg is not None else set()
+
+
+def agent_files(target: Path, source: Path) -> tuple[Path, ...]:
+    """Le fichier d'un agent, puis ses copies chez les assistants que personne n'a reprises."""
+    from grimoire.hosts.emitters.base import left_by_the_kit
+
+    copies = (target / tree / f"{source.stem}{suffix}" for tree, suffix in _HOST_AGENT_DIRS)
+    return (source, *(copy for copy in copies if copy != source and copy.is_file() and left_by_the_kit(copy)))
 
 
 def find_orphans(target: Path) -> OrphanReport:
@@ -958,17 +948,15 @@ def find_orphans(target: Path) -> OrphanReport:
       Sinon une personne l'a écrit et s'est trompée de dossier : il marche là où il est, et figure dans ``kept``.
 
     Ses copies par hôte (``.claude/agents/<nom>.md``…) partent avec lui. L'autre forme (issue #510) est une copie
-    marquée « gérée » dont la source a disparu de tous les tiers : voir :func:`_ghost_managed_projections`.
+    marquée « gérée » dont la source a disparu de tous les tiers : voir :func:`find_deleted`.
     """
-    from grimoire.cli.cmd_up import _load_config_quiet, fresh_kit_agent_roster
+    from grimoire.cli.cmd_up import fresh_kit_agent_roster
     from grimoire.core import layout
     from grimoire.core.kit_hashes import is_kit_agent, shipped_by_kit
-    from grimoire.hosts.emitters.base import left_by_the_kit
 
     roster = fresh_kit_agent_roster(target)
     installed = layout.installed_agents(target)
-    cfg = _load_config_quiet(target)
-    declared = set(cfg.agents.custom_agents) if cfg is not None else set()
+    declared = _declared_agents(target)
 
     report = OrphanReport()
     for name in sorted(installed):
@@ -985,15 +973,7 @@ def find_orphans(target: Path) -> OrphanReport:
         if not is_kit_agent(primary_path):
             report.kept.append(primary_path)
             continue
-        paths: list[Path] = [primary_path]
-        for tree in _HOST_AGENT_DIRS:
-            candidate = target / tree / f"{name}.md"
-            if candidate.is_file() and candidate != primary_path and left_by_the_kit(candidate):
-                paths.append(candidate)
-        github_candidate = target / ".github" / "agents" / f"{name}.agent.md"
-        if github_candidate.is_file() and left_by_the_kit(github_candidate):
-            paths.append(github_candidate)
-        report.orphans.append(OrphanAgent(name=name, paths=tuple(paths)))
+        report.orphans.append(OrphanAgent(name=name, paths=agent_files(target, primary_path)))
 
     # Sous-dossiers que le kit ne livre plus : copiés par une version précédente, jamais
     # élagués par `up`. Seul le tier kit est candidat, comme pour les agents.
@@ -1006,21 +986,31 @@ def find_orphans(target: Path) -> OrphanReport:
         if shipped:
             report.orphans.append(OrphanAgent(name=f"{layout.KIT_DIR}/{subdir}", paths=tuple(shipped)))
 
-    for name, ghost_paths in sorted(_ghost_managed_projections(target, known_names=set(installed)).items()):
-        if name in roster or name in declared:
-            continue
-        report.orphans.append(OrphanAgent(name=name, paths=tuple(ghost_paths)))
+    report.orphans.extend(find_deleted(target, known=roster).orphans)
     return report
 
 
-def archive_orphans(target: Path, report: OrphanReport, *, why: str = "") -> list[str]:
+def _free_path(path: Path) -> Path:
+    """*path*, ou le premier nom libre après lui : ranger deux fois le même jour ne remplace jamais une version."""
+    numbered = (path.with_name(f"{path.stem}-{n}{path.suffix}") for n in itertools.count(2))
+    return next(name for name in itertools.chain((path,), numbered) if not name.exists())
+
+
+_TAKE_BACK = (
+    "Pour reprendre un agent : copie son fichier de\n"
+    "`_grimoire/kit/agents/` dans `_grimoire/overrides/agents/`, puis lance `grimoire up`."
+)
+
+
+def archive_orphans(target: Path, report: OrphanReport, *, why: str = "", take_back: str = _TAKE_BACK) -> list[str]:
     """Move every orphan's files under ``_archive/<date>-pre-<version>/orphans/`` — never delete.
 
     Idempotent: a path already moved (a second run over the same report, or
     a report recomputed after a partial failure) is skipped rather than
     raising on an already-missing source.
 
-    *why* : ce qui a fait partir ces fichiers, quand ce n'est pas une nouvelle version du kit.
+    *why* : ce qui a fait partir ces fichiers, quand ce n'est pas une nouvelle version du kit ; *take_back* : comment
+    en reprendre un.
     """
     dest_root = archive_root(target) / "orphans"
     moved: list[str] = []
@@ -1029,20 +1019,19 @@ def archive_orphans(target: Path, report: OrphanReport, *, why: str = "") -> lis
             if not path.exists():
                 continue
             rel = path.relative_to(target)
-            dest = dest_root / rel
+            dest = _free_path(dest_root / rel)
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(path), str(dest))
             moved.append(rel.as_posix())
     if moved:
         readme = dest_root / "README.md"
         names = ", ".join(sorted({o.name for o in report.orphans}))
-        readme.write_text(
-            f"# Agents et fichiers du kit archivés le {_today()}\n\n"
-            f"{why or f'Le kit installé ({_kit_version()}) ne livre plus ces fichiers.'} Rangés : {names}.\n"
-            "Rien n'est supprimé. Pour reprendre un agent : copie son fichier de\n"
-            "`_grimoire/kit/agents/` dans `_grimoire/overrides/agents/`, puis lance `grimoire up`.\n",
-            encoding="utf-8",
-        )
+        title = "" if readme.exists() else f"# Agents et fichiers du kit archivés le {_today()}\n"
+        with readme.open("a", encoding="utf-8") as notes:
+            notes.write(
+                f"{title}\n{why or f'Le kit installé ({_kit_version()}) ne livre plus ces fichiers.'} Rangés : {names}.\n"
+                f"Rien n'est supprimé. {take_back}\n"
+            )
     return moved
 
 
@@ -1065,7 +1054,7 @@ def projected_removals(target: Path) -> list[str]:
     for directory in (
         *layout.agent_dirs(target),
         *(layout.kit_dir(target) / name for name in layout.RETIRED_KIT_SUBDIRS),
-        *(target / tree for tree, _ in _HOST_AGENT_DIRS_WITH_SUFFIX),
+        *(target / tree for tree, _ in _HOST_AGENT_DIRS),
     ):
         for path in files_or_raise(directory):
             if path.is_file():

@@ -23,6 +23,7 @@ seule preuve que le câblage, pas seulement la fonction, fonctionne.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -155,6 +156,20 @@ def test_override_sans_empreinte_est_info_empreinte_inconnue(tmp_path: Path) -> 
     assert "empreinte inconnue, revoir à la main" in detail
 
 
+@pytest.mark.parametrize("stamp", [[], ["kit_source_hash: none"], ["kit_source_hash: 0123456789abcdef"]])
+def test_un_agent_cree_par_la_personne_n_est_jamais_en_retard(tmp_path: Path, stamp: list[str]) -> None:
+    """Le kit n'a pas (ou n'a plus) d'agent de ce nom : il n'y a rien à comparer, donc rien à revoir."""
+    _write(
+        tmp_path / OVERRIDE_AGENTS / "relecteur-seo.md",
+        ["name: relecteur-seo", "description: Relit les pages publiques", *stamp],
+        "Tu relis les pages publiques.\n",
+    )
+
+    (drift,) = project_override_drift(tmp_path)
+
+    assert drift.status == "fresh"
+
+
 def test_override_a_jour_n_est_pas_signale(tmp_path: Path) -> None:
     root = tmp_path
     kit_path = _kit_agent(root, "ops-engineer")
@@ -277,6 +292,21 @@ def test_convertir_refuse_de_perdre_ce_que_tu_as_ecrit(tmp_path: Path, old: str,
     with pytest.raises(OverrideConversionRefusedError, match=f"perdrait {lost}.*grimoire agent override keep ops-engineer"):
         convert_override(tmp_path, "ops-engineer")
     assert copy.read_bytes() == before
+
+
+@pytest.mark.parametrize("value", ['"Suit le ticket #12"', "'Suit le ticket #12'", '"L\'outil #1"'])
+def test_un_diese_entre_guillemets_n_est_pas_un_commentaire(tmp_path: Path, value: str) -> None:
+    """La conversion était refusée au nom de commentaires que la personne n'a jamais écrits."""
+    kit_path = _kit_agent(tmp_path, "ops-engineer")
+    text = kit_path.read_text(encoding="utf-8")
+    copy = _override(tmp_path, "ops-engineer", [])
+    copy.write_text(
+        text.replace('use_when: "Cas kit."', f"use_when: {value}", 1).replace("---\n", "---\nkit_source_hash: abc\n", 1), encoding="utf-8"
+    )
+
+    convert_override(tmp_path, "ops-engineer")
+
+    assert "extends: kit" in copy.read_text(encoding="utf-8") and "#" in copy.read_text(encoding="utf-8")
 
 
 def test_convertir_nomme_ce_qu_il_reprend_du_kit(tmp_path: Path) -> None:
@@ -428,9 +458,23 @@ def test_up_liste_sans_toucher(drifted_project: Path) -> None:
 
     assert proc.returncode == 0, proc.stdout + proc.stderr
     output = proc.stdout + proc.stderr
-    assert "override_review" in output
-    assert agent_name in output
+    assert f"1 copie d'agent à toi est en retard sur Grimoire ({agent_name})" in " ".join(output.split())
     assert override_path.read_text(encoding="utf-8") == before, "`up` ne doit jamais écrire l'override"
+
+
+def test_up_ne_dit_en_retard_que_ce_que_doctor_signale(drifted_project: Path) -> None:
+    """Un agent à soi n'est pas une copie ; une copie sans empreinte n'est pas « en retard », on n'en sait rien."""
+    agents = drifted_project / OVERRIDE_AGENTS
+    stale = next(p.stem for p in agents.glob("*.md"))
+    unstamped = next(p for p in sorted((drifted_project / KIT_AGENTS).glob("*.md")) if p.stem not in (stale, "custom-agent"))
+    (agents / unstamped.name).write_text(unstamped.read_text(encoding="utf-8"), encoding="utf-8")
+    _write(agents / "relecteur-seo.md", ["name: relecteur-seo", "description: Relit les pages publiques"], "Tu relis.\n")
+
+    proc = _grimoire(["-o", "json", "up", "."], drifted_project)
+
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    (late,) = [note for note in json.loads(proc.stdout)["notes"] if "en retard" in note]
+    assert f"1 copie d'agent à toi est en retard sur Grimoire ({stale})" in late
 
 
 def test_cli_convert_dry_run_puis_reel(drifted_project: Path) -> None:

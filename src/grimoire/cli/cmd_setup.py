@@ -162,21 +162,18 @@ def _section_span(lines: list[str], section: str) -> tuple[int, int] | None:
     return start, end
 
 
-def _apply_project_context(path: Path, vals: UserValues) -> bool:
-    """Write the user values into the ``user:`` section of *path*.
+def _project_context_text(original: str, vals: UserValues) -> str:
+    """*original* with the user values in its ``user:`` section.
 
     Scoped to that section on purpose: ``project:`` carries a ``name`` key
     too, and a file-wide ``^name:`` substitution would rename the project.
     A missing section is created after ``project:``; the rest of the file —
     comments, ordering, other sections — is left as it was.
     """
-    if not path.is_file():
-        return False
-    original = path.read_text(encoding="utf-8")
     lines = original.split("\n")
     wanted = {key: getattr(vals, attr) for key, attr in _USER_KEYS if getattr(vals, attr)}
     if not wanted:
-        return False
+        return original
 
     span = _section_span(lines, "user")
     if span is None:
@@ -208,7 +205,15 @@ def _apply_project_context(path: Path, vals: UserValues) -> bool:
             tail -= 1
         lines[tail:tail] = missing
 
-    updated = "\n".join(lines)
+    return "\n".join(lines)
+
+
+def _apply_project_context(path: Path, vals: UserValues) -> bool:
+    """Write the user values into *path*; ``False`` when it already carries them."""
+    if not path.is_file():
+        return False
+    original = path.read_text(encoding="utf-8")
+    updated = _project_context_text(original, vals)
     if updated == original:
         return False
     path.write_text(updated, encoding="utf-8")
@@ -237,10 +242,8 @@ def _check_copilot(path: Path, vals: UserValues) -> list[ConfigDiff]:
     return diffs
 
 
-def _apply_copilot(path: Path, vals: UserValues) -> bool:
-    if not path.exists():
-        return False
-    text = path.read_text(encoding="utf-8")
+def _copilot_text(text: str, vals: UserValues) -> str:
+    """*text* with every identity line it already has brought up to date."""
     # ``[^\S\n]*`` — horizontal whitespace only. With ``\s*`` the match ran
     # past the end of the line, so an empty value swallowed the newline and
     # overwrote the *next* field. Only visible once a field could legitimately
@@ -264,6 +267,14 @@ def _apply_copilot(path: Path, vals: UserValues) -> bool:
             return match.group(1) + replacement
 
         updated = re.sub(pat, replace_value, updated)
+    return updated
+
+
+def _apply_copilot(path: Path, vals: UserValues) -> bool:
+    if not path.exists():
+        return False
+    text = path.read_text(encoding="utf-8")
+    updated = _copilot_text(text, vals)
     if updated != text:
         path.write_text(restamp_seed(text, updated), encoding="utf-8")
         return True
@@ -278,6 +289,16 @@ def check(project_root: Path, vals: UserValues) -> SetupResult:
     result = SetupResult()
     result.diffs.extend(_check_copilot(project_root / ".github" / "copilot-instructions.md", vals))
     return result
+
+
+def would_update(project_root: Path, vals: UserValues) -> list[str]:
+    """The files :func:`apply` would rewrite — pure read, no writes."""
+    stale = []
+    for name, rewritten in (("project-context.yaml", _project_context_text), (".github/copilot-instructions.md", _copilot_text)):
+        path = project_root / name
+        if path.is_file() and rewritten(text := path.read_text(encoding="utf-8"), vals) != text:
+            stale.append(name)
+    return stale
 
 
 def apply(project_root: Path, vals: UserValues) -> SetupResult:

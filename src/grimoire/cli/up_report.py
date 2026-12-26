@@ -59,7 +59,8 @@ def _failure(state: _UpState, checks: list[EnvCheck], project_name: str, console
 def _preview(state: _UpState, project_name: str, console: Console) -> None:
     planned = [s for s in state.steps if s.status == "planned"]
     if not planned:
-        say(console, f"\n{escape(project_name)} est à jour : [cyan]grimoire up[/cyan] ne changerait rien.")
+        up_to_date = f"{escape(project_name)} est à jour : [cyan]grimoire up[/cyan] ne changerait rien."
+        say(console, "\nRien à mettre à jour, mais regarde ceci." if state.to_watch else f"\n{up_to_date}")
         return
     say(console, f"\n[bold]Ce que grimoire up ferait dans {escape(project_name)}[/bold]\n")
     for step in planned:

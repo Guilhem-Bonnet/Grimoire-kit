@@ -6,6 +6,7 @@ changeait rien. Ces essais comparent le projet qui a changé d'équipe à un pro
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -19,16 +20,28 @@ from grimoire.cli.app import app
 runner = CliRunner()
 
 
+def _try(target: Path, *options: str) -> Any:
+    return runner.invoke(app, ["up", str(target), "--backend", "local", "--no-cockpit", *options], terminal_width=300)
+
+
 def _up(target: Path, *options: str) -> Any:
-    result = runner.invoke(app, ["up", str(target), "--backend", "local", "--no-cockpit", *options])
+    result = _try(target, *options)
     assert result.exit_code == 0, result.output
     return result
 
 
-def _project(root: Path, name: str, team: str) -> Path:
+def _steps(target: Path, *options: str) -> dict[str, str]:
+    """Ce que dit chaque étape, par son identifiant."""
+    result = runner.invoke(app, ["-o", "json", "up", str(target), "--backend", "local", "--no-cockpit", *options])
+    assert result.exit_code == 0, result.output
+    return {step["step"]: step["detail"] for step in json.loads(result.stdout)["steps"]}
+
+
+def _project(root: Path, name: str, team: str, *, python: bool = True) -> Path:
     target = root / name / "demo"
     target.mkdir(parents=True)
-    (target / "pyproject.toml").write_text('[project]\nname = "demo"\n', encoding="utf-8")
+    if python:
+        (target / "pyproject.toml").write_text('[project]\nname = "demo"\n', encoding="utf-8")
     (target / "CLAUDE.md").write_text("# Demo\n", encoding="utf-8")
     _up(target, "-a", team)
     return target
@@ -55,15 +68,16 @@ def _files(target: Path, *folders: str) -> dict[str, list[bytes]]:
     }
 
 
+@pytest.mark.parametrize("python", [True, False], ids=["python", "vide"])
 @pytest.mark.parametrize(
     ("before", "after"),
     [("stack", "web-app"), ("web-app", "stack"), ("infra-ops", "web-app"), ("web-app", "web-app,infra-ops")],
 )
 def test_un_changement_d_equipe_laisse_le_projet_comme_une_installation_neuve(
-    tmp_path: Path, before: str, after: str,
+    tmp_path: Path, before: str, after: str, python: bool,
 ) -> None:
-    changed = _project(tmp_path, "avant", before)
-    fresh = _project(tmp_path, "neuf", after)
+    changed = _project(tmp_path, "avant", before, python=python)
+    fresh = _project(tmp_path, "neuf", after, python=python)
 
     result = _up(changed, "-a", after)
 
@@ -109,6 +123,81 @@ def test_ce_que_la_personne_a_ecrit_ne_bouge_pas(tmp_path: Path) -> None:
         assert path.read_text(encoding="utf-8") == text, path
 
 
+def test_revenir_a_une_equipe_le_meme_jour_ne_perd_aucune_version(tmp_path: Path) -> None:
+    """Le rangement du soir remplaçait celui du matin : la modification n'existait plus nulle part."""
+    target = _project(tmp_path, "a", "web-app")
+    agent = target / "_grimoire/kit/agents/fullstack-dev.md"
+    for line in ("Consigne du matin.", "Consigne du soir."):
+        agent.write_text(agent.read_text(encoding="utf-8") + f"\n{line}\n", encoding="utf-8")
+        _up(target, "-a", "infra-ops")
+        assert not agent.exists()
+        _up(target, "-a", "web-app")
+
+    (put_away,) = (target / "_archive").glob("*/orphans")
+    kept = "\n".join(p.read_text(encoding="utf-8") for p in put_away.rglob("fullstack-dev*.md"))
+    assert "Consigne du matin." in kept and "Consigne du soir." in kept
+    readme = (put_away / "README.md").read_text(encoding="utf-8")
+    assert readme.count("web-app → infra-ops") == 2 and "infra-ops → web-app" in readme
+
+
+@pytest.mark.parametrize("partial", [False, True], ids=["copie", "extends"])
+def test_un_agent_garde_par_la_personne_garde_ses_savoir_faire(tmp_path: Path, partial: bool) -> None:
+    """Le savoir-faire partait avec l'équipe : l'agent ne se chargeait plus, et chaque `up` échouait ensuite."""
+    target = _project(tmp_path, "a", "web-app")
+    agent = target / "_grimoire/kit/agents/fullstack-dev.md"
+    mine = target / "_grimoire/overrides/agents/fullstack-dev.md"
+    mine.parent.mkdir(parents=True, exist_ok=True)
+    mine.write_text(
+        "---\nextends: kit\nmax_turns: 12\n---\n" if partial else agent.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+
+    _up(target, "-a", "infra-ops")
+
+    assert "web-frontend-ux" in (target / ".claude/agents/fullstack-dev.md").read_text(encoding="utf-8")
+    assert (target / "_grimoire/kit/skills/web-frontend-ux.md").is_file()
+    assert "Rien n'a changé" in _up(target).output
+
+
+def test_un_changement_interrompu_laisse_l_equipe_d_avant_et_se_relance(tmp_path: Path) -> None:
+    """L'équipe était déjà écrite quand le rangement échouait : la relance répondait « déjà à jour »."""
+    target = _project(tmp_path, "a", "web-app")
+    in_the_way = target / "_archive"
+    in_the_way.write_text("un fichier à moi\n", encoding="utf-8")
+
+    result = _try(target, "-a", "infra-ops")
+
+    assert result.exit_code == 1, result.output
+    assert "l'équipe n'a pas changé" in result.output
+    assert "infra-ops" not in (target / "project-context.yaml").read_text(encoding="utf-8")
+    in_the_way.unlink()
+    _up(target, "-a", "infra-ops")
+    fresh = _project(tmp_path, "neuf", "infra-ops")
+    assert _files(target, "_grimoire/kit") == _files(fresh, "_grimoire/kit")
+
+
+@pytest.mark.parametrize("agents", ["agents:\n", "agents: {}\n"])
+def test_un_projet_sans_reglage_d_equipe_peut_en_changer(tmp_path: Path, agents: str) -> None:
+    target = _project(tmp_path, "a", "stack")
+    config = target / "project-context.yaml"
+    head, rest = config.read_text(encoding="utf-8").split("agents:\n", 1)
+    config.write_text(head + agents + rest.split("\n\n", 1)[1], encoding="utf-8")
+
+    _up(target, "-a", "infra-ops")
+
+    assert "infra-ops" in config.read_text(encoding="utf-8")
+
+
+def test_deux_equipes_restent_des_reglages_valides(tmp_path: Path) -> None:
+    """`archetype: "web-app, infra-ops"` n'est le nom d'aucune équipe : `grimoire validate` le refusait."""
+    installed = _project(tmp_path, "neuf", "web-app,infra-ops")
+    changed = _project(tmp_path, "change", "stack")
+    _up(changed, "-a", "web-app,infra-ops")
+
+    for target in (installed, changed):
+        checked = runner.invoke(app, ["validate", str(target)])
+        assert checked.exit_code == 0, checked.output
+
+
 def test_les_reglages_gardent_leurs_commentaires(tmp_path: Path) -> None:
     target = _project(tmp_path, "a", "stack")
     config = target / "project-context.yaml"
@@ -143,6 +232,19 @@ def test_l_apercu_annonce_le_changement_et_n_ecrit_rien(tmp_path: Path) -> None:
     assert {path: path.read_bytes() for path in sorted(target.rglob("*")) if path.is_file()} == before
 
 
+def test_l_apercu_compte_ce_que_le_vrai_passage_ecrit(tmp_path: Path) -> None:
+    """L'aperçu lisait encore l'ancienne équipe : « déjà à jour », puis six fichiers changeaient."""
+    target = _project(tmp_path, "a", "stack")
+
+    planned = _steps(target, "-a", "web-app", "--dry-run")
+    done = _steps(target, "-a", "web-app")
+
+    assert planned["refresh"].split()[0] == done["refresh"].split()[0]
+    assert planned["identity"] == done["identity"]
+    assert "de l'ancienne équipe à ranger" in planned["team"]
+    assert planned["team"].split(" ; ")[1].split()[0] == done["team"].split(" ; ")[1].split()[0]
+
+
 def test_la_creation_depuis_le_cockpit_ne_change_jamais_l_equipe_d_un_projet_installe(tmp_path: Path) -> None:
     """Le formulaire envoie toujours une équipe, choisie ou non : seule la commande a le droit de la remplacer."""
     target = _project(tmp_path, "a", "web-app")
@@ -169,7 +271,9 @@ def test_un_changement_qui_ne_peut_pas_s_ecrire_est_un_echec_dit(tmp_path: Path,
     result = runner.invoke(app, ["up", str(target), "-a", "web-app", "--no-cockpit"])
 
     assert result.exit_code == 1
-    assert "changement d'équipe interrompu : disque plein" in result.output
+    assert "l'équipe n'a pas changé : disque plein" in result.output
+    kit = _files(target, "_grimoire/kit")
+    assert kit == _files(_project(tmp_path, "neuf", "stack"), "_grimoire/kit"), "l'ancienne équipe est remise en place"
 
 
 def test_une_equipe_inconnue_est_refusee_avant_d_ecrire(tmp_path: Path) -> None:

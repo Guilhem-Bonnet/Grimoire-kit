@@ -23,7 +23,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import typer
@@ -59,9 +59,12 @@ from grimoire.cli.install_choices import KNOWN_BACKENDS, check_choices, split_na
 from grimoire.cli.install_report import InstallFacts, counted, say
 from grimoire.cli.up_report import render_report
 from grimoire.core import layout
-from grimoire.core.config import GrimoireConfig
+from grimoire.core.config import GrimoireConfig, badly_written_line
 from grimoire.core.exceptions import GrimoireConfigError, GrimoireError
 from grimoire.hosts.hook_launcher import expand_project_dir, path_without_active_venv
+
+if TYPE_CHECKING:
+    from grimoire.core.archetype_resolver import ResolvedArchetype
 
 # NOTE (issue #405): cmd_init/core.scaffold/hosts.sync are only needed by the
 # actual `up`/`--fix` code paths below, not by `run_env_checks` — which
@@ -490,6 +493,8 @@ class _UpState:
     cadrage: str = ""
     #: Ce que ``--prove`` vient d'établir du contrôle des preuves : la suite d'une phrase.
     proved: str = ""
+    #: L'équipe à installer quand ce passage en change ; ``None`` : celle qui est déjà là.
+    team: ResolvedArchetype | None = None
 
     @property
     def failed(self) -> bool:
@@ -514,6 +519,14 @@ def _step_init(
 
     config_path = target / "project-context.yaml"
     if config_path.is_file():
+        try:
+            GrimoireConfig.from_yaml(config_path)
+        except GrimoireConfigError as exc:
+            line = badly_written_line(exc)
+            why = f"est mal écrit à la ligne {line}" if line else f"a un réglage que Grimoire ne comprend pas ({exc.args[0]})"
+            what_now = "Rien n'a été fait : corrige ce fichier, puis relance la commande"
+            state.steps.append(StepResult("init", "failed", f"project-context.yaml {why}. {what_now}"))
+            return False
         state.steps.append(StepResult("init", "skipped", "déjà installé"))
         _say_ignored_options(state, target, name=name, backend=backend)
         return True
@@ -619,8 +632,10 @@ def _infer_resolved(target: Path, cfg: GrimoireConfig | None) -> Any:
     )
 
 
-def _refresh_scaffolder(target: Path) -> Any:
+def _refresh_scaffolder(target: Path, resolved: ResolvedArchetype | None = None) -> Any:
     """The :class:`~grimoire.core.scaffold.ProjectScaffolder` a kit refresh of *target* would run.
+
+    *resolved*: the team to install instead of the one the project has.
 
     One construction shared by :func:`refresh_kit_tier` (executes the plan),
     :func:`fresh_kit_agent_roster` and :func:`kit_refresh_plan` (read it
@@ -650,25 +665,25 @@ def _refresh_scaffolder(target: Path) -> Any:
         language=vals.communication_language or (cfg.user.language if cfg else ""),
         skill_level=vals.user_skill_level or (cfg.user.skill_level if cfg else ""),
         scan=None,
-        resolved=_infer_resolved(target, cfg),
+        resolved=resolved or _infer_resolved(target, cfg),
         backend=(cfg.memory.backend if cfg else "") or "local",
     )
 
 
-def refresh_kit_tier(target: Path) -> Any:
+def refresh_kit_tier(target: Path, resolved: ResolvedArchetype | None = None) -> Any:
     """Regenerate the kit tier of *target* at the installed kit version.
 
     Returns the :class:`~grimoire.core.scaffold.ScaffoldResult`. Shared by
     ``up`` and ``migrate`` so a migrated project lands on exactly what a normal
     update produces.
     """
-    scaffolder = _refresh_scaffolder(target)
+    scaffolder = _refresh_scaffolder(target, resolved)
     return scaffolder.execute(scaffolder.plan())
 
 
-def kit_refresh_plan(target: Path) -> Any:
+def kit_refresh_plan(target: Path, resolved: ResolvedArchetype | None = None) -> Any:
     """The :class:`~grimoire.core.scaffold.ScaffoldPlan` a refresh of *target* would execute — nothing written."""
-    return _refresh_scaffolder(target).plan()
+    return _refresh_scaffolder(target, resolved).plan()
 
 
 def fresh_kit_agent_roster(target: Path) -> set[str]:
@@ -709,9 +724,9 @@ def _step_refresh(state: _UpState, target: Path, *, dry_run: bool, blocked: bool
         if dry_run:
             from grimoire.tools.upgrade_changes import changes_view
 
-            pending = changes_view(target)["total"]
+            pending = changes_view(target, state.team)["total"]
         else:
-            result = refresh_kit_tier(target)
+            result = refresh_kit_tier(target, state.team)
     except (OSError, GrimoireError) as exc:
         state.steps.append(StepResult("refresh", "failed", str(exc)))
         return
@@ -749,12 +764,15 @@ def _step_override_review(state: _UpState, target: Path, *, blocked: bool) -> No
         return
     from grimoire.core.override_drift import project_override_drift
 
-    drifts = [d for d in project_override_drift(target) if d.status != "fresh"]
-    if not drifts:
-        state.steps.append(StepResult("override_review", "done", "aucune à revoir"))
+    drifts = project_override_drift(target)
+    stale = [d.name for d in drifts if d.status == "stale"]
+    if not stale:
+        undated = [d.name for d in drifts if d.status == "unknown"]
+        known = f"version d'origine inconnue pour {', '.join(undated)}" if undated else "aucune à revoir"
+        state.steps.append(StepResult("override_review", "done", known))
         return
-    names = ", ".join(d.name for d in drifts)
-    drifted = counted(len(drifts), "copie d'agent à toi est en retard", "copies d'agents à toi sont en retard")
+    names = ", ".join(stale)
+    drifted = counted(len(stale), "copie d'agent à toi est en retard", "copies d'agents à toi sont en retard")
     detail = f"{drifted} sur Grimoire ({names}) : grimoire doctor dit quoi faire de chacune"
     state.steps.append(StepResult("override_review", "warning", detail))
     state.to_watch.append(detail)
@@ -788,11 +806,11 @@ def _step_identity(state: _UpState, target: Path, *, user: str, dry_run: bool, b
         if user:
             vals.user_name = user
         if dry_run:
-            audit = cmd_setup.check(target, vals)
-            if audit.is_synced:
-                state.steps.append(StepResult("identity", "skipped", "déjà en place"))
-            else:
-                state.steps.append(StepResult("identity", "planned", counted(len(audit.diffs), "valeur à recopier", "valeurs à recopier")))
+            stale = cmd_setup.would_update(target, vals)
+            state.steps.append(
+                StepResult("identity", "planned", f"recopiés dans {', '.join(stale)}")
+                if stale else StepResult("identity", "skipped", "déjà en place")
+            )
             return
         result = cmd_setup.apply(target, vals)
         if result.updated_files:

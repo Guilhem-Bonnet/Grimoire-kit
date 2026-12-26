@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from grimoire.core.exceptions import GrimoireError
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
     from pathlib import Path
 
     from grimoire.bridges.schemas import HostId
@@ -56,6 +57,30 @@ def _untouched(results: list[EmitResult], target: Path) -> str:
     )
 
 
+def _put_deleted_away(state: _UpState, target: Path, *, known: Collection[str], dry_run: bool) -> None:
+    """Range dans ``_archive/`` les copies des agents que la personne a supprimés."""
+    from grimoire.cli.cmd_up import StepResult
+    from grimoire.tools.project_upgrade import archive_orphans, find_deleted
+
+    report = find_deleted(target, known=known)
+    if not report.orphans:
+        return
+    if not dry_run:
+        archive_orphans(
+            target, report,
+            why="Leur agent a été supprimé du projet : voici les copies que Grimoire avait données aux assistants.",
+            take_back="Pour reprendre un agent : recopie ses consignes dans un fichier de `_grimoire/overrides/agents/`.",
+        )
+    one = len(report.orphans) == 1
+    copies = f"{'copie' if one else 'copies'} de {', '.join(report.names)}"
+    gone = "cet agent n'existe plus" if one else "ces agents n'existent plus"
+    put_away = "à ranger" if dry_run else "rangée" if one else "rangées"
+    detail = f"{copies} {put_away} dans _archive/ : {gone}"
+    state.steps.append(StepResult("deleted_agents", "planned" if dry_run else "done", detail))
+    if not dry_run:
+        state.actions.append(detail)
+
+
 def step_host_sync(state: _UpState, target: Path, *, dry_run: bool, blocked: bool) -> None:
     """Écrit les fichiers des assistants du projet, ou dit lesquels le seraient."""
     from grimoire.cli.cmd_up import NOT_INSTALLED, StepResult
@@ -82,7 +107,7 @@ def step_host_sync(state: _UpState, target: Path, *, dry_run: bool, blocked: boo
     if untouched:
         state.steps.append(StepResult("host_sync", "warning" if dry_run else "failed", untouched))
         if dry_run:
-            state.to_watch.append(untouched)
+            state.to_watch.append(f"grimoire up finirait en échec, à cause de fichiers {untouched}")
         return
     if orphans:
         left = [path for paths in orphans.values() for path in paths]
@@ -105,3 +130,4 @@ def step_host_sync(state: _UpState, target: Path, *, dry_run: bool, blocked: boo
         state.steps.append(StepResult("host_sync", "planned", f"suivront ceux de Grimoire, pour {names}{yours}"))
     else:
         state.steps.append(StepResult("host_sync", "done", f"déjà à jour pour {names}{yours}"))
+    _put_deleted_away(state, target, known={agent.name for agent in surface.agents}, dry_run=dry_run)

@@ -32,6 +32,7 @@ STEP_LABELS = {
     "task_unification": "Tâches",
     "cadrage": "Cadrage",
     "host_sync": "Fichiers des assistants",
+    "deleted_agents": "Agents supprimés",
     "doctor": "Vérifications",
     "prove": "Essai du contrôle",
 }

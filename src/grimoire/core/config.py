@@ -34,7 +34,15 @@ __all__ = [
     "SourceAssistConfig",
     "SourceConfig",
     "UserConfig",
+    "badly_written_line",
 ]
+
+
+def badly_written_line(exc: GrimoireConfigError) -> int | None:
+    """La ligne où ``project-context.yaml`` est mal écrit ; ``None`` quand il se lit mais qu'un réglage est refusé."""
+    mark = getattr(exc.__cause__, "problem_mark", None)
+    return mark.line + 1 if mark else None
+
 
 # ── Sub-sections ──────────────────────────────────────────────────────────────
 

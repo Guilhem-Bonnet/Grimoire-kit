@@ -277,7 +277,14 @@ def _seed_ghost_managed_projection(root: Path, name: str = "ghost") -> None:
     """A managed host projection with no source in any tier (issue #510, point 1's
     real repro on the Forge: a `.claude/agents/x.md` carrying `grimoire:managed`
     survived an earlier archiving pass while its kit-tier source did not) — trips
-    the `agents_referenced` doctor check, never `paths_resolve`."""
+    the `agents_referenced` doctor check, never `paths_resolve`.
+
+    The project declares the agent: `up` then leaves the copy alone, so the failure
+    outlives the upgrade (an undeclared copy is set aside, see `test_up_agent_supprime.py`)."""
+    context = root / "project-context.yaml"
+    text = context.read_text(encoding="utf-8")
+    assert "custom_agents: []" in text
+    context.write_text(text.replace("custom_agents: []", f"custom_agents: [{name}]"), encoding="utf-8")
     claude_agents = root / ".claude" / "agents"
     claude_agents.mkdir(parents=True, exist_ok=True)
     (claude_agents / f"{name}.md").write_text(
@@ -726,10 +733,9 @@ def test_propose_memory_links_skips_a_referenced_fiche(upgrade_project: Path) ->
     """A fiche any agent's `context:` already names is not proposed again."""
     from grimoire.tools.project_upgrade import propose_memory_links
 
+    fiche_rel = _seed_unlinked_fiche(upgrade_project)
     first_pass = propose_memory_links(upgrade_project)
-    fiche_slugs = {p.artifact_ref for p in first_pass}
-    # seeded by an earlier test in this module
-    assert "_grimoire/_memory/agent-learnings/monitoring.md" in fiche_slugs
+    assert fiche_rel in {p.artifact_ref for p in first_pass}
 
 
 def test_accept_memory_link_creates_partial_override_when_carrier_has_none(upgrade_project: Path) -> None:
@@ -740,6 +746,7 @@ def test_accept_memory_link_creates_partial_override_when_carrier_has_none(upgra
 
     override_path = upgrade_project / "_grimoire" / "overrides" / "agents" / "security-auditor.md"
     assert not override_path.is_file(), "must start with no override to prove the creation path"
+    _seed_unlinked_fiche(upgrade_project)
 
     proposal = create_manual_proposal(
         upgrade_project,
@@ -809,7 +816,7 @@ def test_accept_memory_link_appends_to_an_existing_override_context(upgrade_proj
     preexisting = upgrade_project / "_grimoire" / "_memory" / "agent-learnings" / "preexisting.md"
     preexisting.parent.mkdir(parents=True, exist_ok=True)
     preexisting.write_text("# Préexistant\n", encoding="utf-8")
-    (preexisting.parent / "monitoring.md").touch()  # posée par un autre essai quand toute la série tourne
+    _seed_unlinked_fiche(upgrade_project)
 
     kit_path = upgrade_project / "_grimoire" / "kit" / "agents" / "agent-optimizer.md"
     override_path = upgrade_project / "_grimoire" / "overrides" / "agents" / "agent-optimizer.md"
