@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from collections import Counter
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 import typer
@@ -12,6 +13,7 @@ from rich.markup import escape
 
 from grimoire.cli import cmd_task
 from grimoire.cli.cmd_migrate import _prune_empty
+from grimoire.cli.install_report import counted
 from grimoire.cli.uninstall_plan import UninstallPlan, plan_uninstall
 from grimoire.cli.updater import uninstall_hint
 from grimoire.core.fsio import atomic_write
@@ -23,13 +25,46 @@ __all__ = ["uninstall_command"]
 
 console = Console(highlight=False, soft_wrap=True)
 
-#: Ce que ``--with-data`` emporte en plus de la mémoire et des tâches, et qu'on met longtemps à refaire.
-_DATA_FAMILIES = (
-    ("_grimoire/cadrage/", "brief et cahier des charges"),
+#: Les données de la personne, dans ses mots. Le premier début de chemin qui convient nomme le fichier.
+_FAMILIES = (
+    ("project-context.yaml", "les réglages du projet"),
+    ("_grimoire/cadrage/", "le brief et le cahier des charges"),
     ("_grimoire/_config/custom/", "tes agents maison"),
+    ("_grimoire/_memory/", "la mémoire"),
+    ("_grimoire/standard/", "les tâches et leurs règles"),
+    ("_grimoire-runtime-output/ledger/", "le journal des tâches"),
+    ("_grimoire-output/evidence/", "les preuves"),
+    ("_grimoire-output/.runs/evidence/", "les preuves"),
+    ("_grimoire-output/.runs/", "l'historique des sessions"),
     ("_grimoire-output/planning-artifacts/", "tes plans"),
     ("_grimoire-runtime-output/planning-artifacts/", "tes plans"),
+    ("", "d'autres fichiers de travail"),
 )
+
+
+def _top(rel: str) -> str:
+    """Le premier dossier de *rel* (« .claude/ »), ou le fichier lui-même à la racine du projet."""
+    return rel.split("/")[0] + ("/" if "/" in rel else "")
+
+
+def _by_folder(leaving: Iterable[str], staying: Iterable[str]) -> Iterator[str]:
+    """« .claude/ (20 fichiers) », et « (50 fichiers sur 52) » là où il en reste."""
+    left = Counter(map(_top, staying))
+    for name, count in sorted(Counter(map(_top, leaving)).items()):
+        among = f" sur {count + left[name]}" if left[name] else ""
+        yield f"{name} ({counted(count, 'fichier', 'fichiers')}{among})" if name.endswith("/") else name
+
+
+def _by_family(rels: Iterable[str]) -> Iterator[str]:
+    """« la mémoire : _grimoire/_memory/ (3 fichiers) »."""
+    places: dict[str, Counter[str]] = {label: Counter() for _, label in _FAMILIES}
+    for rel in rels:
+        start, label = next(family for family in _FAMILIES if rel.startswith(family[0]))
+        places[label][start or _top(rel)] += 1
+    for label, found in places.items():
+        where = (f"{p} ({counted(n, 'fichier', 'fichiers')})" if p.endswith("/") else p for p, n in found.items())
+        if found:
+            yield f"{label} : {', '.join(where)}"
 
 
 def _linked_warning(plan: UninstallPlan) -> None:
@@ -42,26 +77,26 @@ def _linked_warning(plan: UninstallPlan) -> None:
         )
 
 
-def _preview(plan: UninstallPlan, *, with_data: bool, registered: bool) -> None:
+def _preview(plan: UninstallPlan, *, registered: bool) -> None:
+    kept = [] if plan.with_data else plan.data
     console.print(f"[bold]Retirer Grimoire de {escape(plan.root.name)}[/bold]")
-    console.print("\n[bold]Ce qui part[/bold]")
-    groups = Counter(rel.split("/")[0] + ("/" if "/" in rel else "") for rel in plan.remove)
-    for name, count in sorted(groups.items()):
-        console.print(f"  {escape(name)}" + (f" ({count} fichiers)" if name.endswith("/") else ""))
+    console.print("\n[bold]Ce qui part[/bold], après une copie dans _archive/")
+    for line in _by_folder(set(plan.remove) - set(plan.data), plan.staying):
+        console.print(f"  {escape(line)}")
     for rel in sorted(plan.edit):
-        console.print(f"  {escape(rel)} : la part de Grimoire")
+        console.print(f"  {escape(rel)} : seulement la part de Grimoire")
     if registered:
         console.print("  ce projet sort de la liste du cockpit")
-    if with_data:
-        families = [label for prefix, label in _DATA_FAMILIES if any(r.startswith(prefix) for r in plan.remove)]
-        what = ", ".join(["mémoire", "preuves", "tâches", "project-context.yaml", *dict.fromkeys(families)])
-        console.print(f"  [yellow]tes données aussi (--with-data) : {what}[/yellow]")
-    console.print("  Tout est d'abord copié dans _archive/.")
-    if plan.data or plan.keep or plan.linked:
+    if plan.with_data and plan.data:
+        console.print("  [yellow]et tes données (--with-data) :[/yellow]")
+        for line in _by_family(plan.data):
+            console.print(f"    {escape(line)}")
+    if kept or plan.keep or plan.linked:
         console.print("\n[bold]Ce qui reste[/bold]")
-    if plan.data:
-        tops = sorted({rel.split("/")[0] + ("/" if "/" in rel else "") for rel in plan.data})
-        console.print(f"  {escape(', '.join(tops))} : tes données (--with-data pour les retirer aussi)")
+    for line in _by_family(kept):
+        console.print(f"  {escape(line)}")
+    if kept:
+        console.print("  Pour retirer aussi tes données : grimoire uninstall --with-data")
     for rel, why in sorted(plan.keep.items()):
         console.print(f"  {escape(rel)} : {escape(why)}")
     _linked_warning(plan)
@@ -159,13 +194,15 @@ def uninstall_command(
     registered = slug_for_path(root) is not None
     if plan.empty and not registered:
         console.print("Rien à retirer : je ne trouve rien que le kit ait posé ici.")
+        for line in _by_family(plan.data):
+            console.print(f"  {escape(line)}")
         if plan.data:
-            console.print("Il reste tes données : --with-data pour les retirer aussi.")
+            console.print("Ce sont tes données. Pour les retirer aussi : grimoire uninstall --with-data")
         for rel, why in sorted(plan.keep.items()):
             console.print(f"  {escape(rel)} : {escape(why)}")
         _linked_warning(plan)
         return
-    _preview(plan, with_data=with_data, registered=registered)
+    _preview(plan, registered=registered)
     if not _agreed(root, yes=yes):
         console.print("Rien n'a été touché.")
         return
@@ -185,8 +222,8 @@ def uninstall_command(
         console.print("\n[green]Grimoire est retiré de ce projet.[/green]")
     if archive is not None:
         console.print(f"Copie de ce qui est parti : {escape(str(archive))}")
-    if ".gitignore" in (*plan.edit, *plan.remove):
-        console.print("Ton .gitignore n'écarte plus _archive/ ni les données du kit : vérifie avant un commit.")
+    if plan.data and not with_data and ".gitignore" in (*plan.edit, *plan.remove):
+        console.print("Ton .gitignore n'écarte plus rien de Grimoire : regarde ce qui reste avant ton prochain commit.")
     if plan.linked:
         return
     if others := len(load_registry()):

@@ -69,7 +69,7 @@ class ProjectConfig:
 
     name: str
     description: str = ""
-    type: str = "webapp"
+    type: str = "generic"
     metaphor: str = ""
     stack: tuple[str, ...] = ()
     repos: tuple[RepoConfig, ...] = ()
@@ -81,9 +81,9 @@ class ProjectConfig:
         return cls(
             name=str(data.get("name", "")),
             description=str(data.get("description", "")),
-            type=str(data.get("type", "webapp")),
+            type=str(data.get("type") or "generic"),
             metaphor=str(data.get("metaphor", "")),
-            stack=tuple(str(s) for s in raw_stack),
+            stack=(raw_stack,) if isinstance(raw_stack, str) else tuple(str(s) for s in raw_stack),
             repos=tuple(RepoConfig.from_dict(r) for r in raw_repos),
         )
 

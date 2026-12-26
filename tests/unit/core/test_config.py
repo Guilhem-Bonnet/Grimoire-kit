@@ -91,9 +91,16 @@ class TestProjectConfig:
     def test_from_dict_minimal(self) -> None:
         pc = ProjectConfig.from_dict({"name": "bare"})
         assert pc.name == "bare"
-        assert pc.type == "webapp"
+        assert pc.type == "generic", "un projet qui ne dit pas son type n'est pas une application web"
         assert pc.stack == ()
         assert pc.repos == ()
+
+    @pytest.mark.parametrize("empty", [None, ""])
+    def test_an_empty_type_is_no_type(self, empty: str | None) -> None:
+        assert ProjectConfig.from_dict({"name": "x", "type": empty}).type == "generic"
+
+    def test_a_stack_written_without_a_list_is_one_name(self) -> None:
+        assert ProjectConfig.from_dict({"name": "x", "stack": "fastapi"}).stack == ("fastapi",)
 
     def test_stack_is_tuple(self) -> None:
         pc = ProjectConfig.from_dict({"name": "t", "stack": ["a", "b"]})

@@ -456,6 +456,7 @@ class ProjectScaffolder:
         profile: str = "",
         collection_prefix: str = "",
         moa: str = "", moa_confirmed: bool = False,
+        declared: tuple[str, tuple[str, ...]] = ("generic", ()),
     ) -> None:
         self._moa, self._moa_confirmed = moa.strip(), moa_confirmed
         self._offline = offline
@@ -466,6 +467,8 @@ class ProjectScaffolder:
         self._language = language
         self._skill_level = skill_level
         self._scan = scan
+        # Sans relire le code (``up``) : le type et les technologies que le projet déclare déjà.
+        self._type, self._stacks = (scan.project_type, tuple(d.name for d in scan.stacks)) if scan else declared
         self._resolved = resolved
         self._backend = backend
         # Per-project collection name (issue Grimoire-kit#496) — set only when
@@ -618,8 +621,7 @@ class ProjectScaffolder:
             variables[f"{role}_agent_tag"] = tag or "—"
             variables[f"{role}_agent"] = name
 
-        stacks = [d.name for d in self._scan.stacks] if self._scan else []
-        variables["tech_stack_list"] = ", ".join(stacks) if stacks else "stack non détectée"
+        variables["tech_stack_list"] = ", ".join(self._stacks) or "stack non détectée"
         variables["stack_skills_yaml"] = json.dumps(list(self._detected_stack_skill_slugs()))
         variables["user_name"] = self._user_name
         variables["project_name"] = self._project_name
@@ -637,8 +639,6 @@ class ProjectScaffolder:
         return layout.agent_identity(path)
 
     def _tpl_vars(self) -> dict[str, str]:
-        stacks = [d.name for d in self._scan.stacks] if self._scan else []
-        stack_list = ", ".join(f'"{s}"' for s in stacks) if stacks else ""
         archetypes = self._resolved.archetypes or (self._resolved.archetype,)
         archetype_list = ", ".join(f'"{a}"' for a in archetypes)
         # The composition is chosen as one unit (see grimoire.memory.profiles).
@@ -666,8 +666,8 @@ class ProjectScaffolder:
             "user_name": self._user_name,
             "language": self._language,
             "skill_level": self._skill_level,
-            "project_type": self._scan.project_type if self._scan else "generic",
-            "stack_list": stack_list,
+            "project_type": self._type,
+            "stack_list": ", ".join(f'"{s}"' for s in self._stacks),
             "main_archetype": archetypes[0],
             "archetype": ", ".join(archetypes),
             "archetype_list": archetype_list,
