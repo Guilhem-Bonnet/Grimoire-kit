@@ -66,6 +66,7 @@ def test_travail_n_a_qu_un_bouton_pour_ajouter_et_nomme_la_bloquee(page: Page, c
     expect(page.get_by_role("button", name="Nouvelle tâche")).to_be_visible()
     blocked = page.locator("[data-role='blocked-count']")
     expect(blocked).to_have_text("Bloquée : Photo du pain")
+    assert page.locator(".ex-col[data-group='doing'] .ex-col-title").inner_text().split() == ["En", "cours", "1"], "la bloquée se compte à part"
     blocked.click()
     expect(page.locator("[data-role='blocked-section'] .ex-card")).to_contain_text("Photo du pain")
 

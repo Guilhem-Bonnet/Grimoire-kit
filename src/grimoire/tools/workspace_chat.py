@@ -53,6 +53,7 @@ from grimoire.acp import (
     open_client,
     runs_claude,
 )
+from grimoire.acp.claude_grants import EXPLAIN
 from grimoire.hosts import acp_hosts
 from grimoire.tools import folder_trust
 from grimoire.tools.chat_journal import ChatJournal
@@ -110,7 +111,14 @@ _DECISIONS: dict[str, tuple[str, ...]] = {
     "allow_once": ("allow_once",),
     "allow_always": ("allow_always",),
     "reject": ("reject_once", "reject_always"),
+    EXPLAIN: ("reject_once", "reject_always"),  # un agent qui ne sait pas l'entendre reçoit un refus
 }
+
+
+def _option_for(decision: str, options: Sequence[dict[str, str]]) -> str | None:
+    """L'option que vise la décision, d'après sa nature : un agent peut nommer « refuser » un choix qui accorde."""
+    meant = [o["option_id"] for o in options if o["kind"] in _DECISIONS.get(decision, ())]
+    return EXPLAIN if decision == EXPLAIN and EXPLAIN in meant else next(iter(meant), None)
 
 
 def _grace() -> float:
@@ -785,8 +793,8 @@ class Conversation:
         ready.wait()
         with self._cond:
             self._decision_ready.pop(key, None)
-            kinds = _DECISIONS.get(self._decisions.pop(key, ""), ())
-        option = next((o["option_id"] for o in options if o["kind"] in kinds), None)
+            decision = self._decisions.pop(key, "")
+        option = _option_for(decision, options)
         self._emit(
             {
                 "type": "permission_resolved",
@@ -810,7 +818,7 @@ class Conversation:
 
     def decide(self, request_id: str, decision: str) -> dict[str, Any]:
         if decision not in _DECISIONS:
-            raise ValueError(f"décision inconnue : {decision!r} (allow_once, allow_always ou reject)")
+            raise ValueError(f"décision inconnue : {decision!r} (allow_once, allow_always, reject ou explain)")
         with self._cond:
             ready = self._decision_ready.get(str(request_id))
             if ready is None or ready.is_set():

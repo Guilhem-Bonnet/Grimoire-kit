@@ -2,7 +2,7 @@
 // (assistant.css) ; ici, seulement laquelle, où vont les yeux, et quand elle s'endort.
 
 import { LONG_THOUGHT_S } from './phrases.js';
-import { isSpeaking, isWaiting, lastExchange, runningStep } from './thread.js';
+import { endsBadly, isSpeaking, isWaiting, lastExchange, runningStep } from './thread.js';
 
 const DROP = `<svg xmlns="http://www.w3.org/2000/svg" class="mascot" viewBox="0 0 200 200" aria-hidden="true">
 <ellipse class="m-shadow" cx="100" cy="186" rx="58" ry="7"/>
@@ -37,14 +37,15 @@ const SLEEP_AFTER_MS = 40000;
  * parle à voix haute ; `call` : où en est l'appel (`off` hors appel) ; `seconds` : depuis quand il cherche.
  */
 export function moodOf(thread, { typing = false, recording = false, reading = false, call = 'off', seconds = 0, now = 0 } = {}) {
+  const exchange = lastExchange(thread);
   if (reading) return 'speak';
   if (isWaiting(thread)) return 'ask';
   if (recording) return 'hear';
   if (!thread.busy) {
     if (call === 'transcribe' || call === 'think') return 'think';
-    return typing || call !== 'off' ? 'listen' : 'idle';
+    if (typing || call !== 'off') return 'listen';
+    return endsBadly(exchange) ? 'sorry' : 'idle';
   }
-  const exchange = lastExchange(thread);
   if (exchange && runningStep(exchange)) return 'work';
   if (isSpeaking(thread, now)) return 'speak';
   return seconds >= LONG_THOUGHT_S ? 'ponder' : 'think';

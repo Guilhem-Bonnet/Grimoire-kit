@@ -67,8 +67,10 @@ const counted = (lines) => (lines > 0 ? [{ sign: '…', text: lines > 1 ? `${lin
 
 /** Décision envoyée au serveur, par nature d'option. */
 const DECISIONS = { allow_once: 'allow_once', allow_always: 'allow_always', reject_once: 'reject', reject_always: 'reject' };
-/** Ces deux-là disent tout par leur nature : leurs mots ne dépendent pas de la langue de l'agent. */
-const NAMES = { allow_once: 'Autoriser une fois', reject: 'Refuser' };
+/** Un refus qui demande d'abord une explication : l'assistant qui sait l'entendre le propose sous ce nom. */
+const EXPLAIN = 'explain';
+/** Ceux-là disent tout par leur nature : leurs mots ne dépendent pas de la langue de l'agent. */
+const NAMES = { allow_once: 'Autoriser une fois', reject: 'Refuser', [EXPLAIN]: 'Explique-moi d’abord' };
 
 /**
  * Les réponses possibles à une demande, `{ decision, name }` : une seule par décision (le serveur retient la première de sa
@@ -76,7 +78,8 @@ const NAMES = { allow_once: 'Autoriser une fois', reject: 'Refuser' };
  * accord durable, dont lui seul sait dire l'étendue.
  */
 export function answersTo(options) {
-  const known = options.filter((option) => DECISIONS[option.kind]).map(({ kind, name }) => ({ decision: DECISIONS[kind], name }));
+  const decisionOf = ({ kind, option_id: id }) => (id === EXPLAIN && DECISIONS[kind] === 'reject' ? EXPLAIN : DECISIONS[kind]);
+  const known = options.map((option) => ({ decision: decisionOf(option), name: option.name })).filter(({ decision }) => decision);
   const answers = known.filter((answer, rank) => rank === known.findIndex((other) => other.decision === answer.decision));
   if (!answers.some((answer) => answer.decision === 'reject')) answers.push({ decision: 'reject', name: NAMES.reject });
   return answers.map(({ decision, name }) => ({ decision, name: plainName(decision, name) }));

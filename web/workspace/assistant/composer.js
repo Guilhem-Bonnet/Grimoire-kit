@@ -40,7 +40,7 @@ export function createComposer({ session, readOnly, about, onActivity, onRefused
   const talk = el('button', { type: 'button', class: 'btn as-call-talk', text: 'Parler', 'aria-keyshortcuts': 'Alt+Shift+V',
     title: 'Comme au téléphone : tu parles, je te réponds (Alt+Maj+V)', on: { click: () => (call.available() ? call.talk() : onFirstTalk()) } });
   const wait = el('button', { type: 'button', class: 'btn', text: 'Attends', title: 'Garder le texte pour le corriger', on: { click: correct } });
-  const cut = el('button', { type: 'button', class: 'btn', text: 'Couper', on: { click: () => call.cut() } });
+  const cut = el('button', { type: 'button', class: 'btn', text: 'Couper la parole', on: { click: () => call.cut() } });
   // `detail` compte les clics : le second d'un double clic sur « Parler » tombe ici, il ne raccroche pas.
   const hangUp = el('button', { type: 'button', class: 'btn as-call-end', text: 'Raccrocher', title: 'Revenir à l’écrit (Échap)',
     on: { click: (event) => { if (event.detail < 2) call.hangUp(); } } });
@@ -210,9 +210,9 @@ export function createComposer({ session, readOnly, about, onActivity, onRefused
       else input.removeAttribute('aria-describedby');
       beside(target, reply && `Tu réponds à : « ${reply.question.text} »`, 'Annuler', () => act(session.leaveReply));
       // Repris, le message ne part plus : un appel n'en attend plus la réponse.
-      beside(waiting, queued && `Je lis ça juste après : « ${queued.text} »`, 'Reprendre', () => act(() => { session.takeBack(); call.unsent(); }));
+      beside(waiting, queued && `Je lis ça juste après : « ${queued.text} »`, 'Modifier ce message', () => act(() => { session.takeBack(); call.unsent(); }));
       about.render(!reply);
-      send.textContent = thread.busy && !reply ? 'Envoyer après' : 'Envoyer';
+      send.textContent = thread.busy && !reply ? 'Envoyer ensuite' : 'Envoyer';
 
       const line = call.line();
       const focused = document.activeElement;

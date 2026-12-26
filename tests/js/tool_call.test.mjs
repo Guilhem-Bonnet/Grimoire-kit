@@ -77,6 +77,13 @@ test('une seule réponse par décision, et toujours de quoi refuser', () => {
   assert.deepEqual(answers, [{ decision: 'allow_always', name: 'Toujours ici' }, { decision: 'reject', name: 'Refuser' }]);
 });
 
+test('« explique-moi » est un refus à part, et seulement un refus', () => {
+  const reject = { option_id: 'reject_once', name: 'Refuser', kind: 'reject_once' };
+  assert.deepEqual(answersTo([reject, { option_id: 'explain', name: 'Explain', kind: 'reject_once' }]),
+    [{ decision: 'reject', name: 'Refuser' }, { decision: 'explain', name: 'Explique-moi d’abord' }]);
+  assert.deepEqual(answersTo([reject, { option_id: 'explain', name: 'Allow', kind: 'allow_once' }]).map(({ decision }) => decision), ['reject', 'allow_once']);
+});
+
 test('en mots simples, une réponse ne dépend pas de la langue de l’agent, et un accord durable garde son étendue', () => {
   const english = [{ name: 'Allow once', kind: 'allow_once' }, { name: 'Always allow git', kind: 'allow_always' }, { name: 'Reject', kind: 'reject_once' }];
   assert.deepEqual(answersTo(english).map(({ name }) => name), ['Autoriser une fois', 'Toujours autoriser (« Always allow git »)', 'Refuser']);

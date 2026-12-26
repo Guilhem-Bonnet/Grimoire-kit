@@ -21,7 +21,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Self
 
-from grimoire.acp.claude_events import Translator, failure_text, lasting_grants, permission_options
+from grimoire.acp.claude_events import Translator, failure_text
+from grimoire.acp.claude_grants import EXPLAIN, lasting_grants, permission_options
 from grimoire.acp.client import PermissionHandler, PermissionRequest
 from grimoire.acp.machine import Event
 from grimoire.acp.process import AcpError, AgentRefusedError, JsonLineProcess
@@ -39,6 +40,12 @@ _UNTRUSTED_FLAGS = ("--setting-sources", "user", "--strict-mcp-config")
 #: Une session d'essai : ni trace, ni hook de la personne.
 _PROBE_FLAGS = ("--no-session-persistence", "--settings", '{"disableAllHooks": true}')
 _KEY_ENV = "ANTHROPIC_API_KEY"
+#: Ce que l'agent apprend quand rien ne lui est accordé.
+_REFUSED = "La personne refuse cette action. Demande-lui ce qu'elle préfère."
+_NOT_YET = (
+    "La personne n'a ni accepté ni refusé : elle veut d'abord comprendre. En deux ou trois phrases, sans jargon, dis-lui ce que "
+    "fait cette action, ce qu'elle change sur son ordinateur et pourquoi tu en as besoin. Puis redemande-la, si elle sert encore."
+)
 #: Marques d'une session Claude Code parente (cockpit lancé depuis un terminal de l'agent) : l'agent du chat est neuf.
 _PARENT_SESSION_ENV = frozenset({
     "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION",
@@ -303,15 +310,15 @@ class ClaudeCliClient:
             tool_call=call,
         )
         choice = handler(asked) if handler is not None and not self._cancelled else None
-        if choice in {o["optionId"] for o in options} and choice != "reject_once":
+        kind = next((o["kind"] for o in options if o["optionId"] == choice), "")
+        if kind in {"allow_once", "allow_always"}:
             allowed: dict[str, Any] = {"behavior": "allow", "updatedInput": given}
-            if choice == "allow_always":
+            if kind == "allow_always":
                 allowed["updatedPermissions"] = [suggestion for suggestion, _ in grants]
             self._reply(request_id, allowed)
             return "granted"
-        if choice == "reject_once":
-            refused = "La personne refuse cette action. Demande-lui ce qu'elle préfère."
-            self._reply(request_id, {"behavior": "deny", "message": refused})
+        if kind == "reject_once":
+            self._reply(request_id, {"behavior": "deny", "message": _NOT_YET if choice == EXPLAIN else _REFUSED})
             return "denied"
         self._reply(
             request_id, {"behavior": "deny", "message": "Demande annulée : rien n'a été accordé.", "interrupt": True}

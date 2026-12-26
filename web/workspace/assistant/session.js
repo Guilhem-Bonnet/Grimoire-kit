@@ -4,7 +4,7 @@
 // redevient son brouillon.
 
 import { api } from '../api.js';
-import { apply, createThread, isWaiting, lastExchange } from './thread.js';
+import { apply, createThread, isBroken, isWaiting, lastExchange } from './thread.js';
 
 const CLOSED = 2; // `EventSource.CLOSED` : le navigateur a renoncé, il ne réessaiera pas de lui-même
 const RETRY_MS = 3000;
@@ -359,15 +359,13 @@ export function elsewhere(current = null) {
     .sort((one, other) => URGENCY.indexOf(one.signal) - URGENCY.indexOf(other.signal));
 }
 
-const failed = (exchange) => Boolean(exchange) && (exchange.stop === 'error' || exchange.parts.some(({ kind }) => kind === 'error'));
-
 /** Ce que la mascotte permanente du cockpit sait des conversations (`mascotte_bus.js`) : des faits, aucune requête. */
 export function factsOf(states = [...sessions.values()].map(({ state }) => state)) {
   const waiting = states.reduce((sum, { thread }) => sum + thread.permissions.length + thread.questions.length, 0);
   return {
     busy: states.some(({ thread }) => thread.busy),
     waiting,
-    error: !waiting && states.some(({ thread }) => failed(lastExchange(thread))), // ce qui attend la personne passe avant
+    error: !waiting && states.some(({ thread }) => isBroken(lastExchange(thread))), // ce qui attend la personne passe avant
     noAgent: states.length > 0 && states.every(({ noAgent }) => noAgent),
   };
 }

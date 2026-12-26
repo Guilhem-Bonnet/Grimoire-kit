@@ -24,12 +24,14 @@ function diffBox(diff) {
 /** `said` : ce que l'écran dit déjà de l'action ; par défaut, son titre. */
 export function callDetails(call, said) {
   const { title, diffs, texts, command, others, places } = factsOf(call, said);
-  const shown = title ? [line('p', 'chat-tool-own-words', title, 'title')] : [];
+  // Ce qu'il dit de sa commande est sa version : elle se lit comme telle, à côté de la commande exacte.
+  const words = call.kind === 'execute' ? `Mon explication : « ${title} »` : title;
+  const shown = title ? [line('p', 'chat-tool-own-words', words, 'title')] : [];
   if (call.replaces && diffs.some((diff) => diff.oldText == null)) {
     shown.push(line('p', 'chat-tool-own-words', 'Si ce fichier existe déjà, tout son contenu sera remplacé. Je ne peux pas te montrer l’ancien.', 'warning'));
   }
   shown.push(...diffs.map(diffBox), ...texts.map((text) => line('pre', 'chat-tool-text', text, 'text')));
-  if (command) shown.push(line('pre', 'chat-tool-text', command, 'command'));
+  if (command) shown.push(line('p', 'chat-tool-label', 'La commande exacte :'), line('pre', 'chat-tool-text', command, 'command'));
   if (places.length) shown.push(line('pre', 'chat-tool-text', places.join('\n'), 'places'));
   if (others) shown.push(line('pre', 'chat-tool-text', others));
   return shown;

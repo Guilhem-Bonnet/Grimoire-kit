@@ -20,7 +20,7 @@ from grimoire.cli import cmd_cockpit, cmd_init, cmd_start
 from grimoire.cli.app import app
 from grimoire.core.command_line import join_command
 from grimoire.core.fsio import locked
-from grimoire.tools import memory_setup, project_registry
+from grimoire.tools import folder_trust, memory_setup, project_registry
 
 pytestmark = pytest.mark.covers("cli:start", level="integration")
 
@@ -113,6 +113,26 @@ def test_new_folder_with_yes_installs_starts_and_opens(machine: Machine, project
     assert f"Grimoire est installé dans {project}" in result.output
     assert lines[-2:] == [f"Cockpit : {_url()}", "Pour l'arrêter : grimoire cockpit stop"]
     assert not docker_calls.exists(), docker_calls.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("inside", "trusted"),
+    [("", True), ("mon-projet/.claude/settings.json", False), ("mon-projet/README.md", False), (".git/HEAD", False)],
+    ids=["dossier vide", "réglages d'un assistant", "dépôt déjà rempli", "dossier vide dans un dépôt"],
+)
+def test_the_chat_trusts_only_a_folder_grimoire_filled_itself(
+    machine: Machine, project: Path, monkeypatch: pytest.MonkeyPatch, inside: str, trusted: bool
+) -> None:
+    monkeypatch.setattr(project_registry, "is_disposable_path", lambda path: False)
+    if inside:
+        found = project.parent / inside
+        found.parent.mkdir(parents=True, exist_ok=True)
+        found.write_text("{}", encoding="utf-8")
+
+    result = runner.invoke(app, ["-y", "init", str(project), "--backend", "local"])
+
+    assert result.exit_code == 0, result.output
+    assert folder_trust.is_trusted(project) is trusted
 
 
 @pytest.mark.parametrize("answer", ["\n", "o\n", "Oui\n", "y\n"])

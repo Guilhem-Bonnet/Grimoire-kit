@@ -103,7 +103,10 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
   box-sizing: border-box;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scroll-behavior: smooth;
 }
+/* La réponse continue plus bas : le bouton se pose sur son bord, sans rien déplacer. */
+.as > .as-more { z-index: 1; height: var(--h-ctl); margin-top: calc(-1 * var(--h-ctl)); box-shadow: var(--shadow); }
 [data-view="home"] > .as-text { display: none; }
 [data-view="reading"] > .as-text {
   max-width: 760px;
@@ -167,8 +170,9 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
 .as-ask-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
 .as-ask-top > .btn { flex: none; }
 .as-ask-title { margin: 0; font: 500 clamp(18px, 1.8vw, 22px)/1.35 var(--voice); }
-/* Un détail long défile dans sa carte, haute de ce que laissent le titre, les réponses et la saisie (420px), jamais moins de cinq lignes. */
-.as-ask-what { max-height: clamp(120px, 100cqh - 420px, 36cqh); margin-top: var(--sp-3); overflow: auto; font-size: var(--t-m); color: var(--ink2); }
+/* Un détail long défile dans sa carte, haute de ce que laissent le titre, les réponses et la saisie (420px). Jamais moins de neuf
+ * lignes : ses mots, l'avertissement et une commande courte se lisent d'un coup, même sur un téléphone. */
+.as-ask-what { max-height: clamp(190px, 100cqh - 420px, 36cqh); margin-top: var(--sp-3); overflow: auto; font-size: var(--t-m); color: var(--ink2); }
 .as-ask-end { display: block; height: 1px; }
 .as-ask-what p { margin: 0 0 var(--sp-2); }
 .as-ask-what [data-role="warning"] { color: var(--bad); }
@@ -177,6 +181,10 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
 .as-ask-what [data-role="text"] { padding: 0; border: 0; font: inherit; }
 .as .chat-diff .is-count { color: var(--ink3); }
 .as-ask-answers { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
+.as-ask-lasting { margin-top: var(--sp-3); }
+.as-ask-lasting .as-link { text-align: left; overflow-wrap: anywhere; }
+.as-link:disabled { color: var(--ink3); text-decoration: none; cursor: not-allowed; }
+.as-ask-what .chat-tool-label { margin-bottom: var(--sp-1); font-size: var(--t-s); }
 .as-ask-more, .as-ask-result { margin: var(--sp-2) 0 0; font-size: var(--t-s); color: var(--ink3); }
 .as-ask-result:empty { display: none; }
 
@@ -292,7 +300,7 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
 .mascot:is([data-mood="listen"], [data-mood="sleep"]) .m-small,
 .mascot[data-mood="hear"] .m-round,
 .mascot:is([data-mood="think"], [data-mood="ponder"]) .m-flat,
-.mascot[data-mood="ask"] .m-wavy,
+.mascot:is([data-mood="ask"], [data-mood="sorry"]) .m-wavy,
 .mascot[data-mood="joy"] .m-eyes-happy,
 .mascot[data-mood="sleep"] .m-eyes-shut,
 .mascot:is([data-mood="think"], [data-mood="ponder"]) .m-dots,
@@ -306,12 +314,14 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
 .mascot[data-mood="think"] { --gaze: 6px, -6px; }
 .mascot[data-mood="ponder"] { --gaze: -5px, 4px; }
 .mascot[data-mood="work"] { --gaze: -6px, -2px; }
+.mascot[data-mood="sorry"] { --gaze: 0px, 6px; }
 .mascot[data-mood="listen"] .m-lean { transform: rotate(3deg); }
 .mascot[data-mood="hear"] .m-lean { transform: rotate(4deg) scale(1.02); }
 .mascot[data-mood="think"] .m-lean { transform: rotate(-3deg); }
 .mascot[data-mood="ponder"] .m-lean { transform: rotate(-2deg) translateY(2px); }
 .mascot[data-mood="work"] .m-lean { transform: rotate(-4deg) translateX(-4px); }
 .mascot[data-mood="ask"] .m-lean { transform: rotate(-8deg); }
+.mascot[data-mood="sorry"] .m-lean { transform: rotate(3deg) translateY(4px) scale(1.02, .96); }
 .mascot[data-mood="sleep"] .m-lean { transform: rotate(-4deg) translateY(6px) scale(1.03, .94); }
 .mascot:is([data-mood="listen"], [data-mood="hear"]) .m-eyes { transform: scale(1.08); }
 .mascot[data-mood="ponder"] .m-eyes { transform: scaleY(.6); }
@@ -336,6 +346,7 @@ body[data-active-space="assistant"] #autopilot-switch:not([data-mandate="yes"]) 
 
 @media (prefers-reduced-motion: reduce) {
   .mascot, .mascot *, .as-call-mic::before { animation: none !important; transition: none !important; }
+  .as-text { scroll-behavior: auto; }
 }
 
 @container assistant (max-width: 640px) {

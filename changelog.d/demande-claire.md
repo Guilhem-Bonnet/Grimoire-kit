@@ -1,0 +1,6 @@
+- feat(assistant): quand l'assistant demande un accord, il dit en mots simples ce que l'action a de risqué : effacer des fichiers, télécharger un programme et le lancer, envoyer des données hors de l'ordinateur, agir avec les droits d'administrateur. Ces phrases viennent de règles fixes : elles ne coûtent aucun jeton.
+- feat(assistant): « Explique-moi d'abord » : l'assistant ne fait rien, explique sans jargon, puis redemande.
+- fix(assistant): « Toujours autoriser » se lit en français (« lancer toute commande qui commence par « npm run test » ») et se tient à part des autres réponses, pour ne pas partir par erreur.
+- fix(assistant): un projet que Grimoire vient de créer dans un dossier vide ne demande plus « Fais-tu confiance à ce dossier ? » au premier message. Un dossier qui contenait déjà quelque chose le demande toujours.
+- fix(assistant): une réponse longue le dit, avec un bouton « Lire la suite ». Les actions ratées ou refusées sont comptées à part, et la mascotte ne fête plus un travail où quelque chose a raté.
+- fix(travail): la colonne « En cours » compte les tâches qu'elle montre ; les bloquées ont leur propre compteur, qui s'ouvre d'un clic.

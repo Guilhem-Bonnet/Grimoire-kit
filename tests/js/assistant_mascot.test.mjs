@@ -30,3 +30,10 @@ test('en appel : elle tend l’oreille micro ouvert, réfléchit, parle pendant 
 test('une réponse écoutée hors appel la fait parler aussi', () => {
   assert.equal(moodOf(quiet, { reading: true }), 'speak');
 });
+
+test('après un échec, elle ne sourit pas, tant que la personne ne lui parle pas', () => {
+  const failed = { ...createThread(), exchanges: [{ parts: [{ kind: 'step', id: 'a', call: { status: 'failed' } }], stop: 'end_turn' }] };
+  assert.equal(moodOf(failed), 'sorry');
+  assert.equal(moodOf(failed, { typing: true }), 'listen');
+  assert.equal(moodOf({ ...failed, busy: true }, { seconds: 2, now: 10000 }), 'think');
+});

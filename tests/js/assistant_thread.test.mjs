@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  apply, createThread, doneSteps, firstAsk, isSpeaking, isWaiting, lastExchange, limitsOf, passages, remarksOf, runningStep, waitedFor,
+  apply, createThread, doneSteps, endsBadly, firstAsk, hasFailed, isSpeaking, isWaiting, lastExchange, limitsOf, passages, remarksOf, runningStep, waitedFor, wentWell,
 } from '../../web/workspace/assistant/thread.js';
 
 /** Rejoue `events` à la suite ; chacun arrive une seconde après le précédent. */
@@ -212,4 +212,41 @@ test('ce que la mascotte permanente reçoit : occupé, demandes en attente, erre
   const other = { thread: { ...createThread(), questions: [{ id: 'T/q' }] }, noAgent: false };
   assert.deepEqual(factsOf([{ thread, noAgent: true }, other]), { busy: false, waiting: 1, error: false, noAgent: false },
     'la demande d’un projet passe avant l’erreur d’un autre');
+});
+
+const step = (id, status) => update('tool_call_update', { toolCallId: id, status });
+const asks = (id, options) => ({ type: 'permission', request_id: 'r1', tool_call: { toolCallId: id }, options });
+const CHOICES = [{ option_id: 'oui', kind: 'allow_once' }, { option_id: 'explain', kind: 'reject_once' }];
+
+test('une action refusée n’a pas raté : elle n’a pas eu lieu', () => {
+  const rows = [['oui', false], ['explain', true], [null, true]];
+  for (const [option_id, declined] of rows) {
+    const thread = play([user('x'), step('a', 'in_progress'), asks('a', CHOICES), { type: 'permission_resolved', request_id: 'r1', option_id }, step('a', 'failed'), end()]);
+    const [done] = doneSteps(lastExchange(thread));
+    assert.equal(Boolean(done.call.declined), declined, option_id);
+    assert.equal(hasFailed(done), !declined);
+  }
+});
+
+test('la réponse à une question qui n’est pas une action n’en invente pas une', () => {
+  const thread = play([user('x'), asks('folder-trust', CHOICES), { type: 'permission_resolved', request_id: 'r1', option_id: 'explain' }]);
+  assert.deepEqual(lastExchange(thread).parts, []);
+});
+
+test('un échange finit mal sur une erreur ou sur une dernière action ratée, pas sur une action rattrapée', () => {
+  const after = (...events) => endsBadly(lastExchange(play([user('x'), ...events])));
+  assert.equal(after(step('a', 'failed'), end()), true);
+  assert.equal(after(step('a', 'failed'), step('b', 'completed'), end()), false);
+  assert.equal(after({ type: 'error', message: 'non' }, end('error')), true);
+  assert.equal(after(said('Voilà.'), end()), false);
+  assert.equal(endsBadly(null), false);
+});
+
+test('la mascotte ne fête que ce qui a marché du début à la fin', () => {
+  const after = (...events) => wentWell(lastExchange(play([user('x'), ...events])));
+  assert.equal(after(step('a', 'completed'), said('Voilà.'), end()), true);
+  assert.equal(after(step('a', 'failed'), step('b', 'completed'), end()), false, 'une action ratée, même rattrapée');
+  assert.equal(after(said('Voilà.'), end('cancelled')), false);
+  assert.equal(after({ type: 'error', message: 'non' }, end()), false);
+  assert.equal(wentWell(null), false);
 });
