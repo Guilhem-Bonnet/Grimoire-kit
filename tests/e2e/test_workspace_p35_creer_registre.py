@@ -40,7 +40,7 @@ import pytest
 
 pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais e2e ignoré")
 
-from playwright.sync_api import Browser, Page, expect
+from playwright.sync_api import Browser, Page, Route, expect
 
 APPEAR_MS = 30_000
 
@@ -316,6 +316,55 @@ def test_une_tache_creee_hors_du_filtre_s_ouvre_quand_meme(page_p35: tuple[Page,
     page.locator("[data-role='new-task-submit']").click()
     page.locator("[data-role='new-task-done'] [data-role='open-created']").click()
     expect(page.locator("#inspector-body")).to_contain_text("Loin du filtre")
+
+
+def test_un_tableau_qui_arrive_en_retard_ne_defait_ni_la_saisie_ni_le_clic(page_p35: tuple[Page, dict[str, Any]]) -> None:
+    """Le tableau demandé par le filtre redessine la page : le bouton pressé disparaissait, et la tâche n'était jamais créée."""
+    page, srv = page_p35
+    _open(page, srv, "?scope=all", "travail")
+    shown, where = page.locator("select[data-role='project']"), page.locator("[data-role='new-task-project']")
+    mine = next(o.get_attribute("value") for o in shown.locator("option").all()[1:] if o.get_attribute("value") != "voisin-p35")
+    page.locator("[data-role='new-task']").click()
+    expect(where).to_have_value("")
+    page.locator("[data-role='new-task-acceptance']").fill("elle est créée du premier coup")
+    title, form = page.locator("[data-role='new-task-title']"), page.locator("[data-role='new-task-form']")
+    late: list[Route] = []
+
+    def keep(route: Route) -> None:
+        late.append(route)
+
+    def filter_by(slug: str) -> None:
+        """Choisit le filtre, et retient le tableau qu'il demande."""
+        form.evaluate("(node) => { node.dataset.before = '1'; }")
+        page.route("**/api/workspace/portfolio/tasks*", keep)
+        with page.expect_request("**/api/workspace/portfolio/tasks*"):
+            shown.select_option(value=slug)
+
+    def board_arrives() -> None:
+        with page.expect_response("**/api/workspace/portfolio/tasks*"):
+            while late:
+                late.pop().continue_()
+        page.unroute("**/api/workspace/portfolio/tasks*")
+
+    filter_by(mine)
+    where.select_option(value="voisin-p35")
+    title.press_sequentially("Du premier")
+    board_arrives()
+    page.wait_for_selector("[data-role='new-task-form']:not([data-before])")
+    page.keyboard.type(" coup")
+    expect(title).to_have_value("Du premier coup")
+    expect(where).to_have_value("voisin-p35")
+
+    filter_by("")
+    page.locator("[data-role='new-task-submit']").hover()
+    page.mouse.down()
+    board_arrives()
+    page.wait_for_timeout(300)
+    assert form.get_attribute("data-before") == "1", "la page s'est redessinée sous le doigt"
+    page.mouse.up()
+    done = page.locator("[data-role='new-task-done']")
+    expect(done).to_contain_text("Du premier coup")
+    expect(done).to_contain_text("voisin-p35")
 
 
 def test_nouvelle_tache_ouverte_sur_le_projet_regarde(page_p35: tuple[Page, dict[str, Any]]) -> None:

@@ -110,7 +110,7 @@ function projectField(projects, preferred) {
 function form(ctx, { projects, preferred, onCreated, onChange, columnLabel }) {
   const card = el('section', 'tc-card', null, { 'data-role': 'new-task-form', 'aria-label': 'Nouvelle tâche' });
   const status = actionStatus();
-  const where = projects && projectField(projects, preferred);
+  const where = projects && projectField(projects, preferred());
   if (!projects) state.project = '';
   /** Vrai dès qu'un projet est connu ; sinon la page le demande et y met le curseur. */
   const askWhere = () => {
@@ -145,8 +145,11 @@ function form(ctx, { projects, preferred, onCreated, onChange, columnLabel }) {
     name: 'description', 'data-role': 'new-task-description', rows: '3', maxlength: '4000',
   });
   description.value = state.description;
+  // Le filtre d'avant ce choix ne le défait plus, même si le tableau qu'il a demandé arrive après.
+  where?.addEventListener('input', () => { state.preferred = preferred(); });
   for (const [node, key] of [[where, 'project'], [title, 'title'], [acceptance, 'acceptance'], [description, 'description']]) {
     if (!node) continue;
+    node.dataset.focusKey = `new-task-${key}`; // une page qui se redessine rend la main au même champ
     node.addEventListener('input', () => {
       state[key] = node.value;
       // Un refus dit ce qui manque : dès qu'on corrige, il ne doit plus le prétendre.
@@ -207,7 +210,7 @@ function form(ctx, { projects, preferred, onCreated, onChange, columnLabel }) {
   card.append(body);
   // Le formulaire vient d'être ouvert : la première question sans réponse prend le focus.
   const first = where && !state.project ? where : title;
-  if (!state.title) queueMicrotask(() => { if (first.isConnected) first.focus(); });
+  if (!state.title) queueMicrotask(() => { if (first.isConnected && !card.contains(document.activeElement)) first.focus(); });
   return card;
 }
 
@@ -215,9 +218,9 @@ function form(ctx, { projects, preferred, onCreated, onChange, columnLabel }) {
  * Ce que la tête du tableau pose sous elle : la confirmation de la dernière
  * création, puis le formulaire s'il est ouvert ; `null` s'il n'y a rien.
  * `projects` : ceux de la vue « Tous les projets » (le formulaire demande lequel), `null` quand un seul est ouvert ;
- * `preferred` : celui que la page filtre.
+ * `preferred` : rend celui que la page filtre.
  */
-export function newTaskBlock(ctx, { projects = null, preferred = '', onCreated, onOpen, onChange, columnLabel = (b) => b }) {
+export function newTaskBlock(ctx, { projects = null, preferred = () => '', onCreated, onOpen, onChange, columnLabel = (b) => b }) {
   const parts = [];
   if (state.created) parts.push(confirmation(onOpen, onChange));
   if (state.open && !newTaskBlockedReason(ctx)) {

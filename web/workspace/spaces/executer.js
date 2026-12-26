@@ -93,6 +93,7 @@ import {
   setActionStatus, stateIcon, undoToast,
 } from '../shell.js';
 import { agoText, costText, durationText } from '../live.js';
+import { released } from '../press.js';
 import { activityBlockAsync } from '../activity.js';
 import { DONE_RECENT_LIMIT, splitRecent } from './board-split.js';
 import { assistantStep, awaitsReview, blockedWords, isTechnicalView, missingWords, requester, requesterName, sinceWords, situation, stateWords, urgentPriority, COLUMN_LABEL, PRESENCE_ORDER, PRESENCE_UI, UNBLOCK_TO } from './travail-logic.js';
@@ -3620,7 +3621,7 @@ export async function mount(root, ctx) {
   // Confirmation et formulaire « Nouvelle tâche », redessinés depuis leur état à chaque dessin. `projects` : ceux où
   // elle peut s'ajouter, en vue « Tous les projets » ; le filtre du tableau en choisit un d'avance.
   const newTask = (projects = null) => newTaskBlock(ctx, {
-    projects, preferred: scope.slug,
+    projects, preferred: () => scope.slug,
     onCreated: (task, project) => { selected = { id: task.id, project }; draw(); },
     onOpen: (id, project) => {
       selected = { id, project };
@@ -3739,6 +3740,7 @@ export async function mount(root, ctx) {
       tasks = fresh.tasks || [];
     }
     const sessions = await sessionsRead;
+    await released();
     if (ctx.signal.aborted || seq !== drawSeq) return;
     sessionsCount = sessions.data ? sessions.data.count : null;
     const crumb = view === 'sessions'
