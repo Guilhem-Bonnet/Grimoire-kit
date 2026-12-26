@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import re
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -16,14 +17,14 @@ DEFAULT_MODEL = "small"
 class FasterWhisperSpeechToText(SpeechToText):
     """Whisper en CTranslate2, sur CPU en int8 par défaut.
 
-    Le modèle est pris dans le cache local : le charger ne télécharge rien, quoi que dise le projet. :func:`fetch_model` le
-    télécharge, d'un clic de la personne.
+    Le modèle est pris sur cet ordinateur (:func:`find_model`) : le charger n'appelle pas internet, quoi que dise le projet.
+    :func:`fetch_model` le télécharge, d'un clic de la personne.
     """
 
     def __init__(
         self,
         *,
-        model: str = DEFAULT_MODEL,
+        model: str | None = None,
         device: str = "cpu",
         compute_type: str = "int8",
         language: str | None = None,
@@ -31,15 +32,18 @@ class FasterWhisperSpeechToText(SpeechToText):
     ) -> None:
         from faster_whisper import WhisperModel
 
+        name = _name(model)
+        folder = find_model(name)
+        if folder is None:
+            raise EngineUnavailableError(
+                f"le modèle d'écoute « {name} » n'est pas téléchargé : la page « Assistant » le propose avec « Activer la voix »"
+            )
         self.language = language
         try:
-            self._model = WhisperModel(model, device=device, compute_type=compute_type, local_files_only=True)
+            # Le dossier, pas le nom : la bibliothèque prendrait pour ce modèle un dossier du projet qui porte son nom.
+            self._model = WhisperModel(str(folder), device=device, compute_type=compute_type, local_files_only=True)
         except Exception as exc:
-            if is_cache_miss(exc):
-                raise EngineUnavailableError(
-                    f"le modèle d'écoute « {model} » n'est pas téléchargé : la page « Assistant » le propose avec « Activer la voix »"
-                ) from None
-            raise EngineUnavailableError(f"Whisper « {model} » n'a pas pu se charger ({_one_line(exc)})") from None
+            raise EngineUnavailableError(f"Whisper « {name} » n'a pas pu se charger ({_one_line(exc)})") from None
 
     def transcribe(
         self,
@@ -81,37 +85,61 @@ _REPOS = {
     "turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
 }
 
-#: Ce qu'il faut pour charger n'importe quel modèle, et ce que les modèles livrés ont tous en plus.
-_NEEDED = ("model.bin", "config.json")
-_ALSO_SHIPPED = ("tokenizer.json", "vocabulary.*")
+#: Un modèle publié par quelqu'un d'autre : ``auteur/modèle``.
+_REPO = re.compile(r"[A-Za-z0-9][\w.-]*/[\w.-]+")
+
+#: Ce qu'il faut pour charger n'importe quel modèle. Sans ``tokenizer.json``, la bibliothèque irait le chercher sur internet.
+_NEEDED = ("model.bin", "config.json", "tokenizer.json")
+#: Ce que les modèles de :data:`_REPOS` ont tous en plus.
+_ALSO_SHIPPED = ("vocabulary.*",)
+
+
+def _name(model: Any) -> str:
+    """Le modèle demandé ; celui de Grimoire quand le réglage est vide."""
+    return str(model or DEFAULT_MODEL)
+
+
+def _complete(folder: Path, wanted: Sequence[str]) -> bool:
+    return all(any(found.is_file() for found in folder.glob(name)) for name in wanted)
+
+
+def find_model(name: str) -> Path | None:
+    """Le dossier de cet ordinateur où ce modèle est en entier ; ``None`` s'il reste à télécharger. Ne charge rien.
+
+    Un nom simple est toujours un modèle publié, jamais un dossier du projet qui porterait ce nom. Un téléchargement coupé
+    laisse un dossier que la bibliothèque tient pour bon : ses fichiers sont vérifiés un à un. Lève
+    :class:`EngineUnavailableError` quand le nom ne mène à rien : télécharger n'y changerait rien.
+    """
+    if "/" in name or "\\" in name:
+        folder = Path(name).expanduser()
+        if folder.is_dir():
+            if _complete(folder, _NEEDED):
+                return folder
+            raise EngineUnavailableError(f"le dossier « {name} » n'a pas de modèle d'écoute complet ({', '.join(_NEEDED)})")
+    repo = _REPOS.get(name) or (name if _REPO.fullmatch(name) else None)
+    if repo is None:
+        raise EngineUnavailableError(
+            f"ce projet demande un modèle d'écoute qui n'existe pas, « {name} ». Corrige-le dans project-context.yaml, "
+            f"ou retire la ligne : « {DEFAULT_MODEL} » sera pris"
+        )
+    from huggingface_hub import snapshot_download
+
+    try:
+        folder = Path(snapshot_download(repo, local_files_only=True))
+    except Exception as exc:
+        if is_cache_miss(exc):
+            return None
+        raise
+    return folder if _complete(folder, (*_NEEDED, *(_ALSO_SHIPPED if name in _REPOS else ()))) else None
 
 
 def fetch_model(options: dict[str, Any]) -> None:
     """Télécharge le modèle choisi dans le cache local, sans le charger en mémoire."""
     from faster_whisper import download_model
 
-    download_model(str(options.get("model", DEFAULT_MODEL)))
+    download_model(_name(options.get("model")))
 
 
-def model_cached(options: dict[str, Any]) -> bool | None:
-    """Le modèle choisi est-il en entier dans le cache local ? Ne charge ni faster-whisper ni le modèle.
-
-    Un téléchargement coupé laisse un dossier que la bibliothèque tient pour bon : ses fichiers sont vérifiés un à un.
-    ``None`` : on ne sait pas (un nom que faster-whisper ne connaît pas, huggingface_hub absent).
-    """
-    model = str(options.get("model", DEFAULT_MODEL))
-    if Path(model).is_dir():
-        return True
-    repo = model if "/" in model else _REPOS.get(model)
-    if repo is None:
-        return None
-    try:
-        from huggingface_hub import snapshot_download
-    except ImportError:
-        return None
-    try:
-        folder = Path(snapshot_download(repo, local_files_only=True))
-    except Exception as exc:
-        return False if is_cache_miss(exc) else None
-    wanted = _NEEDED if "/" in model else (*_NEEDED, *_ALSO_SHIPPED)
-    return all(any(found.is_file() for found in folder.glob(name)) for name in wanted)
+def model_cached(options: dict[str, Any]) -> bool:
+    """Le modèle choisi est-il sur cet ordinateur, en entier ? Lève ce que lève :func:`find_model`."""
+    return find_model(_name(options.get("model"))) is not None

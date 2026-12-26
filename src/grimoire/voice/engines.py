@@ -198,7 +198,7 @@ class EngineSpec:
     modules: tuple[str, ...] = ()
     extra: str = VOICE_EXTRA
     #: ``"module:fonction"`` : ``f(options) -> bool | None`` dit si le modèle est dans le cache local
-    #: (``None`` : on ne sait pas). Appelée par ``grimoire doctor``, jamais au chargement.
+    #: (``None`` : on ne sait pas), et lève :class:`VoiceError` quand un réglage ne mène à aucun modèle.
     cache_probe: str = ""
     #: ``"module:fonction"`` : ``f(options)`` télécharge le modèle, sans le charger. Vide : il ne se télécharge pas à part.
     fetch: str = ""
@@ -301,11 +301,16 @@ def fetch_model(spec: EngineSpec, options: dict[str, Any]) -> None:
 
 
 def model_cache(spec: EngineSpec, options: dict[str, Any]) -> Availability | None:
-    """Le modèle du moteur est-il dans le cache local ? ``None`` : moteur sans modèle, ou on ne sait pas."""
+    """Le modèle du moteur est-il dans le cache local ? ``None`` : moteur sans modèle, ou on ne sait pas.
+
+    Lève :class:`VoiceError` quand le réglage ne mène à aucun modèle : la raison est à montrer.
+    """
     if not spec.cache_probe:
         return None
     try:
         cached = _function(spec.cache_probe)(options)
+    except VoiceError:
+        raise
     except Exception:
         return None
     if cached is None:

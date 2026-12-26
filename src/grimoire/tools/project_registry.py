@@ -389,8 +389,8 @@ def forget_selection_if_gone(kept: list[dict[str, str]]) -> None:
     projet primaire à chaque lecture, sans jamais le dire. Autant l'effacer au
     moment où l'entrée disparaît (``cockpit prune``, retrait depuis le cockpit).
     """
-    chosen = read_preference("selected_project")
-    if chosen is not None and chosen not in {str(p.get("slug", "")) for p in kept}:
+    chosen = str(read_preference("selected_project") or "")
+    if chosen and chosen not in {str(p.get("slug", "")) for p in kept}:
         write_preference("selected_project", None)
 
 

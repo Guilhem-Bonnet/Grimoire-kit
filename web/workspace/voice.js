@@ -256,12 +256,12 @@ export function createVoiceInput({ api, input, slot, note, setStatus, readOnly =
   }
 
   return {
-    /** À l'ouverture de l'onglet : demande au serveur si le vocal est disponible, sinon le bouton reste absent. */
+    /** À l'ouverture de l'onglet : demande au serveur si le vocal est disponible, sinon le bouton reste absent. Une demande
+     *  restée sans réponse ne fait pas oublier la précédente : une coupure d'un instant n'enlève rien de la page. */
     async refresh() {
       try {
         config = await api.voiceConfig();
       } catch (error) {
-        config = null;
         unknown = error.message;
       }
       placeButton();

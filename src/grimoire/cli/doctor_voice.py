@@ -48,18 +48,19 @@ def _engine_check(kind: Literal["stt", "tts"], choice: EngineChoice, settings: V
 
 def _trouble(kind: Literal["stt", "tts"], choice: EngineChoice, settings: VoiceSettings) -> tuple[str, str]:
     """Pourquoi ce moteur ne servira pas, et quoi faire ; deux textes vides s'il est prêt."""
-    from grimoire.voice.engines import EngineUnavailableError, get_spec, install_hint, installed, model_cache
+    from grimoire.voice.engines import VoiceError, get_spec, install_hint, installed, model_cache
 
     try:
         spec = get_spec(kind, choice.engine)
-    except EngineUnavailableError as exc:
+        if kind == "stt" and not spec.modules:
+            return f"la page n'écoute pas avec « {choice.engine} »", "retire `stt:` sous `voice:` dans project-context.yaml"
+        if not installed(spec):
+            return f"le module « {choice.engine} » n'est pas installé{_weight(choice.engine)}", install_hint(spec.extra)
+        cache = model_cache(spec, {"language": settings.language, **choice.options})
+    except VoiceError as exc:  # un réglage qui ne mène à rien
         return exc.reason, ""
-    if kind == "stt" and not spec.modules:
-        return f"la page n'écoute pas avec « {choice.engine} »", "retire `stt:` sous `voice:` dans project-context.yaml"
-    if not installed(spec):
-        return f"le module « {choice.engine} » n'est pas installé{_weight(choice.engine)}", install_hint(spec.extra)
-    # Le modèle d'écoute ne se télécharge que d'un clic, quoi que dise le projet.
-    cache = None if settings.allow_download and kind == "tts" else model_cache(spec, dict(choice.options))
+    if kind == "tts" and settings.allow_download:  # le modèle d'écoute, lui, attend un clic, quoi que dise le projet
+        return "", ""
     if cache is None or cache.ok:
         return "", ""
     return f"le modèle de « {choice.engine} » n'est pas téléchargé{_weight(choice.engine)}", _DOWNLOAD[kind]

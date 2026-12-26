@@ -11,7 +11,6 @@ const LOOK_AGAIN_MS = 3000;
 export function createVoiceChoice({ call, signal }) {
   let problem = '';
   let again = 0;
-  let preparing = false;
   const panel = sheet({ title: 'Me parler à voix haute', name: 'aloud', fill });
   signal.addEventListener('abort', () => clearTimeout(again), { once: true });
 
@@ -41,13 +40,11 @@ export function createVoiceChoice({ call, signal }) {
     ].filter(Boolean);
   }
 
-  /** Redit où en est la voix, et y revient tant que quelque chose se télécharge. Sans réponse du serveur, on redemande. */
+  /** Redit où en est la voix, et y revient tant que quelque chose se télécharge. */
   async function show() {
     clearTimeout(again);
-    const config = call.voice();
-    if (config) preparing = config.setup.preparing;
-    if (panel.isOpen() && (config || !preparing)) await panel.refill();
-    if (!signal.aborted && preparing) again = setTimeout(async () => { await call.refresh(); show(); }, LOOK_AGAIN_MS);
+    if (panel.isOpen()) await panel.refill();
+    if (!signal.aborted && call.voice()?.setup.preparing) again = setTimeout(async () => { await call.refresh(); show(); }, LOOK_AGAIN_MS);
   }
 
   async function choose(on) {

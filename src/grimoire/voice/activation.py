@@ -19,7 +19,7 @@ from typing import Any, Literal
 from grimoire.voice.engines import EngineSpec, VoiceError, fetch_model, get_spec, install_hint, installed, model_cache
 from grimoire.voice.settings import EngineChoice, VoiceSettings, personal_choice
 
-__all__ = ["Missing", "command_for", "disk_trouble", "downloads", "missing", "model_name", "state"]
+__all__ = ["Missing", "check", "command_for", "disk_trouble", "downloads", "model_name", "state"]
 
 logger = logging.getLogger(__name__)
 
@@ -84,11 +84,11 @@ class _Downloads:
     def _fetch(self, key: tuple[str, str], spec: EngineSpec, choice: EngineChoice) -> None:
         try:
             fetch_model(spec, choice.options)
+            cache = model_cache(spec, choice.options)
         except Exception as exc:  # la page doit pouvoir le dire, quoi qu'il arrive
             logger.warning("téléchargement du modèle d'écoute %s : %r", key[1], exc)
             self._failures[key] = _in_words(exc)
             return
-        cache = model_cache(spec, choice.options)
         if cache is not None and not cache.ok:  # la bibliothèque rend la main sur un téléchargement coupé
             self._failures[key] = "le téléchargement s'est arrêté avant la fin"
 
@@ -102,21 +102,20 @@ def command_for(extra: str) -> str:
     return install_hint(extra)
 
 
-def missing(settings: VoiceSettings) -> Missing:
-    """Ce qui manque sur cet ordinateur pour écouter : le moteur, son modèle, ou rien."""
+def check(settings: VoiceSettings) -> tuple[Missing, str]:
+    """Ce qui manque sur cet ordinateur pour écouter, et ce qu'aucun clic ne réglera : un réglage du projet à corriger."""
     try:
         spec = get_spec("stt", settings.stt.engine)
-    except VoiceError:
-        return ""  # un moteur inconnu se corrige dans les réglages : la raison le dit
-    if not installed(spec):
-        return "engine"
-    cache = model_cache(spec, settings.stt.options)
-    return "model" if cache is not None and not cache.ok else ""
+        if not installed(spec):
+            return "engine", ""
+        cache = model_cache(spec, settings.stt.options)
+    except VoiceError as exc:
+        return "", exc.reason
+    return ("model" if cache is not None and not cache.ok else ""), ""
 
 
-def state(settings: VoiceSettings) -> dict[str, Any]:
-    """Où en est la voix : le choix de la personne, ce qui manque, la commande à copier, le modèle à télécharger."""
-    lacking = missing(settings)
+def state(settings: VoiceSettings, lacking: Missing) -> dict[str, Any]:
+    """Où en est la voix : le choix de la personne, ce qui manque (:func:`check`), la commande, le modèle à télécharger."""
     model = model_name(settings) if lacking == "model" else ""
     return {
         "chosen": personal_choice(),

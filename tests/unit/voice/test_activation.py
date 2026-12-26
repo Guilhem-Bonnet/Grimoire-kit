@@ -35,9 +35,16 @@ class Machine:
         self.models: set[str] = set()
         self.broken: Exception | None = None  # pourquoi le téléchargement échoue
         self.cut = False  # la bibliothèque rend la main comme si tout allait bien, sur un modèle incomplet
+        self.unknown = ""  # le nom d'un modèle qui n'existe pas
         self.fetched: list[str] = []
         self.go = threading.Event()
         self.go.set()
+
+    def has(self, options: dict[str, Any]) -> bool:
+        model = options.get("model", "small")
+        if model == self.unknown:
+            raise engines.EngineUnavailableError(f"« {model} » n'existe pas")
+        return model in self.models
 
     def fetch(self, options: dict[str, Any]) -> None:
         model = options.get("model", "small")
@@ -60,9 +67,7 @@ def machine(fake_module: Callable[..., Any], isolated_registry: dict, monkeypatc
         def transcribe(self, audio: Any, *, language: str | None = None, vocabulary: Sequence[str] = ()) -> Transcript:
             return Transcript(text="bonjour")
 
-    fake_module(
-        "fake_listener", Listener=Listener, fetch=here.fetch, cached=lambda options: options.get("model", "small") in here.models
-    )
+    fake_module("fake_listener", Listener=Listener, fetch=here.fetch, cached=here.has)
     register_engine(EngineSpec(
         "fake", "stt", "Moteur simulé", "fake_listener:Listener", ("fake_listener",),
         extra="ecoute", cache_probe="fake_listener:cached", fetch="fake_listener:fetch",
@@ -269,6 +274,19 @@ def test_an_unknown_engine_is_a_setting_to_fix_not_a_module_to_install(project: 
     view = stt_service.choose_voice(project, {"on": True})
 
     assert view["setup"]["missing"] == "" and "inconnu" in view["reason"]
+
+
+def test_a_model_that_does_not_exist_is_a_setting_to_fix_not_a_download(machine: Machine, tmp_path: Path) -> None:
+    """La page disait la voix prête, et parler échouait."""
+    project = _asking_for(tmp_path / "projet", "smal")
+    machine.unknown = "smal"
+
+    view = stt_service.choose_voice(project, {"on": True, "model": "smal"})
+
+    assert not view["available"] and view["setup"]["missing"] == "" and "« smal » n'existe pas" in view["reason"]
+    assert machine.fetched == []
+    with pytest.raises(stt_service.VoiceUnavailableError, match="n'existe pas"):
+        stt_service.transcribe(project, {"audio": "UklGRg=="})
 
 
 @pytest.mark.parametrize("body", [{}, {"on": "true"}, {"on": 1}, {"on": None}])

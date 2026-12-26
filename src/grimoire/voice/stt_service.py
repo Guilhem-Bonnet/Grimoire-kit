@@ -77,13 +77,13 @@ def reset_engines() -> None:
     activation.command_for.cache_clear()
 
 
-def _unavailable_reason(settings: VoiceSettings, lacking: activation.Missing) -> str | None:
+def _unavailable_reason(settings: VoiceSettings, lacking: activation.Missing, trouble: str) -> str | None:
+    """Pourquoi on ne peut pas parler ici, d'après ce que rend :func:`activation.check` ; ``None`` si on le peut."""
     if not settings.enabled:
         return "la voix est éteinte. Pour l'allumer : page « Assistant », le nom de l'assistant en haut, puis « Activer la voix »"
-    try:
-        spec = get_spec("stt", settings.stt.engine)
-    except VoiceError as exc:
-        return exc.reason
+    if trouble:
+        return trouble
+    spec = get_spec("stt", settings.stt.engine)
     if not spec.modules:  # moteur client : le navigateur transcrit, le serveur ne reçoit rien à transcrire
         return f"le moteur « {spec.name} » transcrit dans le navigateur : pas de transcription locale"
     if lacking == "engine":
@@ -96,8 +96,8 @@ def _unavailable_reason(settings: VoiceSettings, lacking: activation.Missing) ->
 def voice_config(root: Path, _query: Any = None) -> dict[str, Any]:
     """Ce que la page doit savoir pour laisser parler la personne, ou lui dire ce qui manque."""
     settings = load_voice_settings(root)
-    setup = activation.state(settings)
-    reason = _unavailable_reason(settings, setup["missing"])
+    lacking, trouble = activation.check(settings)
+    reason = _unavailable_reason(settings, lacking, trouble)
     dictation.expire()  # les transcriptions échues ne restent pas en mémoire
     purge(root, settings.incoming_ttl_s)  # démarrage du service vocal : les orphelins d'un arrêt brutal partent
     return {
@@ -107,7 +107,7 @@ def voice_config(root: Path, _query: Any = None) -> dict[str, Any]:
         "max_seconds": settings.max_record_s,
         "sample_rate": SAMPLE_RATE,
         "problems": list(settings.problems),
-        "setup": setup,
+        "setup": activation.state(settings, lacking),
     }
 
 
@@ -123,7 +123,7 @@ def choose_voice(root: Path, body: dict[str, Any]) -> dict[str, Any]:
     importlib.invalidate_caches()  # la personne vient peut-être d'installer le moteur
     settings = load_voice_settings(root)
     announced = body.get("model")
-    to_fetch = on and bool(announced) and activation.missing(settings) == "model"
+    to_fetch = on and bool(announced) and activation.check(settings)[0] == "model"
     if to_fetch and announced != activation.model_name(settings):
         raise ValueError("ce qu'il faut télécharger a changé. Relis ce qui s'affiche, puis recommence")
     try:
@@ -192,7 +192,7 @@ def _decode(body: dict[str, Any], limit: int) -> bytes:
 def transcribe(root: Path, body: dict[str, Any]) -> dict[str, Any]:
     """Transcrit un enregistrement. ``VoiceUnavailableError`` (404) sans vocal, ``ValueError`` (400) si l'audio est refusé."""
     settings = load_voice_settings(root)
-    reason = _unavailable_reason(settings, activation.missing(settings))
+    reason = _unavailable_reason(settings, *activation.check(settings))
     if reason is not None:
         raise VoiceUnavailableError(f"vocal indisponible : {reason}")
     data = _decode(body, max_audio_bytes(settings))

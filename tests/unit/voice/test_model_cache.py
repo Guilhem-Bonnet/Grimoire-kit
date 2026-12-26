@@ -8,7 +8,7 @@ from typing import Any, ClassVar
 import pytest
 
 from grimoire.voice import faster_whisper_engine, pocket_tts_engine
-from grimoire.voice.engines import EngineSlot, EngineUnavailableError, get_spec
+from grimoire.voice.engines import EngineSlot, EngineUnavailableError, get_spec, model_cache
 
 REV = "a" * 40
 FR_WEIGHTS = f"hf://kyutai/pocket-tts/languages/french/model.safetensors@{REV}"
@@ -138,6 +138,17 @@ def test_pocket_unknown_language_or_unreadable_config_is_unknown(hf_cache, pocke
     assert pocket_tts_engine.model_cached({"language": "xx"}) is None
     (pocket_lib / "french.yaml").write_text("a: [unclosed")
     assert pocket_tts_engine.model_cached({"language": "fr"}) is None
+
+
+@pytest.mark.parametrize("language", ["/proc/self/cwd/voix", "../voix", "~/voix", "c:\\voix", "fr.yaml"])
+def test_pocket_language_is_a_name_never_a_file_of_the_project(hf_cache, engine_lib, language) -> None:
+    """La bibliothèque lirait ce fichier, et irait chercher les adresses qu'il contient."""
+    for options in ({"language": language}, {"language": language, "allow_download": True}):
+        with pytest.raises(EngineUnavailableError, match="n'est pas une langue"):
+            _slot(**options).run(lambda e: None)
+        with pytest.raises(EngineUnavailableError, match="n'est pas une langue"):
+            model_cache(get_spec("tts", "pocket-tts"), options)
+    assert engine_lib.loads == []
 
 
 def test_pocket_without_library_is_unknown(monkeypatch) -> None:
@@ -272,21 +283,58 @@ def test_whisper_link_to_a_file_that_never_came_is_absent(hf_cache) -> None:
     assert faster_whisper_engine.model_cached({"model": "small"}) is False
 
 
-def test_whisper_local_dir_unknown_name_and_custom_repo(hf_cache, tmp_path) -> None:
-    assert faster_whisper_engine.model_cached({"model": str(tmp_path)}) is True
-    assert faster_whisper_engine.model_cached({"model": "mon-modele"}) is None
+def test_whisper_model_published_by_someone_else(hf_cache) -> None:
     assert faster_whisper_engine.model_cached({"model": "org/custom"}) is False
-    _put(hf_cache, "org/custom", "model.bin")
-    assert faster_whisper_engine.model_cached({"model": "org/custom"}) is False
-    _put(hf_cache, "org/custom", "config.json")
+    _whisper(hf_cache, "org/custom", "vocabulary.txt", "tokenizer.json")
+    assert faster_whisper_engine.model_cached({"model": "org/custom"}) is False, "sans lui, le charger irait sur internet"
+    _put(hf_cache, "org/custom", "tokenizer.json")
     assert faster_whisper_engine.model_cached({"model": "org/custom"}) is True, "le reste, tous les modèles ne l'ont pas"
+
+
+def _folder(root: Path, *without: str) -> Path:
+    root.mkdir(parents=True)
+    for name in WHISPER_FILES:
+        if name not in without:
+            (root / name).write_bytes(b"x")
+    return root
+
+
+def test_whisper_folder_of_this_computer_is_named_by_its_path(tmp_path, monkeypatch) -> None:
+    here = _folder(tmp_path / "home/modele")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+    assert faster_whisper_engine.find_model(str(here)) == here
+    assert faster_whisper_engine.find_model("~/modele") == here
+    with pytest.raises(EngineUnavailableError, match="n'a pas de modèle d'écoute complet"):
+        faster_whisper_engine.find_model(str(_folder(tmp_path / "coupe", "tokenizer.json")))
+
+
+def test_whisper_folder_of_the_project_never_replaces_a_model_of_that_name(hf_cache, tmp_path, monkeypatch) -> None:
+    """Le cockpit se lance depuis le projet : un dossier « small » s'y trouve peut-être, plein d'images ou d'un autre modèle."""
+    _folder(tmp_path / "projet/small")
+    monkeypatch.chdir(tmp_path / "projet")
+    assert faster_whisper_engine.find_model("small") is None
+    _whisper(hf_cache, "Systran/faster-whisper-small")
+    assert faster_whisper_engine.find_model("small") == hf_cache / "models--Systran--faster-whisper-small/snapshots" / REV
+
+
+@pytest.mark.parametrize("name", ["smal", "nulle/part/ici", "./modele", "~/modele", "c:\\modele", "3"])
+def test_whisper_name_that_leads_nowhere_says_what_to_fix(hf_cache, name) -> None:
+    with pytest.raises(EngineUnavailableError, match=r"n'existe pas, « .+ »\. Corrige-le dans project-context\.yaml"):
+        model_cache(get_spec("stt", "faster-whisper"), {"model": name})
+
+
+@pytest.mark.parametrize("empty", [None, ""])
+def test_whisper_empty_setting_is_the_model_of_grimoire(hf_cache, empty) -> None:
+    _whisper(hf_cache, "Systran/faster-whisper-small")
+    assert faster_whisper_engine.model_cached({"model": empty}) is True
 
 
 def test_whisper_other_failure_is_unknown(monkeypatch) -> None:
     import huggingface_hub
 
     monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda *_a, **_k: (_ for _ in ()).throw(MemoryError()))
-    assert faster_whisper_engine.model_cached({"model": "small"}) is None
+    assert model_cache(get_spec("stt", "faster-whisper"), {"model": "small"}) is None
 
 
 def test_pocket_sources_in_lists_are_required_and_no_weights_key_is_fine(hf_cache, pocket_lib) -> None:

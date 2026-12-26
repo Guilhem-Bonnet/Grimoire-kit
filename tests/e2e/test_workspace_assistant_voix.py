@@ -33,6 +33,8 @@ class Computer:
         self.failure = ""
         self.asked: list[bool] = []
         self.silent = False
+        self.slow = False
+        self.waiting: list[Route] = []
 
     def config(self) -> dict[str, Any]:
         on = self.chosen is True
@@ -70,6 +72,9 @@ class Computer:
     def answer(self, route: Route) -> None:
         if self.silent:
             route.abort()
+            return
+        if self.slow:
+            self.waiting.append(route)
             return
         body = json.loads(route.request.post_data or "{}") if route.request.method == "POST" else None
         refused = "" if body is None else self.choose(body["on"], body["model"])
@@ -186,6 +191,45 @@ def test_un_serveur_qui_ne_repond_plus_ne_fait_pas_oublier_le_telechargement(ope
     computer.downloaded()
 
     expect(panel.get_by_role("button", name="Parler", exact=True)).to_be_visible(timeout=WAIT_MS)
+
+
+def test_une_coupure_pendant_un_clic_n_enleve_aucun_bouton(opened: Opened) -> None:
+    """Le serveur redémarre à l'instant du clic : il suffit de recliquer."""
+    page, computer = opened("engine")
+    _speak(page).click()
+    panel = _panel(page)
+    computer.silent = True
+    panel.get_by_role("button", name="C’est installé").click()
+    expect(panel).to_contain_text("Ça n’a pas marché")
+    expect(_speak(page)).to_be_attached()
+
+    computer.silent, computer.missing = False, ""
+    panel.get_by_role("button", name="C’est installé").click()
+    expect(panel).to_contain_text("La voix est activée")
+    expect(panel).not_to_contain_text("Ça n’a pas marché")
+
+    computer.silent = True
+    panel.get_by_role("button", name="Désactiver la voix").click()
+    expect(panel).to_contain_text("Ça n’a pas marché")
+    computer.silent = False
+    panel.get_by_role("button", name="Désactiver la voix").click()
+    expect(panel.get_by_role("button", name="Activer la voix")).to_be_visible()
+
+
+def test_quitter_la_page_avant_la_reponse_n_ouvre_pas_le_micro(opened: Opened) -> None:
+    page, computer = opened()
+    computer.slow = True
+    with page.expect_request("**/voice/choice*"):
+        _speak(page).click()
+    page.evaluate("() => window.GrimoireWorkspace.goto('piloter')")
+    expect(page.locator(".as-talk")).to_have_count(0, timeout=WAIT_MS)
+
+    computer.slow = False
+    for route in computer.waiting:
+        computer.answer(route)
+    page.wait_for_timeout(500)
+
+    assert computer.asked == [True] and _mic_calls(page) == 0
 
 
 def test_sans_le_module_la_commande_se_copie(opened: Opened) -> None:

@@ -224,6 +224,12 @@ def test_forget_selection_keeps_a_selection_still_present(registry: dict[str, Pa
     reg.forget_selection_if_gone([])  # sans sélection : rien à faire, rien d'écrit
 
 
+def test_forget_selection_survives_a_preference_edited_by_hand(registry: dict[str, Path]) -> None:
+    reg.write_preference("selected_project", ["voisin"])
+    reg.forget_selection_if_gone(reg.load_registry())
+    assert reg.read_preference("selected_project") is None
+
+
 # ── 3. Un vrai serveur : refus sans jeton, Origin, type, autre projet ───────
 
 

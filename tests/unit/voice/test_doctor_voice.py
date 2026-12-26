@@ -96,6 +96,14 @@ def test_unknown_engine_and_bad_settings_are_reported() -> None:
     assert "idle_unload_seconds" in out["voice_settings"]["detail"]
 
 
+def test_a_setting_that_leads_nowhere_is_not_called_ready(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("grimoire.voice.engines._module_installed", lambda _m: True)
+    voice = {"stt": {"engine": "faster-whisper", "model": "smal"}, "tts": "pocket-tts", "language": "../voix", "allow_download": True}
+    out = _run({"interaction": {"mode": "voice"}, "voice": voice})
+    assert out["voice_stt"]["level"] == "warn" and "n'existe pas, « smal »" in out["voice_stt"]["detail"]
+    assert out["voice_tts"]["level"] == "warn" and "n'est pas une langue" in out["voice_tts"]["detail"]
+
+
 def test_text_output_prints_each_line() -> None:
     console = Console(record=True, width=200)
     results: list[dict] = []

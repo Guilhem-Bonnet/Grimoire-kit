@@ -12,7 +12,6 @@ emplacement reste celui d':class:`EngineSlot`.
 
 from __future__ import annotations
 
-import json
 import threading
 from collections import OrderedDict
 from collections.abc import Callable, Sequence
@@ -39,7 +38,7 @@ _T = TypeVar("_T")
 
 
 def _options_key(options: dict[str, Any]) -> str:
-    return json.dumps(options, sort_keys=True, default=repr)
+    return repr(sorted((name, repr(value)) for name, value in options.items()))
 
 
 class EnginePool:
