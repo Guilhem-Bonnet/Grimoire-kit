@@ -2697,7 +2697,7 @@ async function refreshAttentionCount({ maxAgeMs = 0 } = {}) {
   try {
     const data = await api.attention(host.scopeAll, { maxAgeMs });
     if (seq !== attentionSeq) return;
-    const unreadable = (data.projects || []).filter((p) => p.state === 'unreadable').length;
+    const unreadable = (data.projects || []).filter((p) => p.state === 'unreadable' && !p.missing).length;
     renderAttentionCount(Number(data.count) || 0, unreadable);
     notify.update(Number(data.count) || 0, data);
   } catch { /* le compteur garde sa dernière valeur : l'espace dit l'erreur */ }

@@ -3614,9 +3614,9 @@ export async function mount(root, ctx) {
   const setView = (id) => { view = id; draw(); };
   const redraw = () => { selected = null; draw(); };
   // Confirmation et formulaire « Nouvelle tâche », redessinés depuis leur état à chaque dessin. `projects` : ceux où
-  // elle peut s'ajouter, en vue « Tous les projets ».
+  // elle peut s'ajouter, en vue « Tous les projets » ; le filtre du tableau en choisit un d'avance.
   const newTask = (projects = null) => newTaskBlock(ctx, {
-    projects,
+    projects, preferred: scope.slug,
     onCreated: (task, project) => { selected = { id: task.id, project }; draw(); },
     onOpen: (id, project) => { selected = { id, project }; if (view === 'sessions' || view === 'decisions') view = 'board4'; draw(); },
     onChange: () => draw(),
@@ -3764,7 +3764,7 @@ export async function mount(root, ctx) {
       onOpen: (id) => { selected = { id, project: '' }; if (view === 'sessions' || view === 'decisions') view = 'board4'; draw(); },
       onChange: () => draw(),
     }));
-    appendIf(wrap, newTask(portfolio && portfolio.projects.filter((p) => !scope.slug || p.slug === scope.slug)));
+    appendIf(wrap, newTask(portfolio && portfolio.projects));
     if (portfolio) {
       const notice = unreadableNotice(portfolio);
       if (notice) wrap.append(notice);

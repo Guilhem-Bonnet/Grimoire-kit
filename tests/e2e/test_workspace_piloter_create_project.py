@@ -28,12 +28,13 @@ import urllib.error
 import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais e2e ignoré")
 
-from playwright.sync_api import Browser, Locator, Page, expect
+from playwright.sync_api import Browser, Locator, Page, Route, expect
 
 from .conftest import open_scope_all
 
@@ -158,6 +159,27 @@ def test_un_nom_suffit_et_l_assistant_du_projet_s_ouvre(fleet_workspace: Page, s
     # La liste le montre, sans redémarrer le cockpit.
     open_scope_all(page)
     expect(page.locator(".pl-fleet .tbl-wrap .pl-name", has_text="Site de la boulangerie d’été")).to_be_visible()
+
+
+def test_une_creation_inachevee_se_dit_et_rien_n_est_coche_en_silence(fleet_workspace: Page, served_fleet: tuple[str, Path]) -> None:
+    page = fleet_workspace
+    sent: list[dict[str, Any]] = []
+
+    def unfinished(route: Route) -> None:
+        sent.append(route.request.post_data_json)
+        steps = [{"step": "init", "status": "done", "detail": ""}, {"step": "standard", "status": "failed", "detail": "écriture refusée"}]
+        route.fulfill(json={"slug": "demi", "run": {"ok": False, "steps": steps}})
+
+    # Les suggestions portent sur le projet ouvert dans le cockpit, pas sur celui qui n'existe pas encore.
+    needs = {"needs": [{"id": "ci", "label": "CI"}], "suggested": [{"id": "ci", "reason": "vu dans le projet ouvert"}]}
+    page.route("**/api/needs*", lambda route: route.fulfill(json=needs))
+    page.route("**/api/projects/create", unfinished)
+    form = _open_form(page)
+    form.get_by_label("Comment s’appelle ton projet ?").fill("Demi")
+    form.get_by_role("button", name="Créer le projet").click()
+    expect(form.get_by_role("status")).to_have_text("Le projet n’a pas été créé en entier : écriture refusée.")
+    assert sent[0]["needs"] == []
+    assert "scope=all" in page.url, "l'assistant d'un projet inachevé ne s'ouvre pas"
 
 
 def test_un_dossier_deja_pris_est_refuse_sans_rien_perdre(fleet_workspace: Page, served_fleet: tuple[str, Path]) -> None:

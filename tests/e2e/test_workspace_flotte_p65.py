@@ -148,6 +148,32 @@ def test_un_dossier_disparu_ne_s_ouvre_pas_et_se_retire(page: Page, served_inbox
     # Le retrait ne s'annule pas (le dossier n'est plus là) : il mène à la confirmation, qu'on n'accepte pas ici.
     missing.get_by_role("button", name="Retirer de la liste").click()
     expect(page.locator("[data-role='registry-remove-confirm']")).to_contain_text(MISSING)
+    # Au retour, la liste est relue : elle ne montre pas un projet qu'on vient de retirer.
+    with page.expect_request("**/api/fleet*"):
+        page.evaluate("() => { location.hash = '#flotte'; }")
+
+
+def test_on_revient_a_la_liste_depuis_gerer_les_projets(page: Page, served_inbox: dict[str, str]) -> None:
+    _open(page, served_inbox)
+    tabs = page.locator("#section-tabs")
+    for back in (lambda: tabs.get_by_role("tab", name="Vue d'ensemble").click(), page.go_back):
+        tabs.get_by_role("tab", name="Gérer les projets").click()
+        expect(page.locator("[data-role='registry-open-add']")).to_be_visible()
+        back()
+        expect(page.locator(".pl-fleet")).to_be_visible()
+
+
+def test_une_tache_se_cree_ailleurs_quand_le_projet_filtre_a_disparu(page: Page, served_inbox: dict[str, str]) -> None:
+    page.goto(f"{served_inbox['url']}/workspace/index.html?scope=all#travail", wait_until="domcontentloaded")
+    page.wait_for_selector("body[data-ready='1']", timeout=30_000)
+    where = page.locator("[data-role='new-task-project']")
+    for name, chosen in ((MISSING, "Choisis un projet"), (STUDIO, STUDIO)):
+        page.locator("select[data-role='project']").select_option(label=name)
+        if not where.count():
+            page.locator("[data-role='new-task']").click()
+        expect(where.locator("option:checked")).to_have_text(chosen)
+        options = where.locator("option").all_inner_texts()
+        assert HOME_NAME in options and MISSING not in options
 
 
 def test_les_details_techniques_ajoutent_chemin_version_sessions_et_dernier_signe(page: Page, served_inbox: dict[str, str]) -> None:

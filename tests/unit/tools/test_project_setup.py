@@ -63,8 +63,9 @@ class TestExecuteSetupPlanRuns:
         assert polled["available"] is True
         assert polled["ok"] == plan["run"]["ok"]
 
+    @pytest.mark.parametrize("backend", ["auto", "weaviate-server"])
     def test_a_project_created_from_the_page_starts_no_service(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend: str,
     ) -> None:
         """« Créer le projet » n'a rien annoncé de tel : Docker répond, aucun service ne tourne, et rien ne démarre."""
         docker: set[str] = set()
@@ -82,7 +83,7 @@ class TestExecuteSetupPlanRuns:
         monkeypatch.setattr(subprocess, "run", run)
         monkeypatch.setattr(shutil, "which", lambda name, *a, **k: "/usr/bin/docker" if name == "docker" else real_which(name, *a, **k))
 
-        plan = execute_setup_plan(tmp_path / "proj", {"name": "demo", "backend": "auto"}, install=_no_extensions)
+        plan = execute_setup_plan(tmp_path / "proj", {"name": "demo", "backend": backend}, install=_no_extensions)
 
         assert plan["run"]["ok"] is True
         assert docker <= {"info"}, "le diagnostic peut regarder si Docker répond, rien d'autre"

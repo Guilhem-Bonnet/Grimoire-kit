@@ -150,7 +150,9 @@ export async function setupFields(ctx, wrap, options = {}) {
     backendSelect.append(opt);
   }
 
-  const suggestedIds = new Set((needsPayload.suggested || []).map((s) => s.id));
+  // Les suggestions lisent le projet ouvert : sans objet pour un projet qui n'existe pas encore.
+  const suggested = prefill ? needsPayload.suggested || [] : [];
+  const suggestedIds = new Set(suggested.map((s) => s.id));
   const needsWrap = document.createElement('div');
   needsWrap.className = 'pl-tool-opts';
   const needChecks = {};
@@ -166,8 +168,8 @@ export async function setupFields(ctx, wrap, options = {}) {
     label.append(cb, document.createTextNode(n.label || n.id));
     needsWrap.append(label);
   }
-  if ((needsPayload.suggested || []).length) {
-    const hint = needsPayload.suggested.map((s) => s.reason).join(' · ');
+  if (suggested.length) {
+    const hint = suggested.map((s) => s.reason).join(' · ');
     wrap.append(text('p', 'lbl', 'Suggéré pour ce projet : ' + hint));
   }
 
@@ -233,7 +235,13 @@ function projectForm(ctx, { onCreated, onCancel }) {
     try {
       const fields = await details;
       ctx.dock.echo(`grimoire up ${path} ${fields.summary()}`);
-      const { slug } = await ctx.api.createProject(fields.payload({ path, name: name.value.trim() }));
+      const { slug, run } = await ctx.api.createProject(fields.payload({ path, name: name.value.trim() }));
+      const failed = (run?.steps || []).find((step) => step.status === 'failed');
+      if (failed) {
+        submit.disabled = false;
+        setActionStatus(status, `Le projet n’a pas été créé en entier : ${failed.detail || failed.step}.`, 'bad');
+        return;
+      }
       onCreated(slug);
     } catch (error) {
       submit.disabled = false;

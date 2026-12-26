@@ -1805,11 +1805,17 @@ export async function mount(root, ctx) {
     const { askRemoval, restorableEntry, removeWithUndo } = await import('./registre.js');
     const registry = await ctx.api.projects().catch(() => null);
     const entry = registry && (registry.projects || []).find((p) => p.slug === r.entry.slug);
-    if (!entry || !restorableEntry(entry)) { askRemoval(r.entry.slug); ctx.goto('projets'); return; }
     const repaint = async () => {
       invalidateFleetCache();
       if (!ctx.signal.aborted) await draw({ forceFleet: true });
     };
+    if (registry && !entry) { await repaint(); return; } // déjà retiré ailleurs
+    if (!entry || !restorableEntry(entry)) {
+      invalidateFleetCache(); // au retour, la ligne retirée n'est plus là
+      askRemoval(r.entry.slug);
+      ctx.goto('projets');
+      return;
+    }
     await removeWithUndo(ctx, entry, {
       onChange: repaint,
       onError: (error) => { button.disabled = false; button.title = failureText(error); },

@@ -21,7 +21,7 @@ import { sessionOf } from '../assistant/session.js';
 import { choiceName, openable } from '../project_choice.js';
 
 
-const EMPTY = { open: false, project: '', title: '', acceptance: '', description: '' };
+const EMPTY = { open: false, project: '', preferred: '', title: '', acceptance: '', description: '' };
 const state = { ...EMPTY, created: null, busy: false };
 
 
@@ -91,20 +91,23 @@ function talkInstead(ctx, askWhere) {
   return line;
 }
 
-/** « Dans quel projet ? » : les projets ouverts, aucun choisi d'avance, sauf s'il n'y en a qu'un. */
-function projectField(projects) {
+/** « Dans quel projet ? » : aucun choisi d'avance, sauf celui que le tableau filtre, ou s'il n'y en a qu'un. */
+function projectField(projects, preferred) {
   const select = el('select', null, null, { name: 'project', 'data-role': 'new-task-project' });
-  if (!projects.some(({ slug }) => slug === state.project)) state.project = projects.length === 1 ? projects[0].slug : '';
-  if (!state.project) select.append(new Option('Choisis un projet', ''));
+  const known = (wanted) => projects.some(({ slug }) => slug === wanted);
+  if (preferred !== state.preferred && known(preferred)) state.project = preferred; // le filtre vient de changer
+  state.preferred = preferred;
+  if (!known(state.project)) state.project = projects.length === 1 ? projects[0].slug : '';
+  if (!state.project) select.append(new Option(projects.length ? 'Choisis un projet' : 'Aucun projet à ouvrir', ''));
   for (const project of projects) select.append(new Option(choiceName(project, projects), project.slug, false, project.slug === state.project));
   return select;
 }
 
 /** `projects` : ceux de la vue « Tous les projets », `null` quand un seul est ouvert. */
-function form(ctx, { projects, onCreated, onChange, columnLabel }) {
+function form(ctx, { projects, preferred, onCreated, onChange, columnLabel }) {
   const card = el('section', 'tc-card', null, { 'data-role': 'new-task-form', 'aria-label': 'Nouvelle tâche' });
   const status = actionStatus();
-  const where = projects && projectField(projects);
+  const where = projects && projectField(projects, preferred);
   if (!projects) state.project = '';
   /** Vrai dès qu'un projet est connu ; sinon la page le demande et y met le curseur. */
   const askWhere = () => {
@@ -208,13 +211,14 @@ function form(ctx, { projects, onCreated, onChange, columnLabel }) {
 /**
  * Ce que la tête du tableau pose sous elle : la confirmation de la dernière
  * création, puis le formulaire s'il est ouvert ; `null` s'il n'y a rien.
- * `projects` : ceux de la vue « Tous les projets » (le formulaire demande lequel), `null` quand un seul est ouvert.
+ * `projects` : ceux de la vue « Tous les projets » (le formulaire demande lequel), `null` quand un seul est ouvert ;
+ * `preferred` : celui que la page filtre.
  */
-export function newTaskBlock(ctx, { projects = null, onCreated, onOpen, onChange, columnLabel = (b) => b }) {
+export function newTaskBlock(ctx, { projects = null, preferred = '', onCreated, onOpen, onChange, columnLabel = (b) => b }) {
   const parts = [];
   if (state.created) parts.push(confirmation(onOpen, onChange));
   if (state.open && !newTaskBlockedReason(ctx)) {
-    parts.push(form(ctx, { projects: projects && openable(projects), onCreated, onChange, columnLabel }));
+    parts.push(form(ctx, { projects: projects && openable(projects), preferred, onCreated, onChange, columnLabel }));
   }
   if (!parts.length) return null;
   const wrap = el('div', null, null, { 'data-role': 'new-task-block' });

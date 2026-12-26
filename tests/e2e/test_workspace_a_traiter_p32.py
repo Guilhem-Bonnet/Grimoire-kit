@@ -42,7 +42,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from playwright.sync_api import Browser, Page
+from playwright.sync_api import Browser, Page, expect
 
 from .conftest import _alive, _free_port, _wait_ready
 
@@ -356,6 +356,13 @@ def test_erreur_partielle_nomme_le_projet_muet_et_reessaie_avec_la_sonde(
         "() => document.querySelector('.at-partial strong')?.innerText === \"1 projet n'a pas répondu\""
     )
     page.unroute_all(behavior="ignoreErrors")
+
+
+def test_un_dossier_disparu_n_est_pas_dit_illisible_dans_l_onglet(page: Page, served_inbox: dict[str, str]) -> None:
+    _open(page, served_inbox, "?scope=all#a-traiter")
+    tab = page.locator("#tab-space-a-traiter")
+    expect(tab).to_have_attribute("aria-label", re.compile("à traiter"))
+    assert "illisible" not in (tab.get_attribute("aria-label") or "")
 
 
 def test_un_projet_enrole_non_ouvert_autorise_les_actions(page: Page, served_inbox: dict[str, str]) -> None:

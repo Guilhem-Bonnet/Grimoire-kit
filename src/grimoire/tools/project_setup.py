@@ -12,7 +12,6 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable
-from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
@@ -263,8 +262,8 @@ def execute_setup_plan(
     # `run_up_pipeline` ne lit que `ctx.obj` (voir sa docstring) : un
     # `SimpleNamespace` fait l'affaire sans dépendre de typer au runtime.
     fake_ctx = cast("typer.Context", SimpleNamespace(obj={"yes": True, "output": "json"}))
-    # « auto » n'est le choix de personne : télécharger et démarrer des services Docker se demande.
-    with without_docker() if backend == "auto" else nullcontext():
+    # La page ne pose pas la question : elle ne télécharge ni ne démarre aucun service Docker.
+    with without_docker():
         state, checks, project_name = run_up_pipeline(
             fake_ctx, project_root,
             name=name, user=user,

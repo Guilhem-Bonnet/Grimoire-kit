@@ -135,7 +135,7 @@ function render(ctx, box, data, close) {
     groups.append(group);
   }
   box.replaceChildren(head, groups);
-  const silent = (data.projects || []).filter((p) => p.state === 'unreadable');
+  const silent = (data.projects || []).filter((p) => p.state === 'unreadable' && !p.missing);
   if (silent.length) {
     const names = silent.map((p) => p.name || p.slug).join(', ');
     box.append(node('p', 'ats-note', `Non lus : ${names}. Ce qui s'y est passé n'est pas compté.`));

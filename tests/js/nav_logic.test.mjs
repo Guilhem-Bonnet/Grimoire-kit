@@ -39,6 +39,10 @@ test('Réglages arrive sur Modèles, puis rouvre la dernière rubrique vue', () 
   assert.deepEqual(go('configuration', { configuration: 'depenses' }), ['configuration', 'depenses']);
 });
 
+test('une page qui porte le nom de son espace reste atteignable après une autre', () => {
+  assert.deepEqual(go('flotte', { flotte: 'projets' }), ['flotte', 'flotte']);
+});
+
 test('groupe replié : la rubrique ouverte reste visible, les autres non', () => {
   const sections = SPACES[3].sections;
   const ids = (open, current) => visibleSections(sections, open, current).map((s) => s.id);
