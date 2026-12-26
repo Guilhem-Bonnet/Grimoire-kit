@@ -375,6 +375,13 @@ class TestAddAgent:
         assert "error" in data
         assert not (project.parent / "evil.md").exists()
 
+    def test_add_agent_writes_the_name_like_the_command_does(self, project: Path) -> None:
+        """``Concierge.md`` écraserait ``concierge.md`` sur un disque qui confond majuscules et minuscules."""
+        assert _json(grimoire_add_agent("Relecteur SEO", "Relit", project_path=str(project)))["agent_id"] == "relecteur-seo"
+        assert "existe déjà" in _json(grimoire_add_agent("RELECTEUR-seo", "Relit", project_path=str(project)))["error"]
+        assert "Nom d'agent impossible" in _json(grimoire_add_agent("_", "Relit", project_path=str(project)))["error"]
+        assert "Au choix : read" in _json(grimoire_add_agent("x", "Y", tools=",", project_path=str(project)))["error"]
+
     def test_add_agent_no_project(self, tmp_path: Path) -> None:
         result = grimoire_add_agent("nope", "Rien", project_path=str(tmp_path))
         data = _json(result)

@@ -412,12 +412,15 @@ grimoire add NOM [PATH] --description "Ce qu'il fait, et quand l'appeler" [--too
 | `--tools` | Ce qu'il peut faire, parmi `read`, `search`, `edit`, `execute` et `web`. Sans cette option : tout. |
 | `--dry-run, -n` | Montre le fichier qui serait créé, sans rien écrire |
 
+Le nom est simplifié : « Relecteur SEO » devient `relecteur-seo`. Un fichier déjà là n'est jamais écrasé.
+
 Le pas-à-pas est dans [Créer un agent](../../guides/creer-un-agent.md).
 
 ### `grimoire remove`
 
 Retire un agent à toi. Son fichier est rangé dans `_archive/`, rien n'est supprimé. Si tu avais changé un agent de
-Grimoire, c'est la version de Grimoire qui revient.
+Grimoire, c'est la version de Grimoire qui revient. Une copie que tu as modifiée chez un assistant reste en place : la
+réponse la nomme. Si le retrait est interrompu, relance la même commande, elle finit le travail.
 
 ```bash
 grimoire remove NOM [PATH] [--dry-run]

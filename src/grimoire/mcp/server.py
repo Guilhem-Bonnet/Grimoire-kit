@@ -509,24 +509,26 @@ def grimoire_add_agent(
     """Create an agent of the user's own and make it known to every assistant of the project.
 
     Writes ``_grimoire/overrides/agents/<agent_id>.md``, ready to use, then refreshes the assistants' files. Refuses a
-    name that is already taken or is not a safe filename.
+    name that is already taken; never writes over an existing file. ``to_do``, when present: tell the user.
 
     Args:
-        agent_id: Short name with dashes, e.g. "relecteur-seo".
+        agent_id: Short name with dashes, e.g. "relecteur-seo". Capitals, accents and spaces are simplified.
         description: One sentence, in the user's language: what the agent does and when to call it.
         instructions: The agent's instructions, in Markdown. Empty: three general rules the user can complete.
         tools: What it may do, among read, search, edit, execute, web (comma-separated). Empty: all of them.
         project_path: Path to project root (default: current directory).
     """
-    from grimoire.tools.agent_creation import ALL_TOOLS, AgentCreationError, create_agent_file, deliver_agents
+    from grimoire.tools.agent_creation import AgentCreationError, create_agent_file, deliver_agents, undelivered
 
     target = Path(project_path).resolve()
     try:
-        result = create_agent_file(target, agent_id, description=description, instructions=instructions, tools=tools or ALL_TOOLS)
+        result = create_agent_file(target, agent_id, description=description, instructions=instructions, tools=tools)
     except AgentCreationError as exc:
         return _tool_error({"error": exc.message, **exc.extra})
 
-    return json.dumps({**result, "hosts": deliver_agents(target).to_dict()}, ensure_ascii=False)
+    outcome = deliver_agents(target)
+    to_do = {"to_do": undelivered(outcome)} if undelivered(outcome) else {}
+    return json.dumps({**result, "hosts": outcome.to_dict(), **to_do}, ensure_ascii=False)
 
 
 # ── Agentic standard ──────────────────────────────────────────────────────────

@@ -29,6 +29,7 @@ the operator's own judgment are for.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import re
 from dataclasses import dataclass, field
@@ -53,6 +54,7 @@ __all__ = [
     "keep_override",
     "nothing_to_review",
     "project_override_drift",
+    "renew_old_stamps",
 ]
 
 #: Frontmatter key an override records its kit source's digest under.
@@ -299,11 +301,31 @@ class OverrideConversionRefusedError(GrimoireAgentError):
     same_text = False
 
 
+def _stamp(text: str) -> re.Match[str] | None:
+    """La ligne de l'empreinte, dans l'en-tête de *text*."""
+    header = FRONTMATTER_RE.match(text)
+    return _STAMP_RE.search(text, header.start(1), header.end(1)) if header else None
+
+
+def renew_old_stamps(project_root: Path) -> None:
+    """À appeler avant de changer la liste des agents : récrit les empreintes d'avant la 3.142 qui valent encore.
+
+    Elles comptaient cette liste. Une fois la liste changée, plus rien ne dirait que la copie était à jour.
+    """
+    root = project_root.resolve()
+    for override in sorted(_agent_files_dir(root).glob("*.md")):
+        kit_file = layout.kit_dir(root) / layout.AGENTS_SUBDIR / override.name
+        with contextlib.suppress(OSError, UnicodeDecodeError):  # illisible ou protégé : `doctor` en parle, pas ici
+            stamp = _stamp(override.read_text(encoding="utf-8"))
+            recorded = stamp.group(2).strip("\"'") if stamp else ""
+            if recorded != compute_kit_source_hash(kit_file) and _taken_from(recorded, kit_file):
+                keep_override(root, override.stem)
+
+
 def nothing_to_review(project_root: Path, name: str) -> bool:
     """La personne a changé sa copie de *name*, et le kit n'a pas bougé depuis : c'est son agent à elle."""
     override = _agent_files_dir(project_root) / f"{name}.md"
-    header = FRONTMATTER_RE.match(override.read_text(encoding="utf-8"))
-    stamp = _STAMP_RE.search(header.group(1)) if header else None
+    stamp = _stamp(override.read_text(encoding="utf-8"))
     kit_file = layout.kit_dir(project_root) / layout.AGENTS_SUBDIR / f"{name}.md"
     if stamp is None or not _taken_from(stamp.group(2).strip("\"'"), kit_file):
         return False
@@ -330,8 +352,7 @@ def keep_override(project_root: Path, name: str) -> Path:
         raise OverrideConversionRefusedError(
             f"{override_path} n'est pas enregistré en UTF-8 : enregistre-le en UTF-8 dans ton éditeur, puis relance."
         ) from exc
-    header = FRONTMATTER_RE.match(text)
-    stamp = _STAMP_RE.search(text, header.start(1), header.end(1)) if header else None
+    stamp = _stamp(text)
     if stamp is None:
         raise OverrideConversionRefusedError(f"« {name} » ne dit pas de quelle version de Grimoire il est parti : rien à mettre à jour.")
     current = compute_kit_source_hash(layout.kit_dir(root) / layout.AGENTS_SUBDIR / f"{name}.md")

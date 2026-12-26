@@ -16,22 +16,24 @@ Dans les commandes et dans `project-context.yaml`, l'équipe s'appelle `archetyp
 Toutes ont la même base :
 
 - `concierge` comprend ta demande et choisit qui s'en charge ;
-- `stack-engineer` écrit le code, avec un savoir-faire pour chaque langage reconnu ;
 - `security-auditor` cherche les failles ;
 - `agent-optimizer` relit et améliore les agents.
+
+Dès que Grimoire reconnaît un langage dans ton projet, `stack-engineer` les rejoint : il écrit le code, avec un
+savoir-faire pour ce langage.
 
 Chaque équipe y ajoute ce qu'il faut pour son domaine :
 
 | Équipe | Pour quoi | Ce qu'elle ajoute |
 |---|---|---|
-| `stack` | un programme, une bibliothèque, un service | rien : la base suffit |
+| `stack` | un programme, une bibliothèque, un service | `stack-engineer`, même si le projet est encore vide |
 | `web-app` | un site ou une application web | un développeur web, et un savoir-faire sur l'interface et l'accessibilité |
 | `infra-ops` | des serveurs, une infrastructure | trois agents : exploitation, surveillance, recherche de panne ; des savoir-faire sur les sauvegardes, Kubernetes, les déploiements automatiques et la sécurité |
 | `platform-engineering` | des services en production, partagés entre équipes | un architecte et un développeur de services ; des savoir-faire sur la mise en production et la fiabilité |
 | `creative-studio` | des contenus, un design, une marque | trois agents : identité visuelle, illustration, 3D ; un savoir-faire en rédaction |
 | `fix-loop` | des pannes qui reviennent | un agent et son processus : une correction ne compte que si un essai, rouge avant, passe après |
 | `agentic-standard` | un projet où chaque décision se justifie : audit, normes | un contrôle des preuves plus strict |
-| `minimal` | partir de la base et créer tes propres agents | rien : tu ajoutes les tiens |
+| `minimal` | partir de la base et créer tes propres agents | un modèle de fiche à remplir, `custom-agent` |
 
 `grimoire registry list` affiche cette liste dans le terminal.
 

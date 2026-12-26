@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import shutil
 from pathlib import Path
 from types import SimpleNamespace
@@ -91,7 +93,8 @@ def test_dans_un_terminal_la_phrase_est_demandee(project: Path, monkeypatch: pyt
 def test_un_nom_deja_pris_est_montre_et_reste_intact(project: Path) -> None:
     _run("add", "relecteur-seo", str(project), "-d", PHRASE)
     before = (project / FICHE).read_text(encoding="utf-8")
-    assert f"existe déjà : {FICHE}" in _run("add", "relecteur-seo", str(project), "-d", "autre chose")
+    said = _run("add", "relecteur-seo", str(project), "-d", "autre chose")
+    assert f"existe déjà : {FICHE}" in said and "Pour le changer, modifie ce fichier, puis lance grimoire up." in said
     assert (project / FICHE).read_text(encoding="utf-8") == before
     assert _json("add", "concierge", str(project), "-d", "x")["status"] == "already_exists"
 
@@ -121,8 +124,79 @@ def test_une_phrase_avec_guillemets_reste_lisible_par_l_assistant(project: Path)
 
 
 def test_l_apercu_n_ecrit_rien(project: Path) -> None:
-    assert FICHE in _run("add", "relecteur-seo", str(project), "--dry-run")
-    assert _json("add", "relecteur-seo", str(project), "--dry-run")["dry_run"] is True
+    assert FICHE in _run("add", "relecteur-seo", str(project), "-d", PHRASE, "--dry-run")
+    assert _json("add", "relecteur-seo", str(project), "-d", PHRASE, "--dry-run")["dry_run"] is True
+    assert not (project / FICHE).exists()
+
+
+@pytest.mark.parametrize(
+    ("args", "why"),
+    [
+        (["../x"], "Nom d'agent impossible"),
+        (["!!!"], "Nom d'agent impossible"),
+        (["relecteur-seo", "--tools", "bidon"], "Droit inconnu : bidon"),
+        (["relecteur-seo", "--tools", ","], "Au choix : read"),
+    ],
+)
+def test_l_apercu_refuse_ce_que_la_creation_refuse(project: Path, args: list[str], why: str) -> None:
+    command = ["add", args[0], str(project), "-d", PHRASE, *args[1:]]
+    assert why in _run(*command, "--dry-run", code=1)
+    assert why in _run(*command, code=1)
+    assert why in _json(*command, code=1)["error"]
+
+
+@pytest.mark.parametrize("content", ['---\nname: "beta"\ndescription: "d"\n---\nMON TRAVAIL\n', "---\nname: [oops\n---\nMON TRAVAIL\n"])
+def test_un_fichier_deja_la_n_est_jamais_ecrase(project: Path, content: str) -> None:
+    (project / FICHE).parent.mkdir(parents=True, exist_ok=True)
+    (project / FICHE).write_text(content, encoding="utf-8")
+    for option in (["--dry-run"], []):
+        assert f"{FICHE} existe déjà" in _run("add", "relecteur-seo", str(project), "-d", PHRASE, *option, code=1)
+    assert (project / FICHE).read_text(encoding="utf-8") == content
+
+
+@pytest.mark.parametrize("there", [True, False], ids=["fichier", "lien-casse"])
+def test_un_lien_n_est_jamais_suivi_hors_du_projet(project: Path, tmp_path: Path, there: bool) -> None:
+    outside = tmp_path / "ailleurs.md"
+    if there:
+        outside.write_text("à moi\n", encoding="utf-8")
+    (project / FICHE).parent.mkdir(parents=True, exist_ok=True)
+    try:
+        (project / FICHE).symlink_to(outside)
+    except OSError:
+        pytest.skip("liens symboliques refusés sur cette machine")
+    _run("add", "relecteur-seo", str(project), "-d", PHRASE, code=1)
+    assert outside.read_text(encoding="utf-8") == "à moi\n" if there else not outside.exists()
+
+
+def test_une_phrase_illisible_ne_laisse_pas_de_fichier_vide(project: Path) -> None:
+    from grimoire.tools.agent_creation import AgentCreationError, create_agent_file
+
+    with pytest.raises(AgentCreationError, match="caractère illisible"):
+        create_agent_file(project, "relecteur-seo", description="a\udc9bb")
+    assert not (project / FICHE).exists()
+
+
+def test_une_ecriture_interrompue_ne_laisse_pas_de_fiche_a_moitie(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from io import BytesIO
+
+    from grimoire.tools.agent_creation import AgentCreationError, create_agent_file
+
+    class Full(BytesIO):
+        def write(self, _raw: Any) -> int:
+            raise OSError(28, "No space left on device")
+
+    real = Path.open
+
+    def full(path: Path, mode: str = "r", **options: Any) -> Any:
+        if path.name != "relecteur-seo.md":
+            return real(path, mode, **options)
+        real(path, mode, **options).close()
+        return Full()
+
+    monkeypatch.setattr(Path, "open", full)
+    with pytest.raises(AgentCreationError, match="No space left"):
+        create_agent_file(project, "relecteur-seo", description=PHRASE)
+    monkeypatch.undo()
     assert not (project / FICHE).exists()
 
 
@@ -137,6 +211,7 @@ def test_la_reponse_pour_un_programme(project: Path) -> None:
 @pytest.mark.parametrize("args", [["add", "x", "-d", "y"], ["remove", "x"]])
 def test_hors_d_un_projet_la_commande_dit_comment_en_installer_un(tmp_path: Path, args: list[str]) -> None:
     assert "grimoire init" in _run(args[0], args[1], str(tmp_path), *args[2:], code=1)
+    assert _json(args[0], args[1], str(tmp_path), *args[2:], code=1)["status"] == "no_project"
 
 
 def test_un_projet_bloque_ailleurs_garde_l_agent_et_dit_quoi_lancer(project: Path) -> None:
@@ -144,7 +219,13 @@ def test_un_projet_bloque_ailleurs_garde_l_agent_et_dit_quoi_lancer(project: Pat
     broken.parent.mkdir(parents=True, exist_ok=True)
     broken.write_text('---\nname: "casse"\ndescription: "x"\nskills: [introuvable]\n---\n\nCorps.\n', encoding="utf-8")
     said = _run("add", "relecteur-seo", str(project), "-d", PHRASE)
-    assert "Tes assistants ne le connaissent pas encore : lance grimoire up." in said
+    assert "Tes assistants ne sont pas encore au courant : lance grimoire up." in said and "Connu de" not in said
+    assert (project / FICHE).is_file()
+
+
+def test_une_liste_illisible_garde_l_agent_et_dit_quoi_lancer(project: Path) -> None:
+    (project / CONCIERGE).write_bytes(b"<agents>\n\xff\n</agents>\n")
+    assert "Tes assistants ne sont pas encore au courant : lance grimoire up." in _run("add", "relecteur-seo", str(project), "-d", PHRASE)
     assert (project / FICHE).is_file()
 
 
@@ -156,14 +237,16 @@ def test_la_liste_ne_nomme_que_des_agents_installes(project: Path) -> None:
     assert 'tag="security-auditor"' not in listed and 'tag="relecteur-seo"' in listed
 
 
-def test_une_version_personnalisee_du_concierge_reste_a_jour_apres_un_ajout(project: Path) -> None:
+@pytest.mark.parametrize("before_3_142", [False, True])
+def test_une_version_personnalisee_du_concierge_reste_a_jour_apres_un_ajout(project: Path, before_3_142: bool) -> None:
     from grimoire.core.override_drift import compute_kit_source_hash, project_override_drift
 
     kit = project / CONCIERGE
     mine = project / "_grimoire/overrides/agents/concierge.md"
     mine.parent.mkdir(parents=True, exist_ok=True)
-    stamped = kit.read_text(encoding="utf-8").replace("---\n", f'---\nkit_source_hash: "{compute_kit_source_hash(kit)}"\n', 1)
-    mine.write_text(stamped, encoding="utf-8")
+    # Avant la 3.142, l'empreinte comptait aussi la liste des agents.
+    stamp = hashlib.sha256(kit.read_bytes()).hexdigest()[:16] if before_3_142 else compute_kit_source_hash(kit)
+    mine.write_text(kit.read_text(encoding="utf-8").replace("---\n", f'---\nkit_source_hash: "{stamp}"\n', 1), encoding="utf-8")
 
     _run("add", "relecteur-seo", str(project), "-d", PHRASE)
     assert [(d.name, d.status) for d in project_override_drift(project) if d.name == "concierge"] == [("concierge", "fresh")]
@@ -171,6 +254,41 @@ def test_une_version_personnalisee_du_concierge_reste_a_jour_apres_un_ajout(proj
     kit.write_text(kit.read_text(encoding="utf-8") + "\nUne règle de plus.\n", encoding="utf-8")
     drift = next(d for d in project_override_drift(project) if d.name == "concierge")
     assert (drift.status, drift.body_line_delta) == ("stale", 2), "un vrai changement de Grimoire se voit toujours"
+
+
+def test_un_agent_ajoute_a_la_main_ne_fait_pas_passer_une_ancienne_copie_pour_perimee(project: Path) -> None:
+    """``grimoire up`` change la même liste : l'empreinte d'avant la 3.142 est réécrite avant, tant qu'elle vaut encore."""
+    from grimoire.cli.cmd_up import refresh_kit_tier
+    from grimoire.core.override_drift import project_override_drift
+
+    kit = project / CONCIERGE
+    mine = project / "_grimoire/overrides/agents/concierge.md"
+    mine.parent.mkdir(parents=True, exist_ok=True)
+    mine.write_text(f'---\nextends: kit\nkit_source_hash: "{hashlib.sha256(kit.read_bytes()).hexdigest()[:16]}"\nmodel: opus\n---\n', encoding="utf-8")
+    (project / FICHE).write_text(f'---\nname: "relecteur-seo"\ndescription: "{PHRASE}"\n---\n\nCorps.\n', encoding="utf-8")
+
+    refresh_kit_tier(project)
+    assert 'tag="relecteur-seo"' in kit.read_text(encoding="utf-8")
+    assert [d.status for d in project_override_drift(project) if d.name == "concierge"] == ["fresh"]
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_la_liste_d_une_copie_du_concierge_suit_aussi_et_garde_ses_lignes(project: Path, newline: str) -> None:
+    mine = project / "_grimoire/overrides/agents/concierge.md"
+    mine.parent.mkdir(parents=True, exist_ok=True)
+    text = re.sub(r'(tag="security-auditor" name="[^"]*" role=)"[^"]*"', r'\1"À appeler avant chaque livraison"', (project / CONCIERGE).read_text(encoding="utf-8"))
+    assert "avant chaque livraison" in text
+    mine.write_bytes(text.replace("\n", newline).encode())
+    before = mine.read_bytes()
+
+    _run("add", "relecteur-seo", str(project), "-d", PHRASE)
+    after = mine.read_text(encoding="utf-8")
+    assert 'tag="relecteur-seo"' in after and "avant chaque livraison" in after
+    assert 'tag="relecteur-seo"' in (project / ".claude/agents/concierge.md").read_text(encoding="utf-8")
+
+    _run("remove", "relecteur-seo", str(project))
+    assert mine.read_bytes() == before
+    assert "relecteur-seo" not in (project / ".claude/agents/concierge.md").read_text(encoding="utf-8")
 
 
 def test_depuis_un_sous_dossier_l_agent_va_dans_le_projet_et_le_journal_le_note(
@@ -202,6 +320,69 @@ def test_un_agent_retire_est_range_et_personne_ne_le_nomme_plus(project: Path) -
     assert PHRASE in next((project / "_archive").rglob("relecteur-seo.md")).read_text(encoding="utf-8")
     assert "relecteur-seo" not in (project / CONCIERGE).read_text(encoding="utf-8")
     assert not roster_incoherences(project).routed_but_absent
+
+
+def test_un_retrait_accepte_le_nom_tel_qu_il_a_ete_donne(project: Path) -> None:
+    _run("add", "Relecteur SEO", str(project), "-d", PHRASE)
+    assert "Agent retiré : relecteur-seo." in _run("remove", "Relecteur SEO", str(project))
+
+
+def test_un_ancien_agent_garde_son_nom_a_majuscules(project: Path) -> None:
+    card = project / "_grimoire/overrides/agents/Relecteur.md"
+    card.parent.mkdir(parents=True, exist_ok=True)
+    card.write_text('---\nname: "Relecteur"\ndescription: "d"\n---\n\nCorps.\n', encoding="utf-8")
+    assert "Agent retiré : Relecteur." in _run("remove", "Relecteur", str(project))
+    assert not card.exists()
+
+
+@pytest.mark.parametrize("stuck", [FICHE, ".claude/agents/relecteur-seo.md"])
+def test_un_retrait_interrompu_se_reprend_avec_la_meme_commande(
+    project: Path, monkeypatch: pytest.MonkeyPatch, stuck: str
+) -> None:
+    _run("add", "relecteur-seo", str(project), "-d", PHRASE)
+    real = shutil.move
+
+    def move(source: str, dest: str) -> Any:
+        if Path(source) == project / stuck:
+            shutil.copy2(source, dest)  # ce que fait shutil.move quand il ne peut pas retirer l'original
+            raise PermissionError(13, "Permission denied", source)
+        return real(source, dest)
+
+    monkeypatch.setattr(shutil, "move", move)
+    refused = _json("remove", "relecteur-seo", str(project), code=1)
+    assert refused["ok"] is False and refused["status"] == "unfinished"
+    assert stuck in refused["error"] and "relance grimoire remove relecteur-seo" in refused["error"]
+    assert (project / stuck).is_file()
+    assert not [p for p in (project / "_archive").rglob("*.md") if p.as_posix().endswith(stuck)], "pas de double de ce qui est resté"
+
+    monkeypatch.undo()
+    assert _json("remove", "relecteur-seo", str(project))["status"] == "removed"
+    assert not (project / FICHE).exists() and not (project / ".claude/agents/relecteur-seo.md").exists()
+    assert "relecteur-seo" not in (project / CONCIERGE).read_text(encoding="utf-8")
+
+
+def test_une_copie_modifiee_a_la_main_est_laissee_et_nommee(project: Path) -> None:
+    _run("add", "relecteur-seo", str(project), "-d", PHRASE)
+    copy = project / ".claude/agents/relecteur-seo.md"
+    copy.write_text(copy.read_text(encoding="utf-8") + "Ma règle.\n", encoding="utf-8")
+
+    said = _run("remove", "relecteur-seo", str(project))
+    assert "Agent retiré" in said and "Il reste .claude/agents/relecteur-seo.md, que tu as écrit ou modifié" in said
+    assert "Ma règle." in copy.read_text(encoding="utf-8")
+
+    said = _run("add", "relecteur-seo", str(project), "-d", "Une nouvelle phrase")
+    assert "Grimoire n'a pas mis à jour .claude/agents/relecteur-seo.md" in said and "Connu de" not in said
+    gone = _json("remove", "relecteur-seo", str(project))
+    assert gone["left"] == [".claude/agents/relecteur-seo.md"] and gone["hosts"]["ok"] is True
+
+
+def test_la_note_de_l_archive_ne_se_repete_pas(project: Path) -> None:
+    for name in ("un", "deux", "un"):
+        _run("add", name, str(project), "-d", PHRASE)
+        _run("remove", name, str(project))
+    note = next((project / "_archive").rglob("README.md")).read_text(encoding="utf-8")
+    assert "fichiers du kit" not in note
+    assert [note.count(words) for words in ("# ", "Rien n'est supprimé", "Pour en reprendre un", "Rangés : un.", "Rangés : deux.")] == [1] * 5
 
 
 def test_retirer_sa_version_d_un_agent_de_grimoire_rend_celle_de_grimoire(project: Path) -> None:

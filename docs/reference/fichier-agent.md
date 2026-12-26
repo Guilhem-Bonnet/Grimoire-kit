@@ -30,7 +30,7 @@ sont refaites à chaque fois : c'est le fichier du projet qui se modifie.
 | `use_when`, `dont_use_when`, `tool_boundary` | Précisions pour les personnes et pour les propositions de Grimoire ; obligatoires pour les seuls agents livrés par Grimoire | La `description` sert |
 | `extends: kit` | Ne change que les clés écrites, le reste vient de Grimoire | Le fichier remplace l'agent en entier |
 
-`grimoire host status` montre les droits retenus pour chaque agent, et s'ils ont été déclarés ou déduits.
+`grimoire host status` nomme les agents dont les droits ont été déduits.
 
 ## Le modèle d'un agent
 
@@ -92,3 +92,6 @@ n'est fusionné à l'aveugle. Pour reprendre l'agent de Grimoire, la troisième 
 `kit_source_hash`, dans l'en-tête, dit de quelle version de l'agent la copie est partie. Une copie sans cette clé n'est
 pas comparée. La liste des agents installés, que Grimoire écrit dans la fiche `concierge`, ne compte pas : ajouter un
 agent ne fait pas passer une copie de `concierge` pour périmée.
+
+Si tu as ta propre copie de `concierge`, `grimoire add` et `grimoire remove` y ajoutent ou y retirent la ligne de cet
+agent. Le reste de ta copie ne change pas, les lignes que tu as récrites non plus.
