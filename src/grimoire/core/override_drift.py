@@ -96,6 +96,13 @@ def _short_digest(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()[:_HASH_LENGTH]
 
 
+def _taken_from(recorded: str, kit_path: Path) -> bool:
+    """*recorded* est l'empreinte de *kit_path* tel qu'il est ; avant la 3.142, elle comptait aussi la liste des agents."""
+    return recorded == compute_kit_source_hash(kit_path) or (
+        kit_path.is_file() and recorded == _short_digest(kit_path.read_bytes())
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class OverrideDrift:
     """What :func:`project_override_drift` found for one overridden agent."""
@@ -174,7 +181,7 @@ def _drift_for(project_root: Path, agent: AgentSpec) -> OverrideDrift | None:
         status = "fresh"  # agent de la personne : aucune version du kit à comparer
     elif recorded_hash == _UNKNOWN:
         status = "unknown"
-    elif recorded_hash in (current_hash, _short_digest(kit_path.read_bytes())):  # la seconde : copies d'avant la 3.142
+    elif _taken_from(recorded_hash, kit_path):
         status = "fresh"
     else:
         status = "stale"
@@ -298,7 +305,7 @@ def nothing_to_review(project_root: Path, name: str) -> bool:
     header = FRONTMATTER_RE.match(override.read_text(encoding="utf-8"))
     stamp = _STAMP_RE.search(header.group(1)) if header else None
     kit_file = layout.kit_dir(project_root) / layout.AGENTS_SUBDIR / f"{name}.md"
-    if stamp is None or stamp.group(2).strip("\"'") != compute_kit_source_hash(kit_file):
+    if stamp is None or not _taken_from(stamp.group(2).strip("\"'"), kit_file):
         return False
     try:
         convert_override(project_root, name, dry_run=True)

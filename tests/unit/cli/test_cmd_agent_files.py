@@ -63,6 +63,17 @@ def test_un_agent_cree_est_complet_et_deja_connu_de_l_assistant(project: Path) -
     assert '<agent tag="relecteur-seo"' in (project / CONCIERGE).read_text(encoding="utf-8")
 
 
+def test_sous_copilot_l_agent_de_la_personne_est_dans_la_liste_des_agents(project: Path) -> None:
+    config = project / "project-context.yaml"
+    config.write_text(config.read_text(encoding="utf-8").replace('enabled: ["claude"]', 'enabled: ["claude", "copilot"]'), encoding="utf-8")
+    assert "Connu de Claude Code et GitHub Copilot (VS Code) dès leur prochaine session." in _run(
+        "add", "relecteur-seo", str(project), "-d", PHRASE
+    )
+    agents = project / ".github/agents"
+    assert "user-invocable: true" in (agents / "relecteur-seo.agent.md").read_text(encoding="utf-8")
+    assert "user-invocable: false" in (agents / "security-auditor.agent.md").read_text(encoding="utf-8")
+
+
 def test_sans_phrase_la_commande_dit_quoi_taper_et_n_ecrit_rien(project: Path) -> None:
     said = _run("add", "relecteur-seo", str(project), code=1)
     assert "Il manque une phrase" in said and 'grimoire add relecteur-seo -d "' in said

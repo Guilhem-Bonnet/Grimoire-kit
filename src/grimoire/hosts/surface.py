@@ -231,6 +231,8 @@ class AgentSpec:
     (``extends: kit``, only the fields it declares), or ``None`` (no
     override). Set together with :attr:`override_ref` by
     :func:`grimoire.hosts.collect.collect_agents`."""
+    own: bool = False
+    """Un agent de la personne : aucun agent du kit ne porte ce nom. Elle doit pouvoir l'appeler elle-même."""
     body_fingerprint: str = ""
     """Digest of the agent's normalized **fiche** (its body), or ``""`` when
     that body is empty. With :attr:`description` it carries the persona's

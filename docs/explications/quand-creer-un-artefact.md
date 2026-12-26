@@ -7,7 +7,7 @@ audience: contributeur
 # Doctrine — quand créer un artefact, et quand s'en abstenir
 
 Ce document répond à **quand**. Il complète [Créer un agent](../guides/creer-un-agent.md), qui répond à
-**comment** — il ne le remplace pas. Les mêmes questions valent pour un skill ou un prompt, même
+**comment**. Les mêmes questions valent pour un skill ou un prompt, même
 si leurs gabarits vivent ailleurs (`extensions/*/artifacts/skills/`, `extensions/*/artifacts/prompts/`).
 
 Neuf agents fantômes référencés par des manifestes d'équipe qu'aucun archétype ne livrait, un

@@ -82,7 +82,7 @@ Dans `claude_desktop_config.json` :
 | `grimoire_memory_supersede` | Remplacer une décision (l'ancienne n'est plus servie, reste lisible avec `include_superseded`) | écriture, idempotent |
 | `grimoire_memory_retract` / `grimoire_memory_unretract` | Retirer un souvenir du service sans le supprimer (raison obligatoire), ou annuler le retrait ; même garde que `grimoire memory retract` : refus sur un backend sans `update` et sur le souvenir d'un autre projet | écriture, non destructif |
 | `grimoire_memory_update_tags` | Ajouter, retirer ou remplacer les étiquettes d'un souvenir | écriture, non destructif, idempotent |
-| `grimoire_add_agent` | Créer un agent dans `_grimoire/overrides/agents/` à partir du gabarit `custom-agent` | écriture, destructif |
+| `grimoire_add_agent` | Créer un agent dans `_grimoire/overrides/agents/` et le donner aux assistants du projet : un nom, une phrase qui dit quand l'appeler, ses consignes et ses droits. Refuse un nom déjà pris | écriture, destructif |
 | `grimoire_standard_verify` / `_audit` / `_score` / `_gate` | Le standard agentique : vérifier, auditer, scorer, opposer les gates | lecture ; `_score` persiste le score et `_gate` journalise le passage |
 | `grimoire_host_status` / `grimoire_skill` / `grimoire_command` | Les surfaces hôtes, pour un client sans émetteur | lecture |
 | `grimoire_providers_status` | Fournisseurs LLM activés, modèles par palier (cheap/mid/strong), refroidissement, dernier audit (`available`/`probed_at`/`models_seen`/`probe_note`, issue #330) et prochain choix — même donnée que `grimoire providers status` | lecture, monde ouvert |
@@ -240,8 +240,8 @@ Dans Copilot Chat ou Claude, les outils sont appelés automatiquement quand le L
 **"Quel est le stack de ce projet ?"**
 → L'agent appelle `grimoire_project_context` et extrait la liste du stack.
 
-**"Ajoute l'agent architect au projet"**
-→ L'agent appelle `grimoire_add_agent("architect")`.
+**"Crée un agent qui relit les pages du site pour le référencement"**
+→ L'agent appelle `grimoire_add_agent("relecteur-seo", description="Relit les pages du site pour le référencement, quand un texte change")`.
 
 **"Y a-t-il des problèmes dans le projet ?"**
 → L'agent appelle `grimoire_harmony_check` et résume le rapport.

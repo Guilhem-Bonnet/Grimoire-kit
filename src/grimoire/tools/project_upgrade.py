@@ -1220,8 +1220,8 @@ def _words(text: str) -> set[str]:
 
 
 def _carrier_for_words(project_root: Path, agents: list[Any], words: set[str], *, exclude: str = "") -> str:
-    """The agent *words* name, else the only one whose ``use_when`` holds one of them, else ``""``."""
-    from grimoire.hosts.collect import effective_agent_frontmatter
+    """The agent *words* name, else the only one whose employment sentence holds one of them, else ``""``."""
+    from grimoire.hosts.collect import employment_of
 
     if not words:
         return ""
@@ -1232,7 +1232,7 @@ def _carrier_for_words(project_root: Path, agents: list[Any], words: set[str], *
         agent.name
         for agent in agents
         if agent.name != exclude
-        and words & _words(str(effective_agent_frontmatter(project_root, agent).get("use_when") or ""))
+        and words & _words(employment_of(project_root, agent))
     ]
     return found[0] if len(found) == 1 else ""
 

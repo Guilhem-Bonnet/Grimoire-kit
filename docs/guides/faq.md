@@ -46,29 +46,20 @@ grimoire diff      # ce qui diffère des réglages de départ
 
 ---
 
-## Agents & Archétypes
+## Les agents
 
-### Quels archétypes sont disponibles ?
+### Quelles équipes d'agents existent ?
 
-| Archétype | Description |
-|-----------|-------------|
-| `minimal` | Base universelle — meta-agents + template vierge |
-| `web-app` | Application web full-stack |
-| `creative-studio` | Création de contenu et design |
-| `fix-loop` | Boucle de correction de bugs |
-| `infra-ops` | Infrastructure et DevOps |
-| `meta` | Meta-gestion du framework |
-| `stack` | Stack technique personnalisé |
-| `features` | Développement de features |
-| `platform-engineering` | Ingénierie de plateforme |
+`grimoire registry list` les montre. La page [Choisir l'équipe d'agents](choisir-un-archetype.md) dit laquelle convient à
+quel projet, et comment en changer.
 
-### Comment créer un agent personnalisé ?
+### Comment créer mon propre agent ?
 
-Voir le guide [Créer un agent](creer-un-agent.md). En résumé :
+```bash
+grimoire add relecteur-seo -d "Relit les pages du site pour le référencement, quand un texte change"
+```
 
-1. Appelle l'outil MCP `grimoire_add_agent("mon-agent")`, ou crée directement un fichier `.md` dans `_grimoire/overrides/agents/` — jamais dans `_grimoire/agents/` ou `_grimoire/kit/`, régénérés et écrasés à chaque `grimoire up`
-2. Écris le persona, les outils et les instructions à partir du gabarit `custom-agent`
-3. `grimoire doctor` confirme que l'agent est installé et routable
+Tes assistants le connaissent dès leur prochaine session. La suite est dans [Créer un agent](creer-un-agent.md).
 
 ### Puis-je utiliser Grimoire sans MCP ?
 
