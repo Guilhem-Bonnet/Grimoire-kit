@@ -478,7 +478,9 @@ function documentView(ctx, root, slug, doc, phaseFocus, chantiers = null) {
   const say = (message, kind) => { if (message) announce(message, kind); else status.textContent = ''; };
   // Mode lecture (adresse puis navigateur) : l'adresse garde aussi la phase et l'exigence visées (voir `itemParams`).
   const reading = createReading(ctx, { sheet, say, setItem: () => { if (ctx.setItem) ctx.setItem(itemParams()); } }, params);
-  const itemParams = (extra = {}) => ({ chantier: slug, phase: focusId, ...(reading.on() ? { lecture: '1' } : {}), ...extra });
+  const itemParams = (extra = {}) => ({
+    chantier: slug, phase: focusId, ...(reading.on() ? { lecture: '1' } : {}), ...(assist.asking() ? { questions: '1' } : {}), ...extra,
+  });
   // Les références du texte (REQ-001, tâche du kit, [[chantier]]) : liens vers l'exigence, la tâche ou le chantier.
   const refs = createRefs(ctx, { slug, doc: () => state.doc, trace: () => liveTrace, chantiers: () => state.chantiers, go: (req) => goReq(req) });
   // `ownWrite` (défini plus bas) encadre chaque écriture de la page, où qu'elle soit faite : un module n'écrit jamais sans lui.
@@ -521,7 +523,9 @@ function documentView(ctx, root, slug, doc, phaseFocus, chantiers = null) {
   // Le document suit son fichier : l'empreinte que porte chaque réponse du pouls de l'assistant décide (voir `atelier-synchro.js`).
   const sync = createSync(ctx, { doc: () => state.doc, docAt: () => (writing > 0 ? Infinity : docAt), reload: () => reload(), sheet, notify: (message, options) => notifier.push(message, options) });
   const assist = createAssistant(ctx, slug, {
+    project: projectOf(ctx),
     focus: () => focusId,
+    address: () => ctx.setItem?.(itemParams()),
     goPhase: (id) => sheet.isConnected && nav.querySelector(`[data-phase="${id}"]`)?.click(),
     showRubrique: (phaseId, section) => goSection(phaseId, section),
     reload: (message, kind) => reload(message, kind),

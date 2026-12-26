@@ -21,6 +21,7 @@ from grimoire.core.chantiers import new_chantier
 from .test_workspace_atelier_assistant import AGENT, APPEAR_MS, _capture, _init, _open, _serve
 
 WELCOME = "[data-role='atelier-accueil']"
+BAR = "[data-role='atelier-barre']"  # les parties du document, « Valider et découper »
 
 
 @pytest.fixture(scope="module", params=[True, False], ids=["avec-agent", "sans-agent"])
@@ -78,9 +79,10 @@ def test_les_questions_sans_ia_commencent_tout_de_suite(browser: Browser, atelie
         page.get_by_role("button", name="Répondre à des questions, sans IA").click()
         panel = page.locator("[data-role='assistant']")
         area = panel.locator("textarea")
-        expect(area).to_be_visible(timeout=APPEAR_MS)
+        expect(area).to_be_focused(timeout=APPEAR_MS)
         expect(panel.get_by_text("Questions guidées, sans IA")).to_be_visible()
         expect(page.locator("[data-role='document-rail']")).to_be_visible()  # une question à la fois, le document replié
+        expect(page.locator(BAR)).to_be_hidden()
         _capture(page, "atelier-questions")
         area.fill("Mes amis, le dimanche, quand ils cherchent une idée de plat.")
         panel.get_by_role("button", name="Répondre", exact=True).click()
@@ -89,5 +91,71 @@ def test_les_questions_sans_ia_commencent_tout_de_suite(browser: Browser, atelie
         # Une réponse est écrite : ce document a quelque chose à montrer, il s'ouvre directement.
         page.evaluate("(h) => { location.hash = h; }", "#atelier")
         page.locator(f"[data-slug='{slug}']").click()
-        expect(page.locator("[data-role='atelier-barre']")).to_be_visible(timeout=APPEAR_MS)
+        expect(page.locator(BAR)).to_be_visible(timeout=APPEAR_MS)
+        expect(page.locator(WELCOME)).to_have_count(0)
+
+
+def test_le_choix_sans_ia_tient_jusqu_au_choix_inverse(browser: Browser, atelier: tuple[str, Path], request: pytest.FixtureRequest) -> None:
+    url, root = atelier
+    slug = new_chantier(root, "Changer d'avis").slug
+    for page in _open(browser, url, f"#atelier?chantier={slug}"):
+        page.get_by_role("button", name="Répondre à des questions, sans IA").click()
+        panel = page.locator("[data-role='assistant']")
+        by_hand = panel.get_by_text("Questions guidées, sans IA")
+        expect(panel.locator("textarea")).to_be_visible(timeout=APPEAR_MS)
+        page.reload(wait_until="domcontentloaded")
+        expect(panel.locator("textarea")).to_be_visible(timeout=APPEAR_MS)
+        expect(page.locator(BAR)).to_be_hidden()  # même adresse, même page
+
+        page.get_by_role("button", name="Déplier le document").click()
+        expect(page.locator(BAR)).to_be_visible()
+        expect(page).not_to_have_url(re.compile("questions="))
+        page.reload(wait_until="domcontentloaded")
+        expect(by_hand).to_be_visible(timeout=APPEAR_MS)
+        expect(page.locator(BAR)).to_be_visible()
+
+        change = panel.get_by_role("button", name="Continuer avec l’assistant")
+        if not request.node.callspec.params["atelier"]:
+            expect(change).to_have_count(0)  # personne à qui repasser la main
+            continue
+        change.click()
+        expect(by_hand).to_have_count(0)
+        expect(panel.locator(":focus")).to_have_count(1)
+        page.reload(wait_until="domcontentloaded")
+        expect(panel.get_by_text("Avec l’agent")).to_be_visible(timeout=APPEAR_MS)
+        expect(by_hand).to_have_count(0)
+
+
+def test_les_questions_finies_menent_au_document(browser: Browser, atelier: tuple[str, Path]) -> None:
+    from grimoire.tools.workspace_atelier_assistant import act, entretien_view
+
+    url, root = atelier
+    slug = new_chantier(root, "Tout est dit").slug
+    act(root, slug, {"geste": "guide-demarrer"})
+    while current := entretien_view(root, slug)["guide"]["current"]:
+        act(root, slug, {"geste": "guide-sans-objet", "angle": current["angle"], "index": current["index"]})
+    for page in _open(browser, url, f"#atelier?chantier={slug}&phase=brief&questions=1"):
+        see = page.locator("[data-role='assistant']").get_by_role("button", name="Voir le document")
+        expect(see).to_be_visible(timeout=APPEAR_MS)
+        see.click()
+        expect(page.locator(BAR)).to_be_visible()
+        expect(page.locator(".at-sheet")).to_be_visible()
+        expect(see).to_be_hidden()  # il est sous les yeux
+
+
+def test_la_lecture_retenue_par_le_navigateur_ne_cache_pas_les_questions(browser: Browser, atelier: tuple[str, Path]) -> None:
+    url, root = atelier
+    slug = new_chantier(root, "Lecteur assidu").slug
+    for page in _open(browser, url, f"#atelier?chantier={slug}"):
+        page.evaluate("localStorage.setItem('grimoire.atelier.lecture', '1')")
+        page.get_by_role("button", name="Répondre à des questions, sans IA").click()
+        expect(page.locator("[data-role='assistant'] textarea")).to_be_visible(timeout=APPEAR_MS)
+
+
+@pytest.mark.parametrize("target", ["phase=brief", "req=REQ-001", "lecture=1"])
+def test_une_adresse_qui_vise_l_interieur_montre_le_document(browser: Browser, atelier: tuple[str, Path], target: str) -> None:
+    url, root = atelier
+    slug = new_chantier(root, f"Lien direct {target.split('=')[0]}").slug
+    for page in _open(browser, url, f"#atelier?chantier={slug}&{target}"):
+        expect(page.locator(".at-sheet")).to_be_visible(timeout=APPEAR_MS)
         expect(page.locator(WELCOME)).to_have_count(0)

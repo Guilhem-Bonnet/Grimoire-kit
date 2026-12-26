@@ -36,24 +36,25 @@ export function areaHeight(scrollHeight, min, max) {
   return Math.min(Math.max(scrollHeight, min), max);
 }
 
-// ── « Agrandir » : l'entretien au centre, le document replié à côté ; le choix est mémorisé par navigateur ─────────
+// ── Deux choix gardés par le navigateur : « Agrandir », et « sans IA » pour un document ───────────────────────────────
 
 export const BIG_KEY = 'grimoire.atelier.entretien.grand';
+export const handKey = (project, slug) => `grimoire.atelier.sans-ia.${project || ''}.${slug}`;
 
-/** Vrai si l'entretien agrandi a été choisi (stockage absent ou illisible : non). */
-export function readBig(storage) {
+/** Vrai si le choix `key` a été fait (stockage absent ou illisible : non). */
+export function readFlag(storage, key) {
   try {
-    return Boolean(storage) && storage.getItem(BIG_KEY) === '1';
+    return Boolean(storage) && storage.getItem(key) === '1';
   } catch {
     return false;
   }
 }
 
-/** Vrai si le choix a pu être mémorisé ; l'agrandissement marche de même sans. */
-export function writeBig(storage, on) {
+/** Vrai si le choix a pu être mémorisé ; la page marche de même sans. */
+export function writeFlag(storage, key, on) {
   try {
     if (!storage) return false;
-    storage.setItem(BIG_KEY, on ? '1' : '0');
+    storage.setItem(key, on ? '1' : '0');
     return true;
   } catch {
     return false;

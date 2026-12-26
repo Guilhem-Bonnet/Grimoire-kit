@@ -5,11 +5,14 @@
 
 export const LECTURE_KEY = 'grimoire.atelier.lecture';
 
-/** Le mode demandé : `lecture=1` ou `lecture=0` dans l'adresse l'emportent ; sinon la valeur mémorisée (`'1'`). */
+/**
+ * Le mode demandé : `lecture=1` ou `lecture=0` dans l'adresse l'emportent ; sinon la valeur mémorisée (`'1'`), sauf quand on
+ * vient répondre à des questions (`questions`) : la lecture les cacherait.
+ */
 export function readingFrom(params, stored) {
   const wanted = params && params.lecture;
   if (wanted === '1') return true;
-  if (wanted === '0') return false;
+  if (wanted === '0' || (params && params.questions)) return false;
   return stored === '1';
 }
 

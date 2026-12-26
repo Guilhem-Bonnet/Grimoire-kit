@@ -112,5 +112,7 @@
 .at-welcome-title { margin: 0; max-width: 34ch; font: 500 var(--t-title)/1.25 var(--voice); text-wrap: balance; overflow-wrap: anywhere; }
 .at-welcome-say { margin: 0; max-width: 46ch; font-size: var(--t-l); color: var(--ink2); }
 .at-welcome-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-3); }
-/* L'entretien au centre : le document est replié, ses outils et son décompte n'ont rien à montrer. */
-.at-body-doc:has(> .at-asst-big) :is(.at-phasebar, .at-loop-pill) { display: none; }
+/* Les questions seules, depuis l'accueil : les outils du document et son décompte attendent qu'on le déplie. « Agrandir » les garde. */
+.at-body-doc:has(> .at-asst-only) :is(.at-phasebar, .at-loop-pill) { display: none; }
+.at-asst:not(.is-big) [data-act="show-document"] { display: none; }
+.at-asst-switch { margin: 0; }
