@@ -11,14 +11,23 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import stat
+import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
+import typer
 
+from grimoire.tools import memory_setup
 from grimoire.tools.ext_manager import ExtensionError, InstallResult
+from grimoire.tools.project_registry import looks_grimoire
 from grimoire.tools.project_setup import execute_setup_plan, needs_catalogue, read_setup_run
+
+#: Le vrai contrôle : ``conftest.py`` le remplace par « pas de Docker » dans chaque test.
+_DOCKER_ANSWERS = memory_setup.docker_daemon_reachable
 
 
 def _no_extensions(_source: str) -> InstallResult:
@@ -55,6 +64,52 @@ class TestExecuteSetupPlanRuns:
         polled = read_setup_run(target)
         assert polled["available"] is True
         assert polled["ok"] == plan["run"]["ok"]
+
+    @pytest.mark.parametrize("backend", ["auto", "weaviate-server"])
+    def test_a_project_created_from_the_page_starts_no_service(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend: str,
+    ) -> None:
+        """« Créer le projet » n'a rien annoncé de tel : Docker répond, aucun service ne tourne, et rien ne démarre."""
+        docker: set[str] = set()
+        real_run, real_which = subprocess.run, shutil.which
+
+        def run(argv: Any, *args: Any, **kwargs: Any) -> Any:
+            if argv[0] == "docker":
+                docker.add(argv[1])
+                return subprocess.CompletedProcess(argv, 0, "", "")
+            return real_run(argv, *args, **kwargs)
+
+        monkeypatch.setattr(memory_setup, "docker_daemon_reachable", _DOCKER_ANSWERS)
+        # Weaviate choisi : il tourne déjà, mais ni Neo4j ni Redis, que sa composition demande aussi.
+        monkeypatch.setattr(memory_setup, "_tcp_reachable", lambda url, *a, **k: backend != "auto" and "8080" in url)
+        monkeypatch.setattr(memory_setup, "_wait_reachable", lambda *a, **k: True)
+        monkeypatch.setattr(subprocess, "run", run)
+        monkeypatch.setattr(shutil, "which", lambda name, *a, **k: "/usr/bin/docker" if name == "docker" else real_which(name, *a, **k))
+
+        plan = execute_setup_plan(tmp_path / "proj", {"name": "demo", "backend": backend}, install=_no_extensions)
+
+        assert plan["run"]["ok"] is True
+        assert docker <= {"info"}, "le diagnostic peut regarder si Docker répond, rien d'autre"
+
+    def test_a_chosen_server_that_does_not_answer_is_said_before_writing_anything(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(memory_setup, "_tcp_reachable", lambda *a, **k: False)
+        target = tmp_path / "proj"
+        with pytest.raises(ValueError, match="Weaviate ne répond pas"):
+            execute_setup_plan(target, {"name": "demo", "backend": "weaviate-server"}, install=_no_extensions)
+        assert not target.exists()
+
+    def test_a_creation_that_stops_at_once_is_a_refusal(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        def stopped(*_args: Any, **_kwargs: Any) -> None:
+            raise typer.Exit(1)
+
+        monkeypatch.setattr("grimoire.cli.cmd_init.run_init", stopped)
+        target = tmp_path / "proj"
+        with pytest.raises(ValueError, match="création arrêtée"):
+            execute_setup_plan(target, {"name": "demo", "backend": "local"}, install=_no_extensions)
+        assert read_setup_run(target)["available"] is False
+        assert not looks_grimoire(target), "un second essai dans le même dossier reste possible"
 
     def test_no_journal_before_any_run(self, tmp_path: Path) -> None:
         assert read_setup_run(tmp_path / "never-setup") == {"available": False}

@@ -189,9 +189,10 @@ input:not([type="checkbox"]):not([type="radio"]) {
   cursor: pointer;
 }
 
-/* `.chip` et `.seg` posent `display` : sans cette règle l'attribut `hidden`
+/* `.btn`, `.chip` et `.seg` posent `display` : sans cette règle l'attribut `hidden`
    (feuille du navigateur) ne cache rien — la pastille de validation et le
    sélecteur de zoom, vides, restaient affichés dans la barre de document. */
+.btn[hidden],
 .chip[hidden],
 .seg[hidden] {
   display: none;
@@ -912,6 +913,9 @@ body[data-active-space="source"] {
 }
 
 .empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
   margin-top: var(--sp-3);
 }
 
@@ -2578,6 +2582,11 @@ body[data-active-space] .panel-head {
   .empty {
     margin: var(--sp-4) 0;
     max-width: none;
+  }
+
+  /* Posé à même la toile, sans page autour : il garde sa marge. */
+  #canvas > .empty {
+    margin-inline: var(--sp-3);
   }
 
   /* Un tableau plus large que l'écran défile dans sa propre boîte : c'est

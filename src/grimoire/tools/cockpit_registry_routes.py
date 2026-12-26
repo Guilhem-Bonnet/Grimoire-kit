@@ -42,7 +42,7 @@ __all__ = ["FOLDER_KEPT", "REGISTRY_ROUTES", "registry_post"]
 REGISTRY_ROUTES = ("/api/projects/add", "/api/projects/scan", "/api/projects/remove", "/api/projects/prune")
 
 #: Ce que l'écran répète à chaque retrait : le dossier reste sur le disque.
-FOLDER_KEPT = "Le dossier du projet reste sur le disque : seule l'entrée du registre du cockpit est retirée."
+FOLDER_KEPT = "Le dossier du projet reste sur le disque : il quitte seulement la liste du cockpit."
 
 _Reply = tuple[int, dict[str, Any]]
 
@@ -91,7 +91,7 @@ def _remove(body: dict[str, Any], served: Path | None) -> _Reply:
     projects = load_registry()
     entry = next((p for p in projects if slug and p.get("slug") == slug), None)
     if entry is None:
-        return 404, {"ok": False, "error": f"projet inconnu au registre : {slug or '(vide)'}"}
+        return 404, {"ok": False, "error": f"ce projet n'est pas dans la liste du cockpit : {slug or '(vide)'}"}
     if _is_served(entry, served):
         return 409, {
             "ok": False,

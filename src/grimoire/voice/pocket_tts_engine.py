@@ -57,7 +57,7 @@ class PocketTextToSpeech(TextToSpeech):
             if is_cache_miss(exc):
                 raise EngineUnavailableError(
                     f"modèle Pocket TTS « {self._language} » introuvable dans le cache local, et rien n'est "
-                    f"téléchargé sans votre accord (voice.allow_download: true) — {type(exc).__name__}"
+                    f"téléchargé sans ton accord (voice.allow_download: true) — {type(exc).__name__}"
                 ) from None
             raise EngineUnavailableError(
                 f"Pocket TTS « {self._language} » n'a pas pu se charger ({_one_line(exc)})"
@@ -71,13 +71,13 @@ class PocketTextToSpeech(TextToSpeech):
         cached = model_cached({"language": self._language, "voice": wanted})
         if cached is None:
             raise EngineUnavailableError(
-                f"cache Pocket TTS « {self._language} » invalide ou illisible : rien n'est chargé sans votre "
+                f"cache Pocket TTS « {self._language} » invalide ou illisible : rien n'est chargé sans ton "
                 "accord de téléchargement (voice.allow_download: true)"
             )
         if cached is False:
             raise EngineUnavailableError(
                 f"modèle Pocket TTS « {self._language} » ou voix « {wanted} » introuvable dans le cache local, "
-                "et rien n'est téléchargé sans votre accord (voice.allow_download: true)"
+                "et rien n'est téléchargé sans ton accord (voice.allow_download: true)"
             )
 
     def _state(self, voice: str) -> Any:
@@ -85,7 +85,7 @@ class PocketTextToSpeech(TextToSpeech):
             if not self._allow_download:
                 if _is_url(voice):
                     raise EngineUnavailableError(
-                        f"la voix « {voice} » est une URL : rien n'est téléchargé sans votre accord "
+                        f"la voix « {voice} » est une URL : rien n'est téléchargé sans ton accord "
                         "(voice.allow_download: true) — nommez une voix du cache ou un fichier local"
                     )
                 self._require_cached(voice)

@@ -85,7 +85,7 @@ const byHuman = (items) => items
   .map((x) => x.entry);
 const HIDDEN_PROJECTIONS = ['code', 'task'];
 const DEFAULT_TYPES = TYPES.filter((t) => !t.off).map((t) => t.id);
-const INTRO = 'Ce que Grimoire retient de ce projet : décisions, pièges, habitudes. '
+const introOf = (scope) => `Ce que Grimoire retient de ${scope?.all ? 'tes projets' : 'ce projet'} : décisions, pièges, habitudes. `
   + 'L’assistant s’en sert pour ne pas te reposer les mêmes questions.';
 // Le choix d'ouvrir les filtres tient d'une visite à l'autre, le temps de la page.
 let filtersOpen = false;
@@ -249,7 +249,7 @@ export async function mount(root, ctx) {
     for (const t of HIDDEN_PROJECTIONS) state.types.add(t);
     refresh();
   });
-  main.append(spaceHead(FOURTH_SPACE.label, INTRO), searchbar, summary, projMore, results, notes, more);
+  main.append(spaceHead(FOURTH_SPACE.label, introOf(ctx.scope)), searchbar, summary, projMore, results, notes, more);
 
   const command = () => (state.q ? `grimoire memory search "${state.q}"` : 'grimoire memory list');
   const drawFormula = () => {

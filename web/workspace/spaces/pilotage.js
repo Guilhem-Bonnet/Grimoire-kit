@@ -10,8 +10,8 @@
 import { api } from '../api.js';
 import { icon, keyHelp } from '../shell.js';
 import {
-  appliedPause, authorityLine, availableGestures, confirmLines, gestureNotice, machineStops, noteKeeper, pauseMeta,
-  pilotConfirmLines, pilotToggle,
+  appliedPause, authorityLine, availableGestures, confirmLines, gestureNotice, isAsleep, machineStops, noteKeeper, pauseMeta,
+  pilotConfirmLines, pilotToggle, rowSentence,
 } from './pilotage-logic.js';
 
 function el(tag, className, textContent) {
@@ -120,7 +120,7 @@ export async function runGesture(options, call) {
     } catch (failure) {
       if (failure && failure.code === 403) {
         controlKey = '';
-        error = 'Clé refusée : relisez-la dans votre terminal.';
+        error = 'Clé refusée : relis-la dans ton terminal.';
         continue;
       }
       throw failure;
@@ -280,7 +280,7 @@ function projectRow(ctx, row, anchor, onChange) {
   li.dataset.project = row.slug;
   li.dataset.state = row.state;
   const head = el('div', 'pi-row-head');
-  head.append(el('b', 'pi-row-name', row.name), el('span', 'pi-row-state', row.sentence));
+  head.append(el('b', 'pi-row-name', row.name), el('span', 'pi-row-state', rowSentence(row)));
   li.append(head);
   const flag = row.pause && row.pause.project;
   if (flag) li.append(el('p', 'pi-meta', pauseMeta(flag)));
@@ -383,25 +383,32 @@ function machineRow(ctx, view, anchor, onChange) {
 }
 
 /**
- * Le bloc « Pilotage » de la vue globale : `{ node, refresh }`. Une ligne par projet (état, auteur et motif de la
- * pause, « Mettre en pause » / « Reprendre ») et le bouton de la machine. Les gestes de machine nomment un projet
- * d'ancrage (le premier de la liste) : l'hôte exige un projet cible explicite pour toute écriture.
+ * Ce que Grimoire lance tout seul, en vue globale : `{ node, refresh }`. Une ligne par projet (état, auteur et motif de la
+ * pause, « Mettre en pause » / « Reprendre ») et le bouton de la machine. Quand rien ne se lance tout seul, une phrase le
+ * dit et le reste vient avec les détails techniques. Les gestes de machine nomment un projet d'ancrage (le premier de la
+ * liste) : l'hôte exige un projet cible explicite pour toute écriture.
  */
 export function renderFleetPilotage(ctx) {
   const node = el('section', 'pl-section pi-panel pi-fleet-block');
   node.dataset.panel = 'pilotage-flotte';
+  node.hidden = true; // tant que rien n'est lu
   let generation = 0;
   const paint = (view) => {
+    node.hidden = false;
     node.replaceChildren();
     const h = el('h3');
-    h.append(icon('bolt'), document.createTextNode('Pilotage de l’orchestrateur'));
+    h.append(icon('bolt'), document.createTextNode('Ce que Grimoire lance tout seul'));
     node.append(h);
-    if (!view) { node.append(el('p', 'pi-line', 'Pilotage illisible — la lecture a échoué, rien n’est deviné.')); return; }
+    if (!view) { node.append(el('p', 'pi-line', 'Impossible de savoir ce qui se lance tout seul : la lecture a échoué.')); return; }
     const anchor = view.projects.length ? view.projects[0].slug : '';
-    node.append(machineRow(ctx, view, anchor, () => refresh()));
     const list = el('ul', 'pi-rows');
     for (const row of view.projects) list.append(projectRow(ctx, row, anchor, () => refresh()));
-    node.append(list);
+    const details = [machineRow(ctx, view, anchor, () => refresh()), list];
+    if (!view.machine && view.projects.every(isAsleep)) {
+      node.append(el('p', 'pi-line', 'Rien : Grimoire attend tes demandes.'));
+      for (const part of details) part.classList.add('tech-only');
+    }
+    node.append(...details);
   };
   const refresh = async () => {
     const mine = ++generation;
@@ -409,7 +416,6 @@ export function renderFleetPilotage(ctx) {
     if (ctx.signal.aborted || mine !== generation) return;
     paint(view);
   };
-  node.append(el('p', 'pi-line', 'Chargement du pilotage…'));
   refresh();
   return { node, refresh };
 }

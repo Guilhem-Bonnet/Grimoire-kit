@@ -59,6 +59,13 @@ test('le geste d’une ligne porte le slug de la ligne, dans l’URL et dans le 
   assert.equal(JSON.parse(call.options.body).project, 'projet-ligne');
 });
 
+test('« Nouvelle tâche » en vue globale part au projet choisi dans le formulaire', async () => {
+  await api.taskAdd({ title: 't', acceptance: ['a'], project: 'projet choisi' });
+  const [call] = writes();
+  assert.ok(call.url.endsWith('tasks/add?project=projet%20choisi'), call.url);
+  assert.deepEqual(JSON.parse(call.options.body), { title: 't', acceptance: ['a'], project: 'projet choisi' });
+});
+
 test('une écriture globale annonce sa portée à l’hôte', async () => {
   await api.taskAction('GAO-7', 'comment', { text: 'a' }, 'projet-ligne');
   const [call] = writes();

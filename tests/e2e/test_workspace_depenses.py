@@ -230,7 +230,7 @@ def test_relire_mesure_a_nouveau(alpha: Page, served: dict[str, Any]) -> None:
     added = claude_projects_dir() / _slug_for(served["roots"]["projet-alpha"]) / "neuve.jsonl"
     try:
         _journal(added, "z", tokens_in=10_000_000, out=1)
-        page.get_by_role("button", name="Relire").click()
+        page.get_by_role("button", name="Actualiser").click()
         expect(total).not_to_have_text(before)
     finally:
         added.unlink()
@@ -329,6 +329,18 @@ def test_tous_les_projets(alpha: Page) -> None:
     page.get_by_role("button", name="Tout arrêter maintenant").click()
     _confirm(page, _key())
     expect(page.locator(f"{PAGE} [data-role='status']")).to_contain_text("Arrêt demandé")
+
+
+def test_tous_les_projets_un_clic_ouvre_la_limite_du_projet(alpha: Page) -> None:
+    page = alpha
+    open_scope_all(page, "#depenses")
+    row = page.locator(f"{PAGE} [data-project='projet-beta']")
+    name, spent = row.get_by_role("button", name="projet-beta"), row.locator(".dp-row-value")
+    middle = "(n) => { const r = document.createRange(); r.selectNodeContents(n); const b = r.getBoundingClientRect(); return b.top + b.height / 2; }"
+    assert abs(name.evaluate(middle) - spent.evaluate(middle)) <= 2, "le nom et son chiffre sont sur la même ligne"
+    name.click()
+    expect(page.locator(f"{PAGE} [data-role='limit']")).to_be_visible(timeout=30_000)
+    assert page.evaluate("() => window.GrimoireWorkspace.scope.project") == "projet-beta"
 
 
 def test_a_390_px_rien_ne_depasse(alpha: Page) -> None:

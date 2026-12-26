@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -486,6 +487,15 @@ class TestDockerDaemonReachable:
             returncode = 0
 
         monkeypatch.setattr(ms.subprocess, "run", lambda *a, **k: _Result())
+        assert ms.docker_daemon_reachable() is True
+
+    def test_without_docker_only_hides_it_from_the_caller(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Le cockpit crée un projet sans Docker pendant qu'une autre requête regarde si Docker répond."""
+        monkeypatch.setattr(ms.shutil, "which", lambda name: "/usr/bin/docker")
+        monkeypatch.setattr(ms.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0))
+        with ms.without_docker(), ThreadPoolExecutor(1) as other:
+            assert ms.docker_daemon_reachable() is False
+            assert other.submit(ms.docker_daemon_reachable).result() is True
         assert ms.docker_daemon_reachable() is True
 
     def test_a_timeout_reads_as_unreachable(self, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,6 +1,6 @@
 // Les briques de la page « Assistant » : un élément, un morceau de page qui ne se redessine que s'il change, une fenêtre.
 
-/** Un élément : `text` est son texte, `on` ses écouteurs, une propriété `false` ou nulle est omise, le reste est attribut. */
+/** Un élément : `text` est son texte, `on` ses écouteurs, le reste est attribut. Ce qui est `false` ou nul est omis. */
 export function el(tag, { text, on = {}, ...attributes } = {}, ...children) {
   const node = document.createElement(tag);
   for (const [name, value] of Object.entries(attributes)) {
@@ -8,7 +8,7 @@ export function el(tag, { text, on = {}, ...attributes } = {}, ...children) {
   }
   if (text != null) node.textContent = text;
   for (const [event, handler] of Object.entries(on)) node.addEventListener(event, handler);
-  node.append(...children.filter((child) => child != null));
+  node.append(...children.filter((child) => child != null && child !== false));
   return node;
 }
 

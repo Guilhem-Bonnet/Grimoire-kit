@@ -45,7 +45,9 @@ export function missingWords(gate, reason) {
 
 /** « Bloquée : Photo du pain » : une seule se nomme, plusieurs se comptent d'abord. */
 export function blockedWords(titles) {
-  return titles.length === 1 ? `Bloquée : ${titles[0]}` : `${titles.length} bloquées : ${titles.join(', ')}`;
+  if (titles.length === 1) return `Bloquée : ${titles[0]}`;
+  const more = titles.length - 3; // trois noms en toutes lettres, le compte pour le reste
+  return `${titles.length} bloquées : ${titles.slice(0, 3).join(', ')}${more > 0 ? `, et ${more} autre${more > 1 ? 's' : ''}` : ''}`;
 }
 
 /**

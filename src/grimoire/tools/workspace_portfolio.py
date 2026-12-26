@@ -116,7 +116,7 @@ def resolve_registry_root(slug: str) -> Path:
             if root is None or not root.is_dir():
                 raise FileNotFoundError(f"projet {slug} : dossier introuvable ({raw or 'chemin absent'})")
             return root.resolve()
-    raise FileNotFoundError(f"projet inconnu au registre : {slug}")
+    raise FileNotFoundError(f"ce projet n'est pas dans la liste du cockpit : {slug}")
 
 
 def resume_command(session_id: str, host: str | None) -> str | None:
@@ -370,6 +370,7 @@ def _project_row(entry: dict[str, str]) -> dict[str, Any]:
         "name": str(entry.get("name", "")) or slug,
         "path": str(entry.get("path", "")),
         "state": "unreadable",
+        "missing": False,
         "reason": None,
         "count": 0,
     }
@@ -595,6 +596,7 @@ def _project_cards(
         return []
     project_root = Path(raw)
     if not project_root.is_dir():
+        row["missing"] = True
         row["reason"] = f"dossier introuvable : {raw}"
         return []
     try:

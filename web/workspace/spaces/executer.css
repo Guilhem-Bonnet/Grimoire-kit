@@ -43,7 +43,7 @@ button.ex-more:hover { background: var(--hover); }
 .ex-blocked-toggle { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 2px 8px; font-size: var(--t-min); border: 1px solid var(--warn); border-radius: var(--r); background: var(--warn-soft); color: var(--warn); cursor: pointer; }
 .ex-blocked-toggle:hover { background: var(--hover); }
 .ex-blocked-toggle { max-width: 100%; }
-.ex-blocked-names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-blocked-names { min-width: 0; overflow-wrap: anywhere; text-align: left; }
 .ex-accept-say { margin: 0 0 var(--sp-2); font-size: var(--t-s); color: var(--ink2); }
 .ex-blocked-body { display: flex; flex-direction: column; gap: 6px; }
 .ex-blocked-body[hidden] { display: none; }

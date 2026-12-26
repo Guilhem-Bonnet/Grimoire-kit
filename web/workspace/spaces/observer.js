@@ -218,7 +218,7 @@ function agentsPanel(spans, onSelect) {
 function renderSpanInspector(ctx, span) {
   ctx.inspector.replaceChildren();
   if (!span) {
-    ctx.inspector.append(text('p', 'lbl', 'Sélectionnez un span pour voir son détail.'));
+    ctx.inspector.append(text('p', 'lbl', 'Choisis une étape pour voir son détail.'));
     return;
   }
   ctx.inspector.append(text('h3', null, span.name || 'Span'));
@@ -334,7 +334,7 @@ function renderRuntime(root, ctx, { spans, modelRates, runs, runsTotal, streams,
       "Aucune trace : ce projet n'a pas encore exécuté de workflow instrumenté. "
       + 'La donnée viendra de _grimoire-runtime-output/hook-runtime/events.jsonl, '
       + 'Les traces arrivent dès qu\'un parcours ou une tâche aura tourné — '
-      + 'lancez-en un puis ouvrez cet espace à nouveau.',
+      + 'lance-en un puis ouvre cet espace à nouveau.',
       'grimoire task trace <id>',
     ));
     ctx.inspector.replaceChildren(text('p', 'lbl', 'Aucun span à inspecter.'));

@@ -148,13 +148,15 @@ function limitCard(ctx, view, slug, draft, act) {
   return section;
 }
 
-function projectsCard(view) {
+function projectsCard(ctx, view) {
   const section = card('projects', 'Par projet');
   const list = el('ul', 'dp-rows');
   for (const project of view.projects) {
     const item = el('li', 'dp-row', null, { 'data-project': project.slug });
     const head = el('div', 'dp-row-head');
-    head.append(el('span', 'dp-row-name', project.name), el('span', 'dp-row-value', tokensText(project.tokens)));
+    const open = el('button', 'dp-link dp-row-name', project.name, { type: 'button', title: `Régler la limite de ${project.name}` });
+    open.addEventListener('click', () => ctx.scope.set(project.slug, '#depenses'));
+    head.append(open, el('span', 'dp-row-value', tokensText(project.tokens)));
     append(item, head, line(project.blocked && view.launches.allowed ? 'Lancements bloqués pour ce projet.' : ''));
     list.append(item);
   }
@@ -263,10 +265,10 @@ export async function mount(root, ctx) {
   };
 
   // L'heure de la mesure suit chaque relecture, même quand rien d'autre ne change : une conversation qui consomme
-  // ne réveille pas la page, « Relire » le fait.
+  // ne réveille pas la page, « Actualiser » le fait.
   const measured = el('p', 'dp-measured');
   const measuredAt = el('span', 'dp-note', '', { 'data-role': 'measured' });
-  const reload = el('button', 'dp-link', 'Relire', { type: 'button', 'data-control': 'reload' });
+  const reload = el('button', 'dp-link', 'Actualiser', { type: 'button', 'data-control': 'reload' });
   reload.addEventListener('click', () => { shown = ''; refresh(); });
   measured.append(measuredAt, reload);
 
@@ -280,7 +282,7 @@ export async function mount(root, ctx) {
       grid,
       todayCard(view),
       sourcesCard(ctx, view),
-      all ? projectsCard(view) : limitCard(ctx, view, slug, draft, act),
+      all ? projectsCard(ctx, view) : limitCard(ctx, view, slug, draft, act),
       launchesCard(ctx, view, slug, act),
     );
     body.replaceChildren(spaceHead('Dépenses', `Le compteur repart de zéro à ${resetTime(view.resets_at)}`), measured, grid);

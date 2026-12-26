@@ -7,9 +7,9 @@
 .tc-form label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .tc-lbl { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink2); }
 .tc-lbl small { font-weight: 400; color: var(--ink2); }
-.tc-form input[type="text"], .tc-form textarea { width: 100%; box-sizing: border-box; min-height: var(--h-ctl);
+.tc-form input[type="text"], .tc-form select, .tc-form textarea { width: 100%; box-sizing: border-box; min-height: var(--h-ctl);
   padding: 6px 9px; border: 1px solid var(--line); border-radius: var(--r); font: inherit; }
-.tc-form input[type="text"]:focus, .tc-form textarea:focus { border-color: var(--acc); }
+.tc-form input[type="text"]:focus, .tc-form select:focus, .tc-form textarea:focus { border-color: var(--acc); }
 .tc-form textarea { min-height: 72px; resize: vertical; }
 .tc-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
 .tc-done { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }

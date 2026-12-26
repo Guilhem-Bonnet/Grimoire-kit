@@ -23,6 +23,7 @@ from ruamel.yaml import YAML
 
 from grimoire.cli.cmd_init import KNOWN_BACKENDS
 from grimoire.tools.ext_manager import ExtensionError, InstallResult
+from grimoire.tools.memory_setup import probe_services, without_docker
 
 #: Emplacement du journal d'exécution du wizard (issue #171) — un seul
 #: dernier run, lu par polling depuis l'UI (``GET /api/setup/run``).
@@ -206,6 +207,17 @@ def read_setup_run(project_root: Path) -> dict[str, Any]:
     return {**data, "available": True}
 
 
+def _refuse_a_silent_server(backend: str) -> None:
+    """La page ne démarre aucun service : un serveur choisi qui ne répond pas se dit avant d'écrire quoi que ce soit."""
+    service = {"weaviate-server": "weaviate", "qdrant-server": "qdrant", "ollama": "ollama"}.get(backend)
+    if service is None:
+        return
+    probe = probe_services()[service]
+    if not probe.reachable:
+        msg = f"{service.capitalize()} ne répond pas sur {probe.url} : démarre-le, ou laisse le choix de mémoire automatique"
+        raise ValueError(msg)
+
+
 def execute_setup_plan(
     project_root: Path,
     payload: dict[str, Any],
@@ -219,7 +231,7 @@ def execute_setup_plan(
     sous-processus qui forkerait le mécanisme en deux. Refuse AVANT d'écrire
     quoi que ce soit d'autre que le dossier racine lui-même quand le plan ne
     peut pas s'exécuter : archétype, backend ou need inconnu, chemin non
-    inscriptible. Le mode « plan seul » (voir :func:`build_setup_plan`, le
+    inscriptible, serveur de mémoire choisi mais muet. Le mode « plan seul » (voir :func:`build_setup_plan`, le
     repli « copier-coller la commande ») reste disponible séparément : c'est
     à l'appelant de choisir laquelle des deux invoquer selon
     ``payload.get("planOnly")``.
@@ -239,6 +251,7 @@ def execute_setup_plan(
 
     # Refus fail-closed : rien n'est écrit avant ce point.
     validate_up_inputs([archetype] if archetype else [], backend)
+    _refuse_a_silent_server(backend)
     if needs:
         known_needs = {
             str(n.get("id"))
@@ -261,13 +274,20 @@ def execute_setup_plan(
     # `run_up_pipeline` ne lit que `ctx.obj` (voir sa docstring) : un
     # `SimpleNamespace` fait l'affaire sans dépendre de typer au runtime.
     fake_ctx = cast("typer.Context", SimpleNamespace(obj={"yes": True, "output": "json"}))
-    state, checks, project_name = run_up_pipeline(
-        fake_ctx, project_root,
-        name=name, user=user,
-        archetypes=[archetype] if archetype else [],
-        backend=backend, no_standard=False, needs=needs,
-        dry_run=False, no_cockpit=False, quiet=True,
-    )
+    # La page ne pose pas la question : elle ne télécharge ni ne démarre aucun service Docker.
+    with without_docker():
+        state, checks, project_name = run_up_pipeline(
+            fake_ctx, project_root,
+            name=name, user=user,
+            archetypes=[archetype] if archetype else [],
+            backend=backend, no_standard=False, needs=needs,
+            dry_run=False, no_cockpit=False, quiet=True,
+        )
+
+    stopped = next((s.detail for s in state.steps if s.step == "init" and s.status == "failed"), None)
+    if stopped is not None:
+        msg = f"création arrêtée : {stopped}"
+        raise ValueError(msg)
 
     installed: list[str] = []
     errors: list[str] = []

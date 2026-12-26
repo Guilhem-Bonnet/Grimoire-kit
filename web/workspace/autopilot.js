@@ -22,13 +22,13 @@ export function clockText(iso) {
 
 /** Ce que l'interrupteur dit quand il est désactivé (`''` : réglable). */
 export function whyDisabled({ scopeAll, readOnly, mandate, autopilot }) {
-  if (scopeAll) return 'Choisissez un projet : le pilote se règle projet par projet.';
+  if (scopeAll) return 'Choisis un projet : le pilote se règle projet par projet.';
   if (readOnly) return 'Cockpit en lecture seule : le pilote se règle depuis le projet.';
   if (!mandate || mandate.error) return 'Pilote indisponible : état du mandat illisible.';
   if (!mandate.active) {
     // Déjà allumé quand le mandat tombe : on garde la main pour le couper, rien à désactiver.
     if (autopilot && autopilot.active) return '';
-    return 'Aucun mandat actif : accordez-en un pour activer le pilote.';
+    return 'Aucun mandat actif : accorde-en un pour activer le pilote.';
   }
   return '';
 }
@@ -121,7 +121,7 @@ export function createAutopilot({ scopeAll, onChange }) {
           await api.autopilotSet(on, controlKey);
           break;
         } catch (error) {
-          if (error && error.code === 403) { controlKey = ''; note = 'Clé refusée : relisez-la dans votre terminal.'; continue; }
+          if (error && error.code === 403) { controlKey = ''; note = 'Clé refusée : relis-la dans ton terminal.'; continue; }
           throw error;
         }
       }

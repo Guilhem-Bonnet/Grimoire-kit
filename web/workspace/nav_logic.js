@@ -6,14 +6,16 @@
 export const TECHNICAL_KEY = 'grimoire.workspace.technical-details';
 export const ADVANCED_KEY = 'grimoire.workspace.advanced-open';
 
-/** Espace, rubrique ou ancien identifiant → la rubrique à monter. Un espace rouvre la dernière rubrique vue dans
- *  cette session, sinon sa rubrique d'arrivée, sinon la première. */
+/** Espace, rubrique ou ancien identifiant → la rubrique à monter. La rubrique d'abord : « Projets » et « Mémoire »
+ *  portent le nom de leur espace, et leur onglet doit y ramener. Un espace rouvre sinon la dernière rubrique vue dans
+ *  cette session, puis sa rubrique d'arrivée, puis la première. */
 export function resolveSection(spaces, target, lastSection = {}, legacy = {}) {
   const sections = new Map();
   for (const space of spaces) for (const section of space.sections) sections.set(section.id, section);
+  if (sections.has(target)) return sections.get(target);
   const space = spaces.find((s) => s.id === target);
   if (space) return sections.get(lastSection[space.id]) || sections.get(space.landing) || space.sections[0];
-  return sections.get(target) || sections.get(legacy[target]) || spaces[0].sections[0];
+  return sections.get(legacy[target]) || spaces[0].sections[0];
 }
 
 /** Replié, le groupe « Avancé » ne montre que la rubrique ouverte : un lien direct garde son onglet. */

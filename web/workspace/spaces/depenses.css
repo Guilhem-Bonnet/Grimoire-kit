@@ -12,7 +12,7 @@
 .dp-status:empty { padding: 0; border: 0; }
 .dp-rows { list-style: none; margin: 0; padding: 0; align-self: stretch; display: flex; flex-direction: column; gap: var(--sp-3); }
 .dp-row { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); min-width: 0; }
-.dp-row-head { align-self: stretch; display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2); color: var(--ink); font-size: var(--t-m); }
+.dp-row-head { align-self: stretch; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-2); color: var(--ink); font-size: var(--t-m); }
 .dp-row-name { overflow-wrap: anywhere; min-width: 0; }
 .dp-row-value { color: var(--ink2); font-variant-numeric: tabular-nums; }
 .dp-bar { align-self: stretch; height: var(--sp-2); border-radius: var(--r-pill); background: var(--line); overflow: hidden; }

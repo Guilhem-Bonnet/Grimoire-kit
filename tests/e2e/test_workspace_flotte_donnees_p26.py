@@ -30,6 +30,7 @@ from typing import Any
 import pytest
 from playwright.sync_api import Browser, Page, Request
 
+from .details_techniques import avec_details_techniques
 from .test_workspace_a_traiter_p32 import served_inbox  # noqa: F401  (fixture de session partagée)
 
 ALLOWED_BUTTONS = {"Copier la commande", "Relire la machine", "Projets", "Données"}
@@ -169,6 +170,7 @@ def _fake(page: Page, payload: dict[str, Any]) -> None:
 
 
 def _open_donnees(page: Page) -> None:
+    avec_details_techniques(page)  # « Données » ne se propose qu'avec eux
     page.locator(".pl-viewseg [data-view='donnees']").click()
     page.wait_for_selector(".dn-svc", timeout=30_000)
 
@@ -179,7 +181,8 @@ def test_la_flotte_ne_lit_pas_la_machine_au_premier_rendu(context_page: Page, se
     _open_fleet(context_page, served_inbox)
     context_page.wait_for_selector(".pl-fleet .tbl tbody tr", timeout=30_000)
     seg = context_page.locator(".pl-viewseg")
-    assert seg.locator("[aria-pressed='true']").inner_text() == "Projets"
+    assert seg.is_hidden(), "la machine et ce qu'on partage : un détail technique"
+    assert seg.locator("[aria-pressed='true']").text_content() == "Projets"
     assert not [u for u in asked if "data/machine" in u]
 
 

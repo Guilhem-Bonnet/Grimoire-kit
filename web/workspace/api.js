@@ -150,7 +150,7 @@ function writeIsUntargeted(path, options) {
 function untargetedError() {
   return new ApiError(
     '« Tous les projets » est affiché : aucun projet cible pour ce geste — rien n’a été envoyé. '
-      + 'Ouvrez le projet concerné, ou lancez le geste depuis sa ligne.',
+      + 'Ouvre le projet concerné, ou lance le geste depuis sa ligne.',
     400,
     { noTarget: true },
   );
@@ -160,7 +160,7 @@ async function request(path, options = {}) {
   const target = withProject(liveMark(path, options));
   // La voix n'a pas de cible : en vue globale, l'assistant s'écrit, et aucun appel `voice/…` ne part (lecture ou écriture).
   if (host.scopeAll && host.kind === 'cockpit' && path.split('?')[0].startsWith(WS + 'voice/')) {
-    throw new ApiError('Voix indisponible dans la vue « Tous les projets » : ouvrez un projet.', 400, { noTarget: true });
+    throw new ApiError('Voix indisponible dans la vue « Tous les projets » : ouvre un projet.', 400, { noTarget: true });
   }
   if (writeIsUntargeted(target, options)) throw untargetedError();
   let response;
@@ -688,8 +688,10 @@ export const api = {
       { empreinte, ...(project ? { project } : {}) }),
   // « Nouvelle tâche » (P35) : `TaskService.add` du projet servi, comme
   // `grimoire task add`. `post`, pas `postOpen` : aucune dérogation à P02.
-  taskAdd: ({ title, acceptance, description }) =>
-    post(WS + 'tasks/add', { title, acceptance, description }),
+  // `project` : celui choisi dans le formulaire en vue globale (URL et corps, comme `taskLaunch`).
+  taskAdd: ({ title, acceptance, description, project }) =>
+    post(WS + 'tasks/add' + (project ? '?project=' + encodeURIComponent(project) : ''),
+      { title, acceptance, description, ...(project ? { project } : {}) }),
   // « Demander une correction » (P42) : ouvre la tâche et son critère généré ;
   // la mémoire n'est touchée qu'à l'acceptation de la proposition de l'agent.
   memoryCorrect: ({ entryId, outcome, description }) =>

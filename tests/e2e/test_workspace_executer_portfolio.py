@@ -296,7 +296,7 @@ def test_le_portefeuille_liste_les_deux_projets_et_nomme_le_troisieme(
     assert "session vivante" in text and "session inconnue" in text, "point + mot, jamais la couleur seule"
     notice = page.locator(".ex-notice")
     notice.wait_for()
-    assert "projet-gamma" in notice.inner_text() and "introuvable" in notice.inner_text()
+    assert "« Gamma »" in notice.inner_text() and "introuvable" in notice.inner_text()
     assert "Tous les projets" in page.locator("#breadcrumb").inner_text()
 
 

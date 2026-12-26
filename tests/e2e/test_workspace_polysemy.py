@@ -177,6 +177,8 @@ def test_le_monogramme_tire_deux_lettres_du_nom(workspace: Page) -> None:
             return {
                 forge: shell.monogramText('Grimoire-Forge'),
                 house: shell.monogramText('Terraform-HouseServer'),
+                link: shell.monogramText('Boutique de pains'),
+                first: shell.monogramText('Le Monde'),
                 single: shell.monogramText('kit'),
                 none: shell.monogramText(''),
                 cls: node.className,
@@ -184,7 +186,9 @@ def test_le_monogramme_tire_deux_lettres_du_nom(workspace: Page) -> None:
             };
         }"""
     )
-    assert result == {"forge": "GF", "house": "TH", "single": "KI", "none": "?", "cls": "mgram", "hidden": "true"}
+    assert result == {
+        "forge": "GF", "house": "TH", "link": "BP", "first": "LM", "single": "KI", "none": "?", "cls": "mgram", "hidden": "true",
+    }
 
 
 # ── Source : lettres façon git ───────────────────────────────────────────────

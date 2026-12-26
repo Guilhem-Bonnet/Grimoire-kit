@@ -638,7 +638,7 @@ def _collect_checkpoints(read: _ProjectRead) -> None:
             continue
         node = run.get("currentNode") or "?"
         _item(read, CHECKPOINT, str(run["runId"]), f"{run['blueprintId']} : checkpoint « {node} »",
-              "arrêté au checkpoint, jamais décidé à votre place", since=run.get("createdAt"),
+              "arrêté au checkpoint, jamais décidé à ta place", since=run.get("createdAt"),
               run_id=run["runId"], blueprint=run["blueprintId"], node=node)
 
 
@@ -781,14 +781,16 @@ def _read_project(
     slug = str(entry.get("slug", ""))
     raw = str(entry.get("path", "") or "")
     read = _ProjectRead(row={
-        "slug": slug, "name": str(entry.get("name", "")) or slug, "path": raw, "state": "unreadable", "reason": None,
+        "slug": slug, "name": str(entry.get("name", "")) or slug, "path": raw, "state": "unreadable", "missing": False,
+        "reason": None,
     })
     if not raw:
         read.row["reason"] = "chemin absent du registre"
     elif not Path(raw).is_dir():
+        read.row["missing"] = True  # relire n'y changera rien : l'écran propose de le retirer, pas de réessayer
         read.row["reason"] = f"dossier introuvable : {raw}"
     if read.row["reason"]:
-        _item(read, UNREADABLE, "project", "projet illisible", read.row["reason"])
+        _item(read, UNREADABLE, "project", "projet illisible", read.row["reason"], missing=read.row["missing"])
         return read
     read.root = Path(raw)
     read.row["state"] = "ok"
@@ -859,7 +861,7 @@ def _entries(project_root: Path, *, portfolio: bool, slug: str | None) -> list[d
             return registry
         chosen = [e for e in registry if e.get("slug") == slug]
         if not chosen:
-            raise FileNotFoundError(f"projet inconnu au registre : {slug}")
+            raise FileNotFoundError(f"ce projet n'est pas dans la liste du cockpit : {slug}")
         return chosen
     root = project_root.resolve()
     own = slug_for_path(root)

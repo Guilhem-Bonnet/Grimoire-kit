@@ -198,6 +198,6 @@ test('pourquoi on ne peut pas parler : la raison du serveur, ou ce qui a empêch
     return voice.unavailableReason();
   };
   assert.equal(await reason(async () => ({ available: false, reason: 'le mode vocal est éteint' })), 'le mode vocal est éteint');
-  assert.equal(await reason(async () => { throw new Error('ouvrez un projet'); }), 'ouvrez un projet');
+  assert.equal(await reason(async () => { throw new Error('ouvre un projet'); }), 'ouvre un projet');
   assert.equal(await reason(async () => ({ available: true, mode: 'voice' })), '');
 });

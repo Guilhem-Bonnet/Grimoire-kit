@@ -131,6 +131,7 @@ class TestPortfolioTasks:
         assert by_slug["projet-b"]["state"] == "ok"
         assert by_slug["projet-c"]["state"] == "unreadable"
         assert "n-existe-pas" in by_slug["projet-c"]["reason"]
+        assert {slug: row["missing"] for slug, row in by_slug.items()} == {"projet-a": False, "projet-b": False, "projet-c": True}
         summary = view["summary"]
         assert (summary["projects"], summary["readable"], summary["tasks"]) == (3, 2, 2)
         assert summary["liveness"] == {"vivant": 1, "inactif": 0, "inconnu": 1, "terminé": 0}
@@ -189,6 +190,7 @@ class TestPortfolioTasks:
         by_slug = {p["slug"]: p for p in view["projects"]}
         assert by_slug["projet-b"]["state"] == "unreadable"
         assert by_slug["projet-b"]["reason"]
+        assert by_slug["projet-b"]["missing"] is False, "son dossier est là : relire a un sens"
         assert [t["id"] for t in view["tasks"]] == [fleet["task_a"]]
 
     def test_les_consignes_non_lues_sont_comptees_quand_le_champ_existe(self, tmp_path: Path) -> None:

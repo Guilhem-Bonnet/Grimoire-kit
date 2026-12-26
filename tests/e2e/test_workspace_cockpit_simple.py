@@ -105,6 +105,18 @@ def test_six_entrees_en_mots_courants_et_les_rubriques(page: Page, cockpit: str)
     page.get_by_role("button", name="Avancé").click()
 
 
+def test_en_direct_se_lit_et_ses_boutons_tiennent_dans_leur_cadre(page: Page, cockpit: str) -> None:
+    _open(page, cockpit, "#en-direct")
+    canvas = page.locator("#canvas")
+    expect(canvas).to_contain_text("Aucun assistant n’a travaillé depuis 4 h.")
+    expect(canvas).to_contain_text("Chaque assistant apparaît ici dès qu’il travaille.")
+    for group in canvas.locator(".seg").all():
+        frame = group.bounding_box()
+        for button in group.get_by_role("button").all():
+            box = button.bounding_box()
+            assert frame and box and box["height"] <= frame["height"], button.inner_text()
+
+
 def test_reglages_arrive_sur_modeles_et_avance_replie_se_souvient(page: Page, cockpit: str) -> None:
     _open(page, cockpit, "#assistant")
     page.locator("#tab-space-configuration").click()

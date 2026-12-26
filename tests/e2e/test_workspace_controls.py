@@ -240,7 +240,7 @@ def test_suggerer_a_une_aide_permanente_visible_sans_survol(workspace: Page) -> 
     assert help_el.is_visible()
     help_text = help_el.inner_text()
     assert "source.assist.model" in help_text
-    assert "jamais insérée sans votre clic" in help_text
+    assert "jamais insérée sans ton clic" in help_text
 
 
 def test_suggerer_indisponible_est_lisible_sans_survol(workspace: Page) -> None:

@@ -50,7 +50,7 @@ l'atelier ni sur le cockpit. Ce n'est pas une ligne manquante de la table « Rou
 | Section | Lignes | Couvertes | % |
 |---|---:|---:|---:|
 | Coque (shell.js) | 32 | 32 | 100% |
-| Projets › Vue d'ensemble | 34 | 34 | 100% |
+| Projets › Vue d'ensemble | 36 | 36 | 100% |
 | Réglages › Parcours | 23 | 23 | 100% |
 | Travail | 18 | 18 | 100% |
 | Mémoire › Journal | 8 | 8 | 100% |
@@ -59,7 +59,7 @@ l'atelier ni sur le cockpit. Ce n'est pas une ligne manquante de la table « Rou
 | Réglages › Fichiers | 17 | 17 | 100% |
 | Contrôles × états (coque) | 80 | 80 | 100% |
 | Routes API | 29 | 29 | 100% |
-| **TOTAL** | **265** | **265** | **100%** |
+| **TOTAL** | **267** | **267** | **100%** |
 <!-- END:cockpit-coverage-summary -->
 
 *(régénéré par `python scripts/cockpit-coverage.py` — recopier sa sortie ici après toute modification des tables ci-dessous ; la CI de PR 1 le vérifie via `--check`.)*
@@ -142,7 +142,9 @@ tester pour ce contrôle précis.
 |---|---|---|---|---|---|---|
 | Zoom Flotte/Projet | `#zoom-seg button` | `setZoom` | — | bascule visuelle (aria-pressed) | `test_piloter_zoom_seg_bascule_correctement` | oui |
 | Rafraîchir les projets | `.btn` « Rafraîchir » | `refreshBtn.click` → `forceFleet` | `GET /api/projects` (+ health par projet) | invalide le cache 60 s | `test_revenir_sur_la_flotte_sert_le_cache_dans_la_fenetre_de_60s`, `test_le_changement_de_projet_n_interroge_que_le_projet_cible` | oui |
-| Ligne projet (Projets) | `tr`/`.card` | `onSelect(slug)` | — | ouvre le niveau Projet | `test_piloter_cockpit_flotte_montre_un_tableau_avec_inconnue` | oui |
+| Ligne projet (Projets) | `tr[data-project]`/`.pl-card` | `onSelect(slug)` | — | ouvre le niveau Projet ; un dossier introuvable ne s'ouvre pas | `test_piloter_cockpit_flotte_montre_un_tableau_avec_inconnue`, `tests/e2e/test_workspace_flotte_p65.py::test_un_dossier_disparu_ne_s_ouvre_pas_et_se_retire` | oui |
+| Nouveau projet | `.btn.pri` « Nouveau projet » | `newProject()` (`spaces/nouveau-projet.js`) | `POST /api/projects/create` | un nom et un dossier proposé ; le reste avec les détails techniques ; ouvre l'assistant du projet créé | `tests/e2e/test_workspace_piloter_create_project.py` | oui |
+| Choisir le projet d'une page | `[data-role="project-question"] .btn` | `projectQuestion()` (`project_choice.js`) | — | en portée « Tous les projets », une page qui ne concerne qu'un projet demande lequel | `tests/e2e/test_workspace_pilotage_globale.py`, `tests/e2e/test_workspace_flotte_p65.py::test_a_390_px_la_question_du_projet_ne_colle_pas_au_bord` | oui |
 | Bouton « Ouvrir ce projet » | `.btn` texte « Ouvrir ce projet » | `ctx.goto('piloter', {openProject})` | — | affiché seulement si cockpit + slug ≠ projet servi | `tests/e2e/test_workspace_lot4_spaces.py::test_ouvrir_ce_projet_reste_sur_l_ecran_projet_sans_recharger` | oui |
 | Mettre à jour — aperçu | `.btn` texte « Mettre à jour — aperçu » | `updateProject(slug, false)` | `POST /api/projects/update` `{confirm:false}` | en cours → succès (preview.md rendu) | `test_mettre_a_jour_depuis_piloter_ne_repond_pas_404_sur_un_projet_selectionne` | oui |
 | Mettre à jour — aperçu | idem | idem | idem | échec (erreur affichée, bouton réactivé) | `test_apercu_en_echec_affiche_l_erreur_et_reactive_le_bouton` | oui |

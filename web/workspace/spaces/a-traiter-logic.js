@@ -3,11 +3,11 @@
 
 import { awaitsReview, missingWords } from './travail-logic.js';
 
+/** Ces motifs répètent leur section ou leur titre : leur pastille ne dit rien de plus. */
+export const ALREADY_SAID = ['à vérifier', 'tâche bloquée', 'projet illisible'];
+
 /** Chaque type d'élément (`workspace_attention.KINDS`) : son icône, son mot,
  *  le verbe de son action en ligne. Un type inconnu prend `FALLBACK`. */
-/** Ces motifs ont le même nom que leur section : leur pastille ne dit rien de plus. */
-export const SAID_BY_SECTION = ['à vérifier', 'tâche bloquée'];
-
 export const KINDS = {
   breaker: { word: 'lancements bloqués après trop d’échecs', icon: 'stop', tone: 'bad', action: 'Refermer' },
   checkpoint: { word: 'étape à valider', icon: 'gate', tone: 'warn', action: 'Examiner' },
@@ -19,7 +19,7 @@ export const KINDS = {
   directive_unacked: { word: 'consigne à lire', icon: 'bell', tone: 'warn', action: 'Voir les consignes' },
   claim_orphaned: { word: 'travail interrompu', icon: 'terminal', tone: '', action: 'Reprendre' },
   service: { word: 'service', icon: 'server', tone: 'bad', action: 'Voir le service' },
-  unreadable: { word: 'projet illisible', icon: 'alert', tone: 'bad', action: 'Voir le projet' },
+  unreadable: { word: 'projet illisible', icon: 'alert', tone: 'bad', action: 'Voir les projets' },
   probe_failed: { word: 'vérification en échec', icon: 'pulse', tone: 'bad', action: 'Voir le détail' },
   kit_behind: { word: 'mise à jour', icon: 'seal', tone: '', action: 'Mettre à jour' },
   service_resolved: { word: 'résolu', icon: 'check', tone: 'ok', action: 'Voir' },
@@ -35,13 +35,17 @@ export const HYGIENE = new Set(['memory_quality', 'memory_contradiction', 'memor
   'memory_parity_drift', 'codegraph_stale', 'shared_aging']);
 export const FALLBACK = { word: 'élément', icon: 'info', tone: '', action: 'Ouvrir' };
 
+/** Les sections de l'API où quelque chose attend la personne. Les autres peuvent attendre, ou sont déjà réglées. */
+export const WAITING_SECTIONS = new Set(['decide', 'review', 'unblock', 'repair']);
+
 /** « 2 choses t’attendent · 3 sans urgence » ; vide quand il n'y a rien. *sections* : celles de l'API, avec leur compte. */
 export function summaryWords(sections) {
-  const n = (id) => (sections.find((s) => s.id === id) || {}).count || 0;
-  const waiting = n('decide') + n('review') + n('unblock') + n('repair');
+  const count = (keeps) => sections.filter(keeps).reduce((sum, section) => sum + (section.count || 0), 0);
+  const waiting = count(({ id }) => WAITING_SECTIONS.has(id));
+  const later = count(({ id }) => id === 'maintain');
   return [
     waiting && (waiting > 1 ? `${waiting} choses t’attendent` : 'Une chose t’attend'),
-    n('maintain') && `${n('maintain')} sans urgence`,
+    later && `${later} sans urgence`,
   ].filter(Boolean).join(' · ');
 }
 
@@ -52,6 +56,7 @@ export function titleWords(item) {
     return !name || name === 'project-upgrade' ? 'Mise à jour de Grimoire' : `Suite de travail « ${name} »`;
   }
   if (item.kind === 'kit_behind') return 'Grimoire n’est pas à jour dans ce projet';
+  if (item.kind === 'unreadable') return item.ref?.missing ? 'Ce projet est introuvable' : 'Les tâches de ce projet n’ont pas pu être lues';
   return item.title || '';
 }
 
@@ -64,6 +69,7 @@ export function reasonWords(item) {
   }
   if (item.kind === 'claim_orphaned') return 'Plus personne n’y travaille : la session s’est arrêtée en route.';
   if (item.kind === 'checkpoint') return 'Arrêtée à une étape qui demande ton accord.';
+  if (item.kind === 'unreadable') return ref.missing ? 'Son dossier a été déplacé ou supprimé.' : 'Grimoire n’arrive pas à lire sa liste.';
   if (item.kind === 'kit_behind' && ref.behind) return `${ref.behind} fichier${ref.behind > 1 ? 's' : ''} à mettre à jour`;
   return item.reason || '';
 }

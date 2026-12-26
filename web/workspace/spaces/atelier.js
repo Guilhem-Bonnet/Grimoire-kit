@@ -22,7 +22,7 @@ import { stable } from './atelier-focus.js';
 import { createHistory } from './atelier-historique.js';
 import { createLoopPanel, phaseState, progressCell, waitingBadges } from './atelier-avancement.js';
 import { setAtelierContext, setAtelierOutline } from '../atelier-context.js';
-import { projectButtons } from '../project_choice.js';
+import { projectQuestion } from '../project_choice.js';
 import { createNotifier } from './atelier-notify.js';
 import { createRefs, flash } from './atelier-liens.js';
 import { atelierHash, exigenceBlocks, reqFromParams } from './atelier-liens-logic.js';
@@ -1225,22 +1225,15 @@ function documentView(ctx, root, slug, doc, phaseFocus, chantiers = null) {
   ctx.signal.addEventListener('abort', () => setAtelierOutline(null));
 }
 
-/** Un chantier appartient à un projet : en vue « Tous les projets », la personne le choisit d'abord, et garde sa page. */
-async function askProject(ctx, root) {
-  const { projects = [] } = await ctx.api.projects();
-  if (ctx.signal.aborted) return;
-  const choices = el('div', 'at-actions at-projects');
-  choices.append(...projectButtons(projects, (slug) => ctx.scope.set(slug, location.hash)));
-  const question = ctx.empty('Dans quel projet ?', 'Un document appartient à un seul projet : choisis-le pour lire et écrire.');
-  question.append(choices);
-  root.replaceChildren(page(ctx, question));
-}
-
 export async function mount(root, ctx) {
   root.replaceChildren(el('p', 'at-muted', 'Chargement…', { role: 'status' }));
   const slug = ctx.params && ctx.params.chantier;
   try {
-    if (ctx.scope?.all) { await askProject(ctx, root); return; }
+    if (ctx.scope?.all) {
+      const question = await projectQuestion(ctx, 'Un document appartient à un seul projet.');
+      if (!ctx.signal.aborted) root.replaceChildren(page(ctx, question));
+      return;
+    }
     if (slug) {
       // La liste des chantiers sert aux références `[[chantier]]` : une seule lecture, en même temps que le document.
       const [doc, rows] = await Promise.all([

@@ -202,8 +202,8 @@ def test_la_flotte_ne_retient_jamais_sa_table_pour_la_lecture_d_attention(
     """La lecture d'attention (P22) parcourt tout le registre : elle ne doit jamais retenir la table.
 
     Les lectures d'attention sont tenues en suspens : la table se peint quand même,
-    la sous-ligne dit que l'attention est en cours de lecture, puis la Flotte se
-    repeint avec sa réponse. Avant ce correctif, `drawOnce` attendait flotte ET
+    la phrase d'en-tête dit que la lecture est en cours, puis la page se complète
+    avec sa réponse. Avant ce correctif, `drawOnce` attendait flotte ET
     attention ensemble, et la table restait vide tant que l'attention n'avait pas répondu.
     """
     served, _slug_a, _slug_b, _slug_c = served_cockpit_triple
@@ -227,13 +227,13 @@ def test_la_flotte_ne_retient_jamais_sa_table_pour_la_lecture_d_attention(
 
         assert page.locator(".tbl tbody tr").count() == 3
         assert held, "la lecture d'attention est partie en même temps que la flotte"
-        assert "attention en cours de lecture" in page.locator(".pl-fleet").inner_text()
+        assert "Lecture de ce qui t’attend…" in page.locator(".pl-fleet").inner_text()
 
         released["now"] = True
         for route in held:
             route.continue_()
         page.wait_for_function(
-            "() => !document.querySelector('.pl-fleet')?.innerText.includes('attention en cours de lecture')",
+            "() => !document.querySelector('.pl-fleet')?.innerText.includes('Lecture de ce qui t’attend')",
             timeout=10_000,
         )
         assert page.locator(".tbl tbody tr").count() == 3

@@ -42,7 +42,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from playwright.sync_api import Browser, Page
+from playwright.sync_api import Browser, Page, expect
 
 from .conftest import _alive, _free_port, _wait_ready
 
@@ -317,13 +317,35 @@ def test_etat_vide_dit_rien_n_attend_et_l_heure_de_verification(page: Page, serv
     page.wait_for_function("() => window.GrimoireWorkspace.space === 'travail'")
 
 
+def test_un_projet_disparu_a_sa_ligne_et_mene_a_la_liste_des_projets(page: Page, served_inbox: dict[str, str]) -> None:
+    _open(page, served_inbox, "?scope=all#a-traiter")
+    row = page.locator(".at-row[data-kind='unreadable']")
+    assert MISSING in row.inner_text()
+    assert "Ce projet est introuvable" in row.inner_text()
+    assert "Son dossier a été déplacé ou supprimé." in row.inner_text()
+    # Relire n'y changerait rien : pas de « Réessayer ».
+    assert page.locator(".at-partial").count() == 0
+    row.get_by_role("link", name="Voir les projets").click()
+    page.wait_for_function("() => window.GrimoireWorkspace.space === 'flotte'")
+
+
 def test_erreur_partielle_nomme_le_projet_muet_et_reessaie_avec_la_sonde(
     page: Page, served_inbox: dict[str, str]
 ) -> None:
+    def _mute(route) -> None:  # type: ignore[no-untyped-def]
+        """Le dossier est là, mais sa liste ne se lit pas."""
+        response = route.fetch()
+        payload = response.json()
+        for project in payload.get("projects", []):
+            if project["name"] == MISSING:
+                project["missing"] = False
+        route.fulfill(response=response, json=payload)
+
+    page.route("**/api/workspace/attention*", _mute)
     _open(page, served_inbox, "?scope=all#a-traiter")
     partial = page.locator(".at-partial")
     assert partial.locator("strong").inner_text() == "1 projet n'a pas répondu"
-    assert MISSING in partial.inner_text()
+    assert f"{MISSING}. Ce qu'il attend n'est pas compté ici." in partial.inner_text()
     # Jamais une omission silencieuse : il reste un élément « projet illisible ».
     assert page.locator(".at-row[data-kind='unreadable']").count() == 1
 
@@ -333,6 +355,14 @@ def test_erreur_partielle_nomme_le_projet_muet_et_reessaie_avec_la_sonde(
     page.wait_for_function(
         "() => document.querySelector('.at-partial strong')?.innerText === \"1 projet n'a pas répondu\""
     )
+    page.unroute_all(behavior="ignoreErrors")
+
+
+def test_un_dossier_disparu_n_est_pas_dit_illisible_dans_l_onglet(page: Page, served_inbox: dict[str, str]) -> None:
+    _open(page, served_inbox, "?scope=all#a-traiter")
+    tab = page.locator("#tab-space-a-traiter")
+    expect(tab).to_have_attribute("aria-label", re.compile("à traiter"))
+    assert "illisible" not in (tab.get_attribute("aria-label") or "")
 
 
 def test_un_projet_enrole_non_ouvert_autorise_les_actions(page: Page, served_inbox: dict[str, str]) -> None:

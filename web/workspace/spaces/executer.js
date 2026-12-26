@@ -509,36 +509,19 @@ function nextMovesText(task, none) {
 let focusBlockReason = false;
 
 // Priorité effective (lot B la calcule côté serveur : `effective_priority`) — barres + mot.
-const PORTFOLIO_PRIORITY_LABEL = { low: 'priorité basse', medium: 'priorité moyenne', high: 'priorité haute', critical: 'priorité critique' };
 
-// La ligne « portefeuille » d'une carte : projet (monogramme + nom), session
-// (glyphe de vivacité + mot), priorité (barres + mot), messages en attente
-// (bulle + compteur) — une forme par sens, jamais la couleur seule (P30).
-// P74 : une tâche close n'affiche plus de vivacité ici non plus.
+// La ligne « portefeuille » d'une carte : son projet et, avec les détails techniques, la session (glyphe de
+// vivacité + mot, P30 ; P74 : jamais sur une tâche close). Priorité et message en attente : `taskCard`.
 function portfolioRow(task) {
   const line = document.createElement('div');
   line.className = 'ex-card-project';
-  const project = document.createElement('span');
-  project.className = 'chip';
-  const projectName = task.project?.name || task.project?.slug || 'projet';
-  project.append(monogram(projectName), text('span', null, projectName));
-  line.append(project);
-  if (!isClosed(task)) {
-    const session = task.session;
-    if (session && session.id) {
-      line.append(row(sessionGlyph(session), text('span', null, `session ${livenessLabel(session)}`)));
-    } else {
-      line.append(text('span', 'lbl', 'aucune session'));
-    }
-  }
-  if (task.priority) {
-    line.append(row(priorityBars(task.priority) || '', text('span', null, PORTFOLIO_PRIORITY_LABEL[task.priority] || `priorité ${task.priority}`)));
-  }
-  if (task.unread_directives) {
-    const pending = row(glyph('chat', 'messages'), text('span', null, `${task.unread_directives} message(s) en attente de la session`));
-    pending.title = 'Consigne inscrite au journal, pas encore accusée par la session qui tient la tâche.';
-    line.append(pending);
-  }
+  line.append(text('span', 'chip', task.project?.name || task.project?.slug || 'projet'));
+  if (isClosed(task)) return line;
+  const session = task.session && task.session.id
+    ? row(sessionGlyph(task.session), text('span', null, `session ${livenessLabel(task.session)}`))
+    : text('span', 'lbl', 'aucune session');
+  session.classList.add('tech-only');
+  line.append(session);
   return line;
 }
 
@@ -1359,7 +1342,7 @@ function resumeSentence(task, q) {
       : "Cette tâche a épuisé ses tentatives automatiques : la relancer encore, ou l'abandonner ?";
   }
   if (q.kind === 'resume_branch') return `Le worker de cette tâche s'est arrêté${since} en laissant du travail local non poussé.`;
-  return `La session de ce worker ne donne plus signe de vie${since}. Son outil n'a pas de frein vérifié : rien n'est relancé sans votre accord.`;
+  return `La session de ce worker ne donne plus signe de vie${since}. Son outil n'a pas de frein vérifié : rien n'est relancé sans ton accord.`;
 }
 
 function decisionChip(label, { icon: iconName = '', tone = '', title = '' } = {}) {
@@ -1445,7 +1428,7 @@ function decisionCard(ctx, task, portfolio, onWritten) {
     }
     appendQuestionForm(ctx, box, task, question, { portfolio, locked, onWritten, grouped: open.length > 1, ref });
   }
-  if (locked) node.append(text('div', 'ex-decision-note', "le cockpit est en lecture seule : ouvrez l'atelier de ce projet, ou affichez « Tous les projets »"));
+  if (locked) node.append(text('div', 'ex-decision-note', "le cockpit est en lecture seule : ouvre l'atelier de ce projet, ou affiche « Tous les projets »"));
   return node;
 }
 
@@ -1504,13 +1487,13 @@ function decisionDetails(task, q, ref, { fullText }) {
     copy.addEventListener('click', async () => {
       // `copyText` appelle le presse-papiers dans le geste même (permission du navigateur).
       if (await copyText(hint.resume_command, copy)) {
-        setActionStatus(status, 'Commande copiée : collez-la dans un terminal pour reprendre la session.', 'ok');
+        setActionStatus(status, 'Commande copiée : colle-la dans un terminal pour reprendre la session.', 'ok');
         return;
       }
       // Repli : la commande est sélectionnée, prête pour Ctrl+C.
       const selection = window.getSelection();
       if (selection) selection.selectAllChildren(code);
-      setActionStatus(status, 'Copie refusée par le navigateur : la commande est sélectionnée, copiez-la (Ctrl+C).');
+      setActionStatus(status, 'Copie refusée par le navigateur : la commande est sélectionnée, copie-la (Ctrl+C).');
     });
     box.append(code, copy, status);
     add('Reprendre', box);
@@ -1598,10 +1581,10 @@ function appendQuestionForm(ctx, box, task, q, { portfolio, locked, onWritten, g
   area.className = 'input';
   area.dataset.role = 'answer-text';
   area.disabled = locked;
-  area.setAttribute('aria-label', 'Votre réponse');
+  area.setAttribute('aria-label', 'Ta réponse');
   controls.push(area);
   const freeOnly = type === 'libre' || (type === 'reprise' && !options.length);
-  area.placeholder = freeOnly ? 'Votre réponse' : 'Une autre réponse que celles proposées';
+  area.placeholder = freeOnly ? 'Ta réponse' : 'Une autre réponse que celles proposées';
   const submit = button('Répondre', { primary: freeOnly, role: 'answer-submit' });
   submit.addEventListener('click', () => send(area.value));
   const submitRow = document.createElement('div');
@@ -1820,7 +1803,7 @@ function acceptMergedBlock(ctx, onWritten) {
   const form = document.createElement('div');
   form.hidden = true;
   form.dataset.role = 'accept-merged-form';
-  const note = text('p', 'lbl', 'Geste d’humain : saisissez la clé de contrôle (lue dans le terminal).');
+  const note = text('p', 'lbl', 'Geste d’humain : saisis la clé de contrôle (lue dans le terminal).');
   const key = document.createElement('input');
   key.type = 'password';
   key.className = 'input';
@@ -2077,12 +2060,12 @@ function sessionBlock(session, { resume = true } = {}) {
         await navigator.clipboard.writeText(session.resume_command);
         feedback.textContent = 'commande copiée — à coller dans un terminal';
       } catch {
-        feedback.textContent = 'copie impossible ici : recopiez la commande ci-dessus';
+        feedback.textContent = 'copie impossible ici : recopie la commande ci-dessus';
       }
     });
     block.append(btn);
   } else {
-    block.append(text('p', 'lbl', "cet outil n'a pas de commande de reprise connue : reprenez la session par son identifiant"));
+    block.append(text('p', 'lbl', "cet outil n'a pas de commande de reprise connue : reprends la session par son identifiant"));
   }
   block.append(feedback);
   return block;
@@ -2528,13 +2511,13 @@ launch.textContent = project ? `Lancer la session dans ${projectLabel || project
     copy.addEventListener('click', async () => {
       // `copyText` appelle le presse-papiers dans le geste même (permission du navigateur).
       if (await copyText(commande.texte, copy)) {
-        setActionStatus(status, 'Commande copiée : collez-la dans un terminal pour lancer la session.', 'ok');
+        setActionStatus(status, 'Commande copiée : colle-la dans un terminal pour lancer la session.', 'ok');
         return;
       }
       // Repli : la commande est sélectionnée, prête pour Ctrl+C.
       const selection = window.getSelection();
       if (selection) selection.selectAllChildren(code);
-      setActionStatus(status, 'Copie refusée par le navigateur : la commande est sélectionnée, copiez-la (Ctrl+C).');
+      setActionStatus(status, 'Copie refusée par le navigateur : la commande est sélectionnée, copie-la (Ctrl+C).');
     });
     box.append(code, copy, status);
     equiv.append(box);
@@ -2867,7 +2850,7 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
         || MOVE_LABEL[target] || `Passer en ${COLUMN_LABEL[target] || target}`);
     btn.disabled = locked;
     if (locked) {
-      gateRow.append(text('div', 'lbl', "le cockpit est en lecture seule : ouvrez l'atelier de ce projet, ou affichez « Tous les projets »"));
+      gateRow.append(text('div', 'lbl', "le cockpit est en lecture seule : ouvre l'atelier de ce projet, ou affiche « Tous les projets »"));
     }
     const send = (action, body) => (portfolio
       ? ctx.api.portfolioTaskAction(taskId, action, body, project)
@@ -3022,9 +3005,9 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
         ctx.dock.echo(detail.resume_command);
         try {
           await navigator.clipboard.writeText(detail.resume_command);
-          setActionStatus(resumeStatus, 'Commande copiée : collez-la dans un terminal pour reprendre la session.', 'ok');
+          setActionStatus(resumeStatus, 'Commande copiée : colle-la dans un terminal pour reprendre la session.', 'ok');
         } catch {
-          setActionStatus(resumeStatus, 'Copie refusée par le navigateur : recopiez la commande ci-dessus.', 'bad');
+          setActionStatus(resumeStatus, 'Copie refusée par le navigateur : recopie la commande ci-dessus.', 'bad');
         }
       });
       resumeRow.append(resumeBtn);
@@ -3392,6 +3375,7 @@ function scopeToolbar(ctx, portfolio, onChange) {
   const bar = document.createElement('div');
   bar.className = 'ex-toolbar';
   const stateLabel = document.createElement('label');
+  stateLabel.className = 'tech-only';
   stateLabel.append(text('span', null, 'État'));
   const stateSelect = document.createElement('select');
   stateSelect.className = 'input';
@@ -3471,15 +3455,22 @@ function appendIf(host, child) {
   if (child) host.append(child);
 }
 
-// Les projets du registre que le portefeuille n'a pas pu lire — nommés avec
-// leur raison, jamais tus (leçon #264, même règle que l'aperçu mémoire).
+// Les projets du registre que le portefeuille n'a pas pu lire — nommés, jamais tus (leçon #264, même règle que
+// l'aperçu mémoire). Un projet sans tâche n'est pas une panne : il ne se dit qu'avec les détails techniques.
 function unreadableNotice(portfolio) {
   const failed = (portfolio.projects || []).filter((p) => p.state !== 'ok');
   if (!failed.length) return null;
   const notice = document.createElement('div');
-  notice.className = 'ex-notice';
+  notice.className = failed.every((p) => p.state === 'no_ledger') ? 'ex-notice tech-only' : 'ex-notice';
   for (const p of failed) {
-    notice.append(row(dot(p.state === 'no_ledger' ? 'warn' : 'bad'), text('span', null, `${p.name || p.slug} (${p.slug}) — ${p.reason || p.state}`)));
+    const name = p.name || p.slug;
+    const empty = p.state === 'no_ledger';
+    let said = `Les tâches de « ${name} » n’ont pas pu être lues.`;
+    if (p.missing) said = `Le dossier de « ${name} » est introuvable : ses tâches ne sont pas montrées.`;
+    if (empty) said = `« ${name} » n’a pas encore de tâche.`;
+    const line = row(dot(empty ? 'warn' : 'bad'), text('span', null, said), text('span', 'lbl tech-only', p.reason || p.state));
+    line.classList.toggle('tech-only', empty);
+    notice.append(line);
   }
   return notice;
 }
@@ -3615,19 +3606,24 @@ export async function mount(root, ctx) {
     const formula = document.createElement('span');
     formula.className = 'ex-formula';
     formula.append(text('b', null, '›'), 'grimoire task list');
-    // « Nouvelle tâche » (P35) : désactivé, raison écrite, hors du projet servi.
-    head.append(ask, row(formula, ...ideaButton(ctx, { portfolio: scope.mode === 'portfolio', onToggle: () => draw() }), ...newTaskButton(ctx, { portfolio: scope.mode === 'portfolio', onToggle: () => draw() })));
+    head.append(ask, row(formula, ...ideaButton(ctx, { portfolio: scope.mode === 'portfolio', onToggle: () => draw() }), ...newTaskButton(ctx, { onToggle: () => draw() })));
     head.lastElementChild.classList.add('ex-head-end');
     return head;
   }
 
   const setView = (id) => { view = id; draw(); };
   const redraw = () => { selected = null; draw(); };
-  // Confirmation et formulaire « Nouvelle tâche », redessinés depuis leur état à chaque dessin.
-  const newTask = (portfolio) => newTaskBlock(ctx, {
-    portfolio,
-    onCreated: (task) => { selected = { id: task.id, project: '' }; draw(); },
-    onOpen: (id) => { selected = { id, project: '' }; if (view === 'sessions' || view === 'decisions') view = 'board4'; draw(); },
+  // Confirmation et formulaire « Nouvelle tâche », redessinés depuis leur état à chaque dessin. `projects` : ceux où
+  // elle peut s'ajouter, en vue « Tous les projets » ; le filtre du tableau en choisit un d'avance.
+  const newTask = (projects = null) => newTaskBlock(ctx, {
+    projects, preferred: scope.slug,
+    onCreated: (task, project) => { selected = { id: task.id, project }; draw(); },
+    onOpen: (id, project) => {
+      selected = { id, project };
+      if (view === 'sessions' || view === 'decisions') view = 'board4';
+      if (project !== scope.slug) Object.assign(scope, { state: '', slug: '', live: false }); // le filtre la cacherait
+      draw();
+    },
     onChange: () => draw(),
     columnLabel: (b) => stateWords(b)[0],
   });
@@ -3644,20 +3640,20 @@ export async function mount(root, ctx) {
       viewLabels().map((v) => ({
         ...v,
         disabled: true,
-        disabledReason: "Aucune liste de tâches : ouvrez-en une d'abord.",
+        disabledReason: "Aucune liste de tâches : ouvre-en une d'abord.",
       })),
       null,
       () => {},
     );
     appendIf(wrap, scopeToolbar(ctx, null, redraw));
-    wrap.append(row(...ideaButton(ctx, { portfolio: false, onToggle: () => draw() }), ...newTaskButton(ctx, { portfolio: false, onToggle: () => draw() })));
+    wrap.append(row(...ideaButton(ctx, { portfolio: false, onToggle: () => draw() }), ...newTaskButton(ctx, { onToggle: () => draw() })));
     appendIf(wrap, ideaBlock(ctx, {
       portfolio: false,
       onCreated: () => draw(),
       onOpen: (id) => { selected = { id, project: '' }; draw(); },
       onChange: () => draw(),
     }));
-    appendIf(wrap, newTask(false));
+    appendIf(wrap, newTask());
     wrap.append(noTaskYet(ctx, 'grimoire task add "<titre>" --acceptance "<critère>"'));
     // ADR-007 (issue #559) : un board du standard scaffoldé avant le lot 4.1,
     // ou jamais migré, n'a pas encore de Mission Ledger — mais SES tâches
@@ -3726,6 +3722,8 @@ export async function mount(root, ctx) {
     let tasks = [];
     let portfolio = null;
     if (portfolioMode) {
+      // Un filtre dont le contrôle n'est plus à l'écran ne doit rien cacher.
+      if (document.documentElement.dataset.technical === 'off') Object.assign(scope, { state: '', live: false });
       const params = {};
       if (scope.state) params.state = scope.state;
       if (scope.slug) params.slug = scope.slug;
@@ -3771,7 +3769,7 @@ export async function mount(root, ctx) {
       onOpen: (id) => { selected = { id, project: '' }; if (view === 'sessions' || view === 'decisions') view = 'board4'; draw(); },
       onChange: () => draw(),
     }));
-    appendIf(wrap, newTask(portfolioMode));
+    appendIf(wrap, newTask(portfolio && portfolio.projects));
     if (portfolio) {
       const notice = unreadableNotice(portfolio);
       if (notice) wrap.append(notice);
@@ -3845,7 +3843,7 @@ export async function mount(root, ctx) {
     } else {
       inspectedSig = '';
       ctx.inspector.dataset.owner = '';
-      ctx.inspector.replaceChildren(text('p', 'lbl', 'Sélectionnez une tâche pour voir sa porte suivante.'));
+      ctx.inspector.replaceChildren(text('p', 'lbl', 'Choisis une tâche pour voir son détail.'));
       ctx.dock.echo(portfolioMode ? 'grimoire task list --all-projects' : 'grimoire task list');
     }
   }

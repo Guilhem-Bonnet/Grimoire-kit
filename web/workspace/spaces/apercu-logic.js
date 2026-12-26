@@ -94,6 +94,6 @@ export function projectToolLine(kit) {
   if (!alreadyDivergent && !toolAddsDivergence) return null;
   const toolWord = kit.projectTool
     ? kit.projectTool
-    : 'inconnu, vérifiez `grimoire --version` dans le projet';
+    : 'inconnu, vérifie `grimoire --version` dans le projet';
   return `outil du projet : ${toolWord}`;
 }

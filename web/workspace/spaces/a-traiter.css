@@ -78,6 +78,7 @@
   :where(.at-wrap) .at-sub { flex-wrap: wrap; column-gap: var(--sp-1); }
   :where(.at-wrap) .at-sub .at-project { max-width: 100%; }
   :where(.at-wrap) .at-sub .at-reason { flex-basis: 100%; }
+  :where(.at-wrap) .at-sub .at-project + .at-sep { display: none; }
   :where(.at-wrap) .at-head { flex-wrap: wrap; row-gap: 2px; }
   .kpi.at-tiles { display: flex; overflow-x: auto; gap: var(--sp-2); padding-bottom: 2px; scrollbar-width: none; }
   .at-tiles .kpi-item { flex: none; flex-direction: row; align-items: center; gap: var(--sp-2); min-height: 44px; padding: 6px 14px;

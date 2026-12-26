@@ -278,11 +278,15 @@ export function glyph(name, label, tone, { alone = false } = {}) {
   return span;
 }
 
-/** Deux lettres d'un nom : initiales des deux premiers mots, sinon ses deux
+/** Les petits mots qui ne distinguent pas deux noms (« Boutique de pains », « Blog de voyage »). */
+const LINK_WORDS = new Set(['a', 'à', 'au', 'aux', 'd', 'de', 'des', 'du', 'et', 'l', 'la', 'le', 'les', 'and', 'of', 'the']);
+
+/** Deux lettres d'un nom : initiales des deux premiers mots pleins, sinon ses deux
  *  premières lettres (« Grimoire-Forge » → GF, « kit » → KI). Calculé ici,
  *  rien n'est demandé au serveur. */
 export function monogramText(name) {
-  const words = String(name || '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const words = String(name || '').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+    .filter((word, index) => index === 0 || !LINK_WORDS.has(word.toLowerCase()));
   if (!words.length) return '?';
   const letters = words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 2);
   return letters.toUpperCase();
@@ -608,7 +612,7 @@ export function setActionStatus(box, message, tone) {
  *  alors `code: 0`), « Refusé » sinon — le serveur a répondu non. */
 export function failureText(error) {
   if (error && error.payload && error.payload.readOnly) {
-    return "Refusé : lecture seule — ce projet n'est pas ajouté au cockpit, ou son dossier a disparu. Ajoutez-le (Projets, « Gérer les projets ») puis réessayez.";
+    return "Refusé : lecture seule — ce projet n'est pas ajouté au cockpit, ou son dossier a disparu. Ajoute-le (Projets, « Gérer les projets ») puis réessaie.";
   }
   const message = (error && error.message) || 'motif non communiqué';
   return error && error.code === 0 ? `Échec : ${message}` : `Refusé : ${message}`;
@@ -2045,7 +2049,7 @@ function empty(title, sentence, command, action, { compact = false, art = '' } =
 function emptyPanelHint() {
   return empty(
     'Rien à inspecter',
-    "Choisissez un élément dans la zone centrale : son détail s'affiche ici.",
+    "Choisis un élément dans la page : son détail s'affiche ici.",
     null,
     { label: 'Rechercher ou agir', run: () => openPalette() },
     { compact: true },
@@ -2648,7 +2652,7 @@ function renderReadOnlyBanner() {
     const copy = mk('button', { type: 'button', class: 'btn', 'data-ro-action': 'copy', text: 'Copier la commande' });
     copy.title = `Ajoute ce projet au cockpit : ${command}`;
     copy.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(command); copy.textContent = 'Commande copiée'; } catch { copy.textContent = 'Copie refusée : recopiez la commande'; }
+      try { await navigator.clipboard.writeText(command); copy.textContent = 'Commande copiée'; } catch { copy.textContent = 'Copie refusée : recopie la commande'; }
     });
     actions.append(toType(mk('code', { class: 'mono', text: command })), copy);
   }
@@ -2693,7 +2697,7 @@ async function refreshAttentionCount({ maxAgeMs = 0 } = {}) {
   try {
     const data = await api.attention(host.scopeAll, { maxAgeMs });
     if (seq !== attentionSeq) return;
-    const unreadable = (data.projects || []).filter((p) => p.state === 'unreadable').length;
+    const unreadable = (data.projects || []).filter((p) => p.state === 'unreadable' && !p.missing).length;
     renderAttentionCount(Number(data.count) || 0, unreadable);
     notify.update(Number(data.count) || 0, data);
   } catch { /* le compteur garde sa dernière valeur : l'espace dit l'erreur */ }
@@ -3420,7 +3424,7 @@ async function main() {
   } catch (error) {
     $('canvas').append(empty(
       'API locale injoignable',
-      "Cette coque se sert elle-même : ouvrez-la depuis `grimoire serve` ou `grimoire cockpit serve`.",
+      "Cette coque se sert elle-même : ouvre-la depuis `grimoire serve` ou `grimoire cockpit serve`.",
       'grimoire serve',
       { label: 'Réessayer', run: () => location.reload() },
     ));

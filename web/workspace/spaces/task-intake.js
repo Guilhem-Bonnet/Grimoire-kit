@@ -64,7 +64,7 @@ export function requestIdeaFocus() { state.open = true; state.focus = true; }
 /** Le bouton « Une idée ? » de la tête du tableau : il ouvre le champ, replié par défaut pour ne pas rogner le tableau.
  *  Avec les détails techniques : sans eux, une idée se dit à l'assistant, et la page n'a qu'un bouton pour ajouter. */
 export function ideaButton(ctx, { portfolio, onToggle }) {
-  if (newTaskBlockedReason(ctx, portfolio)) return [];
+  if (portfolio || newTaskBlockedReason(ctx)) return [];
   const button = el('button', 'btn tech-only', null, { type: 'button', 'data-role': 'idea-open', 'aria-expanded': String(state.open) });
   button.append(icon('bolt'), el('span', null, 'Une idée ?'));
   button.addEventListener('click', () => {
@@ -334,7 +334,7 @@ function loadIdeas(ctx, onChange) {
  * « Nouvelle tâche ».
  */
 export function ideaBlock(ctx, { portfolio, onCreated, onOpen, onChange }) {
-  if (newTaskBlockedReason(ctx, portfolio)) return null;
+  if (portfolio || newTaskBlockedReason(ctx)) return null;
   const wrap = el('div', null, null, { 'data-role': 'idea-block' });
   wrap.style.display = 'flex';
   wrap.style.flexDirection = 'column';

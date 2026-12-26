@@ -141,7 +141,7 @@ class QwenCloneTextToSpeech(TextToSpeech):
                 if cached is False:
                     raise EngineUnavailableError(
                         f"modèle Qwen3-TTS « {MODEL_REPO} » introuvable dans le cache local, et rien n'est "
-                        "téléchargé sans votre accord (voice.allow_download: true)"
+                        "téléchargé sans ton accord (voice.allow_download: true)"
                     )
             if allow_download:
                 self._model = Qwen3TTSModel.from_pretrained(MODEL_REPO)
@@ -161,7 +161,7 @@ class QwenCloneTextToSpeech(TextToSpeech):
             if not allow_download and is_cache_miss(exc):
                 raise EngineUnavailableError(
                     f"modèle Qwen3-TTS « {MODEL_REPO} » introuvable dans le cache local, et rien n'est "
-                    f"téléchargé sans votre accord (voice.allow_download: true) — {type(exc).__name__}"
+                    f"téléchargé sans ton accord (voice.allow_download: true) — {type(exc).__name__}"
                 ) from None
             raise EngineUnavailableError(f"Qwen3-TTS n'a pas pu se charger ({_one_line(exc)})") from None
 

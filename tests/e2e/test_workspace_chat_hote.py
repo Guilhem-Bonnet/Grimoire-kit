@@ -161,7 +161,7 @@ def test_un_hote_mort_choisi_explicitement_echoue_dans_le_fil_avec_la_cause_et_l
         _talk(page, "bonjour")
 
         note = page.locator(".as-remark[data-kind='error']").filter(has_text="npm install -g @github/copilot")
-        expect(note.first).to_contain_text("choisissez un autre assistant", timeout=60_000)
+        expect(note.first).to_contain_text("choisis un autre assistant", timeout=60_000)
         expect(page.get_by_role("button", name="Arrêter", exact=True)).to_be_hidden()
         _capture(page, "chat-hote-02-echec-demarrage")
     finally:

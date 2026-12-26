@@ -389,11 +389,11 @@ def test_interview_long_question_keeps_reasons_first_and_marks_the_cut() -> None
         ("Oui", "Non"),
         ("t", "q"),
         full_text=body,
-        context="Reste à vous : réservé\nPourquoi : destructif",
+        context="Reste à toi : réservé\nPourquoi : destructif",
         reserved=False,
     )
     assert message is not None
-    assert message.full_text.startswith("Reste à vous : réservé\nPourquoi : destructif")  # la raison d'abord
+    assert message.full_text.startswith("Reste à toi : réservé\nPourquoi : destructif")  # la raison d'abord
     assert message.full_text.endswith("(texte tronqué : la question complète est dans le fil)")
     assert "FIN DANGEREUSE" not in message.full_text and len(message.full_text) <= 4000
     assert message.truncated is True and message.options == () and message.options_hidden == 2  # aucun bouton

@@ -278,7 +278,7 @@ def new_chantier(root: Path, titre: str, *, slug: str | None = None, mission: st
     slug = _check_slug(slug if slug is not None else slugify(titre))
     base = root / CADRAGE_DIR
     if base.is_dir() and any(child.name.lower() == slug for child in base.iterdir()):
-        raise GrimoireValidationError(f"le chantier {slug!r} existe déjà — choisissez un autre --slug")
+        raise GrimoireValidationError(f"le chantier {slug!r} existe déjà — choisis un autre --slug")
     scaffold(root, project_name=titre, chantier=slug)
     now = _now()
     data = {"slug": slug, "titre": titre, "etat": "idee", "mission": mission.strip(), "cree": now, "modifie": now}
@@ -289,7 +289,7 @@ def new_chantier(root: Path, titre: str, *, slug: str | None = None, mission: st
 def _existing(root: Path, slug: str | None) -> Chantier:
     current = read_chantier(root, slug)
     if current.default and not status(root)["initialized"] and not (cadrage_dir(root) / CHANTIER_FILE).is_file():
-        raise GrimoireValidationError("cadrage par défaut non initialisé — lancez `grimoire cadrage init`")
+        raise GrimoireValidationError("cadrage par défaut non initialisé — lance `grimoire cadrage init`")
     if current.error:
         raise GrimoireValidationError(f"chantier {slug!r} : {current.error}")
     return current

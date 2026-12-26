@@ -146,13 +146,13 @@ def find_ambiguities(reqs: CadrageRequirements) -> list[Ambiguity]:
                 f"cadrage:{req.id}:sans-critere", "sans-critere", (req.id,),
                 f"{label} : à quoi verra-t-on qu'elle est satisfaite ?",
                 "aucun critère d'acceptation dans le cadrage : sans lui, pas de tâche vérifiable "
-                "(votre réponse devient son critère)", True,
+                "(ta réponse devient son critère)", True,
             ))
         elif _textual_class(req.criteria) is Verifiability.V2:
             found.append(Ambiguity(
                 f"cadrage:{req.id}:critere-vague:{_digest(*req.criteria)}", "critere-vague", (req.id,),
                 f"{label} : comment vérifier « {_vague_criterion(req.criteria)} » ?",
-                "critère sans verdict reconnu (V2) : nommez un test, une commande ou une revue", False,
+                "critère sans verdict reconnu (V2) : nomme un test, une commande ou une revue", False,
             ))
         if req.title:
             by_title.setdefault(_fold_title(req.title), []).append(req)
@@ -367,7 +367,7 @@ def _proposal(req: Requirement, criteria: list[str], origin: str) -> Proposal:
     klass = classify(probe)
     reason = reason_for_criteria(criteria)
     if klass is Verifiability.V1 and not checks and _textual_class(criteria) is Verifiability.V0:
-        reason = "critères mécaniques sans commande déclarée : écrivez la commande seule entre accents graves"
+        reason = "critères mécaniques sans commande déclarée : écris la commande seule entre accents graves"
     return Proposal(
         req.id, title, tuple(criteria), checks, _PRIORITY.get(req.priority, ""), klass.value, reason, origin,
     )
@@ -421,7 +421,7 @@ def build_plan(
             state = answers[req.id]
             plan.proposals.append(_proposal(req, [state.answer], f"réponse humaine {state.question_id}"))
             plan.notes.append(
-                f"{req.id} : critère pris de la réponse humaine à {state.question_id} — reportez-le dans le cadrage"
+                f"{req.id} : critère pris de la réponse humaine à {state.question_id} — reporte-le dans le cadrage"
             )
     anchors = [t for t in tasks if is_anchor(t) and _anchor_chantier(t) == chantier and t.status in _LIVE_ANCHOR]
     plan.anchor = anchors[-1].id if anchors else ""
@@ -570,7 +570,7 @@ def apply_locked(
         with plan_lock(root, plan.chantier):
             fresh = build_plan(root, service, plan.chantier, plan.mission)
             if plan_digest(fresh) != expected:
-                raise PlanChangedError("le cadrage a changé depuis l'aperçu : rien n'est écrit, relancez `grimoire cadrage plan`")
+                raise PlanChangedError("le cadrage a changé depuis l'aperçu : rien n'est écrit, relance `grimoire cadrage plan`")
             return apply_plan(service, fresh, actor)
     except TimeoutError as exc:
         raise GrimoireMissionError(f"un autre découpage de ce chantier est en cours : {exc}") from exc

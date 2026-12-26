@@ -101,8 +101,10 @@ def page(browser: Browser, cockpit: Cockpit) -> Iterator[Page]:
     """La page d'accueil du cockpit, sur une conversation neuve."""
     page = _open(browser, cockpit)
     expect(page.locator(".as-who")).to_contain_text("Claude Code")
-    if page.get_by_role("button", name="Nouvelle conversation").is_visible():
-        _start_over(page)
+    # La conversation du test précédent revient par le flux, à un moment quelconque : l'effacer, puis rouvrir.
+    page.evaluate("async () => (await import('/workspace/api.js')).api.chatOf('recettes').chatNew()")
+    page.reload()
+    expect(page.locator(".as-who")).to_contain_text("Claude Code")
     expect(page.locator(".as")).to_have_attribute("data-view", "home")
     yield page
     page.context.close()
@@ -351,12 +353,12 @@ def test_en_vue_tous_les_projets_l_atelier_demande_lequel(page: Page, cockpit: C
 
     page.route("**/api/workspace/features*", switched_on)
     page.goto(f"{cockpit.url}/workspace/index.html?scope=all#atelier")
-    expect(page.get_by_text("Dans quel projet ?")).to_be_visible()
+    expect(page.get_by_role("heading", name="Quel projet ?")).to_be_visible()
     _capture(page, "9c-atelier-quel-projet")
-    page.locator(".at-projects").get_by_role("button", name="voyages").click()
+    page.locator("[data-role='project-question']").get_by_role("button", name="voyages").click()
     expect(page).to_have_url(re.compile(r"project=voyages.*#atelier"))
     expect(page.locator(".at-page")).to_be_visible()
-    expect(page.locator(".at-projects")).to_have_count(0)
+    expect(page.locator("[data-role='project-question']")).to_have_count(0)
 
 
 def test_le_modele_se_change_dans_la_conversation(page: Page) -> None:

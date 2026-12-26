@@ -38,22 +38,17 @@ import { renderMarkdown, truncateMarkdown } from '../markdown.js';
 import { renderApercu } from './apercu.js';
 import { kitStatus, projectToolLine } from './apercu-logic.js';
 import { renderCapacityPanel } from './capacite.js';
+import { fleetPage, viewSeg, withViewSeg } from './flotte.js';
+import { relativeAge } from './flotte-logic.js';
+import { fieldRow, newProject, setupFields } from './nouveau-projet.js';
 import { renderFleetPilotage, renderPilotagePanel } from './pilotage.js';
 import {
-  actionStatus, badge, copyText, failureText, icon, kpiRow, listNav, rowActions, setActionStatus, spaceHead, STATE_ICON, toType,
+  actionStatus, badge, failureText, icon, kpiRow, listNav, setActionStatus, spaceHead, STATE_ICON, toType,
 } from '../shell.js';
 
 
 
 const fmtInt = (n) => (typeof n === 'number' ? n.toLocaleString('fr-FR') : '—');
-
-function relativeAge(minutes) {
-  if (minutes == null) return 'aucun';
-  if (minutes < 1) return "à l'instant";
-  if (minutes < 60) return `il y a ${Math.round(minutes)} min`;
-  if (minutes < 60 * 24) return `il y a ${Math.round(minutes / 60)} h`;
-  return `il y a ${Math.round(minutes / 60 / 24)} j`;
-}
 
 function ciWord(status) {
   return { success: 'réussie', passed: 'réussie', failure: 'échouée', failed: 'échouée' }[status] || 'inconnue';
@@ -153,398 +148,14 @@ async function loadFleet(ctx, { force = false } = {}) {
     return fleetCache.rows;
   }
   const payload = await ctx.api.fleet();
-  // `_fleet_entry` (best-effort côté serveur) rend `{ error }` plutôt que
-  // `null` pour un projet cassé — jamais le contrat qu'attendaient
-  // `renderFleet` (ex. `health.kit`, `memory.state`), qui
-  // lisaient jusqu'ici toujours soit un payload complet, soit `null` (`ctx.
-  // api.health(slug).catch(() => null)`). On aligne ici sur ce contrat.
+  // Un projet dont la lecture a échoué arrive avec `{ error }` : la page n'attend que des données complètes, ou rien.
   const rows = (payload.projects || []).map((p) => ({
-    entry: { slug: p.slug, path: p.path, name: p.name, managed: p.managed },
+    entry: { slug: p.slug, path: p.path, name: p.name, managed: p.managed, exists: p.exists !== false },
     health: p.health && !p.health.error ? p.health : null,
     memory: p.memory && !p.memory.error ? p.memory : null,
   }));
   fleetCache = { at: now, rows };
   return rows;
-}
-
-// ── « Nouveau projet » (#172) : bouton d'en-tête + panneau repliable ───────
-//
-// Toujours visible, y compris sur un registre vide — c'est justement là que
-// le geste manque le plus. Le bouton prend place dans l'en-tête de la Flotte
-// (maquette Douce), le formulaire s'ouvre dessous, dans `panel`. `onCreated`
-// ferme le panneau et bascule sur le projet créé, par le même chemin que
-// cliquer une ligne du tableau (aucune route dédiée à réinventer, et le
-// sélecteur de projets — ce même tableau — le montrera dès qu'on y revient,
-// sans redémarrer le cockpit).
-function renderNewProject(ctx, onCreated) {
-  const panel = document.createElement('div');
-  panel.className = 'pl-section';
-  panel.hidden = true;
-  const toggleBtn = document.createElement('button');
-  toggleBtn.type = 'button';
-  toggleBtn.className = 'btn pri';
-  toggleBtn.append(icon('plus'), 'Nouveau projet');
-
-  let open = false;
-  let formHost = null;
-  toggleBtn.addEventListener('click', () => {
-    open = !open;
-    if (!open) {
-      if (formHost) { formHost.remove(); formHost = null; }
-      panel.hidden = true;
-      return;
-    }
-    panel.hidden = false;
-    formHost = document.createElement('div');
-    formHost.className = 'pl-card';
-    formHost.append(text('p', 'lbl', 'Chargement…'));
-    panel.append(formHost);
-    renderCreateProjectForm(ctx, (slug) => {
-      open = false;
-      if (formHost) { formHost.remove(); formHost = null; }
-      panel.hidden = true;
-      onCreated(slug);
-    }).then((node) => { if (formHost) formHost.replaceWith(node); formHost = node; });
-  });
-  return { button: toggleBtn, panel };
-}
-
-// ── Attention par projet (P65) ───────────────────────────────────────────────
-//
-// Les badges de la colonne « Attention » sont les éléments que l'API
-// d'attention (`/api/workspace/attention`, P22) compte déjà pour chaque
-// projet — jamais une règle recalculée ici. Le retard du kit a sa propre
-// colonne, et un service « résolu » n'attend plus rien : ni l'un ni l'autre
-// ne fait un badge.
-const ATTENTION_WORDS = {
-  checkpoint: ['étape à valider', 'étapes à valider', 'warn'],
-  question: ['question', 'questions', 'warn'],
-  proposal: ['proposition', 'propositions', 'warn'],
-  review_blocked: ['tâche à compléter', 'tâches à compléter', 'warn'],
-  task_blocked: ['tâche bloquée', 'tâches bloquées', 'bad'],
-  directive_unacked: ['consigne en attente de lecture', 'consignes en attente de lecture', 'warn'],
-  claim_orphaned: ['travail interrompu', 'travaux interrompus', 'warn'],
-  service: ['service en échec', 'services en échec', 'bad'],
-  unreadable: ['projet illisible', 'projets illisibles', 'bad'],
-  probe_failed: ['vérification en échec', 'vérifications en échec', 'bad'],
-};
-const ATTENTION_BADGES_MAX = 3;
-
-/** `slug` → éléments d'attention du projet (sans retard de kit ni résolus). */
-function attentionBySlug(payload) {
-  const map = new Map();
-  for (const section of payload?.sections || []) {
-    for (const item of section.items || []) {
-      if (!ATTENTION_WORDS[item.kind]) continue;
-      const slug = item.project?.slug;
-      if (!slug) continue;
-      if (!map.has(slug)) map.set(slug, []);
-      map.get(slug).push(item);
-    }
-  }
-  return map;
-}
-
-/** Les badges d'un projet : un par type, avec son compte, du plus grave au plus doux. */
-function attentionBadges(items) {
-  const counts = new Map();
-  for (const item of items) counts.set(item.kind, (counts.get(item.kind) || 0) + 1);
-  const badges = [...counts].map(([kind, n]) => {
-    const [one, many, tone] = ATTENTION_WORDS[kind];
-    return { tone, label: `${n} ${n === 1 ? one : many}` };
-  });
-  badges.sort((a, b) => (a.tone === b.tone ? 0 : a.tone === 'bad' ? -1 : 1));
-  const shown = badges.slice(0, ATTENTION_BADGES_MAX).map((b) => badge(b.label, b.tone));
-  if (badges.length > shown.length) {
-    const rest = badges.slice(ATTENTION_BADGES_MAX);
-    shown.push(badge(`+${rest.length}`, '', rest.map((b) => b.label).join(' · ')));
-  }
-  return shown;
-}
-
-// ── Kit d'un projet : version + écart (colonne « Kit ») ─────────────────────
-
-function kitCellOf(r) {
-  if (!r.health) return { main: 'indisponible', sub: 'lecture impossible', behind: false };
-  if (!r.entry.managed) return { main: 'non initialisé', sub: '', behind: false };
-  const kit = r.health.kit;
-  if (!kit || !kit.scaffolded) return { main: kit ? 'non initialisé' : 'indisponible', sub: '', behind: false };
-  const version = kit.aligned || kit.installed || 'version inconnue';
-  if (kit.upToDate) {
-    return { main: version, sub: kit.aligned && kit.installed && kit.aligned !== kit.installed ? 'aligné' : 'à jour', behind: false };
-  }
-  const n = kit.behind;
-  return { main: version, sub: `${fmtInt(n)} fichier${n > 1 ? 's' : ''} d’écart`, behind: kit.catalogAvailable !== false };
-}
-
-/** « 1 active », « 2 en cours » : les exécutions encore vivantes du projet. */
-function sessionsWord(health) {
-  const live = (health?.activity?.runs || []).filter((run) => !run.silent).length;
-  if (live) return `${live} en cours`;
-  return '—';
-}
-
-const plural = (n, one, many) => `${fmtInt(n)} ${n > 1 ? many : one}`;
-
-// Filtre de la table (texte + segment), gardé entre deux rendus : un
-// rafraîchissement de la flotte ne remet pas la recherche à zéro.
-const fleetFilter = { query: '', segment: 'all' };
-
-// La Flotte a deux vues (maquette « Flotte — données ») : Projets, la table,
-// et Données, la machine et qui partage quoi (P26, `donnees.js`). Le
-// segmenté se pose à côté du titre ; Données n'est importée et lue qu'au
-// clic, jamais au premier rendu de la Flotte.
-function viewSeg(current, onView) {
-  const seg = document.createElement('div');
-  seg.className = 'seg pl-viewseg';
-  seg.setAttribute('role', 'group');
-  seg.setAttribute('aria-label', 'Vue');
-  for (const [id, label] of [['projets', 'Projets'], ['donnees', 'Données']]) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.dataset.view = id;
-    button.textContent = label;
-    button.setAttribute('aria-pressed', String(id === current));
-    button.addEventListener('click', () => onView(id));
-    seg.append(button);
-  }
-  return seg;
-}
-
-function withViewSeg(head, seg) {
-  const title = head.querySelector('.space-title');
-  if (!seg || !title) return;
-  const line = document.createElement('div');
-  line.className = 'pl-titlerow';
-  title.replaceWith(line);
-  line.append(title, seg);
-}
-
-function renderFleet(root, ctx, rows, attention, onSelect, onRefresh, { pending = false, viewSwitch = null, onRemove = null } = {}) {
-  const wrap = document.createElement('div');
-  wrap.className = 'pl-wrap pl-fleet';
-
-  const byProject = attentionBySlug(attention);
-  const asking = (r) => (byProject.get(r.entry.slug) || []).length > 0;
-  const lagging = (r) => kitCellOf(r).behind;
-  const alignedCount = rows.filter((r) => r.health?.kit?.upToDate).length;
-  const installed = rows.map((r) => r.health?.kit?.installed).find(Boolean);
-  const askingCount = rows.filter(asking).length;
-
-  const sub = [plural(rows.length, 'projet suivi', 'projets suivis')];
-  if (rows.length) {
-    sub.push(`${plural(alignedCount, 'aligné', 'alignés')} sur le kit${installed ? ' ' + installed : ''}`);
-    if (attention) sub.push(plural(askingCount, 'demande une action', 'demandent une action'));
-    else sub.push(pending ? 'attention en cours de lecture' : 'attention indisponible');
-  }
-
-  const formula = document.createElement('span');
-  formula.className = 'pl-formula';
-  formula.append(text('b', null, '›'), 'grimoire cockpit list');
-  const actions = [formula];
-  if (onRefresh) {
-    const refreshBtn = document.createElement('button');
-    refreshBtn.type = 'button';
-    refreshBtn.className = 'btn pl-refresh';
-    refreshBtn.append(icon('refresh'), 'Rafraîchir les projets');
-    refreshBtn.title = "Relit health() et memoryStatus() pour chaque projet, sans attendre le cache (60 s).";
-    refreshBtn.addEventListener('click', () => {
-      refreshBtn.disabled = true;
-      refreshBtn.replaceChildren(icon('refresh'), 'Rafraîchissement…');
-      onRefresh();
-    });
-    actions.push(refreshBtn);
-  }
-  const create = renderNewProject(ctx, onSelect);
-  actions.push(create.button);
-  const head = spaceHead('Projets', sub.join(' · '), ...actions);
-  withViewSeg(head, viewSwitch);
-  wrap.append(head, create.panel);
-
-  // Le cockpit ne scanne jamais le disque (#341) : un registre vide rend une
-  // flotte vide, pas une panne. Un tableau muet à zéro lignes se lisait comme
-  // « le cockpit ne détecte rien » ; l'état vide nomme le geste attendu.
-  if (!rows.length) {
-    wrap.append(ctx.empty(
-      'Aucun projet.',
-      'Ajoute le dossier d’un projet : il apparaîtra ici. Rien n’est cherché sur le disque sans ta demande.',
-      'grimoire cockpit add <chemin>',
-      { label: 'Ajouter un projet', run: () => ctx.goto('projets') },
-    ));
-    root.append(wrap);
-    return;
-  }
-
-  // Filtre : champ texte (nom ou chemin) + segments Tous / Demandent une
-  // action / Kit en retard, avec leur compte réel.
-  const bar = document.createElement('div');
-  bar.className = 'pl-filterbar';
-  const field = document.createElement('input');
-  field.type = 'search';
-  field.className = 'input pl-search';
-  field.placeholder = 'Filtrer par nom ou chemin';
-  field.setAttribute('aria-label', 'Filtrer les projets');
-  field.value = fleetFilter.query;
-  const seg = document.createElement('div');
-  seg.className = 'seg';
-  seg.setAttribute('role', 'group');
-  seg.setAttribute('aria-label', 'Filtre');
-  const segments = [
-    ['all', 'Tous', () => true, rows.length],
-    ['asking', 'Demandent une action', asking, askingCount],
-    ['lagging', 'Kit en retard', lagging, rows.filter(lagging).length],
-  ];
-  const segButtons = new Map();
-  for (const [id, label, , count] of segments) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.dataset.segment = id;
-    button.append(label);
-    if (id !== 'all') button.append(text('span', 'pl-seg-n', String(count)));
-    if (id === 'asking' && !attention) {
-      button.disabled = true;
-      button.title = pending
-        ? "Lecture d'attention en cours : le filtre s'active à sa réponse."
-        : "La lecture d'attention n'a pas répondu : impossible de dire qui demande une action.";
-    }
-    button.addEventListener('click', () => { fleetFilter.segment = id; paint(); });
-    segButtons.set(id, button);
-    seg.append(button);
-  }
-  bar.append(field, seg);
-  wrap.append(bar);
-
-  const table = document.createElement('table');
-  table.className = 'tbl tbl-pick';
-  const headRow = document.createElement('tr');
-  const headTerms = { Projet: 'projet', Kit: 'kit' };
-  for (const label of ['Projet', 'Attention', 'Kit', 'Sessions', 'Dernier signe', '']) {
-    const th = text('th', null, label);
-    if (!label) th.setAttribute('aria-label', 'Ouvrir');
-    if (headTerms[label]) {
-      th.dataset.term = headTerms[label];
-      const hint = icon('info');
-      hint.classList.add('th-hint');
-      th.append(hint);
-    }
-    headRow.append(th);
-  }
-  const thead = document.createElement('thead');
-  thead.append(headRow);
-  table.append(thead);
-  const tbody = document.createElement('tbody');
-  table.append(tbody);
-  const tableWrap = document.createElement('div');
-  tableWrap.className = 'tbl-wrap pl-desktop';
-  tableWrap.append(table);
-  const cards = document.createElement('div');
-  cards.className = 'pl-cards';
-  const none = text('p', 'lbl pl-none', 'Aucun projet ne correspond à ce filtre.');
-  none.hidden = true;
-  wrap.append(tableWrap, cards, none);
-
-  const openButton = (r) => {
-    const open = document.createElement('button');
-    open.type = 'button';
-    open.className = 'btn ghost pl-open';
-    open.setAttribute('aria-label', `Ouvrir ${r.entry.name || r.entry.slug}`);
-    open.append(icon('chevron'));
-    return open;
-  };
-
-  // P56 : les actions secondaires d'un projet, révélées au survol et au focus,
-  // toutes dans le menu « … » ; ouvrir la fiche reste le clic sur la ligne.
-  // P57 : « Retirer de la flotte » (le registre du cockpit, jamais le dossier)
-  // part tout de suite et s'annule 10 s durant quand « Ajouter » rend l'entrée
-  // telle quelle ; sinon il mène à Configuration › Projets, qui confirme. Le
-  // projet que ce cockpit sert ne se retire pas d'ici.
-  const home = (ctx.host.status && ctx.host.status.home) || '';
-  const projectActions = (r) => {
-    const name = r.entry.name || r.entry.slug;
-    return rowActions([
-      { id: 'copy-path', label: `Copier le chemin de ${name}`, icon: 'copy', run: (b) => copyText(r.entry.path, b) },
-      { id: 'open-work', label: `Voir le Travail de ${name}`, icon: 'board', run: () => ctx.scope.set(r.entry.slug, '#travail') },
-      onRemove && r.entry.slug !== home
-        ? { id: 'remove', label: `Retirer ${name} du cockpit`, icon: 'cross', run: (b) => onRemove(r, b) }
-        : null,
-    ], { label: `Plus d'actions pour ${name}` });
-  };
-
-  function paint() {
-    const query = fleetFilter.query.trim().toLowerCase();
-    const segment = segments.find(([id]) => id === fleetFilter.segment) || segments[0];
-    const shown = rows.filter((r) => segment[2](r)
-      && (!query || `${r.entry.name || ''} ${r.entry.slug} ${r.entry.path}`.toLowerCase().includes(query)));
-    for (const [id, button] of segButtons) button.setAttribute('aria-pressed', String(id === segment[0]));
-    tbody.replaceChildren();
-    cards.replaceChildren();
-    none.hidden = shown.length > 0;
-    tableWrap.hidden = shown.length === 0;
-    for (const r of shown) {
-      const name = r.entry.name || r.entry.slug;
-      const badges = attentionBadges(byProject.get(r.entry.slug) || []);
-      const kit = kitCellOf(r);
-
-      const tr = document.createElement('tr');
-      tr.tabIndex = 0;
-      tr.dataset.project = r.entry.slug;
-      // Entrée (P58) passe par le contrôleur de liste de la coque : le clic de la ligne.
-      tr.addEventListener('click', () => onSelect(r.entry.slug));
-
-      const nameCell = document.createElement('td');
-      const path = text('div', 'lbl mono pl-path', r.entry.path);
-      path.title = r.entry.path;
-      nameCell.append(text('div', 'pl-name', name), path);
-      const attentionCell = document.createElement('td');
-      if (badges.length) {
-        const list = document.createElement('div');
-        list.className = 'pl-badges';
-        list.append(...badges);
-        attentionCell.append(list);
-      } else {
-        attentionCell.append(text('span', 'lbl', pending && !attention ? '…' : '—'));
-      }
-      const kitCell = document.createElement('td');
-      kitCell.append(text('div', null, kit.main));
-      if (kit.sub) kitCell.append(text('div', 'lbl', kit.sub));
-      const openCell = document.createElement('td');
-      openCell.className = 'pl-open-cell';
-      openCell.append(projectActions(r), openButton(r));
-      tr.append(
-        nameCell, attentionCell, kitCell,
-        text('td', null, sessionsWord(r.health)),
-        text('td', 'lbl', relativeAge(r.health?.activity?.ageMinutes)),
-        openCell,
-      );
-      tbody.append(tr);
-
-      // Mobile : une carte par projet, mêmes données.
-      const card = document.createElement('div');
-      card.className = 'pl-card';
-      card.tabIndex = 0;
-      card.dataset.project = r.entry.slug;
-      card.addEventListener('click', () => onSelect(r.entry.slug));
-      const cardPath = text('div', 'lbl mono pl-path', r.entry.path);
-      cardPath.title = r.entry.path;
-      card.append(text('div', 'pl-name', name), cardPath);
-      if (badges.length) {
-        const list = document.createElement('div');
-        list.className = 'pl-badges';
-        list.append(...badges.map((b) => b.cloneNode(true)));
-        card.append(list);
-      }
-      card.append(text(
-        'div', 'pl-card-row lbl',
-        [kit.sub ? `${kit.main} · ${kit.sub}` : kit.main, relativeAge(r.health?.activity?.ageMinutes)].join(' · '),
-      ));
-      card.append(projectActions(r));
-      cards.append(card);
-    }
-  }
-
-  field.addEventListener('input', () => { fleetFilter.query = field.value; paint(); });
-  paint();
-  root.append(wrap);
 }
 
 // ── Niveau Projet (fiche) ────────────────────────────────────────────────────
@@ -926,15 +537,6 @@ function renderAgentsTable(ctx, agentsPayload, selectedName, onSelect) {
   return section;
 }
 
-function fieldRow(labelText, node) {
-  const wrap = document.createElement('div');
-  wrap.className = 'pl-field';
-  const label = document.createElement('label');
-  label.textContent = labelText;
-  wrap.append(label, node);
-  return wrap;
-}
-
 function renderAgentInspector(ctx, agentsPayload, agent, callbacks) {
   const block = document.createElement('div');
   block.className = 'pl-insp-block';
@@ -1127,181 +729,11 @@ function renderRunReport(run) {
   return wrap;
 }
 
-// Champs partagés par les deux formulaires de setup — celui qui initialise le
-// projet déjà servi (`renderSetupWizard`) et celui qui en crée un nouveau
-// depuis le portefeuille (`renderCreateProjectForm`, #172). Un seul endroit
-// qui sait construire les questions, le sélecteur de backend et les needs, et
-// lire leur valeur : les deux formulaires ne diffèrent que par leur cible (le
-// projet servi, ou un chemin choisi) et leur appel API final.
-//
-// #888 : l'archétype n'est plus demandé — trois questions (pile, qui
-// travaille, domaine) le déduisent, par le même module que `grimoire init`
-// (`GET /api/setup/questions`). `options.prefill === false` (nouveau projet,
-// autre dossier) ne lit pas la détection du projet servi. Sans réponse du
-// serveur (ancien hôte), le sélecteur d'archétype historique reste le repli.
-async function buildSetupFields(ctx, wrap, options = {}) {
-  const prefill = options.prefill !== false;
-  const [archetypes, backendsPayload, needsPayload, questionsPayload] = await Promise.all([
-    ctx.api.archetypesCatalogue().catch(() => []),
-    ctx.api.backendsCatalogue().catch(() => ({ backends: [] })),
-    ctx.api.needsCatalogue().catch(() => ({ needs: [], suggested: [] })),
-    ctx.api.setupQuestions(null, prefill).catch(() => null),
-  ]);
-
-  const nameInput = document.createElement('input');
-  nameInput.type = 'text';
-  nameInput.placeholder = ctx.host.project || 'nom du projet';
-  const userInput = document.createElement('input');
-  userInput.type = 'text';
-  userInput.placeholder = 'votre nom (artefacts)';
-
-  // Repli historique (hôte sans `/api/setup/questions`) : un sélecteur d'archétype.
-  const archSelect = document.createElement('select');
-  for (const a of (archetypes || [])) {
-    const opt = document.createElement('option');
-    opt.value = a.id;
-    opt.textContent = a.name || a.id;
-    archSelect.append(opt);
-  }
-  if (!archSelect.options.length) {
-    const opt = document.createElement('option');
-    opt.value = 'minimal';
-    opt.textContent = 'minimal';
-    archSelect.append(opt);
-  }
-
-  // Les trois questions (#888). `deduced` suit la dernière réponse du serveur.
-  const questions = questionsPayload && Array.isArray(questionsPayload.questions) ? questionsPayload : null;
-  let deduced = questions ? questions.deduction : null;
-  const stackChecks = {};
-  const whoSelect = document.createElement('select');
-  const domainSelect = document.createElement('select');
-  const deducedLine = text('p', 'lbl', '');
-  const questionRows = [];
-  if (questions) {
-    const byId = Object.fromEntries(questions.questions.map((q) => [q.id, q]));
-    const answers = questions.answers || {};
-    const stackWrap = document.createElement('div');
-    stackWrap.className = 'pl-tool-opts';
-    for (const o of (byId.stack ? byId.stack.options : [])) {
-      const label = document.createElement('label');
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.checked = (answers.stack || []).includes(o.id);
-      if (o.hint) label.title = o.hint;
-      stackChecks[o.id] = cb;
-      label.append(cb, document.createTextNode(o.label));
-      stackWrap.append(label);
-    }
-    const fillSelect = (select, q, current) => {
-      for (const o of (q ? q.options : [])) {
-        const opt = document.createElement('option');
-        opt.value = o.id;
-        opt.textContent = o.hint ? `${o.label} — ${o.hint}` : o.label;
-        opt.selected = o.id === current;
-        select.append(opt);
-      }
-    };
-    fillSelect(whoSelect, byId.who, answers.who);
-    fillSelect(domainSelect, byId.domain, answers.domain);
-    questionRows.push(
-      fieldRow(byId.stack ? byId.stack.prompt : 'stack', stackWrap),
-      fieldRow(byId.who ? byId.who.prompt : 'who', whoSelect),
-      fieldRow(byId.domain ? byId.domain.prompt : 'domain', domainSelect),
-      deducedLine,
-    );
-  }
-  const currentAnswers = () => ({
-    stack: Object.keys(stackChecks).filter((id) => stackChecks[id].checked).join(','),
-    who: whoSelect.value,
-    domain: domainSelect.value,
-  });
-  const renderDeduced = () => {
-    if (!deduced) return;
-    const parts = [`archétype déduit : ${deduced.archetypes.join(' + ')}`, `profil du standard : ${deduced.standard_profile}`];
-    if ((deduced.stack_skills || []).length) parts.push(`skills : ${deduced.stack_skills.join(', ')}`);
-    if ((deduced.expertises || []).length) parts.push(`expertises à attacher : ${deduced.expertises.join(', ')}`);
-    deducedLine.textContent = parts.join(' · ');
-  };
-  const refreshDeduction = async () => {
-    try {
-      const payload = await ctx.api.setupQuestions(currentAnswers(), prefill);
-      if (payload && payload.deduction) {
-        deduced = payload.deduction;
-        renderDeduced();
-      }
-    } catch (_error) {
-      // la dernière déduction connue reste affichée
-    }
-  };
-  if (questions) {
-    renderDeduced();
-    for (const cb of Object.values(stackChecks)) cb.addEventListener('change', refreshDeduction);
-    whoSelect.addEventListener('change', refreshDeduction);
-    domainSelect.addEventListener('change', refreshDeduction);
-  }
-  const archetypeValue = () => (deduced ? deduced.archetype : archSelect.value);
-
-  const backendSelect = document.createElement('select');
-  const autoOpt = document.createElement('option');
-  autoOpt.value = 'auto';
-  autoOpt.textContent = 'auto (recommandé)';
-  backendSelect.append(autoOpt);
-  for (const b of (backendsPayload.backends || [])) {
-    if (b.id === 'auto') continue;
-    const opt = document.createElement('option');
-    opt.value = b.id;
-    opt.textContent = b.label || b.id;
-    backendSelect.append(opt);
-  }
-
-  const suggestedIds = new Set((needsPayload.suggested || []).map((s) => s.id));
-  const needsWrap = document.createElement('div');
-  needsWrap.className = 'pl-tool-opts';
-  const needChecks = {};
-  // Précochés : suggestions du scan (B3) et besoins déduits de « qui travaille » (#888).
-  const deducedNeeds = new Set(deduced ? (deduced.needs || []) : []);
-  for (const n of (needsPayload.needs || [])) {
-    const label = document.createElement('label');
-    const cb = document.createElement('input');
-    cb.type = 'checkbox';
-    cb.checked = suggestedIds.has(n.id) || deducedNeeds.has(n.id);
-    if (n.rationale) label.title = n.rationale;
-    needChecks[n.id] = cb;
-    label.append(cb, document.createTextNode(n.label || n.id));
-    needsWrap.append(label);
-  }
-  if ((needsPayload.suggested || []).length) {
-    const hint = needsPayload.suggested.map((s) => s.reason).join(' · ');
-    wrap.append(text('p', 'lbl', 'Suggéré pour ce projet : ' + hint));
-  }
-
-  wrap.append(
-    fieldRow('nom', nameInput),
-    fieldRow('votre nom', userInput),
-    ...(questions ? questionRows : [fieldRow('archétype', archSelect)]),
-    fieldRow('mémoire / BDD', backendSelect),
-    fieldRow('needs (standard agentique)', needsWrap),
-  );
-
-  return {
-    summary: () => `--archetype ${archetypeValue()} --backend ${backendSelect.value}`,
-    payload: (extra) => ({
-      name: nameInput.value.trim(),
-      user: userInput.value.trim(),
-      archetype: archetypeValue(),
-      backend: backendSelect.value,
-      needs: Object.keys(needChecks).filter((id) => needChecks[id].checked),
-      ...extra,
-    }),
-  };
-}
-
 async function renderSetupWizard(ctx, options) {
   const wrap = document.createElement('div');
   wrap.append(text('p', 'lbl', "Ce projet n'est pas initialisé — l'exécuter écrit réellement le projet."));
 
-  const fields = await buildSetupFields(ctx, wrap);
+  const fields = await setupFields(ctx, wrap);
 
   const runBtn = document.createElement('button');
   runBtn.type = 'button';
@@ -1342,7 +774,7 @@ async function renderSetupWizard(ctx, options) {
     try {
       const plan = await ctx.api.setupPlan(fields.payload({ planOnly: true }));
       preview.hidden = false;
-      preview.replaceChildren(text('p', 'lbl', 'Plan écrit dans _grimoire/setup-plan.json — terminez :'));
+      preview.replaceChildren(text('p', 'lbl', 'Plan écrit dans _grimoire/setup-plan.json — termine :'));
       const code = document.createElement('code');
       code.className = 'mono';
       code.textContent = plan.initCommand;
@@ -1356,61 +788,6 @@ async function renderSetupWizard(ctx, options) {
   });
 
   wrap.append(runBtn, fallbackBtn, preview);
-  return wrap;
-}
-
-// ── Nouveau projet depuis le portefeuille (#172, volet création) ───────────
-//
-// Même formulaire que `renderSetupWizard`, plus un chemin explicite : la
-// cible n'est pas le projet servi mais un dossier choisi, qui ne doit pas
-// déjà être un projet (`POST /api/projects/create`, refusé sinon par le
-// serveur — voir cmd_cockpit.py). À la réussite, le registre a déjà le
-// nouveau projet (grimoire up l'enrôle comme tout `up`/`init` normal) :
-// `onCreated(slug)` referme la modale et rafraîchit la Flotte sans recharger
-// la page.
-async function renderCreateProjectForm(ctx, onCreated) {
-  const wrap = document.createElement('div');
-  wrap.append(text('p', 'lbl', 'Un chemin qui n’est pas déjà un projet Grimoire. Le dossier est créé si besoin.'));
-
-  const pathInput = document.createElement('input');
-  pathInput.type = 'text';
-  pathInput.placeholder = '/chemin/absolu/du/nouveau-projet';
-  wrap.append(fieldRow('chemin', pathInput));
-
-  // Autre dossier : la détection du projet servi ne vaut rien ici (#888).
-  const fields = await buildSetupFields(ctx, wrap, { prefill: false });
-
-  const createBtn = document.createElement('button');
-  createBtn.type = 'button';
-  createBtn.className = 'btn pri';
-  createBtn.textContent = 'Créer le projet';
-
-  const preview = document.createElement('div');
-  preview.hidden = true;
-
-  createBtn.addEventListener('click', async () => {
-    const path = pathInput.value.trim();
-    if (!path) { pathInput.focus(); return; }
-    createBtn.disabled = true;
-    createBtn.textContent = 'Création…';
-    preview.hidden = false;
-    preview.replaceChildren(text('p', 'lbl', 'grimoire up ' + path + ' ' + fields.summary() + ' — en cours…'));
-    try {
-      const result = await ctx.api.createProject(fields.payload({ path }));
-      // Le cache 60 s de la Flotte (#541) a été rempli — sans navigation
-      // encore — par l'ouverture initiale de cet espace : sans invalidation
-      // ici, revenir sur Flotte juste après création montre un tableau
-      // périmé, sans la ligne du projet qu'on vient de créer.
-      invalidateFleetCache();
-      onCreated(result.slug);
-    } catch (error) {
-      preview.replaceChildren(text('div', 'lbl', 'refusé : ' + error.message));
-      createBtn.disabled = false;
-      createBtn.textContent = 'Créer le projet';
-    }
-  });
-
-  wrap.append(createBtn, preview);
   return wrap;
 }
 
@@ -1432,7 +809,7 @@ const NODE_STATUS_WORD = {
   proposition: 'proposition écrite — à décider dans Propositions',
   sauté: 'jamais atteint',
   erreur: 'en erreur',
-  'checkpoint en attente': 'arrêté ici, jamais décidé à votre place',
+  'checkpoint en attente': 'arrêté ici, jamais décidé à ta place',
 };
 
 const NODE_STATUS_DOT = {
@@ -2005,7 +1382,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
         ctx.dock.echo(`grimoire upgrade-flow run --executor interactive${slug ? ' # ' + slug : ''}`);
         confirmBtn.disabled = true;
         confirmBtn.textContent = 'Mise à jour en cours…';
-        const progress = row(dot('acc'), text('span', 'lbl', "Mise à jour en cours — jusqu'à une minute, ne fermez pas cet onglet."));
+        const progress = row(dot('acc'), text('span', 'lbl', "Mise à jour en cours — jusqu'à une minute, ne ferme pas cet onglet."));
         preview.append(progress);
         const result = await ctx.api.updateProject(slug, true).catch((error) => ({ ok: false, error: error.message }));
         progress.remove();
@@ -2014,7 +1391,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
         preview.append(text('div', 'lbl', !result.ok
           ? ('Échec de la mise à jour' + (result.error ? ` : ${result.error}` : '.'))
           : awaiting
-            ? "Mis à jour — le flow s'est arrêté au checkpoint final, jamais décidé à votre place."
+            ? "Mis à jour — le flow s'est arrêté au checkpoint final, jamais décidé à ta place."
             : 'Mise à jour terminée.'));
         if (awaiting && result.removals?.length) {
           const list = document.createElement('ul');
@@ -2022,10 +1399,10 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
             const [kind, ...path] = item.split(':');
             list.append(text('li', 'mono', path.join(':') + (kind === 'archived' ? ' (déjà mis de côté dans _archive/)' : '')));
           }
-          preview.append(text('div', 'lbl', "Serait supprimé (rien ne l'est sans vous) :"), list);
+          preview.append(text('div', 'lbl', "Serait supprimé (rien ne l'est sans toi) :"), list);
         }
         if (awaiting && result.removalsError) {
-          preview.append(text('div', 'lbl', `Impossible de lister ce qui serait supprimé (${result.removalsError}). Corrigez, puis relancez.`));
+          preview.append(text('div', 'lbl', `Impossible de lister ce qui serait supprimé (${result.removalsError}). Corrige, puis relance.`));
         }
         if (result.nodes) preview.append(renderNodeList(result.nodes));
         if (result.backupPath) preview.append(text('div', 'lbl', `Sauvegarde : ${result.backupPath}`));
@@ -2165,12 +1542,12 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
     reviewPreview.replaceChildren();
     reviewPreview.append(text('div', null, copied
       ? 'Copié dans le presse-papiers :'
-      : 'Presse-papiers indisponible — copiez ce texte à la main :'));
+      : 'Presse-papiers indisponible — copie ce texte à la main :'));
     const pasteCode = document.createElement('code');
     pasteCode.className = 'mono';
     pasteCode.textContent = toPaste;
     reviewPreview.append(pasteCode);
-    reviewPreview.append(text('div', 'lbl', "Aucun IDE ouvrable déclaré pour ce projet — collez ce texte dans l'outil de votre choix, ou lancez directement dans le projet :"));
+    reviewPreview.append(text('div', 'lbl', "Aucun IDE ouvrable déclaré pour ce projet — colle ce texte dans l'outil de ton choix, ou lance directement dans le projet :"));
     const cliCode = document.createElement('code');
     cliCode.className = 'mono';
     cliCode.textContent = 'grimoire upgrade-flow review';
@@ -2377,42 +1754,25 @@ export async function mount(root, ctx) {
       await renderMachine(root, ctx, { seg: viewSeg(view, onView), decorate: withViewSeg });
     } else if (level === 'flotte') {
       ctx.inspector.replaceChildren(); // pas de détail : pas de colonne (P62)
-      // `forceFleet` ne vient que du bouton « Rafraîchir la flotte » — un
-      // simple retour sur ce niveau (zoom, sélection d'un autre projet puis
-      // retour) sert le cache de `loadFleet` (issue #510 point 5).
-      // L'attention (P22) lit tout le registre : elle ne part qu'après la
-      // flotte, pour ne pas lui disputer le serveur, et ne la retient jamais.
-      // La table se peint dès la flotte, puis se repeint avec les badges quand
-      // l'attention répond (le filtre vit dans `fleetFilter`, la saisie en
-      // cours garde son focus).
+      // `forceFleet` ne vient que du bouton « Rafraîchir les projets » : un simple retour ici sert le cache de `loadFleet`.
       const rows = await loadFleet(ctx, { force: forceFleet });
       if (ctx.signal.aborted) return;
-      const paintFleet = (attention, pending) => {
-        const field = root.querySelector('.pl-search');
-        const caret = field && document.activeElement === field ? field.selectionStart : null;
-        root.replaceChildren(); // retire la coquille « Chargement… » ou le rendu précédent
-        renderFleet(
-          root, ctx, rows, attention,
-          (slug) => ctx.scope.set(slug),
-          () => draw({ forceFleet: true }),
-          { pending, viewSwitch: viewSeg(view, onView), onRemove: cockpit ? removeFromFleet : null },
-        );
-        if (caret !== null) {
-          const next = root.querySelector('.pl-search');
-          if (next) { next.focus(); next.setSelectionRange(caret, caret); }
-        }
-        return root.firstElementChild;
-      };
-      const painted = paintFleet(null, true);
+      const fleet = fleetPage(ctx, rows, {
+        viewSwitch: viewSeg(view, onView),
+        create,
+        onSelect: (slug) => ctx.scope.set(slug),
+        onRefresh: () => draw({ forceFleet: true }),
+        onRemove: cockpit ? removeFromFleet : null,
+      });
+      root.replaceChildren(fleet.node); // retire la coquille « Chargement… » ou le rendu précédent
       ctx.dock.echo('grimoire cockpit list');
+      // Ce qui attend la personne lit tout le registre : après la liste, qu'il ne retient jamais.
       const attention = await ctx.api.attention(true).catch(() => null);
-      // Un autre rendu (zoom sur un projet, rafraîchissement) a pris la main : on ne l'écrase pas.
-      if (ctx.signal.aborted || root.firstElementChild !== painted) return;
-      const fleet = paintFleet(attention, false);
-      // Pilotage : une ligne par projet et le bouton de la machine, relus au pouls (lu seulement quand l'hôte les sert).
-      if (cockpit && fleet) {
+      if (ctx.signal.aborted || !fleet.node.isConnected) return; // un autre rendu a pris la main
+      fleet.show(attention);
+      if (cockpit) { // relu au pouls, et seulement quand l'hôte le sert
         const pilotage = renderFleetPilotage(ctx);
-        fleet.insertBefore(pilotage.node, fleet.children[2] || null);
+        fleet.node.append(pilotage.node);
         capacityLive.refresh = pilotage.refresh;
       }
     } else {
@@ -2437,18 +1797,25 @@ export async function mount(root, ctx) {
     }
   };
 
-  // Retirer une ligne de la flotte : le geste du registre (Configuration ›
-  // Projets), chargé au premier clic seulement — jamais au premier rendu.
+  const create = newProject(ctx, { onCreated: (slug) => ctx.scope.set(slug, '#assistant') }); // on lui parle tout de suite
+
+  // Retirer une ligne : le geste de Configuration › Projets, chargé au premier clic seulement — jamais au premier rendu.
   const removeFromFleet = async (r, button) => {
     button.disabled = true;
-    const { restorableEntry, removeWithUndo } = await import('./registre.js');
+    const { askRemoval, restorableEntry, removeWithUndo } = await import('./registre.js');
     const registry = await ctx.api.projects().catch(() => null);
     const entry = registry && (registry.projects || []).find((p) => p.slug === r.entry.slug);
-    if (!entry || !restorableEntry(entry)) { ctx.goto('projets'); return; }
     const repaint = async () => {
       invalidateFleetCache();
       if (!ctx.signal.aborted) await draw({ forceFleet: true });
     };
+    if (registry && !entry) { await repaint(); return; } // déjà retiré ailleurs
+    if (!entry || !restorableEntry(entry)) {
+      invalidateFleetCache(); // au retour, la ligne retirée n'est plus là
+      askRemoval(r.entry.slug);
+      ctx.goto('projets');
+      return;
+    }
     await removeWithUndo(ctx, entry, {
       onChange: repaint,
       onError: (error) => { button.disabled = false; button.title = failureText(error); },

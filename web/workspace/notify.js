@@ -156,7 +156,7 @@ export function createNotify({ live, openDecisions, refresh, button, announce })
     if (permission !== 'granted') {
       on = false;
       paintButton();
-      say('Notifications refusées par le navigateur : autorisez-les pour ce site.');
+      say('Notifications refusées par le navigateur : autorise-les pour ce site.');
       return false;
     }
     on = true;
@@ -164,7 +164,7 @@ export function createNotify({ live, openDecisions, refresh, button, announce })
     write(STORE_ON, 'on');
     live.keepWhileHidden(true);
     paintButton();
-    say('Notifications activées : vous serez prévenu à chaque nouvelle décision attendue.');
+    say('Notifications activées : chaque nouvelle décision attendue te sera signalée.');
     // Une lecture neuve fixe la référence : ce qui attend déjà n'est pas une nouvelle décision.
     if (refresh) refresh();
     return true;

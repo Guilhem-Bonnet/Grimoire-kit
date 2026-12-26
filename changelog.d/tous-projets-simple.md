@@ -1,0 +1,10 @@
+- feat(cockpit): la page Projets dit l'essentiel : ce qui attend quelque chose de toi, et où en est Grimoire. Versions, chemins, sessions, commandes et filtres viennent avec les détails techniques.
+- feat(cockpit): « Nouveau projet » demande un nom et propose le dossier, puis ouvre l'assistant du projet. Un dossier qui contient déjà un projet s'ouvre en un clic, même s'il manquait à la liste.
+- feat(cockpit): en vue « Tous les projets », une page qui ne concerne qu'un projet demande lequel et l'ouvre en un clic ; « Nouvelle tâche » s'y fait aussi, après avoir choisi le projet.
+- feat(cockpit): Dépenses de tous les projets : un clic sur un projet ouvre sa limite. L'interface dit « tu » partout, et « En direct » parle d'assistants au travail, plus de sessions dans une fenêtre.
+- fix(cockpit): après « Gérer les projets », l'onglet « Vue d'ensemble » et le bouton « Précédent » ramènent à la liste des projets ; de même pour « Recherche » dans Mémoire.
+- fix(cockpit): créer un projet depuis la page ne télécharge ni ne démarre plus de services Docker sans le dire. La pile complète se met en place ensuite : `grimoire memory up --profile complet --start --apply`. Un serveur de mémoire choisi mais muet se dit avant d'écrire quoi que ce soit.
+- fix(cockpit): une étape ratée pendant la création se dit, avant d'ouvrir le projet ; et les besoins lus dans le projet ouvert ne sont plus cochés en silence pour le nouveau.
+- fix(cockpit): un projet dont le dossier a disparu se dit « introuvable » et se retire de la liste, au lieu d'une erreur à réessayer.
+- fix(cockpit): la page Projets compte ce qui t'attend comme « À traiter » : PR à revoir, résultats à accepter, arrêts après des échecs.
+- fix(cockpit): sur téléphone, « Gérer les projets » garde l'état et le bouton « Retirer » à l'écran.

@@ -380,7 +380,7 @@ function renderCanvas(root, ctx) {
     root.append(ctx.empty(
       'Source',
       total
-        ? `${total} fichier(s) répartis sur ${state.tree.tiers.length} étages. Choisissez un fichier dans l'arborescence.`
+        ? `${total} fichier(s) répartis sur ${state.tree.tiers.length} étages. Choisis un fichier dans l'arborescence.`
         : "Aucun fichier trouvé. `grimoire init` puis `grimoire standard init` peuplent les étages.",
       'grimoire doctor',
     ));

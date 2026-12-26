@@ -388,6 +388,14 @@ def test_fleet_endpoint_aggregates_health_and_memory_for_every_registered_projec
         # un `.git`, voir `_project()` ci-dessus) : simples dépôts git, pas
         # initialisés Grimoire.
         assert entry["managed"] is False
+        assert entry["exists"] is True
+
+
+def test_fleet_endpoint_says_when_a_project_folder_is_gone(duo_server: Any) -> None:
+    port, _alpha, beta = duo_server
+    beta.rename(beta.with_name("ailleurs"))
+    _status, body = _get_api(port, "/api/fleet")
+    assert {p["slug"]: p["exists"] for p in body["projects"]} == {"alpha": True, "beta": False}
 
 
 def test_portfolio_action_on_an_unregistered_project_is_refused_and_writes_nothing(
