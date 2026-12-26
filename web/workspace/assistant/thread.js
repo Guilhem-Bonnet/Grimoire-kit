@@ -115,7 +115,7 @@ const HANDLERS = {
     const asked = thread.permissions.find(({ id }) => id === String(event.request_id));
     const answer = asked?.options.find((option) => option.option_id === event.option_id);
     const step = asked && stepsOf(answering(thread)).find(({ id }) => id === asked.call.toolCallId);
-    if (step && !answer?.kind.startsWith('allow')) step.call.declined = true;
+    if (step) step.call.declined = !answer?.kind.startsWith('allow'); // la même action peut être refusée, puis acceptée
     thread.permissions = thread.permissions.filter((one) => one !== asked);
     thread.quietSince = now || 0;
   },

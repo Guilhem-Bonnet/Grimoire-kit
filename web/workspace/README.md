@@ -397,7 +397,8 @@ n'a rien écrit ni dit ; la page le dit. Le serveur est décrit dans la section 
 |---|---|
 | `thread.js` | les événements du serveur deviennent un état ; aucun DOM |
 | `phrases.js` | les mots de l'assistant : ce qu'il fait, ce qu'il demande, ce que ça a coûté ; aucun DOM |
-| `risk.js` | ce qu'une commande peut faire de sérieux, en une phrase ou deux ; des règles fixes, sans modèle, qui préviennent et ne rassurent jamais ; aucun DOM |
+| `risk.js` | ce qu'une commande peut faire de sérieux, en quelques phrases ; des règles fixes, sans modèle, qui préviennent et ne rassurent jamais : un programme inconnu est dit tel ; aucun DOM |
+| `shell_line.js` | une ligne de commande découpée comme un shell la lirait, sans rien lancer : quels programmes, avec quels mots |
 | `session.js` | une conversation par projet, la même à chaque visite ; le flux n'est ouvert que s'il sert ; hors de la page, une demande qui attend garde celui de la dernière quittée, sans jamais en ouvrir ; un message écrit pendant une réponse part à sa fin, ou revient dans le champ si elle est arrêtée |
 | `mascot.js` | la goutte et son humeur, déduite de l'état ; ses mouvements sont dans `assistant.css` |
 | `about.js` | « On parle de : … » : le document ouvert dans l'Atelier (un chantier, pour le serveur), qui part avec le message tant qu'on ne l'enlève pas |

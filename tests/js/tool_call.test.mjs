@@ -89,4 +89,6 @@ test('en mots simples, une réponse ne dépend pas de la langue de l’agent, et
   assert.deepEqual(answersTo(english).map(({ name }) => name), ['Autoriser une fois', 'Toujours autoriser (« Always allow git »)', 'Refuser']);
   const trust = [{ name: 'Oui, j’ai confiance', kind: 'allow_always' }, { name: 'Non, réponds sans ces réglages', kind: 'reject_once' }];
   assert.deepEqual(answersTo(trust).map(({ name }) => name), ['Oui, j’ai confiance', 'Non, réponds sans ces réglages']);
+  const twisted = [{ name: 'Non, jamais', kind: 'allow_once' }, { name: 'Oui, d’accord', kind: 'reject_once' }];
+  assert.deepEqual(answersTo(twisted).map(({ name }) => name), ['Autoriser une fois', 'Refuser'], 'un mot qui dit le contraire de sa réponse ne se montre pas');
 });

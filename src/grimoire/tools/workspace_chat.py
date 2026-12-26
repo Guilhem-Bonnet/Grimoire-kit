@@ -54,6 +54,7 @@ from grimoire.acp import (
     runs_claude,
 )
 from grimoire.acp.claude_grants import EXPLAIN
+from grimoire.acp.client import in_plain_sight
 from grimoire.hosts import acp_hosts
 from grimoire.tools import folder_trust
 from grimoire.tools.chat_journal import ChatJournal
@@ -117,7 +118,7 @@ _DECISIONS: dict[str, tuple[str, ...]] = {
 
 def _option_for(decision: str, options: Sequence[dict[str, str]]) -> str | None:
     """L'option que vise la décision, d'après sa nature : un agent peut nommer « refuser » un choix qui accorde."""
-    meant = [o["option_id"] for o in options if o["kind"] in _DECISIONS.get(decision, ())]
+    meant = [o["option_id"] for kind in _DECISIONS.get(decision, ()) for o in options if o["kind"] == kind]
     return EXPLAIN if decision == EXPLAIN and EXPLAIN in meant else next(iter(meant), None)
 
 
@@ -457,7 +458,7 @@ class Conversation:
             return True
         if self._distrusted:
             return False
-        answer = self._put_to_person("folder-trust", folder_trust.question(self.root), folder_trust.OPTIONS)
+        answer = self._put_to_person("folder-trust", in_plain_sight(folder_trust.question(self.root)), folder_trust.OPTIONS)
         if answer is None:
             raise _StoppedError
         if answer == "trust":

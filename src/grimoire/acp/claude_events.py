@@ -155,8 +155,10 @@ class Translator:
 
     def _is_outside(self, path: str) -> bool:
         """Ce chemin sort-il du projet, liens suivis ? Un chemin que l'on ne sait pas suivre est tenu pour dehors."""
+        if path.startswith(("$", "%")):
+            return True
         try:
-            return not (self._cwd / path).resolve().is_relative_to(self._cwd.resolve())
+            return not (self._cwd / Path(path).expanduser()).resolve().is_relative_to(self._cwd.resolve())
         except (OSError, RuntimeError, ValueError):
             return True
 

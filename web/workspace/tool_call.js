@@ -85,7 +85,10 @@ export function answersTo(options) {
   return answers.map(({ decision, name }) => ({ decision, name: plainName(decision, name) }));
 }
 
+/** Les mots du kit, gardés tels quels ; un « oui » qui refuserait, ou un « non » qui accorderait, n'en est pas. */
+const OURS = { allow_once: /^oui\b/i, allow_always: /^(toujours|oui)\b/i, reject: /^non\b/i };
+
 function plainName(decision, name) {
-  if (/^(toujours|oui|non)\b/i.test(name)) return name; // déjà les mots du kit
+  if (OURS[decision]?.test(name)) return name;
   return NAMES[decision] || `Toujours autoriser (« ${name} »)`;
 }

@@ -44,7 +44,8 @@ _KEY_ENV = "ANTHROPIC_API_KEY"
 _REFUSED = "La personne refuse cette action. Demande-lui ce qu'elle préfère."
 _NOT_YET = (
     "La personne n'a ni accepté ni refusé : elle veut d'abord comprendre. En deux ou trois phrases, sans jargon, dis-lui ce que "
-    "fait cette action, ce qu'elle change sur son ordinateur et pourquoi tu en as besoin. Puis redemande-la, si elle sert encore."
+    "fait cette action, ce qu'elle change sur son ordinateur et pourquoi tu en as besoin. Puis redemande-la, si elle sert encore. "
+    "Si l'outil prend une description, écris-y l'essentiel de ton explication : la personne ne lit pas le texte d'un sous-agent."
 )
 #: Marques d'une session Claude Code parente (cockpit lancé depuis un terminal de l'agent) : l'agent du chat est neuf.
 _PARENT_SESSION_ENV = frozenset({

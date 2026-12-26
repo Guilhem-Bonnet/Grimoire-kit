@@ -228,6 +228,12 @@ test('une action refusée n’a pas raté : elle n’a pas eu lieu', () => {
   }
 });
 
+test('une action refusée puis acceptée, et qui rate, a bien raté', () => {
+  const answered = (option_id) => ({ type: 'permission_resolved', request_id: 'r1', option_id });
+  const thread = play([user('x'), step('a', 'in_progress'), asks('a', CHOICES), answered('explain'), asks('a', CHOICES), answered('oui'), step('a', 'failed'), end()]);
+  assert.equal(hasFailed(doneSteps(lastExchange(thread))[0]), true);
+});
+
 test('la réponse à une question qui n’est pas une action n’en invente pas une', () => {
   const thread = play([user('x'), asks('folder-trust', CHOICES), { type: 'permission_resolved', request_id: 'r1', option_id: 'explain' }]);
   assert.deepEqual(lastExchange(thread).parts, []);

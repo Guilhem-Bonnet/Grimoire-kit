@@ -368,6 +368,8 @@ def _options(*kinds: tuple[str, str]) -> list[dict[str, str]]:
     [
         ("reject", _options(("oui", "allow_once"), ("reject_once", "reject_once"), ("explain", "reject_once")), "reject_once"),
         ("explain", _options(("oui", "allow_once"), ("reject_once", "reject_once"), ("explain", "reject_once")), "explain"),
+        ("reject", _options(("jamais", "reject_always"), ("non", "reject_once")), "non"),
+        ("reject", _options(("jamais", "reject_always")), "jamais"),
         ("explain", _options(("oui", "allow_once"), ("non", "reject_once")), "non"),
         ("explain", _options(("explain", "allow_once"), ("non", "reject_once")), "non"),
         ("explain", _options(("explain", "allow_once")), None),
@@ -414,6 +416,16 @@ def test_premier_message_dans_un_dossier_inconnu_la_confiance_se_demande_une_foi
     assert claude.prompts() == ["bonjour"] and _applies_folder_settings(claude)
     assert folder_trust.is_trusted(unknown.root) and not folder_trust.is_trusted(tmp_path / "autre")
     assert not [p for p in unknown.root.rglob("*") if p.is_file()], "la réponse ne se range pas dans le dépôt"
+
+
+def test_le_nom_du_dossier_ne_trompe_pas_l_oeil(tmp_path: Path, claude: FakeClaude) -> None:
+    root = tmp_path / "photo\u202egpj.exe"  # l'écran le lirait à l'envers : « photoexe.jpg »
+    root.mkdir()
+    opened = Page(root)
+    workspace_chat.chat_send(root, {"text": "bonjour"})
+    asked = opened.until(lambda e: e["type"] == "permission")
+    assert asked["tool_call"]["title"] == "Fais-tu confiance au dossier « photo\\u202egpj.exe » ?"
+    opened.close()
 
 
 def test_sans_confiance_l_assistant_repond_sans_les_reglages_du_dossier(unknown: Page, claude: FakeClaude) -> None:

@@ -756,7 +756,8 @@ def _maybe_register_cockpit(target: Path, project_name: str, *, no_cockpit: bool
 
     ``was_blank``: nothing was in the folder before this install. Everything an
     assistant could apply from it comes from the kit, so the chat does not ask
-    « Fais-tu confiance à ce dossier ? » on the first message.
+    « Fais-tu confiance à ce dossier ? » on the first message. When an agent runs
+    the install, the question stays: only a person answers it.
     """
     from grimoire.tools.project_registry import is_disposable_path
 
@@ -766,12 +767,13 @@ def _maybe_register_cockpit(target: Path, project_name: str, *, no_cockpit: bool
     if is_disposable_path(target):
         logger.debug("cockpit auto-enrolment skipped: disposable path (temp/cache/jobs/worktree)")
         return
+    from grimoire.core.standard_state import agent_marker
     from grimoire.tools import folder_trust
     from grimoire.tools.project_registry import register_project
 
     with contextlib.suppress(OSError):
         register_project(target, project_name, implicit=True)
-        if was_blank:
+        if was_blank and not agent_marker():
             folder_trust.trust(target)
 
 
@@ -1036,6 +1038,7 @@ def run_init(
         return None
 
     # Phase 6: Execute
+    was_blank = was_blank and is_blank(target)  # the questions took a while: something else may have filled the folder
     installing.parent.mkdir(parents=True, exist_ok=True)
     installing.touch()
     result = scaffolder.execute(plan)
