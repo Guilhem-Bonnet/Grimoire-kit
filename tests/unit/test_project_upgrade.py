@@ -1148,8 +1148,8 @@ def test_upgrade_flow_run_end_to_end(tmp_path_factory: pytest.TempPathFactory) -
     Seeds an orphan agent, a drifted override and an unreferenced memory
     fiche before running — the same three findings the 2026-09-11 migration
     report walked through by hand. Asserts every mechanical postcondition
-    plus the three proposals, then that the run halts, undecided, at the
-    `destructive` checkpoint.
+    plus the three proposals, then that the run ends on its own: the orphan
+    was moved to ``_archive/``, nothing is left to remove.
     """
     root = tmp_path_factory.mktemp("upgrade-e2e") / "projet"
     root.mkdir(parents=True)
@@ -1166,9 +1166,10 @@ def test_upgrade_flow_run_end_to_end(tmp_path_factory: pytest.TempPathFactory) -
     payload = json.loads(proc.stdout)
     assert payload["ok"] is True
     assert payload["done"] == [
-        "backup", "preview", "orphans", "apply", "overrides", "memory", "needs-hosts", "verify",
+        "backup", "preview", "orphans", "apply", "overrides", "memory", "needs-hosts", "verify", "destructive",
     ]
-    assert payload["stopped_at"] == "destructive"
+    assert payload["stopped_at"] is None
+    assert f"_grimoire/kit/agents/{orphan_name}.md" in payload["moved"]
 
     from grimoire.proposals import list_proposals
     from grimoire.tools.project_upgrade import archive_root, find_orphans
@@ -1296,9 +1297,8 @@ def test_flow_extract_reproduces_an_incomplete_upgrade_run(tmp_path_factory: pyt
 # ── plan de retrait du checkpoint destructif (W2-11) ─────────────────────────
 
 
-def test_projected_removals_voit_l_orphelin_puis_l_archive(tmp_path_factory: pytest.TempPathFactory) -> None:
-    """Le plan relève l'orphelin encore en place, puis le même fichier une fois archivé —
-    sans que l'empreinte ne dépende du dossier d'archive daté."""
+def test_projected_removals_voit_l_orphelin_tant_qu_il_est_en_place(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Le plan relève l'orphelin encore en place ; rangé dans ``_archive/``, il n'y a plus rien à décider."""
     from grimoire.flows.attestation import plan_fingerprint
     from grimoire.tools.project_upgrade import archive_orphans, find_orphans, projected_removals
 
@@ -1317,13 +1317,9 @@ def test_projected_removals_voit_l_orphelin_puis_l_archive(tmp_path_factory: pyt
     assert plan_fingerprint(with_orphan) != plan_fingerprint(clean)
 
     archive_orphans(root, find_orphans(root))
-    archived = projected_removals(root)
 
-    assert not any(i.startswith("orphan:") and name in i for i in archived)
-    assert f"archived:_grimoire/kit/agents/{name}.md" in archived
-    assert f"archived:.claude/agents/{name}.md" in archived
-    assert not any(i.endswith("README.md") for i in archived)
-    assert projected_removals(root) == archived  # relu sans effet de bord
+    assert projected_removals(root) == clean
+    assert list(root.glob(f"_archive/*/orphans/_grimoire/kit/agents/{name}.md"))  # rangé, pas supprimé
 
 
 def test_find_orphans_archives_only_shipped_unchanged_teams_manifests(
@@ -1362,13 +1358,12 @@ def test_find_orphans_archives_only_shipped_unchanged_teams_manifests(
     assert (custom / "mienne.yaml").exists()
 
 
-def test_projected_removals_passe_un_fichier_pose_sous_archive(tmp_path: Path) -> None:
-    """Une note laissée à côté des dossiers datés ne bloque pas le plan et n'y entre pas."""
+def test_projected_removals_ne_demande_rien_pour_ce_qui_est_range(tmp_path: Path) -> None:
+    """Une mise à jour passée a rangé un fichier : les suivantes n'attendent pas une décision pour lui."""
     from grimoire.tools.project_upgrade import projected_removals
 
     orphans = tmp_path / "_archive" / "2026-01-01-pre-1.0.0" / "orphans"
     orphans.mkdir(parents=True)
     (orphans / "ancien.md").write_text("x", encoding="utf-8")
-    (tmp_path / "_archive" / "notes.txt").write_text("x", encoding="utf-8")
 
-    assert projected_removals(tmp_path) == ["archived:ancien.md"]
+    assert projected_removals(tmp_path) == []

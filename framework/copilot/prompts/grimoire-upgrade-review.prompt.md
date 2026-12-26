@@ -82,9 +82,8 @@ Proposer un message de commit (`chore(<projet>): consommer grimoire-kit
 ## 6. Checkpoint destructif
 
 Si `checkpoint_pending` est vrai dans le contexte de l'étape 1 : lister ce
-que le run a déjà identifié comme retirable
-(`_archive/<date>-pre-<version>/orphans/`), attendre la décision explicite
-de {user_name}, puis soumettre par la CLI :
+que le run voudrait retirer (`checkpoint_plan.items`), attendre la décision
+explicite de {user_name}, puis soumettre par la CLI :
 
 ```bash
 grimoire flow resume <run_id> --result <fichier.json>

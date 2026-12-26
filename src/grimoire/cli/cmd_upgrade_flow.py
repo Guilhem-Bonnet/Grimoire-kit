@@ -539,9 +539,7 @@ def _print_decision(run_id: str, plan: dict[str, Any] | None) -> None:
     else:
         console.print("Il reste une décision à prendre. Voici ce qui serait supprimé :")
         for item in plan["items"]:
-            kind, _, path = str(item).partition(":")
-            note = " (déjà mis de côté dans _archive/)" if kind == "archived" else ""
-            console.print(f"  - {path}{note}", markup=False, highlight=False, soft_wrap=True)
+            console.print(f"  - {str(item).partition(':')[2]}", markup=False, highlight=False, soft_wrap=True)
     if plan is None or plan.get("error"):
         gesture = "corrige ce qui empêche la lecture, puis relance la mise à jour"
     else:
@@ -598,8 +596,8 @@ def _node_handlers(node_outputs: dict[str, dict[str, Any]]) -> dict[str, Any]:
 
     def _orphans(root: Path) -> dict[str, Any]:
         report = find_orphans(root)
-        archive_orphans(root, report)
-        return report.to_dict()
+        moved = archive_orphans(root, report)
+        return {**report.to_dict(), "moved": moved}
 
     def _overrides(root: Path) -> dict[str, Any]:
         return {"proposals": [p.slug for p in propose_override_migrations(root)]}
@@ -890,6 +888,7 @@ def upgrade_flow_run(
                 "ok": True, "run_id": run_id, "done": done, "stopped_at": stopped_at,
                 "repairs_proposed": repairs_proposed,
                 "backup_path": (node_outputs.get("backup") or {}).get("tarball"),
+                "moved": (node_outputs.get("orphans") or {}).get("moved") or [],
                 "removals": (plan or {}).get("items") or [],
                 "removals_error": (plan or {}).get("error"),
             },

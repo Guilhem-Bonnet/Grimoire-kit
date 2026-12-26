@@ -128,15 +128,17 @@ def _update_project(root: Path, version: str, *, tool_failed: bool) -> bool:
         return False
     level = f" au niveau de l'outil installé ({version})" if tool_failed else ""
     typer.echo(f"Projet {root.name} : mis à jour{level}{where}.")
+    if moved := len(report.get("moved") or []):
+        old = f"{moved} anciens fichiers du kit rangés" if moved > 1 else "1 ancien fichier du kit rangé"
+        typer.echo(f"{old} dans {backup}orphans/.")
     typer.echo("Pour revenir en arrière : grimoire update --undo")
     if report.get("stopped_at") == "destructive":
         if report.get("removals_error"):
             typer.echo("La liste de ce qui pourrait partir ne peut pas être lue : corrige, puis relance.")
         else:
-            typer.echo(
-                f"{len(report.get('removals') or [])} anciens fichiers peuvent partir : pour décider, "
-                "lance /grimoire-upgrade-review dans Claude Code et réponds toi-même."
-            )
+            count = len(report.get("removals") or [])
+            old = f"{count} anciens fichiers peuvent partir" if count > 1 else "1 ancien fichier peut partir"
+            typer.echo(f"{old} : pour décider, lance /grimoire-upgrade-review dans Claude Code et réponds toi-même.")
     return True
 
 

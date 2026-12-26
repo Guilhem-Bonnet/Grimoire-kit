@@ -2074,6 +2074,10 @@
    "version": "3.32.0",
    "path": "framework/registry/README.md"
   },
+  "7cc2f10edac23b74b9397a0184380f22ef68894d4322528460815ed0889a041c": {
+   "version": "3.140.0",
+   "path": "framework/copilot/prompts/grimoire-upgrade-review.prompt.md"
+  },
   "7d5b09a25bce993bdac0634a09cbcf6a9f4eb3ec9dd82936ff1522776965c14f": {
    "version": "3.4.2",
    "path": "framework/honest-uncertainty-protocol.md"

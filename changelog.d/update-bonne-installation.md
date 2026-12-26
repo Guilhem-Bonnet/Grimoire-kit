@@ -1,0 +1,4 @@
+- fix(cli): `grimoire update` met à jour le Grimoire que tu viens de lancer. Lancé depuis le `.venv` d'un projet alors que `pipx` ou `uv tool` en avaient un autre, il mettait à jour l'autre, puis le projet avec l'ancienne version. Dans ce cas, mets une fois ce `.venv` à jour à la main : `python -m pip install --upgrade grimoire-kit`.
+- fix(cli): `grimoire update` marche dans un environnement créé par `uv venv`, qui n'a pas `pip`.
+- fix(upgrade): la sauvegarde d'avant mise à jour n'emporte plus les copies de travail de Claude Code (`.claude/worktrees`) : elle pouvait peser des centaines de Mo.
+- fix(upgrade): une mise à jour ne reste plus en attente pour d'anciens fichiers du kit déjà rangés dans `_archive/` ; elle dit combien et où. Celles qui attendaient pour cette raison se ferment à la prochaine.

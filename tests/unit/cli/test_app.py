@@ -1521,28 +1521,15 @@ class TestSelfUpdate:
         assert call_args[-1].startswith("grimoire-kit @ file://")
 
     @patch("grimoire.cli.app.is_online", return_value=True)
-    def test_self_update_detects_pipx(self, _mock_online: MagicMock) -> None:
+    def test_self_update_detects_pipx(self, _mock_online: MagicMock, tmp_path: Path) -> None:
         net = FakeRelease()  # PyPI, wheel et SHA256SUMS cohérents : la vérification passe
-
-        pipx_list_result = MagicMock()
-        pipx_list_result.stdout = "grimoire-kit 3.3.0\n"
-
-        fake_upgrade = MagicMock()
-        fake_upgrade.returncode = 0
-
-        def side_effect(cmd, **kwargs):
-            if "list" in cmd:
-                return pipx_list_result
-            return fake_upgrade
-
-        # uv absent, pipx present → pipx path.
-        def which(name: str) -> str | None:
-            return "/usr/bin/pipx" if name == "pipx" else None
+        (tmp_path / "pipx_metadata.json").write_text("{}", encoding="utf-8")  # le reçu de pipx, à la racine
 
         with patch("urllib.request.urlopen", net), \
              patch("grimoire.tools.install_trust.installed_extras", return_value=[]), \
-             patch("shutil.which", side_effect=which), \
-             patch("subprocess.run", side_effect=side_effect) as mock_run:
+             patch("sys.prefix", str(tmp_path)), \
+             patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"), \
+             patch("subprocess.run", return_value=MagicMock(returncode=0)) as mock_run:
             result = runner.invoke(app, ["self", "update"])
 
         assert result.exit_code == 0
@@ -1552,29 +1539,17 @@ class TestSelfUpdate:
         assert upgrade_cmd[-1].startswith("grimoire-kit @ file://")
 
     @patch("grimoire.cli.app.is_online", return_value=True)
-    def test_self_update_detects_uv_tool(self, _mock_online: MagicMock) -> None:
+    def test_self_update_detects_uv_tool(self, _mock_online: MagicMock, tmp_path: Path) -> None:
         # Regression: a `uv tool install` env has no pip — `python -m pip
         # install --upgrade` fails. update must route through `uv tool install`.
         net = FakeRelease()  # PyPI, wheel et SHA256SUMS cohérents : la vérification passe
-
-        uv_list_result = MagicMock()
-        uv_list_result.stdout = "grimoire-kit v99.0.0\n- grimoire\n"
-
-        fake_upgrade = MagicMock()
-        fake_upgrade.returncode = 0
-
-        def side_effect(cmd, **kwargs):
-            if "list" in cmd:
-                return uv_list_result
-            return fake_upgrade
-
-        def which(name: str) -> str | None:
-            return "/usr/bin/uv" if name == "uv" else None
+        (tmp_path / "uv-receipt.toml").write_text("", encoding="utf-8")  # le reçu de uv, à la racine
 
         with patch("urllib.request.urlopen", net), \
              patch("grimoire.tools.install_trust.installed_extras", return_value=[]), \
-             patch("shutil.which", side_effect=which), \
-             patch("subprocess.run", side_effect=side_effect) as mock_run:
+             patch("sys.prefix", str(tmp_path)), \
+             patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"), \
+             patch("subprocess.run", return_value=MagicMock(returncode=0)) as mock_run:
             result = runner.invoke(app, ["self", "update"])
 
         assert result.exit_code == 0

@@ -28,11 +28,10 @@ import json
 import os
 import re
 import shutil
-import stat
 import subprocess
 import sys
 import tarfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from importlib.resources import files
@@ -101,6 +100,10 @@ BACKUP_PATHS: tuple[str, ...] = (
     ".agents", ".codex", ".cursor", ".gemini", ".kimi-code", ".opencode", ".vscode", ".zed",
     ".cursorrules", ".rules", "opencode.json", ".gitignore",
 )
+
+#: D'autres copies de travail et des paquets : ils se refont, et pèsent des centaines de Mo.
+#: Ni copiés par la sauvegarde, ni relevés, ni remis par ``grimoire update --undo``.
+NOT_OURS: frozenset[str] = frozenset({"worktrees", "node_modules"})
 
 #: Files a real ``up`` is expected to touch inside ``_grimoire/_memory/`` —
 #: any other manifest diff is an anomaly, not an expected side effect.
@@ -210,6 +213,13 @@ def write_memory_manifest(target: Path, dest: Path) -> int:
     return len(memory_files)
 
 
+def _own_files(base: Path) -> Iterator[Path]:
+    """Les fichiers de *base*, sans entrer dans ce que :data:`NOT_OURS` écarte."""
+    for here, folders, names in os.walk(base):
+        folders[:] = [name for name in folders if name not in NOT_OURS]
+        yield from (path for name in names if (path := Path(here, name)).is_file())
+
+
 def _backup_digest(target: Path, paths: tuple[str, ...]) -> str:
     """Content-only SHA-256 over every real file under *paths*.
 
@@ -223,11 +233,8 @@ def _backup_digest(target: Path, paths: tuple[str, ...]) -> str:
         base = target / rel
         if not base.exists():
             continue
-        files = [base] if base.is_file() else (p for p in base.rglob("*") if p.is_file())
-        for f in files:
+        for f in [base] if base.is_file() else _own_files(base):
             arcname = f"{rel}/{f.relative_to(base).as_posix()}" if base.is_dir() else rel
-            if "node_modules" in arcname.split("/"):  # des paquets : ni relevés ni copiés
-                continue
             entries[arcname] = _sha256(f)
 
     # Sorted by name — matching `_tarball_digest`'s own `sorted(..., key=name)`
@@ -319,7 +326,7 @@ def backup_project(target: Path, paths: tuple[str, ...] = BACKUP_PATHS) -> Backu
             path = target / rel
             if not path.exists():
                 continue
-            tar.add(path, arcname=rel, filter=lambda m: None if "node_modules" in m.name.split("/") else m)
+            tar.add(path, arcname=rel, filter=lambda m: m if NOT_OURS.isdisjoint(m.name.split("/")) else None)
     with tarfile.open(tarball, "r:gz") as check:
         entries = len(check.getnames())
     memory_files = write_memory_manifest(target, manifest)
@@ -1058,17 +1065,12 @@ def projected_removals(target: Path) -> list[str]:
 
     Un dossier ou un fichier illisible lève ``OSError`` : la liste serait incomplète.
 
-    Deux familles, relues sur le disque à chaque appel (jamais mémorisées) :
+    ``orphan:<chemin>`` : un fichier que :func:`find_orphans` ferait encore retirer de son emplacement
+    installé, relu sur le disque à chaque appel. Ce que :func:`archive_orphans` a rangé dans ``_archive/``
+    n'y est pas : rien ne l'y supprime, il n'y a donc rien à décider.
 
-    - ``orphan:<chemin>`` : un fichier que :func:`find_orphans` ferait
-      encore retirer de son emplacement installé ;
-    - ``archived:<chemin>`` : un fichier déjà déplacé sous
-      ``_archive/*/orphans/`` (chemin relatif à la racine du projet d'origine,
-      indépendant de la date du dossier d'archive).
-
-    Le checkpoint lie la décision humaine à l'empreinte de cette liste :
-    l'orphelin apparu ou l'archive restaurée entre la présentation et la
-    décision donne ``plan_drifted``. Limite : la liste dit ce que ce module sait
+    Le checkpoint lie la décision humaine à l'empreinte de cette liste : un orphelin apparu entre la
+    présentation et la décision donne ``plan_drifted``. Limite : la liste dit ce que ce module sait
     retirer ; elle ne couvre aucun retrait qu'un autre outil ferait.
     """
     from grimoire.core import layout
@@ -1082,22 +1084,7 @@ def projected_removals(target: Path) -> list[str]:
         for path in files_or_raise(directory):
             if path.is_file():
                 path.open("rb").close()
-    items = {f"orphan:{path.relative_to(target).as_posix()}" for o in find_orphans(target).orphans for path in o.paths}
-    archive = target / "_archive"
-    try:
-        dated = sorted(archive.iterdir())
-    except FileNotFoundError:
-        if archive.is_symlink():
-            raise
-        dated = []
-    for folder in dated:
-        if not stat.S_ISDIR(folder.stat().st_mode):
-            continue
-        orphans_dir = folder / "orphans"
-        for path in files_or_raise(orphans_dir):
-            if path != orphans_dir / "README.md":
-                items.add(f"archived:{path.relative_to(orphans_dir).as_posix()}")
-    return sorted(items)
+    return sorted({f"orphan:{p.relative_to(target).as_posix()}" for o in find_orphans(target).orphans for p in o.paths})
 
 
 # ── repair (V1 proposals) ────────────────────────────────────────────────────
