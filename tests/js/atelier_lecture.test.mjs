@@ -11,6 +11,8 @@ test('readingFrom : l’adresse prime, sinon le choix mémorisé du navigateur',
   assert.equal(readingFrom({}, '0'), false);
   assert.equal(readingFrom({}, null), false);
   assert.equal(readingFrom({ lecture: 'oui' }, null), false, 'une valeur inconnue ne compte pas');
+  assert.equal(readingFrom({ questions: '1' }, '1'), false, 'venir répondre à des questions quitte la lecture');
+  assert.equal(readingFrom({ questions: '1', lecture: '1' }, null), true);
 });
 
 test('isReadingShortcut : Alt+L seul, par code ou par touche', () => {

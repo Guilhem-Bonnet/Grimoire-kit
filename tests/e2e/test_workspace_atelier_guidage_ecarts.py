@@ -45,7 +45,7 @@ def guidage(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, Pat
 def _open(browser: Browser, url: str, slug: str, *, size: tuple[int, int] = (1440, 900)) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": size[0], "height": size[1]}, reduced_motion="reduce")
     page = context.new_page()
-    page.goto(f"{url}/workspace/index.html#atelier?chantier={slug}", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#atelier?chantier={slug}&phase=brief", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=APPEAR_MS)
     page.locator(".at-sheet").wait_for(timeout=APPEAR_MS)
     try:

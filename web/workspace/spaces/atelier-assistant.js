@@ -12,7 +12,7 @@ import { createGuided, engineBadge } from './atelier-entretien.js';
 import { avancementText } from './atelier-avancement.js';
 import { keepFocus, setText } from './atelier-focus.js';
 import { initialOpen, pillSummary, readPref, writePref } from './atelier-layout-logic.js';
-import { readBig, writeBig } from './atelier-entretien-logic.js';
+import { BIG_KEY, handKey, readFlag, writeFlag } from './atelier-entretien-logic.js';
 
 const PHASE_NAMES = { brief: 'Brief', brainstorm: 'Brainstorm', comprehension: 'Compréhension', exigences: 'Exigences', 'cahier-des-charges': 'Cahier des charges' };
 const PHASE_ORDER = ['brief', 'brainstorm', 'comprehension', 'exigences', 'cahier-des-charges'];
@@ -32,6 +32,7 @@ function el(tag, className, text, attrs) {
 /**
  * `hooks` : `focus()` la phase affichée, `goPhase(id)` la navigation existante, `reload(message)` le rechargement
  * du document, `say(message)` la ligne d'état de la feuille, `drafts` les brouillons locaux (voir `atelier-brouillons.js`),
+ * `address()` la remise à jour de l'adresse, `project` le projet du document,
  * `files(fichiers, annexes, { force })` (facultatif) reçoit à chaque réponse l'empreinte des fichiers de phase, celle des
  * suggestions et des commentaires, et `force` quand un tour d'agent vient de finir (voir `atelier-synchro.js`).
  * Onglet caché, le pouls ne fait aucune requête ; il repart dès le retour.
@@ -50,12 +51,22 @@ export function createAssistant(ctx, slug, hooks) {
   let open = true;
   // « Agrandir » : l'entretien au centre, le document replié à côté (un rail à rouvrir). Le choix est mémorisé par navigateur ;
   // il ne s'applique que panneau déplié, et se défait de lui-même quand le panneau se replie.
-  let big = readBig(storage);
+  let big = readFlag(storage, BIG_KEY);
   const rail = el('button', 'at-asst-rail', null, { type: 'button', 'data-role': 'document-rail', 'aria-label': 'Déplier le document', title: 'Déplier le document' });
   rail.append(icon('i-act-back'), el('span', 'at-asst-rail-text', 'Document'));
   rail.hidden = true;
+  // Venu de l'accueil pour répondre à des questions : elles sont seules à l'écran, et l'adresse le dit (un rechargement les
+  // retrouve). Déplier le document, replier le panneau ou reprendre avec l'assistant y met fin.
+  let asking = false;
+  const setAsking = (next) => {
+    if (asking === next) return;
+    asking = next;
+    bar.parentElement?.classList.toggle('at-asst-only', asking);
+    hooks.address();
+  };
   const paintBig = () => {
     const on = big && open;
+    if (!on) setAsking(false);
     const grid = bar.parentElement;
     if (grid) grid.classList.toggle('at-asst-big', on);
     bar.classList.toggle('is-big', on);
@@ -69,7 +80,7 @@ export function createAssistant(ctx, slug, hooks) {
   };
   const setBig = (next, { focus = false } = {}) => {
     big = next;
-    writeBig(storage, big);
+    writeFlag(storage, BIG_KEY, big);
     paintBig();
     if (focus) bar.querySelector('[data-act="grow"]')?.focus({ preventScroll: true });
   };
@@ -90,8 +101,12 @@ export function createAssistant(ctx, slug, hooks) {
   };
   pill.addEventListener('click', () => setOpen(true, { focus: true }));
   /** Ce qui attend, dit sur la pastille : question en cours, suggestions, permission. */
+  // La personne a choisi les questions sans IA, même si un agent est là : ce document le retient jusqu'au choix inverse.
+  const hand = handKey(hooks.project, slug);
+  let byHand = readFlag(storage, hand);
+  const alone = (v) => Boolean(v && v.agent && (byHand || !v.agent.available));
   // Sans agent, la question guidée en cours (cadrage joué dans la page) attend la personne comme celle d'un agent.
-  const guidedAsking = (v) => Boolean(v && v.guide && v.guide.available && v.guide.started && !v.guide.finished && v.agent && !v.agent.available);
+  const guidedAsking = (v) => Boolean(alone(v) && v.guide && v.guide.available && v.guide.started && !v.guide.finished);
   const paintPill = () => {
     const v = view;
     const turn = (v && v.turn) || {};
@@ -122,7 +137,16 @@ export function createAssistant(ctx, slug, hooks) {
     focus: () => hooks.focus(), reload: (m, k) => hooks.reload(m, k), ownWrite: (send) => (hooks.ownWrite ? hooks.ownWrite(send) : send()), say: (m, k) => hooks.say(m, k), refresh: () => tick(), drafts: hooks.drafts,
     // Voir une rubrique dans le document : l'entretien agrandi lui rend d'abord sa place (le document est replié).
     show: (phaseId, section) => { if (big) setBig(false); if (hooks.showRubrique) hooks.showRubrique(phaseId, section); },
+    unfold: () => (hooks.phone && hooks.phone() ? setOpen(false, { remember: false, focus: true }) : setBig(false, { focus: true })),
   });
+
+  const withAgent = () => {
+    byHand = false;
+    writeFlag(storage, hand, false);
+    setAsking(false);
+    render();
+    bar.querySelector('.at-asst-body :is(textarea, button)')?.focus({ preventScroll: true });
+  };
 
   const call = async (body, done) => {
     try {
@@ -241,8 +265,16 @@ export function createAssistant(ctx, slug, hooks) {
     const busy = Boolean(v.turn.mine);
     const where = v.current ? `${v.current.title}, ${PHASE_NAMES[v.current.phase] || v.current.phase}` : '';
     const progress = v.avancement ? avancementText(v.avancement) : ''; // court : le panneau est une colonne étroite
-    main.append(head(progress), engineBadge(v), v.agent.available ? engineNote(v) : '');
-    if (!v.agent.available) { main.append(guided.render(v)); return; }
+    main.append(head(progress), engineBadge(v, { alone: alone(v) }), alone(v) ? '' : engineNote(v));
+    if (alone(v)) {
+      main.append(guided.render(v));
+      if (v.agent.available) {
+        const change = el('button', 'at-link at-asst-switch', 'Continuer avec l’assistant', { type: 'button', 'data-act': 'with-agent' });
+        change.addEventListener('click', withAgent);
+        main.append(change);
+      }
+      return;
+    }
     const body = el('div', 'at-asst-body');
     main.append(body);
     if (v.error) { body.append(el('p', 'at-error', v.error, { role: 'alert' })); return; }
@@ -439,6 +471,20 @@ export function createAssistant(ctx, slug, hooks) {
   const onVisible = () => { if (!document.hidden && skippedHidden) { skippedHidden = false; tick(); } };
   document.addEventListener('visibilitychange', onVisible);
   ctx.signal.addEventListener('abort', () => document.removeEventListener('visibilitychange', onVisible));
-  tick();
-  return { element: bar, pill, layout, challenge, sync: syncMascotte, refresh: () => { signature = ''; return tick(); } };
+  const first = tick();
+  /** Les questions du kit, une à la fois, au centre de la page. */
+  const askMe = async () => {
+    byHand = true;
+    writeFlag(storage, hand, true);
+    setOpen(true, { remember: false });
+    big = true; // pour cette fois : la taille choisie avec « Agrandir » reste celle de la personne
+    paintBig();
+    setAsking(true);
+    await first;
+    signature = '';
+    render();
+    await guided.start(view);
+    if (document.activeElement === document.body) bar.querySelector('.at-asst-area')?.focus({ preventScroll: true });
+  };
+  return { element: bar, pill, layout, challenge, askMe, asking: () => asking, sync: syncMascotte, refresh: () => { signature = ''; return tick(); } };
 }

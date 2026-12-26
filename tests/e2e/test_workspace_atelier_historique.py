@@ -106,7 +106,7 @@ def _open(
 
 
 def _doc(browser: Browser, url: str, slug: str, viewport: tuple[int, int] = (1440, 900), scheme: str = "light") -> Iterator[Page]:
-    for page in _open(browser, url, f"#atelier?chantier={slug}", viewport, scheme=scheme):
+    for page in _open(browser, url, f"#atelier?chantier={slug}&phase=brief", viewport, scheme=scheme):
         page.locator(".at-sheet").wait_for(timeout=APPEAR_MS)
         yield page
 

@@ -44,7 +44,7 @@ def _open(
         color_scheme="dark" if dark else "light",
     )
     page = context.new_page()
-    page.goto(f"{url}/workspace/index.html#atelier?chantier={slug}", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#atelier?chantier={slug}&phase=brief", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=APPEAR_MS)
     page.locator(".at-sheet").wait_for(timeout=APPEAR_MS)
     try:
@@ -199,6 +199,7 @@ def test_agrandir_met_l_entretien_au_centre_et_se_memorise(browser: Browser, gui
         expect(page.locator(".at-doc-grid.at-asst-big")).to_have_count(1)
         expect(page.locator(".at-sheet")).to_be_hidden()
         expect(page.locator("[data-role='document-rail']")).to_be_visible()
+        expect(page.locator("[data-role='atelier-barre']")).to_be_visible()  # agrandir ne retire pas les parties ni « Valider et découper »
         expect(grow).to_have_text("Réduire", use_inner_text=True)
         _shot(page, "06-entretien-agrandi-1440x900-clair")
         # Mémorisé par navigateur : il revient agrandi après un rechargement.

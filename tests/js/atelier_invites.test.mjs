@@ -5,7 +5,7 @@ import {
 } from '../../web/workspace/spaces/atelier-invites-logic.js';
 import { itemLabel, restSummary } from '../../web/workspace/spaces/atelier-reste-a-faire-logic.js';
 import {
-  BIG_KEY, acknowledgement, areaHeight, destination, readBig, remainingText, writeBig,
+  BIG_KEY, acknowledgement, areaHeight, destination, handKey, readFlag, remainingText, writeFlag,
 } from '../../web/workspace/spaces/atelier-entretien-logic.js';
 
 const RUB = {
@@ -119,18 +119,24 @@ test('areaHeight : grandit avec le texte, bornée', () => {
   assert.equal(areaHeight(900, 120, 400), 400);
 });
 
-test('readBig / writeBig : mémorisé par navigateur, sans stockage ça marche de même', () => {
+test('readFlag / writeFlag : mémorisé par navigateur, sans stockage ça marche de même', () => {
   const store = new Map();
   const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, v); } };
-  assert.equal(readBig(storage), false);
-  assert.equal(writeBig(storage, true), true);
+  assert.equal(readFlag(storage, BIG_KEY), false);
+  assert.equal(writeFlag(storage, BIG_KEY, true), true);
   assert.equal(store.get(BIG_KEY), '1');
-  assert.equal(readBig(storage), true);
-  writeBig(storage, false);
-  assert.equal(readBig(storage), false);
-  assert.equal(readBig(null), false);
-  assert.equal(writeBig(null, true), false);
+  assert.equal(readFlag(storage, BIG_KEY), true);
+  assert.equal(readFlag(storage, handKey('demo', 'principal')), false, 'un choix ne dit rien de l’autre');
+  writeFlag(storage, BIG_KEY, false);
+  assert.equal(readFlag(storage, BIG_KEY), false);
+  assert.equal(readFlag(null, BIG_KEY), false);
+  assert.equal(writeFlag(null, BIG_KEY, true), false);
   const broken = { getItem() { throw new Error('refusé'); }, setItem() { throw new Error('refusé'); } };
-  assert.equal(readBig(broken), false);
-  assert.equal(writeBig(broken, true), false);
+  assert.equal(readFlag(broken, BIG_KEY), false);
+  assert.equal(writeFlag(broken, BIG_KEY, true), false);
+});
+
+test('handKey : le même nom de document dans deux projets ne se partage pas', () => {
+  assert.notEqual(handKey('recettes', 'principal'), handKey('budget', 'principal'));
+  assert.notEqual(handKey('recettes', 'un'), handKey('recettes', 'deux'));
 });

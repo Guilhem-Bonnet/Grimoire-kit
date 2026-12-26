@@ -57,7 +57,7 @@ def _fresh(browser: Browser, url: str, slug: str) -> Iterator[Page]:
     context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
     try:
-        page.goto(f"{url}/workspace/index.html#atelier?chantier={slug}", wait_until="domcontentloaded")
+        page.goto(f"{url}/workspace/index.html#atelier?chantier={slug}&phase=brief", wait_until="domcontentloaded")
         page.wait_for_selector("body[data-ready='1']", timeout=WAIT_MS)
         page.locator(".at-sheet").wait_for(timeout=WAIT_MS)
         yield page

@@ -232,7 +232,7 @@ def _open_atelier(
     page.route(
         "**/api/workspace/atelier/chantiers/*/assistant*", lambda route: _json(route, {"ok": True, "accepted": True})
     )
-    page.goto(f"{url}/workspace/index.html#atelier?chantier={slug}", wait_until="domcontentloaded")
+    page.goto(f"{url}/workspace/index.html#atelier?chantier={slug}&phase=brief", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=READY_MS)
     return page, context, requests, errors
 

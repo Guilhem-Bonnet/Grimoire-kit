@@ -43,10 +43,13 @@ import json
 import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
-from grimoire.core.cadrage import PHASES, cadrage_dir
+from grimoire.core.cadrage import PHASES, cadrage_dir, only_template
 from grimoire.core.cadrage import status as cadrage_status
+
+if TYPE_CHECKING:
+    from grimoire.core.chantiers import Chantier
 
 PREFIX = "/api/workspace/"
 FEATURES = f"{PREFIX}features"
@@ -375,6 +378,31 @@ def _guidance(root: Path, name: str | None, phases: list[dict[str, Any]], avance
     return guidance.reste_a_faire(phases, interview, str(avancement.get("erreur") or ""))
 
 
+def _talking(root: Path, slug: str) -> bool:
+    """L'assistant prépare une question sur ce document, ou attend ta réponse."""
+    from grimoire.tools.workspace_chat import _conversation
+
+    turn, question = _conversation(root).atelier_facts(slug)
+    return bool(turn["mine"]) or question is not None
+
+
+def _blank(root: Path, chantier: Chantier, phases: list[dict[str, Any]], avancement: dict[str, Any]) -> bool:
+    """Rien d'écrit, de répondu, de proposé ni de demandé : la page s'ouvre sur l'accueil, pas sur des cases vides.
+
+    Au moindre doute, non : un fichier abîmé ou un texte inconnu montre le document, l'accueil le cacherait.
+    """
+    from grimoire.core.cadrage_conversation_store import FILENAME
+
+    folder = cadrage_dir(root, None if chantier.default else chantier.slug)
+    return (
+        avancement["etat"] == "a-cadrer"
+        and not avancement["erreur"]
+        and all(phase["readable"] and only_template(p, phase["markdown"]) for p, phase in zip(PHASES, phases, strict=True))
+        and not any((folder / name).exists() for name in (*ANNEX_FILES.values(), FILENAME))
+        and not _talking(root, chantier.slug)
+    )
+
+
 def document(root: Path, slug: str) -> dict[str, Any]:
     from grimoire.core.chantiers import list_chantiers
 
@@ -405,6 +433,7 @@ def document(root: Path, slug: str) -> dict[str, Any]:
         "chantier": _chantier_row(root, found),
         "phases": phases,
         "avancement": avancement,
+        "vierge": _blank(root, found, phases, avancement),
         "reste_a_faire": reste,  # ce qu'il manque pour valider, d'après le même critère que `cadrage check` (lecture seule)
         "taches": _safe_tasks(root, found.slug),  # ce que « Valider et découper » a créé
         "avertissements": loop.duplicate_requirements(phases),
