@@ -343,7 +343,7 @@ class TestConfigValidation:
         d["project"]["name"] = "   "
         cfg = GrimoireConfig.from_dict(d)
         warnings = cfg.validate()
-        assert any("blank" in w.lower() for w in warnings)
+        assert any("project.name" in w for w in warnings)
 
     def test_no_warnings_fully_configured(self) -> None:
         d = _minimal_dict()

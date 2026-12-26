@@ -80,6 +80,10 @@ def _generated_hook_commands(target: Path) -> list[tuple[str, str, bool]]:
     return found
 
 
+#: Le programme du kit manque : la même commande pour les hooks et pour le serveur MCP, donc dite une seule fois.
+INSTALL_KIT_REMEDY = "lance uv tool install grimoire-kit, puis grimoire host sync"
+
+
 def check_hook_commands(target: Path) -> list[EnvCheck]:
     """Chaque commande de hook générée se lance-t-elle dans l'environnement de l'hôte ? (issue #760)
 
@@ -105,7 +109,7 @@ def check_hook_commands(target: Path) -> list[EnvCheck]:
             passed=False,
             level="fail",
             detail="Des protections de Grimoire ne peuvent pas se lancer : " + "; ".join(broken),
-            remedy="lance uv tool install grimoire-kit, puis grimoire host sync",
+            remedy=INSTALL_KIT_REMEDY,
             optional=False,
         )]
     return [EnvCheck(

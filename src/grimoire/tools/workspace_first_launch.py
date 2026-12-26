@@ -378,6 +378,7 @@ def memory_roundtrip(project_root: Path, env: LaunchEnv) -> list[dict[str, str]]
 
 def doctor_findings(project_root: Path, env: LaunchEnv) -> list[dict[str, str]]:
     """``grimoire doctor`` : ce qui est à réparer avec sa commande, sinon ce qui est à surveiller."""
+    from grimoire.cli.doctor_summary import severity
     from grimoire.tools import workspace_exec
 
     seen = (env.doctor or workspace_exec.doctor_checks)(project_root)
@@ -390,10 +391,10 @@ def doctor_findings(project_root: Path, env: LaunchEnv) -> list[dict[str, str]]:
     checks = seen.get("checks")
     if checks is None:
         return found("bad", f"doctor s'est arrêté avant de répondre (code {seen.get('code')})", "Lance `grimoire doctor` dans un terminal pour voir pourquoi.")
-    if broken := [c for c in checks if not c["passed"]]:
+    if broken := [c for c in checks if severity(c) == "fix"]:
         remedies = dict.fromkeys(c["remedy"] for c in broken if c.get("remedy"))
         return found("bad", " · ".join(c["detail"] for c in broken[:6]), " · ".join(remedies) or "Voir le détail : `grimoire doctor`.")
-    if watched := sum(1 for c in checks if c.get("level") == "warn"):
+    if watched := sum(1 for c in checks if severity(c) == "watch"):
         return found("warn", f"doctor est passé, {watched} point{'s' if watched > 1 else ''} à surveiller", "Les voir : `grimoire doctor`.")
     return found("ok", "doctor est passé")
 

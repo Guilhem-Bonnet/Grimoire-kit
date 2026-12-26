@@ -237,7 +237,8 @@ grimoire agent override convert <nom>             # n'y laisser que tes changeme
 ```
 
 `keep` ne change que l'empreinte notée dans l'en-tête (`kit_source_hash`) : `doctor` n'en parle plus, jusqu'au prochain
-changement de cet agent. `convert` refuse quand le texte de l'agent a été modifié. Le détail est dans
+changement de cet agent. `convert` refuse quand le texte de l'agent a été modifié, ou quand
+l'en-tête porte un champ ou un commentaire à toi qu'elle ne saurait pas garder. Le détail est dans
 [Créer un agent](../../guides/creer-un-agent.md).
 
 ### `grimoire migrate`

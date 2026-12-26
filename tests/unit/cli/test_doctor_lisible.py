@@ -347,6 +347,31 @@ def test_le_service_se_demarre_au_port_du_projet(sondes: list[str], tmp_path: Pa
     assert "-p 6333:6333" in _sonde(tmp_path, "check_qdrant", backend="auto", qdrant_url="http://localhost").remedy
 
 
+@pytest.mark.parametrize(
+    ("probe", "backend", "setting", "variable"),
+    [
+        ("check_ollama", "ollama", "ollama_url", "GRIMOIRE_OLLAMA_URL"),
+        ("check_qdrant", "qdrant-local", "qdrant_url", "GRIMOIRE_QDRANT_URL"),
+    ],
+)
+def test_la_variable_qui_passe_avant_le_reglage_est_sondee_et_nommee(
+    sondes: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, probe: str, backend: str, setting: str, variable: str
+) -> None:
+    """La mémoire ouvre l'adresse de la variable : c'est elle qui doit répondre, et elle qu'il faut corriger."""
+    monkeypatch.setenv(variable, "http://memoire.example.org:7000")
+    found = _sonde(tmp_path, probe, backend=backend, **{setting: "http://localhost:7333"})
+    assert sondes == ["http://memoire.example.org:7000"]
+    assert found.level == "warn" and found.remedy.endswith(f"(variable {variable})")
+
+
+def test_un_port_que_la_commande_ne_sert_pas_ne_la_fait_pas_proposer(sondes: list[str], tmp_path: Path) -> None:
+    def remedy(port: str) -> str:
+        return str(_sonde(tmp_path, "check_ollama", backend="ollama", ollama_url=f"http://localhost{port}").remedy)
+
+    assert remedy("") == remedy(":11434") == "ollama serve"
+    assert remedy(":11999").startswith("vérifie que ce serveur tourne")
+
+
 def test_une_adresse_mal_ecrite_n_arrete_pas_doctor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.undo()  # la vraie sonde, pas la simulée
     found = _sonde(tmp_path, "check_qdrant", backend="auto", qdrant_url="http://localhost:abc")

@@ -23,6 +23,7 @@ test (c'est le contrat de persistance), puis la page les relit et agit.
 from __future__ import annotations
 
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -200,7 +201,7 @@ def test_lancer_execute_les_actions_typees_et_verifie_la_memoire(browser: Browse
             assert word in text, text
         if _row(page, "verify.doctor").get_attribute("data-status") == "failed":
             error = _row(page, "verify.doctor").locator("[data-role='step-error']").inner_text()
-            assert "--fix" in error, "un écart doctor s'affiche avec son remède"
+            assert re.search(r"grimoire (doctor|host|memory|up)\b", error), "un écart doctor s'affiche avec son remède"
             _row(page, "verify.doctor").locator("[data-role='step-skip']").click()
             page.wait_for_selector(f"{LAUNCH}[data-finished='true']", timeout=30_000)
             assert _row(page, "verify.doctor").get_attribute("data-status") == "skipped"

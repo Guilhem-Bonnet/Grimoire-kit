@@ -69,6 +69,8 @@ def convert(
     else:
         console.print(f"[green]Converti :[/green] {result.override_ref}")
         console.print(f"[dim]Champs figés :[/dim] {fields_label}")
+    if result.restored:
+        console.print(f"[dim]Repris de Grimoire, absents de ta copie :[/dim] {', '.join(result.restored)}")
 
 
 @override_app.command("keep")

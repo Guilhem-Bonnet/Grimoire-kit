@@ -35,6 +35,7 @@ from grimoire.cli.doctor_acp import check_acp_hosts
 from grimoire.cli.doctor_codex import check_codex_hooks
 from grimoire.cli.doctor_copilot import check_copilot_hooks
 from grimoire.cli.doctor_hooks import (
+    INSTALL_KIT_REMEDY,
     check_copilot_guard_timeout,
     check_guard_timeout,
     check_hook_commands,
@@ -321,7 +322,7 @@ def check_mcp_json(target: Path) -> list[EnvCheck]:
         if broken:
             remedy = f"corrige l'entrée '{server_name}' de .mcp.json"
             if not command_ok:
-                remedy = "uv tool install grimoire-kit" if launcher == "grimoire-mcp" else f"installe {launcher}, ou {remedy}"
+                remedy = INSTALL_KIT_REMEDY if launcher == "grimoire-mcp" else f"installe {launcher}, ou {remedy}"
             checks.append(EnvCheck(
                 f"mcp_{server_name}",
                 passed=False,

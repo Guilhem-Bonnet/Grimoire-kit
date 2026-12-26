@@ -221,9 +221,10 @@ def test_doctor_en_ecart_dit_la_reparation(tmp_path: Path) -> None:
     assert finding["state"] == "bad" and finding["detail"] == "wrapper manquant" and "--fix" in finding["remedy"]
 
 
-def test_doctor_a_surveiller_se_dit_sans_bloquer(tmp_path: Path) -> None:
-    """Un service arrêté laisse doctor en code 0 : le premier lancement le dit quand même."""
-    watched = {"name": "env_qdrant", "passed": True, "level": "warn", "detail": "La mémoire ne répond pas."}
+@pytest.mark.parametrize(("name", "passed"), [("env_qdrant", True), ("notify_command", False)])
+def test_doctor_a_surveiller_se_dit_sans_bloquer(tmp_path: Path, name: str, passed: bool) -> None:
+    """Un service arrêté laisse doctor en code 0 : le premier lancement le dit quand même, et classe comme lui."""
+    watched = {"name": name, "passed": passed, "level": "warn", "detail": "La mémoire ne répond pas."}
     env = _env(doctor={"code": 0, "timed_out": False, "checks": [watched, {"name": "c", "passed": True, "detail": "config"}]})
     (finding,) = fl.doctor_findings(tmp_path, env)
     assert finding["state"] == "warn" and "1 point à surveiller" in finding["detail"]

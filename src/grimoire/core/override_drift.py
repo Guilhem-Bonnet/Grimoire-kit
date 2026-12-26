@@ -30,12 +30,14 @@ the operator's own judgment are for.
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from grimoire.core import layout
 from grimoire.core.exceptions import GrimoireAgentError
+from grimoire.core.safe_sources import FRONTMATTER_RE
 
 if TYPE_CHECKING:
     from grimoire.hosts.surface import AgentSpec
@@ -53,6 +55,11 @@ __all__ = [
 
 #: Frontmatter key an override records its kit source's digest under.
 KIT_SOURCE_HASH_KEY = "kit_source_hash"
+
+#: La ligne de l'empreinte dans l'en-tête : seule sa valeur (groupe 2) se remplace.
+_STAMP_RE = re.compile(
+    rf"""^(["']?{KIT_SOURCE_HASH_KEY}["']?[ \t]*:[ \t]*)("[^"\n]*"|'[^'\n]*'|[^\s#]+)""", re.MULTILINE
+)
 
 #: Hex characters kept from the SHA-256 digest — enough to make a collision
 #: between two different kit file revisions practically impossible for a
@@ -106,7 +113,22 @@ class OverrideDrift:
     """For a ``"partial"`` override: the fields it pins, which the kit's own
     change on those specific fields (if any) will never reach."""
     convertible: bool = False
-    """:func:`convert_override` would accept it: a ``"full"`` copy whose body is still the kit's."""
+    """:func:`convert_override` would accept it: a ``"full"`` copy whose body is still the kit's, with nothing to lose."""
+
+
+def _lost_by_converting(
+    override_text: str, override_meta: dict[str, Any], kit_text: str, kit_meta: dict[str, Any]
+) -> tuple[str, ...]:
+    """Ce que la personne a écrit dans l'en-tête et qu'une version partielle ne sait pas porter."""
+    from grimoire.hosts.collect import PARTIAL_OVERRIDE_FIELDS
+
+    carried = PARTIAL_OVERRIDE_FIELDS | {KIT_SOURCE_HASH_KEY}
+    lost = [str(k) for k, value in override_meta.items() if k not in carried and value != kit_meta.get(k)]
+    header = FRONTMATTER_RE.match(override_text)
+    lines = header.group(1).splitlines() if header else []
+    if any(re.search(r"(?:^|\s)#", line) and line.strip() not in kit_text for line in lines):
+        lost.append("tes commentaires")
+    return tuple(lost)
 
 
 def _agent_files_dir(project_root: Path) -> Path:
@@ -158,7 +180,9 @@ def _drift_for(project_root: Path, agent: AgentSpec) -> OverrideDrift | None:
             added = tuple(sorted(set(kit_meta) - set(override_meta) - {KIT_SOURCE_HASH_KEY}))
             removed = tuple(sorted(set(override_meta) - set(kit_meta) - {KIT_SOURCE_HASH_KEY}))
             body_delta = len(kit_body.splitlines()) - len(override_body.splitlines())
-            convertible = override_body.strip() == kit_body.strip()
+            convertible = override_body.strip() == kit_body.strip() and not _lost_by_converting(
+                override_text, override_meta, kit_text, kit_meta
+            )
         elif agent.override_kind == "partial":
             frozen = tuple(sorted(k for k in PARTIAL_OVERRIDE_FIELDS if k in override_meta))
 
@@ -229,16 +253,19 @@ def describe_drift(drift: OverrideDrift) -> tuple[str, str]:
             f"Grimoire ({drift.kit_ref}) a changé depuis. Champs figés : {', '.join(drift.frozen_fields)}. {_KEEP_OR_DROP}"
         )
 
-    sections = []
+    changes = []
     if drift.added_sections:
-        sections.append(f"section(s) ajoutée(s) côté kit : {', '.join(drift.added_sections)}")
+        changes.append(f"champs ajoutés : {', '.join(drift.added_sections)}")
     if drift.removed_sections:
-        sections.append(f"section(s) retirée(s) côté kit : {', '.join(drift.removed_sections)}")
-    sections.append(f"corps : Δ{drift.body_line_delta:+d} ligne(s)")
+        changes.append(f"champs retirés : {', '.join(drift.removed_sections)}")
+    if drift.body_line_delta:
+        more = "plus" if drift.body_line_delta > 0 else "moins"
+        changes.append(f"{abs(drift.body_line_delta)} ligne(s) de {more} que ta copie")
+    what = f" ({' ; '.join(changes)})" if changes else ""
     way_out = "La commande n'y laisse que tes changements, le reste suivra Grimoire." if drift.convertible else _KEEP_OR_DROP
     return "warn", (
         f"Ta version personnalisée de « {drift.name} » ({drift.override_ref}) est obsolète : Grimoire "
-        f"({drift.kit_ref}) a changé depuis ta copie ({'; '.join(sections)}). {way_out}"
+        f"({drift.kit_ref}) a changé depuis{what}. {way_out}"
     )
 
 
@@ -255,14 +282,19 @@ def keep_override(project_root: Path, name: str) -> Path:
     override_path = _agent_files_dir(root) / f"{name}.md"
     if not override_path.is_file():
         raise FileNotFoundError(f"Aucune version personnalisée de « {name} » : {override_path}")
-    lines = override_path.read_text(encoding="utf-8").splitlines(keepends=True)
-    closing = next((i for i, line in enumerate(lines[1:], 1) if line.strip() == "---"), 0)
-    stamp = next((i for i in range(1, closing) if lines[i].startswith(f"{KIT_SOURCE_HASH_KEY}:")), 0)
-    if not stamp:
+    # En octets : les fins de ligne d'un fichier Windows restent les siennes.
+    try:
+        text = override_path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise OverrideConversionRefusedError(
+            f"{override_path} n'est pas enregistré en UTF-8 : enregistre-le en UTF-8 dans ton éditeur, puis relance."
+        ) from exc
+    header = FRONTMATTER_RE.match(text)
+    stamp = _STAMP_RE.search(text, header.start(1), header.end(1)) if header else None
+    if stamp is None:
         raise OverrideConversionRefusedError(f"« {name} » ne dit pas de quelle version de Grimoire il est parti : rien à mettre à jour.")
     current = compute_kit_source_hash(layout.kit_dir(root) / layout.AGENTS_SUBDIR / f"{name}.md")
-    lines[stamp] = f'{KIT_SOURCE_HASH_KEY}: "{current}"\n'
-    override_path.write_text("".join(lines), encoding="utf-8")
+    override_path.write_bytes(f'{text[:stamp.start(2)]}"{current}"{text[stamp.end(2):]}'.encode())
     return override_path
 
 
@@ -286,6 +318,8 @@ class ConvertResult:
     fields: tuple[str, ...]
     rendered: str
     written: bool
+    restored: tuple[str, ...] = ()
+    """Champs du kit que la copie n'avait pas, ou plus : la version partielle les reprend."""
 
 
 def convert_override(project_root: Path, name: str, *, dry_run: bool = False) -> ConvertResult:
@@ -333,7 +367,14 @@ def convert_override(project_root: Path, name: str, *, dry_run: bool = False) ->
             f"Lignes qui diffèrent :\n" + "\n".join(diff)
         )
 
-    # Un champ que la copie n'a pas est un ajout du kit depuis : le partiel le suit, il n'y a rien à garder.
+    if lost := _lost_by_converting(override_text, override_meta, kit_text, kit_meta):
+        raise OverrideConversionRefusedError(
+            f"« {name} » : une version partielle perdrait {', '.join(lost)}. Rien n'a été changé. "
+            f"Pour garder ta copie telle quelle : grimoire agent override keep {name}"
+        )
+
+    # Un champ absent de la copie est un ajout du kit depuis, ou un retrait voulu : rien ne les distingue, donc on le dit.
+    restored = tuple(sorted(str(k) for k in kit_meta if k not in override_meta))
     diff_fields = tuple(
         sorted(k for k in PARTIAL_OVERRIDE_FIELDS if k in override_meta and override_meta[k] != kit_meta.get(k))
     )
@@ -344,7 +385,7 @@ def convert_override(project_root: Path, name: str, *, dry_run: bool = False) ->
     rendered = _dump_frontmatter(new_meta, "")
 
     if dry_run:
-        return ConvertResult(override_ref=str(override_path), fields=diff_fields, rendered=rendered, written=False)
+        return ConvertResult(str(override_path), diff_fields, rendered, written=False, restored=restored)
 
     original = override_text
     override_path.write_text(rendered, encoding="utf-8")
@@ -356,4 +397,4 @@ def convert_override(project_root: Path, name: str, *, dry_run: bool = False) ->
     except GrimoireAgentError:
         override_path.write_text(original, encoding="utf-8")
         raise
-    return ConvertResult(override_ref=str(override_path), fields=diff_fields, rendered=rendered, written=True)
+    return ConvertResult(str(override_path), diff_fields, rendered, written=True, restored=restored)

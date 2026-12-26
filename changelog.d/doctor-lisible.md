@@ -9,4 +9,4 @@
 - feat(cli): `doctor` dit quand le dossier `_grimoire/kit` a disparu, et quand les réglages d'autonomie sont mal écrits
 - fix(cli): `doctor` regarde l'adresse de la mémoire que le projet utilise vraiment, et prévient quand elle est en panne même en `backend: auto`
 - fix(cli): `grimoire validate` nomme la ligne d'un `project-context.yaml` mal écrit, au lieu de « Unexpected error »
-- fix(cli): `grimoire agent override convert` ne plante plus quand Grimoire a ajouté un champ à l'agent
+- fix(cli): `grimoire agent override convert` ne plante plus quand Grimoire a ajouté un champ à l'agent, et refuse au lieu de perdre un champ ou un commentaire à toi

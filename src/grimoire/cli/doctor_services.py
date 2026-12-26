@@ -52,25 +52,33 @@ def _reachable(url: str, port: int) -> bool:
     return _tcp_reachable(url, port)
 
 
-def _start_or_check(url: str, setting: str, start: str) -> str:
-    """Démarrer le service s'il est sur ce poste, au port attendu ; ailleurs, seule son adresse peut se vérifier d'ici."""
+def _set_in(setting: str) -> str:
+    return f"{setting} dans project-context.yaml"
+
+
+def _start_or_check(url: str, set_in: str, start: str, *, only_port: int | None = None) -> str:
+    """Démarrer le service s'il est sur ce poste, au port attendu ; ailleurs, seule son adresse peut se vérifier d'ici.
+
+    *only_port* : le seul port que la commande *start* sait servir.
+    """
     try:
         where = urlparse(url if "//" in url else f"//{url}")
         port = where.port
     except ValueError:
-        return f"corrige cette adresse ({setting} dans project-context.yaml)"
-    if where.hostname in _LOCAL_HOSTS:
+        return f"corrige cette adresse ({set_in})"
+    if where.hostname in _LOCAL_HOSTS and (only_port is None or port in (None, only_port)):
         return re.sub(r"-p \d+:", f"-p {port}:", start) if port else start
-    return f"vérifie que ce serveur tourne, et son adresse ({setting} dans project-context.yaml)"
+    return f"vérifie que ce serveur tourne, et son adresse ({set_in})"
 
 
 def check_qdrant(target: Path | None = None) -> EnvCheck:
     """Le serveur Qdrant qui garde la mémoire du projet répond-il ? Sinon, y en a-t-il un sur ce poste ?"""
-    from grimoire.memory.manager import qdrant_server
+    from grimoire.memory.manager import qdrant_server, resolved_backend
 
     cfg = _config(target)
     home = qdrant_server(cfg, target) if cfg is not None and target is not None else ""
-    url = home or os.environ.get("GRIMOIRE_QDRANT_URL", "").strip() or _QDRANT_DEFAULT_URL
+    variable = os.environ.get("GRIMOIRE_QDRANT_URL", "").strip()
+    url = home or variable or _QDRANT_DEFAULT_URL
     if _reachable(url, 6333):
         return EnvCheck("env_qdrant", passed=True, level="ok", detail=f"Qdrant reachable at {url}")
     start = _QDRANT_DOCKER_RUN
@@ -79,12 +87,15 @@ def check_qdrant(target: Path | None = None) -> EnvCheck:
     if not home:
         detail = f"Qdrant not reachable at {url} (optional, semantic memory)"
         return EnvCheck("env_qdrant", passed=True, level="info", detail=detail, remedy=start)
+    # `qdrant-local` ignore le réglage du projet : seule la variable a pu l'envoyer vers un serveur.
+    declared = cfg is not None and resolved_backend(cfg) != "qdrant-local" and cfg.memory.qdrant_url.strip()
+    set_in = "variable GRIMOIRE_QDRANT_URL" if variable and not declared else _set_in("qdrant_url")
     return EnvCheck(
         "env_qdrant",
         passed=True,
         level="warn",
         detail=f"La mémoire du projet (Qdrant) ne répond pas à {url} : tes souvenirs sont inaccessibles.",
-        remedy=_start_or_check(url, "qdrant_url", start),
+        remedy=_start_or_check(url, set_in, start),
     )
 
 
@@ -111,7 +122,7 @@ def check_weaviate(target: Path | None = None) -> EnvCheck | None:
         passed=True,
         level="warn",
         detail=f"La mémoire du projet (Weaviate) ne répond pas à {url} : {effect}.",
-        remedy=_start_or_check(url, "weaviate_url", start),
+        remedy=_start_or_check(url, _set_in("weaviate_url"), start),
     )
 
 
@@ -135,7 +146,7 @@ def check_neo4j(target: Path | None = None) -> EnvCheck | None:
             passed=True,
             level="warn",
             detail=f"La carte des liens du projet (Neo4j) ne répond pas à {url} : elle n'est plus mise à jour.",
-            remedy=_start_or_check(url, "neo4j_uri", f"docker compose -f {_MEMORY_TARGET_COMPOSE_FILE} up -d"),
+            remedy=_start_or_check(url, _set_in("neo4j_uri"), f"docker compose -f {_MEMORY_TARGET_COMPOSE_FILE} up -d"),
         )
     password_env = mem.neo4j_password_env or "GRIMOIRE_NEO4J_PASSWORD"
     if not os.environ.get(password_env, "").strip():
@@ -164,7 +175,7 @@ def check_redis(target: Path | None = None) -> EnvCheck | None:
         passed=True,
         level="warn",
         detail=f"La mémoire courte (Redis) ne répond pas à {url} : le reste de la mémoire marche.",
-        remedy=_start_or_check(url, "redis_url", _START_COMMANDS["redis"]),
+        remedy=_start_or_check(url, _set_in("redis_url"), _START_COMMANDS["redis"]),
     )
 
 
@@ -175,7 +186,8 @@ def check_ollama(target: Path | None = None) -> EnvCheck:
     cfg = _config(target)
     needed = cfg is not None and resolved_backend(cfg) == "ollama"
     declared = cfg.memory.ollama_url.strip() if cfg is not None and needed else ""
-    url = declared or os.environ.get("GRIMOIRE_OLLAMA_URL", "").strip() or _OLLAMA_DEFAULT_URL
+    variable = os.environ.get("GRIMOIRE_OLLAMA_URL", "").strip()  # passe avant le réglage, comme dans la mémoire
+    url = variable or declared or _OLLAMA_DEFAULT_URL
     if _reachable(url, 11434):
         return EnvCheck("env_ollama", passed=True, level="ok", detail=f"Ollama reachable at {url}")
     if not needed:
@@ -186,5 +198,7 @@ def check_ollama(target: Path | None = None) -> EnvCheck:
         passed=True,
         level="warn",
         detail=f"Ollama ne répond pas à {url} : la mémoire du projet ne marche pas.",
-        remedy=_start_or_check(url, "ollama_url", "ollama serve"),
+        remedy=_start_or_check(
+            url, "variable GRIMOIRE_OLLAMA_URL" if variable else _set_in("ollama_url"), "ollama serve", only_port=11434
+        ),
     )

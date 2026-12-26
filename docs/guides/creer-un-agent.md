@@ -351,9 +351,9 @@ empreinte à celle du fichier kit actuel :
 
 - **absente** (override antérieur à cette issue) → INFO « empreinte
   inconnue, revoir à la main » ;
-- **différente** → WARN nommant l'agent, avec un résumé (sections de
-  frontmatter ajoutées/retirées côté kit, delta de lignes du corps pour une
-  copie intégrale ; champs figés pour un override partiel). Jamais FAIL : une
+- **différente** → WARN nommant l'agent, avec un résumé (champs ajoutés
+  ou retirés dans le kit, lignes en plus ou en moins pour une copie intégrale ;
+  champs figés pour un override partiel). Jamais FAIL : une
   dérive d'override est une dette à revoir, pas une panne.
 
 `grimoire up` liste, après avoir rafraîchi le palier kit, les overrides à
@@ -375,7 +375,9 @@ jusqu'au prochain changement de cet agent dans le kit.
 
 `convert` refuse — en nommant les lignes qui diffèrent — quand le corps de
 la copie a été modifié par rapport au kit : convertir fusionnerait alors du
-texte, ce que cette commande ne fait jamais. Le troisième choix, retirer
+texte, ce que cette commande ne fait jamais. Même refus quand l'en-tête porte un
+champ (`name`, `icon`…) ou un commentaire qu'une version partielle ne saurait
+pas garder. Le troisième choix, retirer
 l'override, se fait en supprimant le fichier `_grimoire/overrides/agents/<nom>.md`.
 
 <img src="../assets/divider.svg" width="100%" alt="">
