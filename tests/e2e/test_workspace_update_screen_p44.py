@@ -129,12 +129,12 @@ def test_la_sortie_de_up_dry_run_est_un_vrai_tableau_francais_au_nom_du_projet(
     tables = screen.locator("table.tbl")
     assert tables.count() >= 1
     headers = [h.strip() for h in tables.first.locator("thead th").all_inner_texts()]
-    assert headers == ["Étape", "Statut", "Détail"]
+    assert headers == ["Étape", "État", "Détail"]
     assert tables.first.locator("tbody tr").count() >= 3
     body = tables.first.inner_text()
-    assert "Rafraîchissement du kit" in body
-    assert "prévue" in body
-    assert "would refresh" not in body, "le détail doit être traduit, pas la phrase anglaise de la commande"
+    assert "Fichiers de Grimoire" in body
+    assert "prévu" in body
+    assert "would " not in body and "skipped" not in body, "aucun mot anglais de l'ancienne commande"
 
     # Aucun caractère de boîte Rich, nulle part dans le DOM de l'écran.
     dom_text = page.evaluate("() => document.querySelector('#canvas .pl-update').textContent")

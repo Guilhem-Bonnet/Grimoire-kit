@@ -915,7 +915,7 @@ function renderPreviewTables(table) {
   const card = upCard('Étapes de la mise à jour', 'grimoire up --dry-run');
   card.classList.add('pl-preview-tables');
   card.append(htmlTable(
-    ['Étape', 'Statut', 'Détail'],
+    ['Étape', 'État', 'Détail'],
     table.steps.map((step) => [
       document.createTextNode(step.label),
       badge(step.statusLabel, step.tone),
