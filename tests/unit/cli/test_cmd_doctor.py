@@ -84,7 +84,11 @@ def test_render_shows_the_remedy_only_when_needed() -> None:
 
 
 def test_rarely_reached_findings_keep_their_shape(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    drifts = [SimpleNamespace(name="a", status="fresh"), SimpleNamespace(name="b", status="stale")]
+    drifts = [
+        SimpleNamespace(name="a", status="fresh"),
+        SimpleNamespace(name="b", status="stale", convertible=True),
+        SimpleNamespace(name="c", status="stale", convertible=False),
+    ]
     monkeypatch.setattr("grimoire.core.override_drift.project_override_drift", lambda _t: drifts)
     monkeypatch.setattr("grimoire.core.override_drift.describe_drift", lambda _d: ("warn", "b a bougé"))
     monkeypatch.setattr("grimoire.tools.cost_model.rate_card_age_warning", lambda _d: "tarifs anciens")
@@ -99,6 +103,7 @@ def test_rarely_reached_findings_keep_their_shape(project: Path, monkeypatch: py
     checks = {c["name"]: c for c in json.loads(result.stdout)["checks"]}
     assert checks["override_drift_b"] == {"name": "override_drift_b", "passed": True, "detail": "b a bougé", "level": "warn",
                                          "remedy": "grimoire agent override convert b"}
+    assert checks["override_drift_c"]["remedy"] == "grimoire agent override keep c"
     assert "override_drift_a" not in checks
     assert checks["model_rates_dated"]["detail"] == "avertissement : tarifs anciens"
     assert checks["semantic"] == {"name": "semantic", "passed": False, "detail": "clé douteuse", "remedy": "grimoire validate"}

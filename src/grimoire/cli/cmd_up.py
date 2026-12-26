@@ -49,6 +49,7 @@ from grimoire.cli.doctor_mcp import (
     check_project_sources,
     launcher_name,
 )
+from grimoire.cli.doctor_services import check_neo4j, check_ollama, check_qdrant, check_redis, check_weaviate
 from grimoire.cli.env_checks import EnvCheck
 from grimoire.cli.up_report import render_report
 from grimoire.core import layout
@@ -69,15 +70,6 @@ console = Console(stderr=True)
 # Fast-probe budgets — never blocking.
 _SOCKET_TIMEOUT = 0.5
 _SUBPROCESS_TIMEOUT = 2.0
-
-_QDRANT_DEFAULT_URL = "http://localhost:6333"
-_OLLAMA_DEFAULT_URL = "http://localhost:11434"
-_QDRANT_COMPOSE_FILE = "docker-compose.memory.yml"
-_MEMORY_TARGET_COMPOSE_FILE = "docker-compose.memory-target.yml"
-_QDRANT_DOCKER_RUN = (
-    "docker run -d --name qdrant --restart unless-stopped -p 6333:6333 "
-    "-v qdrant_storage:/qdrant/storage qdrant/qdrant:v1.19.1"
-)
 
 # Directories reconciled by ``up`` (mirrors app.py doctor requirements).
 _RECONCILE_DIRS = ("_grimoire", "_grimoire-output", "_grimoire/_memory")
@@ -146,136 +138,6 @@ def check_docker() -> EnvCheck:
         level="info",
         detail="docker CLI present but the daemon is not reachable",
         remedy="start the daemon: sudo systemctl start docker",
-    )
-
-
-def check_qdrant(target: Path | None = None) -> EnvCheck:
-    """Optional: is Qdrant reachable (GRIMOIRE_QDRANT_URL or localhost:6333)?"""
-    url = os.environ.get("GRIMOIRE_QDRANT_URL", "").strip() or _QDRANT_DEFAULT_URL
-    if _tcp_reachable(url, 6333):
-        return EnvCheck("env_qdrant", passed=True, level="ok", detail=f"Qdrant reachable at {url}")
-    needed = getattr(_memory_config(target) if target else None, "backend", "") == "qdrant-server"
-    remedy = _QDRANT_DOCKER_RUN
-    if target is not None and (target / _QDRANT_COMPOSE_FILE).is_file():
-        remedy = f"docker compose -f {_QDRANT_COMPOSE_FILE} up -d"
-    return EnvCheck(
-        "env_qdrant",
-        passed=True,
-        level="warn" if needed else "info",
-        detail=f"La mémoire du projet (Qdrant) ne répond pas à {url} : tes souvenirs sont inaccessibles." if needed else f"Qdrant not reachable at {url} (optional, semantic memory)",
-        remedy=remedy,
-    )
-
-
-def _memory_config(target: Path) -> Any | None:
-    """Best-effort ``memory:`` section of *target*, or ``None`` when unreadable.
-
-    Probes for Weaviate / Neo4j / Redis are emitted only when the project
-    actually declares them, so an unconfigured project never collects three
-    warnings about services it does not use.
-    """
-    config_path = target / "project-context.yaml"
-    if not config_path.is_file():
-        return None
-    try:
-        return GrimoireConfig.from_yaml(config_path).memory
-    except (GrimoireConfigError, OSError):
-        return None
-
-
-def check_weaviate(target: Path | None = None) -> EnvCheck | None:
-    """Optional: is the declared Weaviate server reachable?
-
-    Returns ``None`` when the project does not declare Weaviate.
-    """
-    mem = _memory_config(target) if target is not None else None
-    url = (mem.weaviate_url if mem else "").strip()
-    if not url and not (mem and mem.backend == "weaviate-server"):
-        return None
-    url = url or "http://localhost:8080"
-    if _tcp_reachable(url, 8080):
-        return EnvCheck("env_weaviate", passed=True, level="ok", detail=f"Weaviate reachable at {url}")
-    remedy = f"docker compose -f {_MEMORY_TARGET_COMPOSE_FILE} up -d"
-    if target is not None and not (target / _MEMORY_TARGET_COMPOSE_FILE).is_file():
-        remedy = "docker run -d --name weaviate --restart unless-stopped -p 8080:8080 semitechnologies/weaviate:1.35.19"
-    return EnvCheck(
-        "env_weaviate",
-        passed=True,
-        level="warn",
-        detail=f"La mémoire du projet (Weaviate) ne répond pas à {url} : tes souvenirs sont inaccessibles.",
-        remedy=remedy,
-    )
-
-
-def check_neo4j(target: Path | None = None) -> EnvCheck | None:
-    """Optional: is the declared Neo4j graph reachable, with its password set?
-
-    Returns ``None`` when no Memory OS layer is routed to Neo4j.  A missing
-    password environment variable is reported even when the socket answers:
-    every graph write would fail on authentication, silently, at runtime.
-    """
-    mem = _memory_config(target) if target is not None else None
-    if mem is None:
-        return None
-    routed = mem.neo4j_uri.strip() or any(
-        layer == "neo4j"
-        for layer in (mem.knowledge_graph, mem.memory_graph, mem.code_graph, mem.task_memory)
-    )
-    if not routed:
-        return None
-    url = mem.neo4j_uri.strip() or "bolt://localhost:7687"
-    if not _tcp_reachable(url, 7687):
-        return EnvCheck(
-            "env_neo4j",
-            passed=True,
-            level="warn",
-            detail=f"La carte des liens du projet (Neo4j) ne répond pas à {url} : elle n'est plus mise à jour.",
-            remedy=f"docker compose -f {_MEMORY_TARGET_COMPOSE_FILE} up -d",
-        )
-    password_env = mem.neo4j_password_env or "GRIMOIRE_NEO4J_PASSWORD"
-    if not os.environ.get(password_env, "").strip():
-        return EnvCheck(
-            "env_neo4j",
-            passed=True,
-            level="warn",
-            detail=f"Neo4j répond à {url}, mais son mot de passe ({password_env}) manque : rien n'y sera enregistré.",
-            remedy=f"export {password_env}=<mot de passe>",
-        )
-    return EnvCheck("env_neo4j", passed=True, level="ok", detail=f"Neo4j reachable at {url} (${password_env} set)")
-
-
-def check_redis(target: Path | None = None) -> EnvCheck | None:
-    """Optional: is the declared Redis hot-memory layer reachable?
-
-    Returns ``None`` when the project does not route short-term memory to Redis.
-    """
-    mem = _memory_config(target) if target is not None else None
-    if mem is None or (mem.short_term_backend != "redis" and not mem.redis_url.strip()):
-        return None
-    from grimoire.tools.memory_setup import _START_COMMANDS
-
-    url = mem.redis_url.strip() or "redis://localhost:6379/0"
-    if _tcp_reachable(url, 6379):
-        return EnvCheck("env_redis", passed=True, level="ok", detail=f"Redis hot memory reachable at {url}")
-    return EnvCheck(
-        "env_redis",
-        passed=True,
-        level="warn",
-        detail=f"La mémoire courte (Redis) ne répond pas à {url} : le reste de la mémoire marche.",
-        remedy=_START_COMMANDS["redis"],
-    )
-
-
-def check_ollama(target: Path | None = None) -> EnvCheck:
-    """Optional: is Ollama reachable (GRIMOIRE_OLLAMA_URL or localhost:11434)?"""
-    url = os.environ.get("GRIMOIRE_OLLAMA_URL", "").strip() or _OLLAMA_DEFAULT_URL
-    if _tcp_reachable(url, 11434):
-        return EnvCheck("env_ollama", passed=True, level="ok", detail=f"Ollama reachable at {url}")
-    needed = getattr(_memory_config(target) if target else None, "backend", "") == "ollama"
-    return EnvCheck(
-        "env_ollama", passed=True, level="warn" if needed else "info",
-        detail=f"Ollama ne répond pas à {url} : la mémoire du projet ne marche pas." if needed else f"Ollama not reachable at {url} (optional, local embeddings)",
-        remedy="ollama serve (install: https://ollama.com/download)",
     )
 
 
@@ -431,6 +293,7 @@ def check_mcp_json(target: Path) -> list[EnvCheck]:
         command = str(spec.get("command", "")).strip()
         launcher = launcher_name(command) if command else ""
         is_package_launcher = launcher in _PACKAGE_LAUNCHERS
+        command_ok = True
         if command:
             # Ce que voit l'hôte qui lance le serveur : PATH sans le venv actif (#760).
             command = expand_project_dir(command, target)
@@ -456,14 +319,9 @@ def check_mcp_json(target: Path) -> list[EnvCheck]:
                 if _looks_like_path(arg_str) and not _resolve_ref(target, arg_str):
                     broken.append(f"fichier '{arg_str}' absent")
         if broken:
-            remedy = (
-                f"installe {launcher}, ou corrige l'entrée '{server_name}' de .mcp.json"
-                if is_package_launcher
-                else (
-                    f"installe l'outil manquant (pour grimoire-mcp : uv tool install grimoire-kit) "
-                    f"ou corrige l'entrée '{server_name}' de .mcp.json (docs/troubleshooting.md §18)"
-                )
-            )
+            remedy = f"corrige l'entrée '{server_name}' de .mcp.json"
+            if not command_ok:
+                remedy = "uv tool install grimoire-kit" if launcher == "grimoire-mcp" else f"installe {launcher}, ou {remedy}"
             checks.append(EnvCheck(
                 f"mcp_{server_name}",
                 passed=False,

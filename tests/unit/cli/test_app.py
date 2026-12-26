@@ -477,17 +477,27 @@ class TestValidate:
     def test_valid(self, project: Path) -> None:
         result = runner.invoke(app, ["validate", str(project)])
         assert result.exit_code == 0
-        assert "valid" in result.output.lower()
+        assert "project-context.yaml est bien écrit." in result.output
 
     def test_invalid(self, tmp_path: Path) -> None:
         (tmp_path / "project-context.yaml").write_text("user:\n  skill_level: 'god'\n", encoding="utf-8")
         result = runner.invoke(app, ["validate", str(tmp_path)])
         assert result.exit_code == 1
-        assert "error" in result.output.lower()
+        assert "2 choses à corriger" in result.output and "[user.skill_level]" in result.output
 
     def test_no_config(self, tmp_path: Path) -> None:
         result = runner.invoke(app, ["validate", str(tmp_path)])
         assert result.exit_code == 1
+        assert "project-context.yaml est absent." in result.output and "grimoire start" in result.output
+
+    def test_a_broken_file_names_its_line(self, tmp_path: Path) -> None:
+        """Avant : « Unexpected error: Cannot parse YAML », sans la ligne, sur la commande que doctor conseille."""
+        (tmp_path / "project-context.yaml").write_text("project:\n  name: t\nmemory: [\n", encoding="utf-8")
+        result = runner.invoke(app, ["validate", str(tmp_path)])
+        assert result.exit_code == 1 and isinstance(result.exception, SystemExit)
+        assert "project-context.yaml est mal écrit à la ligne " in result.output
+        data = json.loads(runner.invoke(app, ["-o", "json", "validate", str(tmp_path)]).output)
+        assert data["valid"] is False and data["count"] == 1
 
     def test_in_help(self) -> None:
         # "validate" lives behind --all since #552 (condensed first-hour --help).
@@ -1326,7 +1336,7 @@ class TestDoctorFixture:
     def test_validate_ok_with_fixture(self, init_project: Path) -> None:
         result = runner.invoke(app, ["validate", str(init_project)])
         assert result.exit_code == 0
-        assert "valid" in result.output.lower()
+        assert "project-context.yaml est bien écrit." in result.output
 
     def test_status_ok_with_fixture(self, init_project: Path) -> None:
         result = runner.invoke(app, ["status", str(init_project)])

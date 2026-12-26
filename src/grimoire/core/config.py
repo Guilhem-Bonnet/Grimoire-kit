@@ -550,11 +550,11 @@ class GrimoireConfig:
         issues: list[str] = []
 
         if self.memory.backend == "qdrant-server" and not self.memory.qdrant_url:
-            issues.append("La mémoire est réglée sur Qdrant sans adresse (qdrant_url) : elle ne marchera pas.")
+            issues.append("La mémoire est réglée sur un serveur Qdrant sans son adresse (qdrant_url) : tes souvenirs vont dans un fichier du projet.")
         if self.memory.backend == "weaviate-server" and not self.memory.weaviate_url:
             issues.append("La mémoire est réglée sur Weaviate sans adresse (weaviate_url) : elle ne marchera pas.")
         if self.memory.backend == "ollama" and not self.memory.ollama_url:
-            issues.append("La mémoire est réglée sur Ollama sans adresse (ollama_url) : elle ne marchera pas.")
+            issues.append("La mémoire est réglée sur Ollama sans son adresse (ollama_url) : Grimoire prend celui de cette machine.")
         if self.memory.short_term_backend == "redis" and not self.memory.redis_url:
             issues.append("La mémoire courte est réglée sur Redis sans adresse (redis_url) : elle ne marchera pas.")
         if any(layer == "neo4j" for layer in (

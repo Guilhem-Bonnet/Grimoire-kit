@@ -127,7 +127,8 @@ def test_doctor_takes_the_scheme_port_of_a_remote_http_server(tmp_path: Path, mo
     assert by_name["mcp_context7"].level == "ok" and by_name["mcp_github"].level == "ok"
     assert ("https://mcp.context7.com/mcp", 443) in probed and ("http://localhost/mcp", 80) in probed
     assert by_name["mcp_plain"].passed is True and by_name["mcp_plain"].level == "warn"
-    assert "grimoire mcp start" in by_name["mcp_plain"].remedy  # serveur local : remède grimoire
+    # Un serveur local d'un autre outil : rien que Grimoire sache démarrer.
+    assert by_name["mcp_plain"].remedy == "démarre ce serveur, ou retire 'plain' de .mcp.json"
 
     monkeypatch.setattr(cmd_up, "_tcp_reachable", lambda url, port, **k: False)
     remote = {c.name: c for c in check_mcp_json(tmp_path)}["mcp_context7"]

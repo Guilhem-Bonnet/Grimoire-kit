@@ -47,6 +47,7 @@ __all__ = [
     "compute_kit_source_hash",
     "convert_override",
     "describe_drift",
+    "keep_override",
     "project_override_drift",
 ]
 
@@ -104,6 +105,8 @@ class OverrideDrift:
     frozen_fields: tuple[str, ...] = field(default_factory=tuple)
     """For a ``"partial"`` override: the fields it pins, which the kit's own
     change on those specific fields (if any) will never reach."""
+    convertible: bool = False
+    """:func:`convert_override` would accept it: a ``"full"`` copy whose body is still the kit's."""
 
 
 def _agent_files_dir(project_root: Path) -> Path:
@@ -143,6 +146,7 @@ def _drift_for(project_root: Path, agent: AgentSpec) -> OverrideDrift | None:
     removed: tuple[str, ...] = ()
     body_delta = 0
     frozen: tuple[str, ...] = ()
+    convertible = False
     if status == "stale":
         if agent.override_kind == "full" and kit_path.is_file():
             kit_text = kit_path.read_text(encoding="utf-8")
@@ -154,6 +158,7 @@ def _drift_for(project_root: Path, agent: AgentSpec) -> OverrideDrift | None:
             added = tuple(sorted(set(kit_meta) - set(override_meta) - {KIT_SOURCE_HASH_KEY}))
             removed = tuple(sorted(set(override_meta) - set(kit_meta) - {KIT_SOURCE_HASH_KEY}))
             body_delta = len(kit_body.splitlines()) - len(override_body.splitlines())
+            convertible = override_body.strip() == kit_body.strip()
         elif agent.override_kind == "partial":
             frozen = tuple(sorted(k for k in PARTIAL_OVERRIDE_FIELDS if k in override_meta))
 
@@ -169,6 +174,7 @@ def _drift_for(project_root: Path, agent: AgentSpec) -> OverrideDrift | None:
         removed_sections=removed,
         body_line_delta=body_delta,
         frozen_fields=frozen,
+        convertible=convertible,
     )
 
 
@@ -193,6 +199,11 @@ def project_override_drift(project_root: Path) -> list[OverrideDrift]:
     return [d for d in drifts if d is not None]
 
 
+_KEEP_OR_DROP = (
+    "Relis-la : la commande la garde telle quelle. Pour reprendre celle de Grimoire, supprime ce fichier puis lance grimoire up."
+)
+
+
 def describe_drift(drift: OverrideDrift) -> tuple[str, str]:
     """``(level, detail)`` for `doctor`/the cockpit — never ``"fail"``.
 
@@ -211,10 +222,11 @@ def describe_drift(drift: OverrideDrift) -> tuple[str, str]:
         return "info", f"Override « {drift.name} » ({drift.override_ref}) : à jour avec le kit."
 
     if drift.override_kind == "partial":
-        frozen = ", ".join(drift.frozen_fields) or "aucun"
+        if not drift.frozen_fields:
+            return "info", f"Override « {drift.name} » ({drift.override_ref}) : ne fige aucun champ, il suit le kit."
         return "warn", (
             f"Ta version personnalisée de « {drift.name} » ({drift.override_ref}) garde d'anciennes valeurs : "
-            f"Grimoire ({drift.kit_ref}) a changé depuis. Champs figés : {frozen}."
+            f"Grimoire ({drift.kit_ref}) a changé depuis. Champs figés : {', '.join(drift.frozen_fields)}. {_KEEP_OR_DROP}"
         )
 
     sections = []
@@ -223,14 +235,35 @@ def describe_drift(drift: OverrideDrift) -> tuple[str, str]:
     if drift.removed_sections:
         sections.append(f"section(s) retirée(s) côté kit : {', '.join(drift.removed_sections)}")
     sections.append(f"corps : Δ{drift.body_line_delta:+d} ligne(s)")
+    way_out = "La commande n'y laisse que tes changements, le reste suivra Grimoire." if drift.convertible else _KEEP_OR_DROP
     return "warn", (
         f"Ta version personnalisée de « {drift.name} » ({drift.override_ref}) est obsolète : Grimoire "
-        f"({drift.kit_ref}) a changé depuis ta copie ({'; '.join(sections)}). Tu peux aussi la garder ou la retirer."
+        f"({drift.kit_ref}) a changé depuis ta copie ({'; '.join(sections)}). {way_out}"
     )
 
 
 class OverrideConversionRefusedError(GrimoireAgentError):
     """A named refusal to convert an override — never a silent no-op."""
+
+
+def keep_override(project_root: Path, name: str) -> Path:
+    """La personne a relu sa version et la garde : l'empreinte du kit est remise à jour, rien d'autre ne change.
+
+    ``doctor`` se tait alors jusqu'au prochain changement de cet agent dans le kit.
+    """
+    root = project_root.resolve()
+    override_path = _agent_files_dir(root) / f"{name}.md"
+    if not override_path.is_file():
+        raise FileNotFoundError(f"Aucune version personnalisée de « {name} » : {override_path}")
+    lines = override_path.read_text(encoding="utf-8").splitlines(keepends=True)
+    closing = next((i for i, line in enumerate(lines[1:], 1) if line.strip() == "---"), 0)
+    stamp = next((i for i in range(1, closing) if lines[i].startswith(f"{KIT_SOURCE_HASH_KEY}:")), 0)
+    if not stamp:
+        raise OverrideConversionRefusedError(f"« {name} » ne dit pas de quelle version de Grimoire il est parti : rien à mettre à jour.")
+    current = compute_kit_source_hash(layout.kit_dir(root) / layout.AGENTS_SUBDIR / f"{name}.md")
+    lines[stamp] = f'{KIT_SOURCE_HASH_KEY}: "{current}"\n'
+    override_path.write_text("".join(lines), encoding="utf-8")
+    return override_path
 
 
 def _dump_frontmatter(data: dict[str, Any], body: str) -> str:
@@ -300,8 +333,9 @@ def convert_override(project_root: Path, name: str, *, dry_run: bool = False) ->
             f"Lignes qui diffèrent :\n" + "\n".join(diff)
         )
 
+    # Un champ que la copie n'a pas est un ajout du kit depuis : le partiel le suit, il n'y a rien à garder.
     diff_fields = tuple(
-        sorted(k for k in PARTIAL_OVERRIDE_FIELDS if override_meta.get(k) != kit_meta.get(k))
+        sorted(k for k in PARTIAL_OVERRIDE_FIELDS if k in override_meta and override_meta[k] != kit_meta.get(k))
     )
     new_meta: dict[str, Any] = {"extends": "kit"}
     for key in diff_fields:

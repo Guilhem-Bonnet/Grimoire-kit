@@ -63,7 +63,11 @@ def _config_valid(ctx: Context) -> Iterable[Result]:
     try:
         ctx.cfg = GrimoireConfig.from_yaml(ctx.target / "project-context.yaml")
     except GrimoireConfigError as exc:
-        detail = f"Le fichier project-context.yaml est illisible, Grimoire ne connaît pas tes réglages : {exc}"
+        if mark := getattr(exc.__cause__, "problem_mark", None):  # YAML mal écrit : la ligne suffit
+            detail = f"project-context.yaml est mal écrit à la ligne {mark.line + 1} : Grimoire ne lit plus tes réglages."
+            yield _result("config_valid", detail, passed=False, remedy="corrige cette ligne, puis relance grimoire doctor")
+            return
+        detail = f"Grimoire ne comprend pas un réglage de project-context.yaml : {exc.args[0]}"
         yield _result("config_valid", detail, passed=False, remedy="grimoire validate")
     else:
         yield _result("config_valid", f"Config valid — project: {ctx.cfg.project.name}")
@@ -143,9 +147,12 @@ def _agents_discoverable(ctx: Context) -> Iterable[Result]:
 
 
 def _kit_integrity(ctx: Context) -> Iterable[Result]:
-    """Les chemins cités par les fichiers installés existent, et les agents routés sont installés."""
-    from grimoire.core.integrity import integrity_checks
+    """Les fichiers de Grimoire sont là, les chemins qu'ils citent existent, et les agents routés sont installés."""
+    from grimoire.core.integrity import integrity_checks, kit_is_missing
 
+    if kit_is_missing(ctx.target):
+        yield _result("kit_installed", "Les agents et les méthodes de Grimoire ne sont pas dans ce projet.",
+                      level="warn", remedy="grimoire up")
     for name, passed, detail in integrity_checks(ctx.target):
         entry = _result(name, detail, passed=passed)
         if not passed:
@@ -228,7 +235,7 @@ def _override_drift(ctx: Context) -> Iterable[Result]:
         level, detail = describe_drift(drift)
         entry = _result(f"override_drift_{drift.name}", detail, level=level)
         if level == "warn":
-            entry["remedy"] = f"grimoire agent override convert {drift.name}"
+            entry["remedy"] = f"grimoire agent override {'convert' if drift.convertible else 'keep'} {drift.name}"
         yield entry
 
 

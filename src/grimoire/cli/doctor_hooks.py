@@ -105,9 +105,7 @@ def check_hook_commands(target: Path) -> list[EnvCheck]:
             passed=False,
             level="fail",
             detail="Des protections de Grimoire ne peuvent pas se lancer : " + "; ".join(broken),
-            remedy=(
-                "uv tool install grimoire-kit (ou pipx install grimoire-kit), puis grimoire host sync"
-            ),
+            remedy="lance uv tool install grimoire-kit, puis grimoire host sync",
             optional=False,
         )]
     return [EnvCheck(
@@ -189,7 +187,7 @@ def check_guard_timeout(target: Path) -> list[EnvCheck]:
         remedy = "grimoire up"
         if any(item.startswith(_CLAUDE_SETTINGS[1]) for item in invalid + short):
             # `up` n'écrit pas le fichier local : la correction y reste à la main.
-            remedy += f", puis mets un timeout d'au moins {FAIL_CLOSED_TIMEOUT} (secondes) dans {_CLAUDE_SETTINGS[1]}"
+            remedy = f"lance grimoire up, puis mets un timeout d'au moins {FAIL_CLOSED_TIMEOUT} (secondes) dans {_CLAUDE_SETTINGS[1]}"
         return [EnvCheck(
             "hook_timeout",
             passed=False,
@@ -224,9 +222,9 @@ def copilot_declared_off(target: Path) -> bool:
 
 
 #: Ce qui fait réellement quelque chose pour des fichiers Copilot hérités d'un hôte déclaré hors liste.
-COPILOT_LEFTOVER_REMEDY = (
-    "grimoire host sync --prune-disabled (ou, pour les garder : ajoute `copilot` à hosts.enabled, puis grimoire up)"
-)
+COPILOT_LEFTOVER_REMEDY = "grimoire host sync --prune-disabled"
+#: L'autre issue, dite à côté : la commande proposée se copie telle quelle.
+COPILOT_LEFTOVER_KEEP = "to keep them, add `copilot` to hosts.enabled, then run `grimoire up`"
 
 
 def check_copilot_guard_timeout(target: Path) -> list[EnvCheck]:
@@ -280,7 +278,7 @@ def check_copilot_guard_timeout(target: Path) -> list[EnvCheck]:
             level="info",
             detail=(
                 f"Copilot is not in hosts.enabled; leftover guard timeout below {GUARD_TIMEOUT} s "
-                f"({'; '.join(short)}) is not maintained by `grimoire up`"
+                f"({'; '.join(short)}) is not maintained by `grimoire up`; {COPILOT_LEFTOVER_KEEP}"
             ),
             remedy=COPILOT_LEFTOVER_REMEDY,
         )]

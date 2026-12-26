@@ -9,6 +9,8 @@ from typing import Any
 from grimoire.core.config import GrimoireConfig
 from grimoire.core.exceptions import GrimoireConfigError
 
+_NEEDS_FILE = "04-exigences.md"
+
 
 def _governance_problem(config_path: Path) -> str:
     """L'erreur de la section ``governance`` seule, quand c'est elle qui rend la configuration illisible ; sinon ``""``."""
@@ -71,7 +73,7 @@ def moa_moe_verdict(project_root: Path) -> dict[str, Any] | None:
     mode = gov.requirement_mode
     disarmed = _disarmed(project_root, mode)
     if not gov.declared:
-        waiting = bool(disarmed) or _has_requirements(project_root)
+        waiting = bool(disarmed) or _needs_written(project_root)
         return {
             "name": "moa_moe", "passed": True, "level": "warn" if waiting else "info",
             "detail": "Personne n'est désigné pour valider ce que le projet doit faire (la MOA) : "
@@ -105,18 +107,26 @@ def _chantiers(project_root: Path) -> list[str | None]:
     found: list[str | None] = [None]
     try:
         for entry in sorted(base.iterdir()):
-            if entry.is_dir() and (entry / "04-exigences.md").is_file():
+            if entry.is_dir() and (entry / _NEEDS_FILE).is_file():
                 found.append(entry.name)
     except OSError:
         pass
     return found
 
 
-def _has_requirements(project_root: Path) -> bool:
-    """Au moins un besoin numéroté est écrit, dans n'importe quel chantier."""
-    from grimoire.core.cadrage_requirements import read_requirements
+def _needs_written(project_root: Path) -> bool:
+    """Un fichier d'exigences dit autre chose que son gabarit, numéroté ou non ; illisible, il compte comme écrit."""
+    from grimoire.core.cadrage import PHASES, cadrage_dir, only_template
 
-    return any(read_requirements(project_root, chantier).identified for chantier in _chantiers(project_root))
+    phase = next(p for p in PHASES if p.filename == _NEEDS_FILE)
+    for chantier in _chantiers(project_root):
+        path = cadrage_dir(project_root, chantier) / _NEEDS_FILE
+        try:
+            if path.is_file() and not only_template(phase, path.read_text(encoding="utf-8", errors="replace")):
+                return True
+        except OSError:
+            return True
+    return False
 
 
 def requirement_journey(project_root: Path) -> dict[str, int] | None:

@@ -360,12 +360,18 @@ empreinte à celle du fichier kit actuel :
 revoir — sans jamais les toucher. Trois choix, à faire à la main :
 
 ```bash
+# Garder ta version telle quelle, après l'avoir relue
+grimoire agent override keep <nom>
+
 # Voir ce que donnerait la conversion sans rien écrire
 grimoire agent override convert <nom> --dry-run
 
 # Convertir réellement une copie intégrale en override partiel équivalent
 grimoire agent override convert <nom>
 ```
+
+`keep` remet seulement l'empreinte à jour : `grimoire doctor` n'en parle plus,
+jusqu'au prochain changement de cet agent dans le kit.
 
 `convert` refuse — en nommant les lignes qui diffèrent — quand le corps de
 la copie a été modifié par rapport au kit : convertir fusionnerait alors du

@@ -54,24 +54,25 @@ def check_mcp_http_entry(server_name: str, url: str) -> EnvCheck:
             passed=False,
             level="fail",
             detail=f"L'adresse '{url}' de l'outil '{server_name}' dans .mcp.json est invalide : ton assistant ne l'aura pas.",
-            remedy="grimoire mcp register . --url http://127.0.0.1:7331/mcp",
+            remedy=f"corrige l'adresse de '{server_name}' dans .mcp.json : elle commence par http:// ou https://",
             optional=False,
         )
     from grimoire.cli.cmd_up import _tcp_reachable  # résolu à l'appel : simulable sur cmd_up
 
     if _tcp_reachable(url, port):
         return EnvCheck(f"mcp_{server_name}", passed=True, level="ok", detail=f".mcp.json server '{server_name}' answers at {url}")
-    local = parsed.hostname in _LOCAL_HOSTS
+    if parsed.hostname not in _LOCAL_HOSTS:
+        remedy = "vérifie le réseau et l'adresse du serveur"
+    elif server_name.startswith("grimoire"):
+        remedy = "grimoire mcp start"
+    else:
+        remedy = f"démarre ce serveur, ou retire '{server_name}' de .mcp.json"
     return EnvCheck(
         f"mcp_{server_name}",
         passed=True,
         level="warn",
         detail=f"L'outil '{server_name}' ne répond pas à {url} : ton assistant s'en passe pour l'instant.",
-        remedy=(
-            "grimoire mcp start (ou, pour le retirer : grimoire mcp register . --remove)"
-            if local
-            else "vérifie le réseau et l'adresse du serveur"
-        ),
+        remedy=remedy,
     )
 
 
@@ -181,7 +182,8 @@ def _boot(target: Path, check: EnvCheck) -> EnvCheck:
         lines = done.stderr.strip().splitlines()
         cause = lines[-1] if lines else f"code de sortie {done.returncode}"
     if "MCP SDK not installed" in cause and not mcp_sdk_is_bundled():
-        remedy = f"{extras_install_hint(['mcp'])} (il faut Rust et OpenSSL sur cette machine)"
+        cause = "il lui manque un composant, qui demande Rust et OpenSSL sur cette machine"
+        remedy = extras_install_hint(["mcp"])
     else:
         remedy = _repair(server.resolve())
     return EnvCheck(
@@ -255,6 +257,6 @@ def check_mcp_processes() -> EnvCheck:
             passed=True,
             level="warn",
             detail=f"{len(stdio)} copies du serveur d'outils de Grimoire tournent en même temps ({mb:.0f} Mo) : ta machine peut ralentir.",
-            remedy="grimoire mcp start, puis grimoire mcp register <projet>",
+            remedy="lance grimoire mcp start, puis grimoire mcp register <projet>",
         )
     return EnvCheck("mcp_processes", passed=True, level="ok" if stdio else "info", detail=detail)

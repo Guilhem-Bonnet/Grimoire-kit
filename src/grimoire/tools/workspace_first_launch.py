@@ -377,48 +377,25 @@ def memory_roundtrip(project_root: Path, env: LaunchEnv) -> list[dict[str, str]]
 
 
 def doctor_findings(project_root: Path, env: LaunchEnv) -> list[dict[str, str]]:
-    """``grimoire doctor`` : ok, ou les lignes qui s'écartent avec la commande de réparation."""
+    """``grimoire doctor`` : ce qui est à réparer avec sa commande, sinon ce qui est à surveiller."""
     from grimoire.tools import workspace_exec
 
-    view = (env.doctor or (lambda root: workspace_exec.doctor_view(root, probe=True)))(project_root)
-    if view.get("timed_out"):
-        return [
-            _finding(
-                "doctor",
-                "doctor",
-                "bad",
-                "doctor n'a pas répondu à temps",
-                "Relance `grimoire doctor .` dans un terminal.",
-            )
-        ]
-    lines = [str(line) for line in view.get("lines") or []]
-    bad = [line for line in lines if any(mark in line for mark in ("✗", "FAIL", "ERROR", "✘"))]
-    warn = [line for line in lines if line not in bad and any(mark in line for mark in ("⚠", "WARN"))]
-    if view.get("ok") and not bad:
-        detail = (
-            f"doctor est passé ({len(warn)} avertissement{'s' if len(warn) > 1 else ''})"
-            if warn
-            else "doctor est passé"
-        )
-        return [
-            _finding(
-                "doctor",
-                "doctor",
-                "warn" if warn else "ok",
-                detail,
-                "Voir les avertissements : `grimoire doctor .`" if warn else "",
-            )
-        ]
-    shown = (bad or lines)[:6]
-    return [
-        _finding(
-            "doctor",
-            "doctor",
-            "bad",
-            " · ".join(s.strip() for s in shown) or f"code {view.get('code')}",
-            "Répare ce que doctor sait réparer : `grimoire doctor . --fix`.",
-        )
-    ]
+    seen = (env.doctor or workspace_exec.doctor_checks)(project_root)
+
+    def found(state: str, detail: str, remedy: str = "") -> list[dict[str, str]]:
+        return [_finding("doctor", "doctor", state, detail, remedy)]
+
+    if seen.get("timed_out"):
+        return found("bad", "doctor n'a pas répondu à temps", "Relance `grimoire doctor` dans un terminal.")
+    checks = seen.get("checks")
+    if checks is None:
+        return found("bad", f"doctor s'est arrêté avant de répondre (code {seen.get('code')})", "Lance `grimoire doctor` dans un terminal pour voir pourquoi.")
+    if broken := [c for c in checks if not c["passed"]]:
+        remedies = dict.fromkeys(c["remedy"] for c in broken if c.get("remedy"))
+        return found("bad", " · ".join(c["detail"] for c in broken[:6]), " · ".join(remedies) or "Voir le détail : `grimoire doctor`.")
+    if watched := sum(1 for c in checks if c.get("level") == "warn"):
+        return found("warn", f"doctor est passé, {watched} point{'s' if watched > 1 else ''} à surveiller", "Les voir : `grimoire doctor`.")
+    return found("ok", "doctor est passé")
 
 
 def _run_verify(project_root: Path, step: dict[str, Any], env: LaunchEnv) -> None:

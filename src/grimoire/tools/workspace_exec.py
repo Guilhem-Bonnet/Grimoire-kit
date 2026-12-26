@@ -29,6 +29,7 @@ transport. Il décide *ce qui* peut être lancé.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -309,6 +310,19 @@ def doctor_view(
         root / STANDARD_DIR,
     ])
     return view_cache.cached(key, signature, lambda: _doctor_view_uncached(root, timeout=timeout))
+
+
+def doctor_checks(project_root: Path, *, timeout: float = DEFAULT_TIMEOUT) -> dict[str, Any]:
+    """Chaque contrôle de ``grimoire doctor``, lu dans son JSON : le texte est écrit pour une personne et peut changer.
+
+    ``checks`` vaut ``None`` quand la commande n'a pas pu répondre.
+    """
+    result = run_command(project_root, ["doctor", "-o", "json"], timeout=timeout)
+    try:
+        checks = json.loads(result["stdout"])["checks"]
+    except (ValueError, KeyError, TypeError):
+        checks = None
+    return {"timed_out": result["timed_out"], "code": result["code"], "checks": checks}
 
 
 def _doctor_view_uncached(project_root: Path, *, timeout: float) -> dict[str, Any]:

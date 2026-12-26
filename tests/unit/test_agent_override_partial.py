@@ -33,9 +33,11 @@ import pytest
 from grimoire.core.exceptions import GrimoireAgentError
 from grimoire.core.override_drift import (
     OverrideConversionRefusedError,
+    OverrideDrift,
     compute_kit_source_hash,
     convert_override,
     describe_drift,
+    keep_override,
     project_override_drift,
 )
 from grimoire.hosts.collect import collect_agents
@@ -162,6 +164,55 @@ def test_override_a_jour_n_est_pas_signale(tmp_path: Path) -> None:
     drifts = project_override_drift(root)
     drift = next(d for d in drifts if d.name == "ops-engineer")
     assert drift.status == "fresh"
+
+
+def test_un_partiel_sans_champ_fige_suit_le_kit(tmp_path: Path) -> None:
+    """Rien n'y est figé : « obsolète » serait faux, et la commande proposée n'aurait rien à faire."""
+    kit_path = _kit_agent(tmp_path, "ops-engineer")
+    _override(tmp_path, "ops-engineer", ["extends: kit", f"kit_source_hash: {compute_kit_source_hash(kit_path)}"])
+    kit_path.write_text(kit_path.read_text(encoding="utf-8") + "Suite.\n", encoding="utf-8")
+
+    drift = next(d for d in project_override_drift(tmp_path) if d.name == "ops-engineer")
+    assert drift.status == "stale" and drift.frozen_fields == ()
+    assert describe_drift(drift)[0] == "info"
+
+
+# ── `grimoire agent override keep` ──────────────────────────────────────────
+
+
+@pytest.mark.parametrize("kit_change", ["frontmatter", "body"])
+def test_la_commande_proposee_marche_et_fait_taire_doctor(tmp_path: Path, kit_change: str) -> None:
+    """`doctor` proposait toujours `convert`, qui refuse une copie dont le corps a divergé."""
+    kit_path = _kit_agent(tmp_path, "ops-engineer")
+    text = kit_path.read_text(encoding="utf-8")
+    copy = _override(tmp_path, "ops-engineer", [])
+    copy.write_text(text.replace("---\n", f"---\nkit_source_hash: {compute_kit_source_hash(kit_path)}\n", 1), encoding="utf-8")
+    new = text.replace("---\n", "---\nmax_turns: 5\n", 1) if kit_change == "frontmatter" else text + "Suite.\n"
+    kit_path.write_text(new, encoding="utf-8")
+
+    def drift() -> OverrideDrift:
+        return next(d for d in project_override_drift(tmp_path) if d.name == "ops-engineer")
+
+    assert drift().status == "stale" and drift().convertible is (kit_change == "frontmatter")
+    if drift().convertible:
+        convert_override(tmp_path, "ops-engineer", dry_run=False)
+    else:
+        before = copy.read_text(encoding="utf-8").splitlines()
+        keep_override(tmp_path, "ops-engineer")
+        after = copy.read_text(encoding="utf-8").splitlines()
+        assert [a for a, b in zip(after, before, strict=True) if a != b] == [f'kit_source_hash: "{compute_kit_source_hash(kit_path)}"']
+    assert drift().status == "fresh"
+
+
+def test_garder_refuse_ce_qu_il_ne_peut_pas_dater(tmp_path: Path) -> None:
+    _kit_agent(tmp_path, "ops-engineer")
+    with pytest.raises(FileNotFoundError, match="Aucune version personnalisée de « ops-engineer »"):
+        keep_override(tmp_path, "ops-engineer")
+    mine = _override(tmp_path, "ops-engineer", ["extends: kit"], "kit_source_hash: dans le corps, pas l'en-tête\n")
+    before = mine.read_bytes()
+    with pytest.raises(OverrideConversionRefusedError, match="rien à mettre à jour"):
+        keep_override(tmp_path, "ops-engineer")
+    assert mine.read_bytes() == before
 
 
 # ── `grimoire agent override convert` (volet 3) ─────────────────────────────

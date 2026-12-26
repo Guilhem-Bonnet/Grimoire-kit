@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ast
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -82,6 +84,55 @@ def test_une_notification_cassee_se_surveille_mais_garde_le_code_1(
     assert "Tout va bien" not in result.output
 
 
+def test_une_erreur_citee_tient_sur_une_ligne(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    result = _run(monkeypatch, tmp_path, [{**_WARN, "detail": "Un outil a échoué :\n  Traceback\n\n    boom"}])
+    assert "À surveiller\n  Un outil a échoué : Traceback boom\n    → grimoire up\n" in result.output
+
+
+def test_sans_reglages_lisibles_le_reste_attend(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Un fichier de réglages cassé faisait aussi sortir des avertissements sur les réglages par défaut."""
+    unread = {"name": "config_valid", "passed": False, "detail": "Mal écrit à la ligne 4.", "remedy": "corrige cette ligne"}
+    result = _run(monkeypatch, tmp_path, [unread, _WARN, _ok()])
+    assert result.exit_code == 1
+    assert result.output.splitlines()[1:] == [
+        "",
+        "À réparer",
+        "  Mal écrit à la ligne 4.",
+        "    → corrige cette ligne",
+        "",
+        "Répare ça d'abord : le reste en dépend. Tout voir : grimoire doctor --all",
+    ]
+    assert "Un souci." in runner.invoke(app, ["doctor", str(tmp_path / "recettes"), "--all"]).output
+
+
+def _texts(node: ast.expr) -> list[str]:
+    """Les textes qu'une expression peut donner : constante, f-string, branches d'un ``if``."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value]
+    if isinstance(node, ast.JoinedStr):
+        return ["".join(str(part.value) if isinstance(part, ast.Constant) else "X" for part in node.values)]
+    return [*_texts(node.body), *_texts(node.orelse)] if isinstance(node, ast.IfExp) else []
+
+
+def test_une_commande_proposee_se_copie_telle_quelle() -> None:
+    """Après la flèche : une commande seule, ou une phrase. Jamais « commande (ou autre chose, puis…) »."""
+    folder = Path(cmd_doctor.__file__).parent
+    mixed = []
+    for path in [*folder.glob("doctor_*.py"), folder / "cmd_doctor.py", folder / "cmd_up.py"]:
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            values: list[ast.expr] = []
+            if isinstance(node, ast.keyword) and node.arg == "remedy":
+                values = [node.value]
+            elif isinstance(node, ast.Dict):
+                values = [v for k, v in zip(node.keys, node.values, strict=True) if isinstance(k, ast.Constant) and k.value == "remedy"]
+            elif isinstance(node, ast.Assign) and "remedy" in ast.unparse(node.targets[0]).lower():
+                values = [node.value]
+            for text in (t for v in values for t in _texts(v)):
+                if re.match(r"(grimoire|uv|pipx|docker|export|ollama) ", text) and re.search(r" \(|, | puis | ou ", text):
+                    mixed.append(f"{path.name}: {text}")
+    assert mixed == []
+
+
 def test_sans_projet(tmp_path: Path) -> None:
     empty = tmp_path / "vide"
     empty.mkdir()
@@ -146,11 +197,20 @@ def test_un_projet_neuf_n_a_rien_a_surveiller(neuf: Path) -> None:
     assert loud == []
 
 
-def test_la_moa_manquante_se_surveille_des_qu_un_besoin_est_ecrit(neuf: Path) -> None:
-    assert _named(neuf, "moa_moe")["level"] == "info"
+@pytest.mark.parametrize(
+    "written",
+    [b"- REQ-001 : la page dit le prix\n", b"La page dit le prix.\n", b"\xff\xfe\x00 prix\n"],
+    ids=["numéroté", "sans numéro", "illisible"],
+)
+def test_la_moa_manquante_se_surveille_des_qu_un_besoin_est_ecrit(neuf: Path, written: bytes) -> None:
+    from grimoire.core import cadrage
+
     folder = neuf / "_grimoire" / "cadrage" / "refonte"
     folder.mkdir(parents=True)
-    (folder / "04-exigences.md").write_text("- REQ-001 : la page dit le prix\n", encoding="utf-8")
+    phase = next(p for p in cadrage.PHASES if p.filename == "04-exigences.md")
+    (folder / phase.filename).write_text(cadrage._template(phase, "neuf"), encoding="utf-8")
+    assert _named(neuf, "moa_moe")["level"] == "info"  # un gabarit vide n'est pas un besoin
+    (folder / phase.filename).write_bytes(written)
     found = _named(neuf, "moa_moe")
     assert found["level"] == "warn" and "aucun besoin ne sera validé" in found["detail"]
 
@@ -166,7 +226,38 @@ def test_le_frein_se_surveille_quand_grimoire_lance_des_sessions(neuf: Path) -> 
         "orchestrator:\n  roles:\n    worker:\n      enabled: true\n      permission_mode: acceptEdits\n", encoding="utf-8"
     )
     brake = _named(neuf, "host_brake")
-    assert brake["level"] == "warn" and "payants" in brake["remedy"]
+    assert brake["level"] == "warn" and "payants" in brake["detail"] and brake["remedy"] == "grimoire host status --probe"
+
+
+def test_des_reglages_d_autonomie_mal_ecrits_se_disent(neuf: Path) -> None:
+    """Échec fermé : plus rien ne part tout seul. Sans cette ligne, la personne croit ses réglages en place."""
+    from grimoire.missions.orchestrator_policy import ORCHESTRATION_FILE
+
+    policy = neuf / ORCHESTRATION_FILE
+    policy.parent.mkdir(parents=True, exist_ok=True)
+    policy.write_text("orchestrator: [\n", encoding="utf-8")
+    found = _named(neuf, "launch_policy")
+    assert found["level"] == "warn" and "ne lance plus rien tout seul" in found["detail"]
+    assert found["remedy"] == f"corrige {ORCHESTRATION_FILE}"
+
+
+def test_un_kit_efface_se_dit(neuf: Path) -> None:
+    (neuf / "_grimoire" / "kit").rename(neuf / "ailleurs")
+    found = _named(neuf, "kit_installed")
+    assert found["level"] == "warn" and found["remedy"] == "grimoire up"
+
+
+@pytest.mark.parametrize(
+    ("text", "said", "remedy"),
+    [
+        ("project:\n  name: t\nmemory: [\n", "mal écrit à la ligne ", "corrige cette ligne, puis relance grimoire doctor"),
+        ("project:\n  name: t\nmemory:\n  backend: inconnu\n", "ne comprend pas un réglage", "grimoire validate"),
+    ],
+)
+def test_des_reglages_illisibles_disent_ou_corriger(neuf: Path, text: str, said: str, remedy: str) -> None:
+    (neuf / "project-context.yaml").write_text(text, encoding="utf-8")
+    found = _named(neuf, "config_valid")
+    assert found["passed"] is False and said in found["detail"] and found["remedy"] == remedy
 
 
 def test_les_fichiers_modifies_de_l_outil_sont_nommes(monkeypatch: pytest.MonkeyPatch, neuf: Path) -> None:
@@ -209,14 +300,59 @@ def test_un_outil_facultatif_absent_reste_une_information(
     assert getattr(cmd_up, probe)().level == "info"
 
 
-@pytest.mark.parametrize(("probe", "backend"), [("check_qdrant", "qdrant-server"), ("check_ollama", "ollama")])
-def test_un_service_choisi_par_le_projet_et_absent_avertit(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, probe: str, backend: str
-) -> None:
+@pytest.fixture
+def sondes(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Aucun service ne répond ; la liste garde les adresses essayées."""
     from grimoire.cli import cmd_up
 
-    monkeypatch.setattr(cmd_up, "_tcp_reachable", lambda *a, **kw: False)
-    (tmp_path / "project-context.yaml").write_text(
-        f'project:\n  name: t\nmemory:\n  backend: "{backend}"\n', encoding="utf-8"
-    )
-    assert getattr(cmd_up, probe)(tmp_path).level == "warn"
+    tried: list[str] = []
+    monkeypatch.setattr(cmd_up, "_tcp_reachable", lambda url, *_a, **_k: bool(tried.append(url)))
+    for name in ("GRIMOIRE_QDRANT_URL", "GRIMOIRE_QDRANT_PATH", "GRIMOIRE_OLLAMA_URL"):
+        monkeypatch.delenv(name, raising=False)
+    return tried
+
+
+def _sonde(root: Path, probe: str, **memory: str) -> Any:
+    from grimoire.cli import cmd_up
+
+    lines = "".join(f"  {key}: {value}\n" for key, value in memory.items())
+    (root / "project-context.yaml").write_text(f"project:\n  name: t\nmemory:\n{lines}", encoding="utf-8")
+    return getattr(cmd_up, probe)(root)
+
+
+@pytest.mark.parametrize(
+    ("probe", "backend", "setting", "url"),
+    [
+        ("check_qdrant", "qdrant-server", "qdrant_url", "http://localhost:7333"),
+        ("check_qdrant", "auto", "qdrant_url", "http://localhost:7333"),
+        ("check_weaviate", "auto", "weaviate_url", "http://localhost:8181"),
+        ("check_ollama", "ollama", "ollama_url", "http://localhost:11999"),
+        ("check_neo4j", "local", "neo4j_uri", "bolt://localhost:7999"),
+        ("check_redis", "local", "redis_url", "redis://localhost:6390/0"),
+    ],
+)
+def test_le_service_du_projet_en_panne_avertit_a_sa_propre_adresse(
+    sondes: list[str], tmp_path: Path, probe: str, backend: str, setting: str, url: str
+) -> None:
+    found = _sonde(tmp_path, probe, backend=backend, **{setting: url})
+    assert found.level == "warn" and url in found.detail
+    assert sondes == [url]
+    away = _sonde(tmp_path, probe, backend=backend, **{setting: url.replace("localhost", "memoire.example.org")})
+    assert away.remedy == f"vérifie que ce serveur tourne, et son adresse ({setting} dans project-context.yaml)"
+
+
+def test_le_service_se_demarre_au_port_du_projet(sondes: list[str], tmp_path: Path) -> None:
+    """Démarré au port habituel, il ne répondrait toujours pas à ce projet."""
+    assert "-p 7333:6333" in _sonde(tmp_path, "check_qdrant", backend="auto", qdrant_url="http://localhost:7333").remedy
+    assert "-p 6333:6333" in _sonde(tmp_path, "check_qdrant", backend="auto", qdrant_url="http://localhost").remedy
+
+
+def test_une_adresse_mal_ecrite_n_arrete_pas_doctor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.undo()  # la vraie sonde, pas la simulée
+    found = _sonde(tmp_path, "check_qdrant", backend="auto", qdrant_url="http://localhost:abc")
+    assert found.level == "warn" and "qdrant_url" in found.remedy
+
+
+def test_une_memoire_dans_un_fichier_n_attend_aucun_serveur(sondes: list[str], tmp_path: Path) -> None:
+    assert _sonde(tmp_path, "check_qdrant", backend="qdrant-local").level == "info"
+    assert _sonde(tmp_path, "check_qdrant", backend="local", qdrant_url="http://localhost:7333").level == "info"

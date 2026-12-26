@@ -147,6 +147,11 @@ def has_kit_tier(project_root: Path) -> bool:
     return (project_root / "_grimoire" / "kit").is_dir()
 
 
+def kit_is_missing(project_root: Path) -> bool:
+    """Ni agents ni méthodes de Grimoire ici, sous aucune des formes qu'une version a posées."""
+    return not has_kit_tier(project_root) and not any((project_root / old).is_dir() for old in layout.LEGACY_KIT_ROOTS)
+
+
 #: What a directory is to the nested-repository filter.
 #: A vendored clone, a submodule or a worktree checked out inside a project is
 #: not something this kit installed here: its paths answer to its own tree. A
@@ -433,7 +438,7 @@ def integrity_checks(project_root: Path) -> list[tuple[str, bool, str]]:
     the check anyway.
     """
     if not has_kit_tier(project_root):
-        return []
+        return []  # rien à tenir : un projet d'avant le kit, ou un kit effacé (`kit_is_missing`)
 
     records: list[tuple[str, bool, str]] = []
 

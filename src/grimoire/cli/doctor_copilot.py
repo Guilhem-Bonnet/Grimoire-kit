@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from grimoire.cli.doctor_hooks import (
+    COPILOT_LEFTOVER_KEEP,
     COPILOT_LEFTOVER_REMEDY,
     _generated_hook_commands,
     _launches_grimoire_hook,
@@ -88,7 +89,10 @@ def check_copilot_hook_format(target: Path) -> list[EnvCheck]:
                 "copilot_hook_format",
                 passed=True,
                 level="info",
-                detail="Copilot is not in hosts.enabled; leftover hook file(s) in an older format: " + "; ".join(old),
+                detail=(
+                    "Copilot is not in hosts.enabled; leftover hook file(s) in an older format: "
+                    f"{'; '.join(old)}; {COPILOT_LEFTOVER_KEEP}"
+                ),
                 remedy=COPILOT_LEFTOVER_REMEDY,
             )
         ]
@@ -167,7 +171,7 @@ def check_copilot_claude_hooks_only(target: Path) -> list[EnvCheck]:
                 "Copilot est utilisé ici, mais les protections ne sont branchées que sur Claude Code (.claude/settings.json) : "
                 "sous Copilot, rien n'empêche la lecture de tes secrets."
             ),
-            remedy="ajoute `copilot` à hosts.enabled dans project-context.yaml, puis grimoire up",
+            remedy="ajoute `copilot` à hosts.enabled dans project-context.yaml, puis lance grimoire up",
         )
     ]
 
@@ -214,7 +218,7 @@ def check_copilot_mcp(target: Path) -> list[EnvCheck]:
                 passed=True,
                 level="warn",
                 detail=f"Le fichier {rel} est mal écrit : Copilot n'a pas les outils de Grimoire.",
-                remedy=f"corrige le fichier, puis {remedy}",
+                remedy=f"corrige le fichier, puis lance {remedy}",
             )
         ]
     servers = data.get("servers") if isinstance(data, dict) else None

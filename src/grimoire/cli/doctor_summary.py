@@ -46,17 +46,22 @@ def conclusion(results: list[dict[str, Any]]) -> str:
 
 
 def short_report(results: list[dict[str, Any]]) -> list[str]:
-    """Les lignes de la vue courte, sous l'en-tête : les problèmes avec leur commande, puis la conclusion."""
+    """Les lignes de la vue courte, sous l'en-tête : les problèmes avec leur commande, puis la conclusion.
+
+    Sans réglages lisibles, les avertissements portent sur les réglages par défaut, pas sur ceux du projet : ils attendent.
+    """
     lines: list[str] = []
-    for wanted, title in (("fix", "À réparer"), ("watch", "À surveiller")):
+    blind = any(r["name"] == "config_valid" and not r["passed"] for r in results)
+    for wanted, title in (("fix", "À réparer"), *(() if blind else (("watch", "À surveiller"),))):
         found = [r for r in results if severity(r) == wanted]
         if not found:
             continue
         lines += ["", title]
         for result in found:
-            lines.append(f"  {result['detail'] or result['name']}")
+            lines.append(f"  {' '.join(result['detail'].split()) or result['name']}")  # une erreur citée tient sur sa ligne
             if result.get("remedy"):
                 lines.append(f"    → {result['remedy']}")
     if not lines:
         return [conclusion(results), "Pour les voir un par un : grimoire doctor --all"]
-    return [*lines, "", f"{conclusion(results)} Tout voir : grimoire doctor --all"]
+    said = "Répare ça d'abord : le reste en dépend." if blind else conclusion(results)
+    return [*lines, "", f"{said} Tout voir : grimoire doctor --all"]
