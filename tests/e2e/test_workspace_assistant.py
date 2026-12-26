@@ -101,8 +101,10 @@ def page(browser: Browser, cockpit: Cockpit) -> Iterator[Page]:
     """La page d'accueil du cockpit, sur une conversation neuve."""
     page = _open(browser, cockpit)
     expect(page.locator(".as-who")).to_contain_text("Claude Code")
-    if page.get_by_role("button", name="Nouvelle conversation").is_visible():
-        _start_over(page)
+    # La conversation du test précédent revient par le flux, à un moment quelconque : l'effacer, puis rouvrir.
+    page.evaluate("async () => (await import('/workspace/api.js')).api.chatOf('recettes').chatNew()")
+    page.reload()
+    expect(page.locator(".as-who")).to_contain_text("Claude Code")
     expect(page.locator(".as")).to_have_attribute("data-view", "home")
     yield page
     page.context.close()
