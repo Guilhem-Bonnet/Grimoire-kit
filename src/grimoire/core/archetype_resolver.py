@@ -361,9 +361,6 @@ def weak_signal_suggestion(scan: ScanResult) -> tuple[str, str] | None:
 class ArchetypeResolver:
     """Resolve a ScanResult into archetype + agent selections."""
 
-    # Archetypes exposed for wizard display (exclude internal dirs)
-    _USER_ARCHETYPES = ("minimal", "web-app", "infra-ops", "platform-engineering", "agentic-standard", "creative-studio", "fix-loop")
-
     def resolve(
         self,
         scan: ScanResult,

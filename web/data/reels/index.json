@@ -5,41 +5,41 @@
       "id": "cloture-refusee-puis-acceptee",
       "title": "Clôture refusée, puis acceptée",
       "summary": "Sans reçu de revue, la clôture d'une tâche V2 est refusée ; elle passe une fois la revue écrite.",
-      "kit_version": "3.122.0",
-      "recorded_at": "2026-11-26T19:35:55Z",
-      "output_sha256": "18c9f169c5c84581bf428c041fea1cbaba3e792d61bd6472a69376c86d1e8ca2"
+      "kit_version": "3.140.0",
+      "recorded_at": "2026-12-26T08:23:00Z",
+      "output_sha256": "363432af01068218491c6a1ddb4e41236ce374134ea168b4b4d9e7d698db559a"
     },
     {
       "id": "decision-humaine-attestee",
       "title": "Décision humaine attestée",
       "summary": "L'agent pose une question ; seule la réponse du canal humain rend la tâche.",
-      "kit_version": "3.137.0",
-      "recorded_at": "2026-12-25T01:34:50Z",
-      "output_sha256": "d193951eac2632ac005d2ecfb785d5de49530705b9ce78cab77fcb7fa7acf6b7"
+      "kit_version": "3.140.0",
+      "recorded_at": "2026-12-26T08:23:07Z",
+      "output_sha256": "8d9e5f07f5ddc334b41eb151ff73e71ba1d01e8c54a1b737b7939bec1fa6024e"
     },
     {
       "id": "supersession",
       "title": "Supersession d'une décision",
       "summary": "Une décision remplacée n'est plus servie, mais reste lisible.",
-      "kit_version": "3.122.0",
-      "recorded_at": "2026-11-26T19:36:02Z",
-      "output_sha256": "373a530818bf20f177d7206ff3fddf17301754edbad40ccc193b5294cdc9005a"
+      "kit_version": "3.140.0",
+      "recorded_at": "2026-12-26T08:23:13Z",
+      "output_sha256": "7f7d086b488e44974d60e9e3a4dbba6e9c8a11d43e29b6cdf92ac5abc9b56402"
     },
     {
       "id": "rappel-au-claim",
       "title": "Rappel au claim",
       "summary": "Réclamer une tâche voisine d'une tâche close rappelle ce que le projet en sait.",
-      "kit_version": "3.122.0",
-      "recorded_at": "2026-11-26T19:36:07Z",
-      "output_sha256": "93a64f4c4b562a0866d3ce5779422da2916eca8c6b863c8515898d6c359d0432"
+      "kit_version": "3.140.0",
+      "recorded_at": "2026-12-26T08:23:22Z",
+      "output_sha256": "4170d32eabd1ca3ac863858c23dc0d24580ec75d08b57cb530d4584e2242d43c"
     },
     {
       "id": "tri-v0-v1-v2",
       "title": "Tri V0 / V1 / V2",
       "summary": "La vérifiabilité d'une tâche se lit à ses critères et à ses checks.",
-      "kit_version": "3.122.0",
-      "recorded_at": "2026-11-26T19:36:09Z",
-      "output_sha256": "5e72c8fe32c9c1066b42298c838c6dccc73b9e16bf8cc7009ab0d52cd328d624"
+      "kit_version": "3.140.0",
+      "recorded_at": "2026-12-26T08:23:29Z",
+      "output_sha256": "47838cf9c06d5c0940441ff864bac53a2f992ed3e4b1a5ca77166c43e56099cd"
     }
   ]
 }

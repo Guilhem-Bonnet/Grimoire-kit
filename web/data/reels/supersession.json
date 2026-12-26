@@ -11,27 +11,27 @@
     "grimoire memory list",
     "grimoire memory list --include-superseded"
   ],
-  "kit_version": "3.122.0",
-  "recorded_at": "2026-11-26T19:36:02Z",
-  "output_sha256": "373a530818bf20f177d7206ff3fddf17301754edbad40ccc193b5294cdc9005a",
+  "kit_version": "3.140.0",
+  "recorded_at": "2026-12-26T08:23:13Z",
+  "output_sha256": "7f7d086b488e44974d60e9e3a4dbba6e9c8a11d43e29b6cdf92ac5abc9b56402",
   "frames": [
     {
       "kind": "run",
       "command": "grimoire memory remember \"Le cache est stocké en JSON\" --type decisions --agent fixture",
       "exit_code": 0,
-      "output": "OK remembered [decisions] as <uuid> (agent: fixture)"
+      "output": "C'est noté (<uuid>). Pour le retrouver : grimoire memory search \"…\""
     },
     {
       "kind": "run",
       "command": "grimoire memory remember \"Le cache est stocké en SQLite\" --type decisions --agent fixture",
       "exit_code": 0,
-      "output": "OK remembered [decisions] as <uuid> (agent: fixture)"
+      "output": "C'est noté (<uuid>). Pour le retrouver : grimoire memory search \"…\""
     },
     {
       "kind": "run",
       "command": "grimoire memory list",
       "exit_code": 0,
-      "output": "                                        Memories (1–2 of 2)\n┏━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━━━━┓\n┃ ID           ┃ Text                 ┃ Wing          ┃ Hall       ┃ Room      ┃ Tags ┃ Created    ┃\n┡━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━━━━┩\n│ <uuid> │ Le cache est stocké  │ agent-fixture │ hall_facts │ decisions │ —    │ <date> │\n│              │ en JSON              │               │            │           │      │            │\n│ <uuid> │ Le cache est stocké  │ agent-fixture │ hall_facts │ decisions │ —    │ <date> │\n│              │ en SQLite            │               │            │           │      │            │\n└──────────────┴──────────────────────┴───────────────┴────────────┴───────────┴──────┴────────────┘"
+      "output": "Le cache est stocké en JSON\n  <date> · <uuid>\nLe cache est stocké en SQLite\n  <date> · <uuid>"
     },
     {
       "kind": "run",
@@ -43,13 +43,13 @@
       "kind": "run",
       "command": "grimoire memory list",
       "exit_code": 0,
-      "output": "                                        Memories (1–1 of 1)\n┏━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━━━━┓\n┃ ID           ┃ Text                 ┃ Wing          ┃ Hall       ┃ Room      ┃ Tags ┃ Created    ┃\n┡━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━━━━┩\n│ <uuid> │ Le cache est stocké  │ agent-fixture │ hall_facts │ decisions │ —    │ <date> │\n│              │ en SQLite            │               │            │           │      │            │\n└──────────────┴──────────────────────┴───────────────┴────────────┴───────────┴──────┴────────────┘"
+      "output": "Le cache est stocké en SQLite\n  <date> · <uuid>"
     },
     {
       "kind": "run",
       "command": "grimoire memory list --include-superseded",
       "exit_code": 0,
-      "output": "                                        Memories (1–2 of 2)\n┏━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━━━━┓\n┃ ID           ┃ Text                 ┃ Wing          ┃ Hall       ┃ Room      ┃ Tags ┃ Created    ┃\n┡━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━━━━┩\n│ <uuid> │ Le cache est stocké  │ agent-fixture │ hall_facts │ decisions │ —    │ <date> │\n│              │ en JSON              │               │            │           │      │            │\n│ <uuid> │ Le cache est stocké  │ agent-fixture │ hall_facts │ decisions │ —    │ <date> │\n│              │ en SQLite            │               │            │           │      │            │\n└──────────────┴──────────────────────┴───────────────┴────────────┴───────────┴──────┴────────────┘"
+      "output": "Le cache est stocké en JSON\n  <date> · <uuid>\nLe cache est stocké en SQLite\n  <date> · <uuid>"
     }
   ]
 }

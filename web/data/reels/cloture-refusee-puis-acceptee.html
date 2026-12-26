@@ -21,14 +21,11 @@ pre { margin:0; font:.82rem/1.45 ui-monospace, monospace; white-space:pre-wrap; 
 <main>
 <h1>Clôture refusée, puis acceptée</h1>
 <p>Sans reçu de revue, la clôture d&#x27;une tâche V2 est refusée ; elle passe une fois la revue écrite.</p>
-<p class="meta">kit 3.122.0 · enregistrée le 2026-11-26T19:35:55Z · empreinte de sortie <code>18c9f169c5c84581bf428c041fea1cbaba3e792d61bd6472a69376c86d1e8ca2</code></p>
-<section class="frame"><p class="cmd">$ grimoire task add &quot;Livrer fichier&quot; -a &quot;le livrable est relu par un humain&quot; --check &quot;test -f livrable.txt&quot; --ready<span class="rc ok">sortie 0</span></p><pre>Mission créée : MIS-travaux-courants-001 (aucune n&#x27;existait).
-OK GAO-livrer-fichi-001 — Livrer fichier (ready)
-  vérifiabilité : V1 — critère de revue (validation_humaine) : &#x27;le livrable est relu par un humain&#x27;
-    - le livrable est relu par un humain → validation_humaine
-      ! attente d&#x27;une personne nommée : reformulez en vérification (test, capture comparée à une
-image de référence) ou en revue par le relecteur — la validation par une personne n&#x27;est pas un
-verdict reproductible</pre></section>
+<p class="meta">kit 3.140.0 · enregistrée le 2026-12-26T08:23:00Z · empreinte de sortie <code>363432af01068218491c6a1ddb4e41236ce374134ea168b4b4d9e7d698db559a</code></p>
+<section class="frame"><p class="cmd">$ grimoire task add &quot;Livrer fichier&quot; -a &quot;le livrable est relu par un humain&quot; --check &quot;test -f livrable.txt&quot; --ready<span class="rc ok">sortie 0</span></p><pre>Tâche ajoutée : GAO-livrer-fichi-001 (prête)
+  Livrer fichier
+  Fini quand « le livrable est relu par un humain » : quelqu&#x27;un le relira.
+    ! Il attend l&#x27;avis d&#x27;une personne : un agent ne peut pas répondre à sa place.</pre></section>
 <section class="frame"><p class="cmd">$ grimoire task claim GAO-livrer-fichi-001<span class="rc ok">sortie 0</span></p><pre>OK GAO-livrer-fichi-001 — Livrer fichier (ready → claimed) · V1 → modèle de sous-agent : sonnet</pre></section>
 <section class="frame"><p class="cmd">$ grimoire task move GAO-livrer-fichi-001 --to running<span class="rc ok">sortie 0</span></p><pre>OK GAO-livrer-fichi-001 — Livrer fichier (claimed → running) · V1 → modèle de sous-agent : sonnet</pre></section>
 <section class="frame"><p class="cmd">$ écrire livrable.txt<span class="rc ok">sortie 0</span></p></section>

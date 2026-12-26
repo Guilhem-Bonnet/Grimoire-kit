@@ -11,15 +11,15 @@
     "grimoire task answer GAO-choisir-base-001 sqlite",
     "grimoire task show GAO-choisir-base-001"
   ],
-  "kit_version": "3.137.0",
-  "recorded_at": "2026-12-25T01:34:50Z",
-  "output_sha256": "d193951eac2632ac005d2ecfb785d5de49530705b9ce78cab77fcb7fa7acf6b7",
+  "kit_version": "3.140.0",
+  "recorded_at": "2026-12-26T08:23:07Z",
+  "output_sha256": "8d9e5f07f5ddc334b41eb151ff73e71ba1d01e8c54a1b737b7939bec1fa6024e",
   "frames": [
     {
       "kind": "run",
       "command": "grimoire task add \"Choisir base\" -a \"le choix est tranche par un humain\" --ready",
       "exit_code": 0,
-      "output": "Mission créée : MIS-travaux-courants-001 (aucune n'existait).\nOK GAO-choisir-base-001 — Choisir base (ready)\n  vérifiabilité : V2 — critère sans verdict reconnu : 'le choix est tranche par un humain'\n    - le choix est tranche par un humain → non reconnu\n      fait tomber en V2 : reformulez en verdict mécanique (test, lint, code de sortie, fichier\nattendu) ou en revue par le relecteur, par exemple « pytest tests/unit/... passe » ou « `<commande>`\nretourne 0 »"
+      "output": "Tâche ajoutée : GAO-choisir-base-001 (prête)\n  Choisir base\n  Fini quand « le choix est tranche par un humain » : aucune commande ne peut le vérifier, ce sera à\ntoi de dire si c'est bon.\n  Pour qu'une commande s'en charge : grimoire task classify GAO-choisir-base-001 --explain"
     },
     {
       "kind": "run",
@@ -37,7 +37,7 @@
       "kind": "run",
       "command": "grimoire task show GAO-choisir-base-001",
       "exit_code": 0,
-      "output": "GAO-choisir-base-001 — Choisir base\n  état    : waiting (board : blocked)\n  accepte : le choix est tranche par un humain\n  vérifiabilité : V2 — Au moins un critère ne nomme ni verdict mécanique reconnu ni revue reconnue —\nou la tâche n'a aucun critère : sa vérifiabilité reste à démontrer.\n  modèle recommandé : aucun conseillé pour un sous-agent — omets le paramètre model, il garde celui\nde la session (palier : session)\n  agents : un seul agent ; plusieurs seulement pour des tâches indépendantes\n    - le choix est tranche par un humain → non reconnu\n      fait tomber en V2 : reformulez en verdict mécanique (test, lint, code de sortie, fichier\nattendu) ou en revue par le relecteur, par exemple « pytest tests/unit/... passe » ou « `<commande>`\nretourne 0 »\n  usage   : none\n  données : classe non déclarée (aucun fournisseur externe)\n  porté par : cli"
+      "output": "GAO-choisir-base-001 — Choisir base\n  état    : bloquée (waiting)\n  accepte : le choix est tranche par un humain\n  vérifiabilité : V2 — Au moins un critère ne nomme ni verdict mécanique reconnu ni revue reconnue —\nou la tâche n'a aucun critère : sa vérifiabilité reste à démontrer.\n  modèle recommandé : aucun conseillé pour un sous-agent — omets le paramètre model, il garde celui\nde la session (palier : session)\n  agents : un seul agent ; plusieurs seulement pour des tâches indépendantes\n    - le choix est tranche par un humain → non reconnu\n      fait tomber en V2 : reformulez en verdict mécanique (test, lint, code de sortie, fichier\nattendu) ou en revue par le relecteur, par exemple « pytest tests/unit/... passe » ou « `<commande>`\nretourne 0 »\n  usage   : none\n  données : classe non déclarée (aucun fournisseur externe)\n  porté par : cli"
     },
     {
       "kind": "run",
@@ -49,7 +49,7 @@
       "kind": "run",
       "command": "grimoire task show GAO-choisir-base-001",
       "exit_code": 0,
-      "output": "GAO-choisir-base-001 — Choisir base\n  état    : ready (board : ready)\n  accepte : le choix est tranche par un humain\n  vérifiabilité : V2 — Au moins un critère ne nomme ni verdict mécanique reconnu ni revue reconnue —\nou la tâche n'a aucun critère : sa vérifiabilité reste à démontrer.\n  modèle recommandé : aucun conseillé pour un sous-agent — omets le paramètre model, il garde celui\nde la session (palier : session)\n  agents : un seul agent ; plusieurs seulement pour des tâches indépendantes\n    - le choix est tranche par un humain → non reconnu\n      fait tomber en V2 : reformulez en verdict mécanique (test, lint, code de sortie, fichier\nattendu) ou en revue par le relecteur, par exemple « pytest tests/unit/... passe » ou « `<commande>`\nretourne 0 »\n  usage   : none\n  données : classe non déclarée (aucun fournisseur externe)\n  porté par : cli\n  consignes de l'orchestrateur :\n    - [directive, human, non lue] cli, <date> : Réponse à « Quelle base de données ? » :\nsqlite  dir-<hex>"
+      "output": "GAO-choisir-base-001 — Choisir base\n  état    : prête (ready)\n  accepte : le choix est tranche par un humain\n  vérifiabilité : V2 — Au moins un critère ne nomme ni verdict mécanique reconnu ni revue reconnue —\nou la tâche n'a aucun critère : sa vérifiabilité reste à démontrer.\n  modèle recommandé : aucun conseillé pour un sous-agent — omets le paramètre model, il garde celui\nde la session (palier : session)\n  agents : un seul agent ; plusieurs seulement pour des tâches indépendantes\n    - le choix est tranche par un humain → non reconnu\n      fait tomber en V2 : reformulez en verdict mécanique (test, lint, code de sortie, fichier\nattendu) ou en revue par le relecteur, par exemple « pytest tests/unit/... passe » ou « `<commande>`\nretourne 0 »\n  usage   : none\n  données : classe non déclarée (aucun fournisseur externe)\n  porté par : cli\n  consignes de l'orchestrateur :\n    - [directive, human, non lue] cli, <date> : Réponse à « Quelle base de données ? » :\nsqlite  dir-<hex>"
     }
   ]
 }

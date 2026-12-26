@@ -21,36 +21,21 @@ pre { margin:0; font:.82rem/1.45 ui-monospace, monospace; white-space:pre-wrap; 
 <main>
 <h1>Supersession d&#x27;une décision</h1>
 <p>Une décision remplacée n&#x27;est plus servie, mais reste lisible.</p>
-<p class="meta">kit 3.122.0 · enregistrée le 2026-11-26T19:36:02Z · empreinte de sortie <code>373a530818bf20f177d7206ff3fddf17301754edbad40ccc193b5294cdc9005a</code></p>
-<section class="frame"><p class="cmd">$ grimoire memory remember &quot;Le cache est stocké en JSON&quot; --type decisions --agent fixture<span class="rc ok">sortie 0</span></p><pre>OK remembered [decisions] as &lt;uuid&gt; (agent: fixture)</pre></section>
-<section class="frame"><p class="cmd">$ grimoire memory remember &quot;Le cache est stocké en SQLite&quot; --type decisions --agent fixture<span class="rc ok">sortie 0</span></p><pre>OK remembered [decisions] as &lt;uuid&gt; (agent: fixture)</pre></section>
-<section class="frame"><p class="cmd">$ grimoire memory list<span class="rc ok">sortie 0</span></p><pre>                                        Memories (1–2 of 2)
-┏━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━━━━┓
-┃ ID           ┃ Text                 ┃ Wing          ┃ Hall       ┃ Room      ┃ Tags ┃ Created    ┃
-┡━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━━━━┩
-│ &lt;uuid&gt; │ Le cache est stocké  │ agent-fixture │ hall_facts │ decisions │ —    │ &lt;date&gt; │
-│              │ en JSON              │               │            │           │      │            │
-│ &lt;uuid&gt; │ Le cache est stocké  │ agent-fixture │ hall_facts │ decisions │ —    │ &lt;date&gt; │
-│              │ en SQLite            │               │            │           │      │            │
-└──────────────┴──────────────────────┴───────────────┴────────────┴───────────┴──────┴────────────┘</pre></section>
+<p class="meta">kit 3.140.0 · enregistrée le 2026-12-26T08:23:13Z · empreinte de sortie <code>7f7d086b488e44974d60e9e3a4dbba6e9c8a11d43e29b6cdf92ac5abc9b56402</code></p>
+<section class="frame"><p class="cmd">$ grimoire memory remember &quot;Le cache est stocké en JSON&quot; --type decisions --agent fixture<span class="rc ok">sortie 0</span></p><pre>C&#x27;est noté (&lt;uuid&gt;). Pour le retrouver : grimoire memory search &quot;…&quot;</pre></section>
+<section class="frame"><p class="cmd">$ grimoire memory remember &quot;Le cache est stocké en SQLite&quot; --type decisions --agent fixture<span class="rc ok">sortie 0</span></p><pre>C&#x27;est noté (&lt;uuid&gt;). Pour le retrouver : grimoire memory search &quot;…&quot;</pre></section>
+<section class="frame"><p class="cmd">$ grimoire memory list<span class="rc ok">sortie 0</span></p><pre>Le cache est stocké en JSON
+  &lt;date&gt; · &lt;uuid&gt;
+Le cache est stocké en SQLite
+  &lt;date&gt; · &lt;uuid&gt;</pre></section>
 <section class="frame"><p class="cmd">$ grimoire memory supersede &lt;ancien&gt; &lt;nouveau&gt;<span class="rc ok">sortie 0</span></p><pre>OK &lt;uuid&gt; remplacé par &lt;uuid&gt; (lisible
 avec --include-superseded)</pre></section>
-<section class="frame"><p class="cmd">$ grimoire memory list<span class="rc ok">sortie 0</span></p><pre>                                        Memories (1–1 of 1)
-┏━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━━━━┓
-┃ ID           ┃ Text                 ┃ Wing          ┃ Hall       ┃ Room      ┃ Tags ┃ Created    ┃
-┡━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━━━━┩
-│ &lt;uuid&gt; │ Le cache est stocké  │ agent-fixture │ hall_facts │ decisions │ —    │ &lt;date&gt; │
-│              │ en SQLite            │               │            │           │      │            │
-└──────────────┴──────────────────────┴───────────────┴────────────┴───────────┴──────┴────────────┘</pre></section>
-<section class="frame"><p class="cmd">$ grimoire memory list --include-superseded<span class="rc ok">sortie 0</span></p><pre>                                        Memories (1–2 of 2)
-┏━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━┳━━━━━━━━━━━━┓
-┃ ID           ┃ Text                 ┃ Wing          ┃ Hall       ┃ Room      ┃ Tags ┃ Created    ┃
-┡━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━╇━━━━━━━━━━━━┩
-│ &lt;uuid&gt; │ Le cache est stocké  │ agent-fixture │ hall_facts │ decisions │ —    │ &lt;date&gt; │
-│              │ en JSON              │               │            │           │      │            │
-│ &lt;uuid&gt; │ Le cache est stocké  │ agent-fixture │ hall_facts │ decisions │ —    │ &lt;date&gt; │
-│              │ en SQLite            │               │            │           │      │            │
-└──────────────┴──────────────────────┴───────────────┴────────────┴───────────┴──────┴────────────┘</pre></section>
+<section class="frame"><p class="cmd">$ grimoire memory list<span class="rc ok">sortie 0</span></p><pre>Le cache est stocké en SQLite
+  &lt;date&gt; · &lt;uuid&gt;</pre></section>
+<section class="frame"><p class="cmd">$ grimoire memory list --include-superseded<span class="rc ok">sortie 0</span></p><pre>Le cache est stocké en JSON
+  &lt;date&gt; · &lt;uuid&gt;
+Le cache est stocké en SQLite
+  &lt;date&gt; · &lt;uuid&gt;</pre></section>
 </main>
 </body>
 </html>
