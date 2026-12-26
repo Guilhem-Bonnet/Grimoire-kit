@@ -191,6 +191,12 @@ def test_sur_un_telephone_le_formulaire_s_atteint_et_tient(browser: Browser, ser
         assert box["x"] >= 0
         assert box["x"] + box["width"] <= 390
         assert detail.get_by_role("button", name=BUTTON).bounding_box()["height"] >= 44
+        assert field.evaluate("el => el.clientHeight >= 2 * parseFloat(getComputedStyle(el).lineHeight)"), "deux lignes"
+        # Le bouton suit le champ, et le reste du détail suit le bouton : pas de vide au milieu.
+        gap = field.evaluate(
+            "el => el.closest('form').getBoundingClientRect().bottom - el.closest('form').querySelector('[type=submit]').getBoundingClientRect().bottom"
+        )
+        assert gap < 60
 
     fits()
     _capture(page, "debloquer-a-traiter-390")

@@ -262,8 +262,9 @@ function moaBlock(moa) {
  *  s'agit, depuis quand, ce que le serveur sait de sa référence, la même
  *  action que la ligne (rien de nouveau ne s'écrit d'ici), et l'équivalent CLI. */
 function renderDetail(ctx, item, reread) {
-  // Un redessin du pouls rend le curseur à qui écrivait.
-  const typing = ctx.inspector.contains(document.activeElement) ? document.activeElement : null;
+  // Redessiner sous les doigts fermerait le clavier d'un téléphone : ce détail attend la fin de la saisie.
+  const active = document.activeElement;
+  if (active?.tagName === 'TEXTAREA' && active.closest('.at-detail')?.dataset.item === item.id) return;
   const kind = kindOf(item);
   const ref = item.ref || {};
   const moa = moaGuide(item);
@@ -323,7 +324,6 @@ function renderDetail(ctx, item, reread) {
     box.append(equiv);
   }
   ctx.inspector.replaceChildren(box);
-  if (typing && box.contains(typing)) typing.focus({ preventScroll: true });
   ctx.dock.echo(command);
 }
 

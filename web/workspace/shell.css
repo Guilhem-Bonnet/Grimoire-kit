@@ -2989,8 +2989,9 @@ body[data-active-space] .panel-head {
  * au-dessus de la barre d'état, centré ; la région vide ne prend aucune place.
  * Sous prefers-reduced-motion, la règle globale coupe l'entrée animée. */
 /* « Donne ce qui manque » (spaces/debloquer.js), sur À traiter et sur la fiche. */
-.debloquer { display: flex; flex: 1 1 100%; flex-direction: column; align-items: flex-start; gap: var(--sp-2); min-width: 0; }
-.debloquer textarea { align-self: stretch; box-sizing: border-box; resize: vertical; }
+.ex-moves > .debloquer { flex: 1 1 100%; } /* à lui seul sur sa rangée */
+.debloquer { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); min-width: 0; }
+.debloquer textarea { align-self: stretch; box-sizing: border-box; height: auto; padding-block: var(--sp-2); line-height: 1.4; resize: vertical; }
 
 #toast {
   position: fixed;
