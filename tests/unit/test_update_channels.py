@@ -28,6 +28,12 @@ def _release(tag: str, *, wheel: str | None = None, prerelease: bool = True, dra
     }
 
 
+@pytest.fixture(autouse=True)
+def _with_pip(monkeypatch: pytest.MonkeyPatch) -> None:
+    """L'environnement de test peut venir de ``uv venv``, sans pip : ces essais en visent un qui l'a."""
+    monkeypatch.setattr("grimoire.cli.updater.find_spec", lambda _name: object())
+
+
 # ── stable : jamais une pré-version ───────────────────────────────────────────
 
 

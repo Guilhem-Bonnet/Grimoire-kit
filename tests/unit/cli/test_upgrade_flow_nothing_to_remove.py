@@ -112,6 +112,32 @@ def test_with_nothing_to_remove_the_update_finishes_alone(tmp_path: Path, played
     assert "Mise à jour terminée." in _run(tmp_path)
 
 
+@pytest.mark.parametrize("failing", [None, "apply_upgrade", "verify_upgrade"])
+def test_what_was_set_aside_is_said_once_by_the_run_that_did_it(
+    tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch, failing: str | None
+) -> None:
+    """Rangé puis en échec : la reprise n'aura plus rien à ranger, donc plus rien à en dire."""
+    todo = [["_grimoire/kit/agents/ancien.md"]] * 2
+    monkeypatch.setattr(project_upgrade, "archive_orphans", lambda *_a: todo.pop() if todo else [])
+    works = getattr(project_upgrade, failing) if failing else None
+
+    def refuse(*_a: Any, **_kw: Any) -> Any:
+        raise GrimoireRuntimeError("disque plein")
+
+    if failing:
+        monkeypatch.setattr(project_upgrade, failing, refuse)
+    args = ["upgrade-flow", "run", "--project-root", str(tmp_path)]
+    payload = json.loads(CliRunner().invoke(app, [*args, "--json"]).output.strip().splitlines()[-1])
+    text = CliRunner().invoke(app, args).output
+
+    assert payload["ok"] is not bool(failing) and payload["moved"] == ["_grimoire/kit/agents/ancien.md"]
+    folder = project_upgrade.archive_root(tmp_path).relative_to(tmp_path).as_posix()
+    assert f"1 ancien fichier du kit rangé dans {folder}/orphans/" in text, text
+    if failing:
+        monkeypatch.setattr(project_upgrade, failing, works)
+    assert _run_json(tmp_path)["moved"] == [] and "rangé" not in _run(tmp_path)
+
+
 @pytest.mark.parametrize(
     ("answer", "shown"),
     [
@@ -151,7 +177,7 @@ def test_the_plan_is_read_again_when_crossing(
 def test_a_waiting_update_is_resumed_and_still_applied(
     tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _removals(monkeypatch, ["archived:ancien.md"])
+    _removals(monkeypatch, ["orphan:ancien.md"])
     first = _run_json(tmp_path)
     played.clear()
 
@@ -229,45 +255,41 @@ def _forbidden(path: Path) -> None:
         pytest.skip("impossible de rendre le chemin illisible ici")
 
 
-@pytest.mark.parametrize("case", ["archive interdite", "archive débranchée", "racine débranchée", "agent illisible"])
 def test_what_cannot_be_read_keeps_the_update_waiting(
-    tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch, case: str
+    tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(project_upgrade, "projected_removals", _REAL_REMOVALS)
     root = tmp_path / "projet"
-    root.mkdir()
-    locked_path: Path | None = None
-    if case == "archive interdite":
-        locked_path = root / "_archive" / "2026-01-01-pre-1.0.0" / "orphans"
-        locked_path.mkdir(parents=True)
-    elif case == "archive débranchée":
-        dated = root / "_archive" / "2026-01-01-pre-1.0.0"
-        dated.mkdir(parents=True)
-        try:
-            (dated / "orphans").symlink_to(tmp_path / "disque-absent", target_is_directory=True)
-        except OSError:
-            pytest.skip("pas de liens symboliques ici")
-    elif case == "racine débranchée":
-        try:
-            (root / "_archive").symlink_to(tmp_path / "disque-absent", target_is_directory=True)
-        except OSError:
-            pytest.skip("pas de liens symboliques ici")
-    else:
-        locked_path = root / ".claude" / "agents" / "ancien.md"
-        locked_path.parent.mkdir(parents=True)
-        locked_path.write_text("x", encoding="utf-8")
-    if locked_path is not None:
-        _forbidden(locked_path)
+    locked_path = root / ".claude" / "agents" / "ancien.md"
+    locked_path.parent.mkdir(parents=True)
+    locked_path.write_text("x", encoding="utf-8")
+    _forbidden(locked_path)
 
     try:
         payload = _run_json(root)
     finally:
-        if locked_path is not None:
-            locked_path.chmod(0o755)
+        locked_path.chmod(0o755)
 
     assert payload["stopped_at"] == "destructive"
     assert payload["removals_error"]
     assert _decisions(root, payload["run_id"]) == []
+
+
+def test_files_an_earlier_update_set_aside_never_hold_the_next_one(
+    tmp_path: Path, played: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La Forge en gardait vingt-deux ouvertes : la question revenait tant que le dossier rangé existait."""
+    monkeypatch.setattr(project_upgrade, "projected_removals", _REAL_REMOVALS)
+    aside = tmp_path / "_archive" / "2026-01-01-pre-1.0.0" / "orphans" / "ancien.md"
+    aside.parent.mkdir(parents=True)
+    aside.write_text("x", encoding="utf-8")
+    older, latest = _left_open(tmp_path), _left_open(tmp_path)
+
+    payload = _run_json(tmp_path)
+
+    assert payload["run_id"] == latest and payload["stopped_at"] is None
+    assert _engine(tmp_path).status(older).status == "aborted"
+    assert aside.is_file()
 
 
 @pytest.mark.parametrize("removals", [[], ["orphan:a.md"]], ids=["liste vide", "liste pleine"])

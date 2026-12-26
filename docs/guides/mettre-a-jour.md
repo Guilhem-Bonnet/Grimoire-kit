@@ -11,6 +11,8 @@ grimoire update
 ```
 
 Elle met à jour l'outil (fichier vérifié), puis le projet. Une sauvegarde est faite avant tout changement.
+L'outil mis à jour est celui que tu viens de lancer : si tu as un autre Grimoire ailleurs (`pipx`, `uv tool`, le
+`.venv` d'un projet), il garde sa version.
 
 Pour revenir en arrière :
 
@@ -56,8 +58,10 @@ Dans les deux cas, s'il reste des propositions à accepter ou refuser, la comman
 Si la liste ne peut pas être lue (dossier interdit, lien cassé), la mise à jour reste en attente et dit
 pourquoi : corrige, puis relance. Une pause `hold` l'arrête aussi.
 
-Les fichiers déjà mis de côté dans `_archive/…/orphans/` restent dans la liste tant qu'ils y sont : la
-question revient, même après ta réponse. Déplace-les ou supprime-les toi-même pour qu'elle cesse.
+Un ancien fichier du kit que la nouvelle version ne livre plus est rangé dans `_archive/…/orphans/`, jamais
+supprimé, sans question. Pour reprendre un agent, copie son fichier dans `_grimoire/overrides/agents/`, puis lance
+`grimoire up`. Un agent que tu as écrit toi-même n'est jamais rangé, même posé dans `_grimoire/kit/agents/` ; la
+copie d'un agent que tu as modifiée, dans `.claude/agents/` par exemple, reste aussi en place.
 
 Si tu relances la commande alors qu'une mise à jour attend, elle est reprise : la sauvegarde, `up` et
 les vérifications sont rejoués, sans créer une nouvelle attente. S'il en restait plusieurs, la plus
@@ -68,9 +72,10 @@ projet : un second lancement s'arrête sans rien toucher.
 ## Les nœuds, dans l'ordre
 
 1. **backup** (V0, mécanique) — tarball de `_grimoire/`, `project-context.yaml`, `.gitignore` et des
-   fichiers de chaque hôte (`.claude/`, `.github/{agents,prompts,instructions,hooks}`, `.codex/`, `.cursor/`,
+   fichiers de chaque hôte (`.claude/`, `.github/{agents,prompts,instructions,hooks,skills}`, `.codex/`, `.cursor/`,
    `.vscode/`, `.gemini/`, `.mcp.json`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`…) sous
-   `_archive/<date>-pre-<version>/`, plus un manifeste SHA-256 de `_grimoire/_memory/`. Idempotent : un
+   `_archive/<date>-pre-<version>/`, plus un manifeste SHA-256 de `_grimoire/_memory/`. Les dossiers
+   `node_modules` et `worktrees` (les copies de travail de Claude Code) n'y sont pas. Idempotent : un
    second passage le même jour ne réécrit rien.
 2. **preview** (V0) — `up --dry-run` + `host sync --dry-run`, diff écrit dans
    `_grimoire-output/upgrade/<date>/preview.md`. Enregistre aussi une **ligne de base** de *tous* les

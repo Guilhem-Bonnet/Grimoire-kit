@@ -1,0 +1,12 @@
+- fix(cli): `grimoire update` plantait (`No module named 'packaging'`) quand Grimoire avait été installé sans complément (`pip install grimoire-kit`). Si c'est ton cas, mets-le une fois à jour à la main : `pipx upgrade grimoire-kit`, `uv tool upgrade grimoire-kit`, ou, dans un `.venv`, `python -m pip install --upgrade grimoire-kit` (`uv pip install --upgrade grimoire-kit` si uv l'a créé).
+- fix(cockpit): sans le complément qu'elle demande, la carte 3D dit lequel ajouter et comment, au lieu de couper la connexion. Il s'installe avec `grimoire-kit[carte]` et fait partie de `[all]`.
+- fix(cli): `grimoire update` met à jour le Grimoire que tu viens de lancer, où qu'il soit : un `.venv`, `pipx --global`, un dossier choisi avec `UV_TOOL_DIR`. Il pouvait en mettre à jour un autre et annoncer un succès. Si tu l'as lancé depuis un `.venv` alors que `pipx` ou `uv tool` en avaient un aussi, mets une fois ce `.venv` à jour à la main.
+- fix(cli): là où une mise à jour serait perdue au lancement suivant (Grimoire lancé depuis ses sources, projet géré par uv, `uvx`), `grimoire update` s'arrête et donne la bonne commande.
+- fix(cli): `grimoire update` marche dans un environnement créé par `uv venv`, qui n'a pas `pip`.
+- fix(upgrade): un agent que tu as écrit ou rempli dans `_grimoire/kit/agents/` reste en place, même s'il porte le nom d'un ancien agent du kit. Une copie d'agent que tu as modifiée (`.claude/agents/`, `.github/agents/`…) aussi. La mise à jour les rangeait dans `_archive/…/orphans/` sans le dire : pour en reprendre un, copie-le dans `_grimoire/overrides/agents/`.
+- fix(up): le modèle `_grimoire/kit/agents/custom-agent.md` n'est plus remis à blanc par `grimoire up` une fois que tu y as écrit.
+- fix(upgrade): `.github/skills` et le fichier de démarrage de Copilot (`copilot-setup-steps.yml`) font partie de la sauvegarde : une ligne que tu y avais ajoutée était réécrite sans copie.
+- fix(upgrade): quand une mise à jour échoue après avoir rangé d'anciens fichiers du kit, elle dit combien et où.
+- fix(hosts): `grimoire host sync` ne supprime plus un fichier que le kit ne pose plus si tu l'as modifié.
+- fix(upgrade): la sauvegarde d'avant mise à jour n'emporte plus les copies de travail de Claude Code (`.claude/worktrees`) ni `node_modules` : elle pouvait peser des centaines de Mo.
+- fix(upgrade): une mise à jour ne reste plus en attente pour d'anciens fichiers du kit déjà rangés dans `_archive/`. Celles qui attendaient pour cette raison se ferment à la prochaine.

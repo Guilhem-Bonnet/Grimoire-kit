@@ -25,6 +25,13 @@ from ._fake_release import FakeRelease, sha
 runner = CliRunner()
 
 
+@pytest.fixture(autouse=True)
+def _ordinary_install(monkeypatch: pytest.MonkeyPatch) -> None:
+    """La suite tourne depuis les sources, où ``self update`` refuse : ici, une installation ordinaire."""
+    monkeypatch.setattr("grimoire.cli.updater._would_not_last", lambda: None)
+    monkeypatch.setattr("grimoire.cli.updater._still_old", lambda _latest: None)  # rien n'est vraiment installé
+
+
 def _update(net: FakeRelease, *, installed: str = "3.0.0", extras: list[str] | None = None):
     ok = MagicMock(returncode=0)
     seen: dict[str, object] = {}
@@ -39,6 +46,7 @@ def _update(net: FakeRelease, *, installed: str = "3.0.0", extras: list[str] | N
     with patch("grimoire.cli.app.is_online", return_value=True), \
          patch("grimoire.cli.app.__version__", installed), \
          patch("urllib.request.urlopen", net), \
+         patch("grimoire.cli.updater.find_spec", return_value=object()), \
          patch("shutil.which", return_value=None), \
          patch("grimoire.tools.install_trust.installed_extras", return_value=extras or []), \
          patch("subprocess.run", side_effect=run) as mock_run:
@@ -110,25 +118,14 @@ def test_pypi_without_a_digest_is_a_refusal() -> None:
     assert mock_run.call_count == 0
 
 
+#: Le reçu que chaque outil laisse à la racine de l'environnement qu'il a créé.
+_RECEIPTS = {"uv": "uv-receipt.toml", "pipx": "pipx_metadata.json"}
+
+
 @pytest.mark.parametrize("manager", ["uv", "pipx"])
-def test_the_install_goes_through_the_manager_that_owns_the_environment(manager: str) -> None:
-    def which(name: str) -> str | None:
-        return f"/usr/bin/{name}" if name == manager else None
-
-    listing = MagicMock(stdout="grimoire-kit 3.0.0\n")
-    ok = MagicMock(returncode=0)
-    calls: list[list[str]] = []
-
-    def run(cmd, **_kw):
-        calls.append(list(cmd))
-        return listing if "list" in cmd else ok
-
-    with patch("grimoire.cli.app.is_online", return_value=True), \
-         patch("urllib.request.urlopen", FakeRelease()), \
-         patch("shutil.which", side_effect=which), \
-         patch("grimoire.tools.install_trust.installed_extras", return_value=[]), \
-         patch("subprocess.run", side_effect=run):
-        result = runner.invoke(app, ["self", "update"])
+def test_the_install_goes_through_the_manager_that_owns_the_environment(manager: str, tmp_path: Path) -> None:
+    (tmp_path / "grimoire-kit").mkdir()
+    result, calls = _managed_update(manager, tmp_path)
     assert result.exit_code == 0, result.output
     install = calls[-1]
     assert install[0] == f"/usr/bin/{manager}" and "install" in install and "--force" in install
@@ -146,14 +143,10 @@ def _managed_update(
     ``on_install(cmd)`` joue ce que fait l'outil à l'installation (écrire son reçu).
     """
     calls: list[list[str]] = []
-
-    def which(name: str) -> str | None:
-        return f"/usr/bin/{name}" if name == manager else None
+    (state_dir / "grimoire-kit" / _RECEIPTS[manager]).touch()
 
     def run(cmd, **_kw):
         calls.append(list(cmd))
-        if "list" in cmd:
-            return MagicMock(stdout="grimoire-kit 3.0.0\n", returncode=0)
         if cmd[1:3] == ["tool", "dir"] or "environment" in cmd:
             return MagicMock(stdout=f"{state_dir}\n", returncode=0)
         if on_install is not None:
@@ -163,7 +156,8 @@ def _managed_update(
     with patch("grimoire.cli.app.is_online", return_value=True), \
          patch("grimoire.cli.app.__version__", installed), \
          patch("urllib.request.urlopen", FakeRelease()), \
-         patch("shutil.which", side_effect=which), \
+         patch("sys.prefix", str(state_dir / "grimoire-kit")), \
+         patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"), \
          patch("grimoire.tools.install_trust.installed_extras", return_value=["mcp"]), \
          patch("subprocess.run", side_effect=run):
         result = runner.invoke(app, ["self", "update"])

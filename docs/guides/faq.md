@@ -21,6 +21,7 @@ Pour les fonctionnalités optionnelles :
 ```bash
 pip install "grimoire-kit[all]"     # Tout inclus
 pip install "grimoire-kit[qdrant]"  # Backend Qdrant seulement
+pip install "grimoire-kit[carte]"   # Carte 3D du cockpit
 ```
 
 ### Quelles versions de Python sont supportées ?

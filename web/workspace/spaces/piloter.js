@@ -1395,10 +1395,7 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
             : 'Mise à jour terminée.'));
         if (awaiting && result.removals?.length) {
           const list = document.createElement('ul');
-          for (const item of result.removals) {
-            const [kind, ...path] = item.split(':');
-            list.append(text('li', 'mono', path.join(':') + (kind === 'archived' ? ' (déjà mis de côté dans _archive/)' : '')));
-          }
+          for (const item of result.removals) list.append(text('li', 'mono', item.replace(/^orphan:/, '')));
           preview.append(text('div', 'lbl', "Serait supprimé (rien ne l'est sans toi) :"), list);
         }
         if (awaiting && result.removalsError) {
@@ -1406,6 +1403,10 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
         }
         if (result.nodes) preview.append(renderNodeList(result.nodes));
         if (result.backupPath) preview.append(text('div', 'lbl', `Sauvegarde : ${result.backupPath}`));
+        if (result.moved?.length) {
+          const old = result.moved.length > 1 ? `${result.moved.length} anciens fichiers du kit rangés` : '1 ancien fichier du kit rangé';
+          preview.append(text('div', 'lbl', `${old} dans le dossier orphans/ de la sauvegarde.`));
+        }
         // `proposals` est joint par le backend dès que le run les connaît —
         // `completed`, `upgraded-checkpoint-pending` ET `upgraded-but-failed`
         // (`project_update.py::_run_upgrade_flow`) — jamais seulement sur

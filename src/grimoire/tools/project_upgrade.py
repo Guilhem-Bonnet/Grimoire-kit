@@ -28,11 +28,10 @@ import json
 import os
 import re
 import shutil
-import stat
 import subprocess
 import sys
 import tarfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from importlib.resources import files
@@ -98,6 +97,7 @@ def bundled_blueprint_path() -> Path:
 BACKUP_PATHS: tuple[str, ...] = (
     "_grimoire", ".claude", ".mcp.json", "project-context.yaml", "AGENTS.md", "CLAUDE.md", "GEMINI.md",
     ".github/agents", ".github/prompts", ".github/instructions", ".github/hooks", ".github/copilot-instructions.md",
+    ".github/skills", ".github/workflows/copilot-setup-steps.yml",
     ".agents", ".codex", ".cursor", ".gemini", ".kimi-code", ".opencode", ".vscode", ".zed",
     ".cursorrules", ".rules", "opencode.json", ".gitignore",
 )
@@ -210,6 +210,22 @@ def write_memory_manifest(target: Path, dest: Path) -> int:
     return len(memory_files)
 
 
+def left_out(rel: str) -> bool:
+    """Les copies de travail de Claude Code et les paquets : ils se refont, et pèsent des centaines de Mo.
+
+    Ni copiés par la sauvegarde, ni relevés, ni remis par ``grimoire update --undo``.
+    """
+    return "node_modules" in rel.split("/") or f"{rel}/".startswith(".claude/worktrees/")
+
+
+def _own_files(target: Path, top: str) -> Iterator[str]:
+    """Les fichiers sous *top*, relatifs à *target*, sans entrer dans ce que :func:`left_out` écarte."""
+    for current, folders, names in os.walk(target / top):
+        here = Path(current).relative_to(target).as_posix()
+        folders[:] = [name for name in folders if not left_out(f"{here}/{name}")]
+        yield from (f"{here}/{name}" for name in names if Path(current, name).is_file())
+
+
 def _backup_digest(target: Path, paths: tuple[str, ...]) -> str:
     """Content-only SHA-256 over every real file under *paths*.
 
@@ -223,12 +239,8 @@ def _backup_digest(target: Path, paths: tuple[str, ...]) -> str:
         base = target / rel
         if not base.exists():
             continue
-        files = [base] if base.is_file() else (p for p in base.rglob("*") if p.is_file())
-        for f in files:
-            arcname = f"{rel}/{f.relative_to(base).as_posix()}" if base.is_dir() else rel
-            if "node_modules" in arcname.split("/"):  # des paquets : ni relevés ni copiés
-                continue
-            entries[arcname] = _sha256(f)
+        for name in [rel] if base.is_file() else _own_files(target, rel):
+            entries[name] = _sha256(target / name)
 
     # Sorted by name — matching `_tarball_digest`'s own `sorted(..., key=name)`
     # over the tarball's members, not `BACKUP_PATHS`' declaration order,
@@ -319,7 +331,7 @@ def backup_project(target: Path, paths: tuple[str, ...] = BACKUP_PATHS) -> Backu
             path = target / rel
             if not path.exists():
                 continue
-            tar.add(path, arcname=rel, filter=lambda m: None if "node_modules" in m.name.split("/") else m)
+            tar.add(path, arcname=rel, filter=lambda m: None if left_out(m.name) else m)
     with tarfile.open(tarball, "r:gz") as check:
         entries = len(check.getnames())
     memory_files = write_memory_manifest(target, manifest)
@@ -847,8 +859,8 @@ class OrphanAgent:
 @dataclass(slots=True)
 class OrphanReport:
     orphans: list[OrphanAgent] = field(default_factory=list)
-    #: Fichiers d'un sous-dossier retiré du kit que le projet a modifiés ou ajoutés : laissés
-    #: en place, jamais archivés, mais signalés.
+    #: Fichiers du tier kit que le projet a ajoutés (ou modifiés, dans un sous-dossier retiré du kit) :
+    #: laissés en place, jamais archivés, mais signalés.
     kept: list[Path] = field(default_factory=list)
 
     @property
@@ -878,16 +890,6 @@ _HOST_AGENT_DIRS_WITH_SUFFIX: tuple[tuple[str, str], ...] = (
 )
 
 
-def _carries_managed_marker(path: Path) -> bool:
-    from grimoire.hosts.emitters.base import MANAGED_MARKER
-
-    try:
-        head = path.read_text(encoding="utf-8")[:4096]
-    except OSError:
-        return False
-    return MANAGED_MARKER in head
-
-
 def _ghost_managed_projections(target: Path, *, known_names: set[str]) -> dict[str, list[Path]]:
     """Managed host projections whose name has no source left in *any* tier at all (issue #510, point 2).
 
@@ -910,6 +912,8 @@ def _ghost_managed_projections(target: Path, *, known_names: set[str]) -> dict[s
     installed_agents` finds — a name in there has a real source somewhere
     and is never a ghost, whatever this scan finds under a host tree.
     """
+    from grimoire.hosts.emitters.base import left_by_the_kit
+
     ghosts: dict[str, list[Path]] = {}
     for tree, suffix in _HOST_AGENT_DIRS_WITH_SUFFIX:
         directory = target / tree
@@ -919,63 +923,31 @@ def _ghost_managed_projections(target: Path, *, known_names: set[str]) -> dict[s
             if not path.is_file():
                 continue
             name = path.name[: -len(suffix)]
-            if name in known_names or not _carries_managed_marker(path):
+            if name in known_names or not left_by_the_kit(path):
                 continue
             ghosts.setdefault(name, []).append(path)
     return ghosts
 
 
 def find_orphans(target: Path) -> OrphanReport:
-    """Agent names installed on disk that the current kit version no longer delivers (issue #490).
+    """Ce que le kit a posé ici autrefois et ne livre plus (issue #490) : ``grimoire up`` ne l'élague jamais.
 
-    ``refresh_kit_tier``/``grimoire up`` never prunes ``_grimoire/kit/
-    agents/`` — it only (re)writes what the configured archetype(s) still
-    produce. An orphan is a name :func:`~grimoire.core.layout.
-    installed_agents` finds on disk that ALL of the following are true for:
+    Un agent n'est rangé que si tout ceci est vrai ; dans le doute, il reste installé :
 
-    - its installed file lives in the kit tier itself
-      (:func:`~grimoire.core.layout.kit_dir`) — this is the one and only
-      pile this node ever archives from. Anything living in a tier the
-      *project* owns — the overrides tier
-      (:func:`~grimoire.core.layout.overrides_dir`), the legacy custom tier
-      (``_grimoire/_config/custom/agents/``, still read by
-      :func:`~grimoire.core.layout.agent_dirs` for an unmigrated project),
-      or any other legacy agent directory — is never a candidate, full stop,
-      *regardless* of whether the project also declares it under ``agents.
-      custom_agents``. A second rejeu réel (three projects, 2026-09-14)
-      found live agents in the legacy custom tier that were *not* declared
-      there either, archived anyway because the old check only asked
-      "declared, or override tier?" instead of "kit tier at all?";
-    - :func:`~grimoire.cli.cmd_up.fresh_kit_agent_roster` — the same
-      resolver ``up`` uses — would not (re)write it today for this
-      project's configuration (base + archetype(s) + features);
-    - the project does not declare it explicitly under ``agents.
-      custom_agents`` in ``project-context.yaml`` — for a kit-tier file,
-      this is the project's own way of saying "keep this one anyway", the
-      exact shape a real migration (Terraform-HouseServer, 2026-09-11)
-      described for ``fix-loop-orchestrator``.
+    - son fichier est dans le tier kit (:func:`~grimoire.core.layout.kit_dir`). Les overrides et l'ancien tier
+      custom sont au projet, déclarés ou non : trois projets réels y avaient des agents vivants (2026-09-14) ;
+    - :func:`~grimoire.cli.cmd_up.fresh_kit_agent_roster`, le même calcul que ``up``, ne le réécrirait pas ;
+    - ``agents.custom_agents`` de ``project-context.yaml`` ne demande pas de le garder ;
+    - c'est bien un agent livré par une version du kit (:func:`~grimoire.core.kit_hashes.is_kit_agent`).
+      Sinon une personne l'a écrit et s'est trompée de dossier : il marche là où il est, et figure dans ``kept``.
 
-    That same 2026-09-11 migration also found this node archiving
-    ``vectus``, a ``vector-memory`` feature agent the roster resolver did
-    not yet infer (see :func:`~grimoire.cli.cmd_up._infer_resolved`) —
-    leaving the project broken until repaired by hand. In doubt, this
-    function keeps the agent installed rather than archiving it; it never
-    guesses.
-
-    Managed per-host projections (``.claude/agents/<name>.md``, ``.github/
-    agents/<name>.agent.md``, …) for a genuine orphan are still reported
-    alongside its kit/override file, so :func:`archive_orphans` moves the
-    whole set together.
-
-    A second, independent shape (issue #510, point 2): a managed host
-    projection whose name has **no** installed source left in any tier at
-    all — see :func:`_ghost_managed_projections`. Reported here too, with no
-    kit/override path of its own (only the host projection(s)), so it goes
-    through the same never-delete archive as any other orphan.
+    Ses copies par hôte (``.claude/agents/<nom>.md``…) partent avec lui. L'autre forme (issue #510) est une copie
+    marquée « gérée » dont la source a disparu de tous les tiers : voir :func:`_ghost_managed_projections`.
     """
     from grimoire.cli.cmd_up import _load_config_quiet, fresh_kit_agent_roster
     from grimoire.core import layout
-    from grimoire.core.kit_hashes import shipped_by_kit
+    from grimoire.core.kit_hashes import is_kit_agent, shipped_by_kit
+    from grimoire.hosts.emitters.base import left_by_the_kit
 
     roster = fresh_kit_agent_roster(target)
     installed = layout.installed_agents(target)
@@ -994,13 +966,16 @@ def find_orphans(target: Path) -> OrphanReport:
             # `agents.custom_agents`: only the kit tier ever produces
             # orphans, by construction.
             continue
+        if not is_kit_agent(primary_path):
+            report.kept.append(primary_path)
+            continue
         paths: list[Path] = [primary_path]
         for tree in _HOST_AGENT_DIRS:
             candidate = target / tree / f"{name}.md"
-            if candidate.is_file() and candidate != primary_path and _carries_managed_marker(candidate):
+            if candidate.is_file() and candidate != primary_path and left_by_the_kit(candidate):
                 paths.append(candidate)
         github_candidate = target / ".github" / "agents" / f"{name}.agent.md"
-        if github_candidate.is_file() and _carries_managed_marker(github_candidate):
+        if github_candidate.is_file() and left_by_the_kit(github_candidate):
             paths.append(github_candidate)
         report.orphans.append(OrphanAgent(name=name, paths=tuple(paths)))
 
@@ -1046,8 +1021,8 @@ def archive_orphans(target: Path, report: OrphanReport) -> list[str]:
         readme.write_text(
             f"# Agents et fichiers du kit archivés — mise à niveau du {_today()}\n\n"
             f"Le kit installé ({_kit_version()}) ne livre plus : {names}.\n"
-            "Déplacés ici par `grimoire upgrade-flow`, jamais supprimés — "
-            "restaure-les à la main si l'un d'eux était encore voulu.\n",
+            "Rangés ici par la mise à jour, jamais supprimés. Pour reprendre un agent : copie son fichier de\n"
+            "`_grimoire/kit/agents/` dans `_grimoire/overrides/agents/`, puis lance `grimoire up`.\n",
             encoding="utf-8",
         )
     return moved
@@ -1058,17 +1033,12 @@ def projected_removals(target: Path) -> list[str]:
 
     Un dossier ou un fichier illisible lève ``OSError`` : la liste serait incomplète.
 
-    Deux familles, relues sur le disque à chaque appel (jamais mémorisées) :
+    ``orphan:<chemin>`` : un fichier que :func:`find_orphans` ferait encore retirer de son emplacement
+    installé, relu sur le disque à chaque appel. Ce que :func:`archive_orphans` a rangé dans ``_archive/``
+    n'y est pas : rien ne l'y supprime, il n'y a donc rien à décider.
 
-    - ``orphan:<chemin>`` : un fichier que :func:`find_orphans` ferait
-      encore retirer de son emplacement installé ;
-    - ``archived:<chemin>`` : un fichier déjà déplacé sous
-      ``_archive/*/orphans/`` (chemin relatif à la racine du projet d'origine,
-      indépendant de la date du dossier d'archive).
-
-    Le checkpoint lie la décision humaine à l'empreinte de cette liste :
-    l'orphelin apparu ou l'archive restaurée entre la présentation et la
-    décision donne ``plan_drifted``. Limite : la liste dit ce que ce module sait
+    Le checkpoint lie la décision humaine à l'empreinte de cette liste : un orphelin apparu entre la
+    présentation et la décision donne ``plan_drifted``. Limite : la liste dit ce que ce module sait
     retirer ; elle ne couvre aucun retrait qu'un autre outil ferait.
     """
     from grimoire.core import layout
@@ -1082,22 +1052,7 @@ def projected_removals(target: Path) -> list[str]:
         for path in files_or_raise(directory):
             if path.is_file():
                 path.open("rb").close()
-    items = {f"orphan:{path.relative_to(target).as_posix()}" for o in find_orphans(target).orphans for path in o.paths}
-    archive = target / "_archive"
-    try:
-        dated = sorted(archive.iterdir())
-    except FileNotFoundError:
-        if archive.is_symlink():
-            raise
-        dated = []
-    for folder in dated:
-        if not stat.S_ISDIR(folder.stat().st_mode):
-            continue
-        orphans_dir = folder / "orphans"
-        for path in files_or_raise(orphans_dir):
-            if path != orphans_dir / "README.md":
-                items.add(f"archived:{path.relative_to(orphans_dir).as_posix()}")
-    return sorted(items)
+    return sorted({f"orphan:{p.relative_to(target).as_posix()}" for o in find_orphans(target).orphans for p in o.paths})
 
 
 # ── repair (V1 proposals) ────────────────────────────────────────────────────

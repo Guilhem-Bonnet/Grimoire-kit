@@ -20,8 +20,7 @@ cd {project-root} && grimoire upgrade-flow review --json
 
 Si cette commande refuse (outil `grimoire` plus ancien que le kit du
 projet), STOP : afficher le message de refus et proposer la mise à jour de
-l'outil (`pipx upgrade grimoire-kit` / `pip install -U grimoire-kit`) avant
-toute autre étape.
+l'outil (`grimoire self update`) avant toute autre étape.
 
 Sinon, complète avec :
 
@@ -82,9 +81,8 @@ Proposer un message de commit (`chore(<projet>): consommer grimoire-kit
 ## 6. Checkpoint destructif
 
 Si `checkpoint_pending` est vrai dans le contexte de l'étape 1 : lister ce
-que le run a déjà identifié comme retirable
-(`_archive/<date>-pre-<version>/orphans/`), attendre la décision explicite
-de {user_name}, puis soumettre par la CLI :
+que le run voudrait retirer (`checkpoint_plan.items`), attendre la décision
+explicite de {user_name}, puis soumettre par la CLI :
 
 ```bash
 grimoire flow resume <run_id> --result <fichier.json>

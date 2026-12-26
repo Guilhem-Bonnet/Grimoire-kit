@@ -131,7 +131,7 @@ def _challenge(root: Path, run_id: str) -> dict[str, Any]:
 
 
 def test_plan_inchange_la_decision_attestee_passe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _Plan(monkeypatch, ["orphan:a.md", "archived:b.md"])
+    _Plan(monkeypatch, ["orphan:a.md", "orphan:b.md"])
     engine, run_id = _start(tmp_path)
     _human_turn(tmp_path)
 
@@ -171,7 +171,7 @@ def test_plan_modifie_apres_la_presentation_donne_plan_drifted(tmp_path: Path, m
 
 
 def test_plan_reduit_apres_la_presentation_nomme_les_retraits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    plan = _Plan(monkeypatch, ["orphan:a.md", "archived:b.md"])
+    plan = _Plan(monkeypatch, ["orphan:a.md", "orphan:b.md"])
     engine, run_id = _start(tmp_path)
     _human_turn(tmp_path)
     plan.items = ["orphan:a.md"]
@@ -180,7 +180,7 @@ def test_plan_reduit_apres_la_presentation_nomme_les_retraits(tmp_path: Path, mo
 
     assert outcome.ok is False
     fault = " ".join(outcome.faults)
-    assert "plan_drifted" in fault and "archived:b.md" in fault
+    assert "plan_drifted" in fault and "orphan:b.md" in fault
 
 
 def test_apres_plan_drifted_il_faut_un_nouveau_tour_puis_le_nouveau_plan_passe(

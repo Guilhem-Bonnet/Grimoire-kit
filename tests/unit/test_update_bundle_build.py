@@ -26,6 +26,12 @@ pytestmark = pytest.mark.covers("cli:self bundle", level="integration")
 runner = CliRunner()
 
 
+@pytest.fixture(autouse=True)
+def _with_pip(monkeypatch: pytest.MonkeyPatch) -> None:
+    """L'environnement de test peut venir de ``uv venv``, sans pip : ces essais en visent un qui l'a."""
+    monkeypatch.setattr("grimoire.cli.updater.find_spec", lambda _name: object())
+
+
 # ── fabrique de wheels minimales (pas de réseau, pas de build du dépôt) ───────
 
 

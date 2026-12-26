@@ -21,6 +21,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import re
 from functools import lru_cache
 from importlib.resources import files
 from pathlib import Path
@@ -29,6 +30,7 @@ from typing import Any
 from grimoire.core import file_memo
 
 _CATALOG_NAME = "kit-file-hashes.json"
+_ARCHETYPE = re.compile(r"ARCHETYPE:\s*([\w-]+)")
 
 
 def _candidate_paths() -> list[Path]:
@@ -54,6 +56,27 @@ def load_catalog() -> dict[str, dict[str, Any]]:
         if isinstance(digests, dict):
             return digests
     return {}
+
+
+def is_kit_agent(path: Path) -> bool:
+    """Whether *path* is an agent some kit version installed, even rendered or edited since; in doubt, no.
+
+    An agent is rendered at install time, so its digest is not always in the catalog, and its name proves nothing:
+    anyone may write a ``python-expert.md``. Every agent the kit ever shipped names its archetype near the top; that
+    archetype must have shipped an agent of this name. ``custom-agent.md`` is the blank one people fill in: filled
+    in, it is theirs.
+    """
+    if shipped_by_kit(path) is not None:
+        return True
+    if path.name == "custom-agent.md":
+        return False
+    try:
+        signed = _ARCHETYPE.search(path.read_text(encoding="utf-8")[:4096])
+    except (OSError, ValueError):
+        return False
+    shipped = (str(entry.get("path", "")) for entry in load_catalog().values())
+    # ``x.tpl.md`` lands as ``x.md``.
+    return signed is not None and f"archetypes/{signed[1]}/agents/{path.name}" in {p.replace(".tpl.", ".") for p in shipped}
 
 
 def digest_of(path: Path) -> str:

@@ -112,7 +112,7 @@ def test_review_montre_le_plan_de_retrait_lie_au_checkpoint(
             {"runId": "r-upgrade-3", "blueprintId": "project-upgrade", "status": "checkpointed", "currentNode": "destructive"}
         ],
     )
-    items = ["archived:_grimoire/kit/agents/vieux.md", "orphan:.claude/agents/vieux.md"]
+    items = ["orphan:_grimoire/kit/agents/vieux.md", "orphan:.claude/agents/vieux.md"]
     journal = CheckpointJournal(cli_project / "_grimoire-runtime-output" / "flows", "r-upgrade-3")
     journal.issue_challenge(
         "destructive", plan={"provider": "upgrade-removals", "sha256": plan_fingerprint(items), "items": items}

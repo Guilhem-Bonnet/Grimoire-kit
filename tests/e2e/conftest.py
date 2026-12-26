@@ -820,8 +820,8 @@ def served_cockpit_upgrade(
     # Un agent que le kit ne livre plus : sans rien à retirer, le flow se terminerait seul.
     agents = root / "_grimoire" / "kit" / "agents"
     template = sorted(agents.glob("*.md"))[0]
-    (agents / "retired-specialist.md").write_text(
-        template.read_text(encoding="utf-8").replace(template.stem, "retired-specialist"), encoding="utf-8"
+    (agents / "memory-keeper.md").write_text(
+        template.read_text(encoding="utf-8").replace(template.stem, "memory-keeper"), encoding="utf-8"
     )
 
     port = _free_port()

@@ -68,12 +68,13 @@ mon-agent.md
 
 ## <img src="../assets/icons/fleet.svg" width="28" height="28" alt=""> Créer un agent de zéro
 
-### 1. Copier le template
+### 1. Poser le modèle
 
-```bash
-cp _grimoire/kit/agents/custom-agent.tpl.md \
-   _grimoire/kit/agents/mon-nouvel-agent.md
-```
+Demandez à votre assistant : « Crée l'agent `mon-nouvel-agent` avec `grimoire_add_agent`. » Le modèle arrive
+dans `_grimoire/overrides/agents/mon-nouvel-agent.md`. Sans assistant, créez ce fichier vous-même.
+
+`_grimoire/overrides/` est à vous : aucune mise à jour n'y touche. N'écrivez pas dans `_grimoire/kit/` : ce
+dossier appartient au kit, qui le réécrit.
 
 ### 2. Remplir les variables
 
@@ -233,12 +234,11 @@ Vérifier que le endpoint /api/auth/login :
 </prompt>
 ```
 
-### 5. Enregistrer l'agent
+### 5. Livrer l'agent à vos assistants
 
-Ajouter dans `_grimoire/kit/agent-manifest.csv` :
-
-```csv
-"mon-nouvel-agent","Gardien","Sécurité Applicative","shield-pulse","security-app","custom","_grimoire/kit/agents/mon-nouvel-agent.md"
+```bash
+grimoire up        # le pose chez Claude Code, Copilot et vos autres outils
+grimoire doctor    # confirme qu'il est installé
 ```
 
 Ajouter dans `_grimoire/_memory/shared-context.md` (table équipe) :

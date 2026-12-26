@@ -73,6 +73,7 @@ def _flow(monkeypatch: pytest.MonkeyPatch, root: Path, *, code: int = 0, **repor
 def _isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("GRIMOIRE_COCKPIT_HOME", str(tmp_path / "cockpit"))
     monkeypatch.setattr(updater, "_detect_manager", lambda: ("pip", None))
+    monkeypatch.setattr(updater, "_would_not_last", lambda: None)  # la suite tourne depuis les sources
     monkeypatch.setattr("grimoire.cli.app.is_online", lambda: True)
     monkeypatch.chdir(tmp_path)
 
@@ -239,6 +240,7 @@ def test_a_project_step_that_never_answers_is_a_failure(
     ("report", "expected"),
     [
         ({"removals": ["orphan:a", "orphan:b"]}, "2 anciens fichiers peuvent partir"),
+        ({"removals": ["orphan:a"]}, "1 ancien fichier peut partir"),
         ({"removals": [], "removals_error": "illisible"}, "ne peut pas être lue"),
     ],
 )
@@ -251,6 +253,23 @@ def test_a_pending_decision_is_one_sentence(
     _flow(monkeypatch, root, stopped_at="destructive", **report)
 
     assert expected in _text(_update())
+
+
+@pytest.mark.parametrize(
+    ("moved", "expected"),
+    [(["a", "b"], "2 anciens fichiers du kit rangés dans"), (["a"], "1 ancien fichier du kit rangé dans")],
+)
+def test_what_was_set_aside_is_said_and_asks_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, moved: list[str], expected: str
+) -> None:
+    root = _project(tmp_path / "p")
+    monkeypatch.chdir(root)
+    _tool(monkeypatch)
+    _flow(monkeypatch, root, moved=moved)
+
+    said = _text(_update())
+
+    assert f"{expected} _archive/2026-01-01-pre-x/orphans/" in said and "décider" not in said
 
 
 @pytest.mark.parametrize(("version", "current"), [(OLD, False), (__version__, True), (None, False)])
@@ -609,18 +628,33 @@ def test_a_locked_or_failing_undo_is_said(
     assert result.exit_code == 1 and expected in _text(result)
 
 
-def test_the_backup_leaves_packages_out_and_is_still_reused(tmp_path: Path) -> None:
+@pytest.mark.parametrize("heavy", [".opencode/node_modules/x/index.js", ".claude/worktrees/autre/.venv/lib.so"])
+def test_the_backup_leaves_packages_and_work_copies_out_and_is_still_reused(tmp_path: Path, heavy: str) -> None:
     root = _project(tmp_path / "p")
-    (root / ".opencode/node_modules/x").mkdir(parents=True)
-    (root / ".opencode/node_modules/x/index.js").write_text("1\n", encoding="utf-8")
+    (root / heavy).parent.mkdir(parents=True)
+    (root / heavy).write_text("1\n", encoding="utf-8")
+    (root / ".opencode").mkdir(exist_ok=True)
     (root / ".opencode/grimoire.md").write_text("x\n", encoding="utf-8")
 
     first = project_upgrade.backup_project(root).tarball
 
     with tarfile.open(first) as tar:
         names = tar.getnames()
-    assert ".opencode/grimoire.md" in names and not any("node_modules" in n for n in names)
+    assert ".opencode/grimoire.md" in names and not any("node_modules" in n or "worktrees" in n for n in names)
+    (root / heavy).write_text("a changé, sans que le projet ait bougé\n", encoding="utf-8")
     assert project_upgrade.backup_project(root).tarball == first
+
+
+def test_a_folder_of_mine_called_worktrees_is_in_the_backup(tmp_path: Path) -> None:
+    """Seul ``.claude/worktrees`` porte les copies de Claude Code : un skill de ce nom doit pouvoir revenir."""
+    root = _project(tmp_path / "p")
+    mine = ".agents/skills/worktrees/SKILL.md"
+    (root / mine).parent.mkdir(parents=True)
+    (root / mine).write_text("mes notes\n", encoding="utf-8")
+
+    with tarfile.open(project_upgrade.backup_project(root).tarball) as tar:
+        assert mine in tar.getnames()
+    assert mine in update_undo._files(root)
 
 
 # ── après relecture ───────────────────────────────────────────────────────────
