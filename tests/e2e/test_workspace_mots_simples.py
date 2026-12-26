@@ -152,10 +152,11 @@ def test_telephone_les_quatre_colonnes_tiennent_et_la_page_se_nomme_une_fois(pho
 def test_a_traiter_debloquer_mene_a_un_geste_qui_debloque(page: Page, cockpit_captures: str) -> None:  # noqa: F811
     """En dernier : la tâche bloquée du projet d'essai repart."""
     _open(page, cockpit_captures, "#a-traiter")
-    page.locator(".at-row").filter(has_text="Photo du pain").get_by_role("link", name="Débloquer").click()
+    page.locator(".at-row").filter(has_text="Photo du pain").locator(".at-title").click()
+    page.locator("#inspector-body").get_by_role("link", name="Voir la tâche").click()
     page.wait_for_function("() => window.GrimoireWorkspace.space === 'travail'")
     card = page.locator("[data-role='gate-card']")
-    expect(card.locator("button:visible")).to_have_text(["C’est réglé : débloquer", "En parler à l’assistant"])
+    expect(card.locator("button:visible")).to_have_text(["Envoyer et débloquer", "C’est réglé : débloquer", "En parler à l’assistant"])
     card.get_by_role("button", name="C’est réglé : débloquer").click()
     expect(page.locator(".ex-col[data-group='todo'] .ex-card").filter(has_text="Photo du pain")).to_have_count(1)
     expect(page.locator("[data-role='blocked-count']")).to_have_count(0)

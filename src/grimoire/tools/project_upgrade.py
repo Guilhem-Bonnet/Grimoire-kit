@@ -1047,7 +1047,7 @@ def archive_orphans(target: Path, report: OrphanReport) -> list[str]:
             f"# Agents et fichiers du kit archivés — mise à niveau du {_today()}\n\n"
             f"Le kit installé ({_kit_version()}) ne livre plus : {names}.\n"
             "Déplacés ici par `grimoire upgrade-flow`, jamais supprimés — "
-            "restaurez-les à la main si l'un d'eux était encore voulu.\n",
+            "restaure-les à la main si l'un d'eux était encore voulu.\n",
             encoding="utf-8",
         )
     return moved

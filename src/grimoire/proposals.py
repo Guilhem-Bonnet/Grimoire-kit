@@ -1049,7 +1049,7 @@ def accept_blocker(proposal: Proposal) -> str:
         if proposal.slug == _NEEDS_HOSTS_COMMANDS_SLUG:
             return (
                 "aucune commande ne peut être déduite mécaniquement pour ces besoins — "
-                f"déclarez `needs.commands` à la main dans project-context.yaml pour : "
+                f"déclare `needs.commands` à la main dans project-context.yaml pour : "
                 f"{proposal.artifact_ref or '(voir la proposition)'}"
             )
         if proposal.slug != _NEEDS_HOSTS_ENABLED_SLUG:
@@ -1106,7 +1106,7 @@ def _accept_skill(project_root: Path, proposal: Proposal) -> dict[str, Any]:
         f"« {proposal.specialty} » (catégorie « {proposal.category or 'non classée'} »).\n\n"
         f"**Employer quand** : {proposal.use_when}\n\n"
         f"**Ne pas employer quand** : {proposal.dont_use_when}\n\n"
-        "<!-- Ce corps est un gabarit mécanique — complétez la séquence réelle "
+        "<!-- Ce corps est un gabarit mécanique — complète la séquence réelle "
         "avant de t'y fier. -->\n"
     )
     skills_dir.mkdir(parents=True, exist_ok=True)

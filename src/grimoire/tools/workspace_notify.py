@@ -84,7 +84,7 @@ def test_notify_command(project_root: Path, command: str | None = None) -> dict[
 
     cmd = (command if command is not None else load_notify_command(project_root)).strip()
     if not cmd:
-        raise ValueError("aucune commande de notification configurée : enregistrez-en une avant d'essayer")
+        raise ValueError("aucune commande de notification configurée : enregistres-en une avant d'essayer")
     question = Question(id="notify-test", kind="test", text="Ceci est un essai de notification.")
     error = _run(cmd, PendingDecision("notify-test", "Essai de notification", question, "", ()))
     return {"ok": not error, "code": 0 if not error else 1, "error": error}

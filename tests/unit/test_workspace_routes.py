@@ -360,7 +360,7 @@ def test_assist_status_repond_sur_les_deux_hotes_sans_opt_in(atelier: int, cockp
         "enabled": False,
         "model": "",
         "available": False,
-        "reason": "assistance désactivée : définissez `source.assist.model` dans project-context.yaml",
+        "reason": "assistance désactivée : définis `source.assist.model` dans project-context.yaml",
     }
 
 

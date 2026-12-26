@@ -589,7 +589,7 @@ def edit_block(root: Path, slug: str, block_id: str, body: dict[str, Any]) -> di
             try:
                 current = path.read_bytes().decode("utf-8")
             except UnicodeDecodeError as exc:
-                raise ValueError(f"{phase.filename} n'est pas de l'UTF-8 : modifiez-le hors du cockpit") from exc
+                raise ValueError(f"{phase.filename} n'est pas de l'UTF-8 : modifie-le hors du cockpit") from exc
             blocks = atelier_blocs.split(phase.id, current)
             if per_block:
                 block = _locate_block(blocks, body, text, phase.filename)

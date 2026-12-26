@@ -665,7 +665,7 @@ def governance_block(moa: str, *, confirmed: bool = False) -> str:
     quoted = json.dumps(moa, ensure_ascii=False)
     gate = "block" if confirmed else "warn"
     note = "" if confirmed else (
-        "  # MOA déduite du nom git, non confirmée : vérifiez-la, puis passez requirement_gate à block\n"
+        "  # MOA déduite du nom git, non confirmée : vérifie-la, puis passe requirement_gate à block\n"
     )
     return (
         f"\ngovernance:\n{note}  roles:\n    moa: {quoted}\n    moe: \"orchestrateur\"\n"

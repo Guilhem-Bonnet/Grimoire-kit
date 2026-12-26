@@ -48,7 +48,7 @@ _DETAILS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^project not enrolled in the standard$", "projet non enrôlé dans le standard"),
         (r"^need '(.+)' not selected$", r"besoin « \1 » non sélectionné"),
         (r"^would sync host surfaces \((.+)\)$", r"synchroniserait les surfaces d'hôtes (\1)"),
-        (r"^run `grimoire doctor` for the full report$", "lancez `grimoire doctor` pour le rapport complet"),
+        (r"^run `grimoire doctor` for the full report$", "lance `grimoire doctor` pour le rapport complet"),
         (r"^no project configuration$", "aucune configuration de projet"),
         (r"^kit artifacts already up to date$", "artefacts du kit déjà à jour"),
     )

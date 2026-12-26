@@ -531,7 +531,7 @@ def _parse_acceptance_entry(
                 )
             raise GrimoireRuntimeError(
                 f"node={node_id} : besoin « {need_id} » non résolvable pour ce projet — "
-                f"déclarez needs.commands.{need_id} dans project-context.yaml, ou installez un marqueur reconnu "
+                f"déclare needs.commands.{need_id} dans project-context.yaml, ou installe un marqueur reconnu "
                 f"({', '.join(KNOWN_MARKERS)})"
             )
         args = entry.get("args")

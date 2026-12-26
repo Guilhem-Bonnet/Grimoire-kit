@@ -157,7 +157,7 @@ class Expertise:
         candidates = f"« {self.porteur} »" + (f" ou « {self.porteur_fallback} »" if self.porteur_fallback else "")
         raise GrimoireAgentError(
             f"expertise « {self.id} » : aucun agent porteur {candidates} n'est installé dans ce projet "
-            "— installez l'archétype correspondant (stack ou infra-ops) avant d'attacher cette expertise."
+            "— installe l'archétype correspondant (stack ou infra-ops) avant d'attacher cette expertise."
         )
 
 

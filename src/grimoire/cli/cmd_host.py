@@ -233,7 +233,7 @@ def _resolve_targets(host: str, project_root: Path) -> list[HostId]:
         detected = _detected_host()
         if emitter_for(detected) is None:
             console.print(
-                "[yellow]Hôte non détecté[/yellow] — précisez `--host claude|copilot|codex|cursor|gemini|opencode|kimi|zed|all`."
+                "[yellow]Hôte non détecté[/yellow] — précise `--host claude|copilot|codex|cursor|gemini|opencode|kimi|zed|all`."
             )
             raise typer.Exit(code=1)
         return [detected]
@@ -512,7 +512,7 @@ def host_status(
             console.print(f"  [dim]dégradé[/dim] {degradation['surface']} — repli : {degradation['fallback']}")
         if item.agents_with_inferred_tools:
             console.print(
-                "  [dim]frontière d'outils déduite (ajoutez `tools:` au fichier d'agent pour la fixer) :[/dim] "
+                "  [dim]frontière d'outils déduite (ajoute `tools:` au fichier d'agent pour la fixer) :[/dim] "
                 + ", ".join(item.agents_with_inferred_tools)
             )
         if item.entry_agent:
@@ -684,7 +684,7 @@ def _confirm_run(plans: list[dict[str, Any]], *, yes: bool, timeout: int) -> Non
     if yes:
         return
     if not _interactive():
-        console.print("[red]Confirmation impossible hors terminal[/red] : relancez avec --yes pour accepter ces sessions.")
+        console.print("[red]Confirmation impossible hors terminal[/red] : relance avec --yes pour accepter ces sessions.")
         raise typer.Exit(2)
     if not typer.confirm("Lancer ces sessions ?", default=False):
         console.print("Rien n'a été lancé.")
