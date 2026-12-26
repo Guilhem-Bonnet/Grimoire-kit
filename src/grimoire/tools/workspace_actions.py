@@ -811,7 +811,7 @@ def _extras_plan(params: dict[str, Any]) -> _Plan:
         plan.blockers.append(f"extras inconnus ou absents {unknown or ''} — attendu parmi : {', '.join(known)}")
         return plan
     plan.commands = []
-    plan.notes = [extras_install_hint(plan.params["extras"]), "à copier et lancer vous-même : le cockpit n'exécute jamais pip/uv"]
+    plan.notes = [extras_install_hint(plan.params["extras"]), "à copier et lancer toi-même : le cockpit n'exécute jamais pip/uv"]
     plan.effects = []
     return plan
 

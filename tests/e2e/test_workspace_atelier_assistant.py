@@ -238,7 +238,7 @@ def test_parcours_de_l_assistant(
         page.locator("[data-role='assistant-noangle']").wait_for(state="detached", timeout=APPEAR_MS)
         expect(page.locator("[data-act='skip']")).to_contain_text("Sans objet : ", use_inner_text=True)  # le libellé rappelle l'angle visé
 
-        # 6. « Challenger ce bloc » : une suggestion sous le bloc, par l'outil existant.
+        # 6. « Questionner ce bloc » : une suggestion sous le bloc, par l'outil existant.
         block = page.locator(".at-blk", has_text="Le bouton maintenu").first
         block.hover()
         block.locator("[data-act='challenge']").click()

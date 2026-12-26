@@ -612,7 +612,7 @@ export function setActionStatus(box, message, tone) {
  *  alors `code: 0`), « Refusé » sinon — le serveur a répondu non. */
 export function failureText(error) {
   if (error && error.payload && error.payload.readOnly) {
-    return "Refusé : lecture seule — ce projet n'est pas ajouté au cockpit, ou son dossier a disparu. Ajoutez-le (Projets, « Gérer les projets ») puis réessayez.";
+    return "Refusé : lecture seule — ce projet n'est pas ajouté au cockpit, ou son dossier a disparu. Ajoute-le (Projets, « Gérer les projets ») puis réessaie.";
   }
   const message = (error && error.message) || 'motif non communiqué';
   return error && error.code === 0 ? `Échec : ${message}` : `Refusé : ${message}`;
@@ -2049,7 +2049,7 @@ function empty(title, sentence, command, action, { compact = false, art = '' } =
 function emptyPanelHint() {
   return empty(
     'Rien à inspecter',
-    "Choisissez un élément dans la zone centrale : son détail s'affiche ici.",
+    "Choisis un élément dans la page : son détail s'affiche ici.",
     null,
     { label: 'Rechercher ou agir', run: () => openPalette() },
     { compact: true },

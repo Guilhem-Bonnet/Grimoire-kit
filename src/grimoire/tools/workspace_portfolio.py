@@ -116,7 +116,7 @@ def resolve_registry_root(slug: str) -> Path:
             if root is None or not root.is_dir():
                 raise FileNotFoundError(f"projet {slug} : dossier introuvable ({raw or 'chemin absent'})")
             return root.resolve()
-    raise FileNotFoundError(f"projet inconnu au registre : {slug}")
+    raise FileNotFoundError(f"ce projet n'est pas dans la liste du cockpit : {slug}")
 
 
 def resume_command(session_id: str, host: str | None) -> str | None:

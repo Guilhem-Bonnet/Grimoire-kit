@@ -405,7 +405,7 @@ def test_the_block_toolbar_sits_above_the_text(browser: Browser, project_on: tup
             }""",
             arg=PARA_A,
             timeout=APPEAR_MS,
-        )  # « les boutons Challenger et Commenter n'empiètent pas sur le texte »
+        )  # « les boutons Questionner et Commenter n'empiètent pas sur le texte »
 
 
 # ── 6. Commentaire orphelin : notification avec lien, puis rattachement par choix explicite ──

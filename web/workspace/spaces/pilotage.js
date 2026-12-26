@@ -120,7 +120,7 @@ export async function runGesture(options, call) {
     } catch (failure) {
       if (failure && failure.code === 403) {
         controlKey = '';
-        error = 'Clé refusée : relisez-la dans votre terminal.';
+        error = 'Clé refusée : relis-la dans ton terminal.';
         continue;
       }
       throw failure;

@@ -109,7 +109,10 @@ export function fleetPage(ctx, rows, { viewSwitch, create, onSelect, onRefresh, 
     el('div', { class: `lbl mono pl-path${isTwin(entry) || !entry.exists ? '' : ' tech-only'}`, title: entry.path, text: entry.path }),
   ];
   const waitingCell = (row) => {
-    if (!row.entry.exists) return badge('dossier introuvable', 'bad');
+    if (!row.entry.exists) {
+      return el('div', {}, badge('dossier introuvable', 'bad'),
+        el('div', { class: 'lbl', text: 'Déplacé ou supprimé. Le retirer de la liste n’efface rien.' }));
+    }
     const items = itemsOf(row);
     if (items.length) return badgeList(waitingWords(items));
     if (failed) return el('span', { class: 'lbl', text: 'non lu' });

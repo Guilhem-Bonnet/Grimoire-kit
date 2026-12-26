@@ -244,7 +244,7 @@ function projectForm(ctx, { onCreated, onCancel }) {
   return el('form', { class: 'pl-new', novalidate: true, 'aria-label': 'Nouveau projet', on: { submit: create } },
     fieldRow('Comment s’appelle ton projet ?', name),
     fieldRow('Où le ranger sur cet ordinateur ?', folder),
-    el('p', { class: 'lbl' }, 'Le dossier est créé s’il n’existe pas. S’il existe déjà, rien n’y est supprimé.', home),
+    el('p', { class: 'lbl' }, 'Tu peux garder ce dossier. S’il n’existe pas, il est créé ; s’il existe, rien n’y est supprimé.', home),
     choices,
     el('div', { class: 'pl-new-actions' }, submit, el('button', { type: 'button', class: 'btn', text: 'Annuler', on: { click: onCancel } })),
     status);

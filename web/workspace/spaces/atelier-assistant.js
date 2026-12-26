@@ -17,7 +17,7 @@ import { readBig, writeBig } from './atelier-entretien-logic.js';
 const PHASE_NAMES = { brief: 'Brief', brainstorm: 'Brainstorm', comprehension: 'Compréhension', exigences: 'Exigences', 'cahier-des-charges': 'Cahier des charges' };
 const PHASE_ORDER = ['brief', 'brainstorm', 'comprehension', 'exigences', 'cahier-des-charges'];
 const POSTURES = [['explorer', 'Explorer'], ['sceptique', 'Sceptique'], ['simplificateur', 'Simplificateur']];
-const MODEL_GESTES = [['modele-reformuler', 'Reformuler'], ['modele-suggerer', 'Suggérer'], ['modele-challenger', 'Challenger'], ['modele-relance', 'Relancer']];
+const MODEL_GESTES = [['modele-reformuler', 'Reformuler'], ['modele-suggerer', 'Suggérer'], ['modele-challenger', 'Questionner'], ['modele-relance', 'Relancer']];
 const FAST_MS = 1000;
 const SLOW_MS = 5000;
 
@@ -356,11 +356,11 @@ export function createAssistant(ctx, slug, hooks) {
     timer = setTimeout(tick, mine || next.turn.busy ? FAST_MS : SLOW_MS);
   };
 
-  /** Le bouton « Challenger » d'un bloc : trois postures, une liste fermée ; la réponse arrive comme suggestion ou commentaire. */
+  /** Le bouton « Questionner » d'un bloc : trois postures, une liste fermée ; la réponse arrive comme suggestion ou commentaire. */
   const challenge = (block) => {
     const wrap = el('span', 'at-ch');
     const open = el('button', 'at-ch-add', null, { type: 'button', 'data-act': 'challenge', 'aria-haspopup': 'true', 'aria-expanded': 'false' });
-    open.append(icon('i-act-add'), el('span', null, 'Challenger ce bloc'));
+    open.append(icon('i-act-add'), el('span', null, 'Questionner ce bloc'));
     const menu = el('div', 'at-ch-menu', null, { role: 'group', 'aria-label': 'Posture du challenge' });
     menu.hidden = true;
     const close = () => { menu.hidden = true; open.setAttribute('aria-expanded', 'false'); };

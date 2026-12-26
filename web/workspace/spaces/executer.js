@@ -1342,7 +1342,7 @@ function resumeSentence(task, q) {
       : "Cette tâche a épuisé ses tentatives automatiques : la relancer encore, ou l'abandonner ?";
   }
   if (q.kind === 'resume_branch') return `Le worker de cette tâche s'est arrêté${since} en laissant du travail local non poussé.`;
-  return `La session de ce worker ne donne plus signe de vie${since}. Son outil n'a pas de frein vérifié : rien n'est relancé sans votre accord.`;
+  return `La session de ce worker ne donne plus signe de vie${since}. Son outil n'a pas de frein vérifié : rien n'est relancé sans ton accord.`;
 }
 
 function decisionChip(label, { icon: iconName = '', tone = '', title = '' } = {}) {
@@ -1581,10 +1581,10 @@ function appendQuestionForm(ctx, box, task, q, { portfolio, locked, onWritten, g
   area.className = 'input';
   area.dataset.role = 'answer-text';
   area.disabled = locked;
-  area.setAttribute('aria-label', 'Votre réponse');
+  area.setAttribute('aria-label', 'Ta réponse');
   controls.push(area);
   const freeOnly = type === 'libre' || (type === 'reprise' && !options.length);
-  area.placeholder = freeOnly ? 'Votre réponse' : 'Une autre réponse que celles proposées';
+  area.placeholder = freeOnly ? 'Ta réponse' : 'Une autre réponse que celles proposées';
   const submit = button('Répondre', { primary: freeOnly, role: 'answer-submit' });
   submit.addEventListener('click', () => send(area.value));
   const submitRow = document.createElement('div');
@@ -3838,7 +3838,7 @@ export async function mount(root, ctx) {
     } else {
       inspectedSig = '';
       ctx.inspector.dataset.owner = '';
-      ctx.inspector.replaceChildren(text('p', 'lbl', 'Sélectionnez une tâche pour voir sa porte suivante.'));
+      ctx.inspector.replaceChildren(text('p', 'lbl', 'Choisis une tâche pour voir son détail.'));
       ctx.dock.echo(portfolioMode ? 'grimoire task list --all-projects' : 'grimoire task list');
     }
   }

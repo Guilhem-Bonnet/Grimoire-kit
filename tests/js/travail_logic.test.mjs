@@ -81,6 +81,8 @@ test('les colonnes fines ne sont qu’une précision du mot du tableau', () => {
 test('une seule tâche bloquée se nomme, plusieurs se comptent d’abord', () => {
   assert.equal(blockedWords(['Photo du pain']), 'Bloquée : Photo du pain');
   assert.equal(blockedWords(['Photo du pain', 'Ranger']), '2 bloquées : Photo du pain, Ranger');
+  assert.equal(blockedWords(['A', 'B', 'C', 'D']), '4 bloquées : A, B, C, et 1 autre');
+  assert.equal(blockedWords(['A', 'B', 'C', 'D', 'E']), '5 bloquées : A, B, C, et 2 autres');
 });
 
 test('chaque tâche ouverte a une suite avec l’assistant, et le message la nomme', () => {

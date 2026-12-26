@@ -70,7 +70,7 @@ export function confirmLines(gesture, state, name) {
     lines.push(`Lancements bloqués${breaker.source ? ` (${breaker.source})` : ''} : ${breaker.reason || 'motif non noté'}.`);
     lines.push('Autoriser de nouveau les lancements remet le compteur d’échecs à zéro.');
   }
-  if (gesture === 'trip') lines.push(`Plus aucune session ne sera lancée dans « ${name} » jusqu’à ce que vous autorisiez de nouveau les lancements.`);
+  if (gesture === 'trip') lines.push(`Plus aucune session ne sera lancée dans « ${name} » jusqu’à ce que tu autorises de nouveau les lancements.`);
   return lines;
 }
 
@@ -135,7 +135,7 @@ export function pilotConfirmLines(on, name) {
   return on
     ? [`Le pilote automatique de « ${name} » tranchera les cas bloqués de ce projet, sauf la liste réservée à l’humain.`,
       'Il reste lié au mandat actuel ; le mandat lui-même ne change pas.']
-    : [`Le pilote automatique de « ${name} » sera coupé : les cas bloqués attendront de nouveau votre réponse.`];
+    : [`Le pilote automatique de « ${name} » sera coupé : les cas bloqués attendront de nouveau ta réponse.`];
 }
 
 /**

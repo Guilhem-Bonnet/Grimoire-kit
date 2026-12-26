@@ -417,7 +417,7 @@ export async function mount(root, ctx) {
   function renderInspectorProjet() {
     const container = containerById(state.selectedId);
     if (!container) {
-      ctx.inspector.replaceChildren(el('p', { class: 'cv-msg' }, 'Sélectionnez un ', term('blueprint', 'blueprint'), ' pour voir son détail.'));
+      ctx.inspector.replaceChildren(el('p', { class: 'cv-msg' }, 'Choisis un ', term('blueprint', 'blueprint'), ' pour voir son détail.'));
       return;
     }
     const kv = el('dl', { class: 'cv-kv' },

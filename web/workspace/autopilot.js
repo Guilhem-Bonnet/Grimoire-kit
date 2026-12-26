@@ -121,7 +121,7 @@ export function createAutopilot({ scopeAll, onChange }) {
           await api.autopilotSet(on, controlKey);
           break;
         } catch (error) {
-          if (error && error.code === 403) { controlKey = ''; note = 'Clé refusée : relisez-la dans votre terminal.'; continue; }
+          if (error && error.code === 403) { controlKey = ''; note = 'Clé refusée : relis-la dans ton terminal.'; continue; }
           throw error;
         }
       }

@@ -216,7 +216,7 @@ function createAssistBar() {
   // fixe ; `status` porte l'état courant (modèle, chargement, indisponible).
   const help = document.createElement('span');
   help.className = 'sr-assist-help lbl';
-  help.textContent = 'Suggestion par un modèle local (source.assist.model), jamais insérée sans votre clic.';
+  help.textContent = 'Suggestion par un modèle local (source.assist.model), jamais insérée sans ton clic.';
   help.hidden = true;
   const status = document.createElement('span');
   status.className = 'sr-assist-status lbl';

@@ -36,7 +36,7 @@ const HINTS = {
   decide: 'les plus anciennes d’abord',
   review: 'le travail est fini, il manque un regard',
   unblock: 'il manque quelque chose pour continuer',
-  repair: 'une lecture ou un service a échoué',
+  repair: 'quelque chose ne marche plus',
   maintain: 'rien d’urgent',
   resolved: 'revenu seul, gardé une heure',
 };

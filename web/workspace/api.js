@@ -150,7 +150,7 @@ function writeIsUntargeted(path, options) {
 function untargetedError() {
   return new ApiError(
     '« Tous les projets » est affiché : aucun projet cible pour ce geste — rien n’a été envoyé. '
-      + 'Ouvrez le projet concerné, ou lancez le geste depuis sa ligne.',
+      + 'Ouvre le projet concerné, ou lance le geste depuis sa ligne.',
     400,
     { noTarget: true },
   );

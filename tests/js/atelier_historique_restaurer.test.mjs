@@ -59,6 +59,6 @@ test('findOnlyBlock : seulement si un seul bloc porte ce texte (sinon pas d’an
 });
 
 test('restoredText : l’accusé dit que rien n’est commité', () => {
-  assert.equal(restoredText('La partie Brief', { plus: 2, minus: 3 }), 'La partie Brief restaurée (+2 −3 lignes). Ce n’est pas commité : c’est une modification de plus dans tes fichiers.');
+  assert.equal(restoredText('La partie Brief', { plus: 2, minus: 3 }), 'La partie Brief restaurée (+2 −3 lignes). Aucune nouvelle version n’est créée : c’est une modification de plus dans tes fichiers.');
   assert.match(restoredText('Le bloc', { plus: 1, minus: 1 }), /^Le bloc restauré \(\+1 −1 lignes\)\./);
 });

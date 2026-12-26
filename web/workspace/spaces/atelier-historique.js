@@ -50,7 +50,7 @@ export function createHistory(ctx, slug, hooks) {
   const close = el('button', 'at-hist-close', null, { type: 'button', 'aria-label': 'Fermer l’historique', 'data-role': 'hist-fermer' });
   close.append(icon('i-act-close'));
   head.append(el('h2', 'at-hist-title', 'Historique'), close);
-  const note = el('p', 'at-muted at-hist-note', 'Compare deux versions, restaure un bloc ou une partie. Une restauration modifie seulement tes fichiers : rien n’est commité.');
+  const note = el('p', 'at-muted at-hist-note', 'Compare deux versions, restaure un bloc ou une partie. Une restauration modifie seulement tes fichiers : aucune nouvelle version n’est créée.');
   const ackBox = el('div', 'at-hist-ack', null, { role: 'status', 'data-role': 'hist-accuse', hidden: '' });
   const pairBar = el('div', 'at-hist-pair', null, { 'data-role': 'hist-selection', hidden: '' });
   const pairText = el('span', 'at-hist-pair-text');
@@ -147,7 +147,7 @@ export function createHistory(ctx, slug, hooks) {
       title: `Restaurer la partie ${name} ?`,
       lines: [
         `Le fichier de la partie ${name} sera remplacé par celui de ${data.from.kind === 'working' ? 'la version actuelle' : `la version « ${versionTitle(data.from)} »`} (${countsText(planned)}).`,
-        'Rien n’est commité : c’est une modification non commitée de tes fichiers, que tu pourras annuler dans cette session.',
+        'Aucune nouvelle version n’est créée : c’est une modification de tes fichiers, que tu pourras annuler dans cette session.',
       ],
       yes: 'Restaurer cette partie',
     });
@@ -161,8 +161,8 @@ export function createHistory(ctx, slug, hooks) {
         const undo = out.undo ? async () => ownWrite(() => ctx.api.atelierRestore(slug, { phase: phase.id, undo: out.undo, expected: out.phase.fingerprint })) : null;
         setAck(restoredText(`La partie ${name}`, { plus: out.added, minus: out.removed }), { undo });
       }
-      hooks.say(`Partie ${name} restaurée (non commité).`);
-      if (hooks.reload) await hooks.reload(`Partie ${name} restaurée (non commité).`, 'ok');
+      hooks.say(`Partie ${name} restaurée.`);
+      if (hooks.reload) await hooks.reload(`Partie ${name} restaurée.`, 'ok');
       if (open()) load(1);
     } catch (cause) {
       await failure(cause, `La partie ${name} n’a pas été restaurée`);
@@ -175,7 +175,7 @@ export function createHistory(ctx, slug, hooks) {
       title: 'Restaurer ce bloc ?',
       lines: [
         `Le bloc de la partie ${phaseName(phase)} (ligne ${block.line}) reprendra le texte de ${data.from.kind === 'working' ? 'la version actuelle' : `la version « ${versionTitle(data.from)} »`} (${countsText(planned)}).`,
-        'Rien n’est commité : c’est une modification non commitée de tes fichiers, que tu pourras annuler dans cette session.',
+        'Aucune nouvelle version n’est créée : c’est une modification de tes fichiers, que tu pourras annuler dans cette session.',
       ],
       yes: 'Restaurer ce bloc',
     });

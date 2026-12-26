@@ -100,7 +100,7 @@ def record_pilot_question(root: Path, row: dict[str, Any]) -> dict[str, Any] | N
     ref = (str(row.get("task_id", "")), str(row.get("question_id", "")))
     # Ce que le cockpit affiche : le texte d'origine en entier (commande, chemin), la raison de réserve, jamais le texte parlé.
     context = "\n".join(
-        f"{label} : {row[key]}" for label, key in (("Reste à vous", "kept"), ("Pourquoi", "why")) if row.get(key)
+        f"{label} : {row[key]}" for label, key in (("Reste à toi", "kept"), ("Pourquoi", "why")) if row.get(key)
     )
     message = _outbox(root).submit_question(
         text, options, ref, full_text=str(row.get("text", "")), context=context, reserved=row.get("reserved") is not False
