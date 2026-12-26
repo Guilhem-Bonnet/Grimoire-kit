@@ -633,7 +633,7 @@ class TestUpTaskUnification:
         assert result.exit_code == 0, result.output
         steps = {s["step"]: s for s in json.loads(result.stdout)["steps"]}
         assert steps["task_unification"] == {
-            "step": "task_unification", "status": "done", "detail": "toutes les tâches du tableau y sont",
+            "step": "task_unification", "status": "done", "detail": "aucune à reprendre",
         }
 
 

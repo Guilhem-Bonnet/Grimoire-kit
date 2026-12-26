@@ -36,7 +36,7 @@ grimoire start [DOSSIER] [OPTIONS]
 
 ### `grimoire init`
 
-Initialise un nouveau projet Grimoire.
+Installe Grimoire dans un projet, sans demander de preuve avant de fermer une tâche : c'est `grimoire up` qui l'ajoute.
 
 ```bash
 grimoire init [PATH] [OPTIONS]
@@ -44,15 +44,20 @@ grimoire init [PATH] [OPTIONS]
 
 | Option | Description | Défaut |
 |--------|-------------|--------|
-| `--name TEXT` | Nom du projet | Nom du répertoire |
-| `--archetype, -a` | Archétype d'agents | `minimal` |
-| `--backend, -b` | Backend mémoire (`auto`, `local`, `lexical`, `qdrant-local`, `qdrant-server`, `weaviate-server`, `mempalace`, `ollama`) | `auto` |
-| `--memory-profile, -m` | Composition mémoire : `lexical`, `standard`, `graphe`, `complet` | déduite |
-| `--memory-collection TEXT` | Nom explicite de la collection, pour un backend partagé | déduit du nom du projet |
-| `--memory-stack` | `up` démarre (Docker) les services que le profil recommandé nécessite — même consentement que `-y`, pour un run sans `-y` | (aucun) |
-| `--force, -f` | Écraser la config existante | `false` |
-| `--dry-run` | Afficher le plan sans écrire | `false` |
+| `--name TEXT` | Nom du projet | celui du dossier |
+| `--archetype, -a` | Équipe d'agents, ou plusieurs séparées par des virgules (la liste : `grimoire registry list`) | choisie d'après le projet |
+| `--backend, -b` | Où va la mémoire (`auto`, `local`, `lexical`, `tantivy-local`, `qdrant-local`, `qdrant-server`, `weaviate-server`, `mempalace`, `ollama`) | `auto` |
+| `--memory-profile, -m` | Ce que la mémoire sait faire : `lexical`, `standard`, `graphe`, `complet` | le plus complet que la machine permet |
+| `--memory-collection TEXT` | Nom de la collection, sur un serveur de mémoire partagé | tiré du nom du projet |
+| `--memory-stack up` | Démarrer avec Docker les services de la mémoire, comme le fait `-y` | non |
+| `--yes, -y` | Aucune question | `false` |
+| `--interactive, -i` | Poser les questions même sans vrai terminal | `false` |
+| `--no-cockpit` | Ne pas ajouter le projet au tableau de bord (comme la variable `GRIMOIRE_NO_COCKPIT`) | `false` |
+| `--force, -f` | Tout reprendre de zéro : `project-context.yaml` est réécrit | `false` |
+| `--dry-run` | Dire ce qui serait écrit, sans rien écrire | `false` |
 | `--output, -o` | Format de sortie : `text` ou `json` | `text` |
+
+Dans un projet où Grimoire est déjà installé, la commande s'arrête et renvoie à `grimoire up`.
 
 La mémoire se choisit comme une composition, pas comme un backend : le profil
 fixe les sept couches du Memory OS d'un coup (mémoire courte, sémantique,
@@ -72,25 +77,22 @@ projet (son slug) ; pour s'attacher à une collection déjà peuplée,
 `--memory-collection` est requis. Voir
 [Système de mémoire](../../explications/memoire.md).
 
-`--lite`/`--profile lite` sont **dépréciés** : le profil léger n'existe plus
-(l'expérience installée est toujours complète, le cœur s'adapte à chaque
-tâche). Les deux drapeaux restent acceptés — un avertissement est affiché —
-et se comportent désormais exactement comme le défaut.
+| Profil | Ce que la mémoire sait faire | Ce qu'il demande |
+|--------|------------------------------|------------------|
+| `lexical` | Chercher par mots | rien : un fichier du projet |
+| `standard` | Chercher par mots, et par le sens quand un moteur est présent | aucun service |
+| `graphe` | Relier en plus les connaissances, le code et les tâches | Weaviate et Neo4j |
+| `complet` | Partager en plus une mémoire rapide entre agents | Weaviate, Neo4j et Redis |
 
-| Profil | Composition |
-|--------|-------------|
-| `lexical` | BM25 SQLite seul — aucun modèle, aucun service, aucun réseau |
-| `standard` | BM25 lexical et sidecar structuré ; sémantique fusionnée (RRF) seulement quand un moteur vectoriel est en service |
-| `graphe` | Standard + graphes Neo4j : connaissances, souvenirs, code, tâches |
-| `complet` | Graphe + mémoire chaude Redis (TTL, baux, coordination multi-agents) |
+`--lite` et `--profile lite` ne servent plus : l'installation est la même avec ou sans. Ils restent acceptés, avec un
+avertissement.
 
 **Sans terminal interactif** (stdin redirigé, CI, `grimoire init < /dev/null`), `init`
 n'ouvre pas l'assistant : il suit le chemin express de `-y` et le dit sur stderr,
 une fois, avant d'écrire — « mode non interactif, équivalent à -y » —, avec la
 commande qui le rejoue guidé (`grimoire init --interactive`). Avec `-y` explicite,
-rien de plus n'est affiché : le choix a été fait. Sur un dossier Python nu, ce
-chemin installe `stack` (pas `minimal` seul) ; l'archétype est nommé « best guess »
-dans le rapport quand rien ne l'a confirmé.
+rien de plus n'est affiché : le choix a été fait. Quand rien dans le projet ne désigne
+une équipe d'agents, le rapport dit que c'est une supposition et comment en changer.
 
 Sur un projet qui a déjà du code, le rapport d'`init` propose
 `grimoire onboard brownfield` (et la clé `onboard` en sortie JSON) ; en mode
@@ -200,18 +202,38 @@ grimoire lint . --format json
 
 ### `grimoire up`
 
-Amène le projet à la version du kit installé — c'est la commande de mise à jour.
+Installe Grimoire dans un projet, ou le remet à jour. On peut relancer la commande sans risque : la réponse dit ce qui a
+changé, ou que rien n'a changé.
 
 ```bash
-grimoire up [PATH] [--dry-run]
+grimoire up [PATH] [OPTIONS]
 ```
 
-Sur un projet neuf, elle initialise. Sur un projet existant, elle régénère les
-artefacts appartenant au kit (`_grimoire/kit/`, wrappers d'agents, prompts,
-instructions) et rafraîchit les artefacts du standard que le projet n'a pas
-modifiés. Ce que le projet possède — `project-context.yaml`, `.mcp.json`, la
-mémoire, les décisions de conformité, tout `_grimoire/overrides/` — n'est jamais
+| Option | Description |
+|--------|-------------|
+| `--dry-run` | Dire ce qui changerait, sans rien écrire |
+| `--archetype, -a` | Équipe d'agents ; sur un projet déjà installé, elle remplace la sienne |
+| `--needs` | Régler le contrôle des preuves d'après un besoin ([la liste](../../guides/installer-par-besoins.md)) |
+| `--no-standard` | Ne pas demander de preuve avant de fermer une tâche |
+| `--interactive, -i` | Répondre à des questions, à la première installation |
+| `--name`, `--backend` | Comme pour `init` ; ne servent qu'à la première installation |
+| `--user` | Ton nom, écrit dans `project-context.yaml` |
+| `--no-cockpit` | Ne pas ajouter le projet au tableau de bord |
+| `--prove` | Vérifier pour de vrai, sur une tâche jetable, que le contrôle des preuves fonctionne |
+| `--details` | Montrer aussi chaque étape, dans un tableau |
+
+Avec `-o json`, la réponse donne `ok`, `actions` (ce qui a changé), `notes` (ce qui mérite un regard) et `steps` (chaque
+étape). Un programme lit ces champs, jamais le texte.
+
+Sur un projet existant, elle régénère les fichiers de Grimoire (`_grimoire/kit/`, agents et commandes des assistants,
+instructions) et rafraîchit ceux du contrôle des preuves que le projet n'a pas modifiés. Ce qui est à toi
+(`project-context.yaml`, `.mcp.json`, la mémoire, les décisions de conformité, tout `_grimoire/overrides/`) n'est jamais
 réécrit.
+
+**Changer d'équipe.** `grimoire up -a web-app` remplace l'équipe d'un projet installé. Les nouveaux agents arrivent ; ceux
+de l'ancienne équipe sont rangés dans `_archive/`, avec une note qui dit comment les reprendre. Dans
+`project-context.yaml`, seul le choix de l'équipe change, tes commentaires restent. Tes propres copies d'agents et la
+mémoire ne bougent pas. Ajoute `--dry-run` pour voir d'abord.
 
 Le profil du standard suit la même règle : les `--needs` passés à l'installation
 sont persistés dans `_grimoire/standard/install-manifest.yaml` et réutilisés à
@@ -221,9 +243,7 @@ chaque `up` sans argument — un `up` nu ne rétrograde jamais un profil vers
 `--needs` explicite qui réduit le périmètre est honoré, et il est alors
 rapporté comme un changement de profil, jamais comme `done`.
 
-L'écriture est différentielle : sans nouvelle version du kit, aucun fichier
-n'est touché et le rapport indique `kit artifacts already up to date`. La
-commande est donc sûre à lancer à tout moment.
+Seuls les fichiers qui changent sont écrits : sans nouvelle version de Grimoire, aucun ne l'est.
 
 ### `grimoire agent override`
 

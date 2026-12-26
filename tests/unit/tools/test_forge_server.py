@@ -1165,7 +1165,7 @@ class TestMemoryLinkAndModernSetup:
         assert plan["initCommand"].startswith("grimoire up ")
 
     def test_setup_plan_rejects_unknown_backend(self, api: ForgeAPI) -> None:
-        with pytest.raises(ValueError, match="backend mémoire inconnu"):
+        with pytest.raises(ValueError, match="Mémoire inconnue"):
             api.setup_plan({"name": "p", "backend": "postgres", "planOnly": True})
 
 

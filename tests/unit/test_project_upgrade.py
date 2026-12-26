@@ -766,6 +766,40 @@ def test_accept_memory_link_creates_partial_override_when_carrier_has_none(upgra
     assert "_grimoire/_memory/shared-context.md" in context
 
 
+@pytest.mark.parametrize(
+    ("stdout", "stderr", "expected"),
+    [
+        (
+            '{"steps": [{"step": "refresh", "status": "done", "detail": "à jour"}, '
+            '{"step": "standard", "status": "failed", "detail": "disque plein"}, '
+            '{"step": "doctor", "status": "failed", "detail": "1 contrôle en échec"}]}',
+            "du bruit", "disque plein ; 1 contrôle en échec",
+        ),
+        ("", "Traceback\nPermissionError: refusé", "Traceback\nPermissionError: refusé"),
+        ("[]", "", "[]"),
+        ('{"steps": [{"step": "x"}]}', "cassé", "cassé"),
+        ("", "", "code de sortie 1"),
+    ],
+)
+def test_up_dit_pourquoi_il_a_echoue_par_ses_donnees(stdout: str, stderr: str, expected: str) -> None:
+    from grimoire.tools.project_upgrade import _up_failure
+
+    assert _up_failure(subprocess.CompletedProcess(["up"], 1, stdout, stderr)) == expected
+
+
+def test_un_refus_dit_sa_raison_en_une_phrase() -> None:
+    from grimoire.tools.project_upgrade import ApplyResult, ProbeResult
+
+    fine = ProbeResult(ok=True, detail="hook rejoué sans erreur")
+    broken = ProbeResult(ok=False, detail="code 2")
+
+    by_doctor = ApplyResult(ok=False, up_ok=True, doctor_failures=("agent absent", "chemin mort"), hook=fine)
+    by_hook = ApplyResult(ok=False, up_ok=True, doctor_failures=(), hook=broken)
+    assert by_doctor.to_dict()["reason"] == "agent absent ; chemin mort"
+    assert by_hook.to_dict()["reason"] == "la vérification du hook a échoué : code 2"
+    assert ApplyResult(ok=True, up_ok=True, doctor_failures=(), hook=fine).to_dict()["reason"] == ""
+
+
 def test_accept_memory_link_appends_to_an_existing_override_context(upgrade_project: Path) -> None:
     """A carrier that already has an override (partial or full) keeps what it had and gains the fiche."""
     from grimoire.core.override_drift import compute_kit_source_hash
@@ -775,6 +809,7 @@ def test_accept_memory_link_appends_to_an_existing_override_context(upgrade_proj
     preexisting = upgrade_project / "_grimoire" / "_memory" / "agent-learnings" / "preexisting.md"
     preexisting.parent.mkdir(parents=True, exist_ok=True)
     preexisting.write_text("# Préexistant\n", encoding="utf-8")
+    (preexisting.parent / "monitoring.md").touch()  # posée par un autre essai quand toute la série tourne
 
     kit_path = upgrade_project / "_grimoire" / "kit" / "agents" / "agent-optimizer.md"
     override_path = upgrade_project / "_grimoire" / "overrides" / "agents" / "agent-optimizer.md"

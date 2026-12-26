@@ -33,6 +33,7 @@ from grimoire.cli.init_questions import (
     prefill,
     questions_payload,
 )
+from grimoire.cli.install_choices import KNOWN_TEAMS
 from grimoire.core.archetype_resolver import ArchetypeResolver
 from grimoire.core.scanner import ScanResult, StackDetection
 
@@ -57,7 +58,7 @@ class TestQuestions:
         assert WHO_QUESTION.multiple is False and DOMAIN_QUESTION.multiple is False
 
     def test_every_domain_maps_to_a_known_archetype(self) -> None:
-        known = set(cmd_init.KNOWN_ARCHETYPES)
+        known = KNOWN_TEAMS
         for option in DOMAIN_QUESTION.options:
             assert deduce(Answers(domain=option.id)).archetype in known
 
@@ -71,9 +72,9 @@ class TestQuestions:
         assert parse_choice(DOMAIN_QUESTION, "", default) == ("infra",)
 
     def test_parse_refuses_unknown_and_multiple_single_answers(self) -> None:
-        with pytest.raises(ValueError, match="valid"):
+        with pytest.raises(ValueError, match="Possible"):
             parse_choice(WHO_QUESTION, "99")
-        with pytest.raises(ValueError, match="one answer"):
+        with pytest.raises(ValueError, match="Une seule réponse"):
             parse_choice(DOMAIN_QUESTION, "1,2")
 
     def test_adjustment_in_one_line(self) -> None:
@@ -81,7 +82,7 @@ class TestQuestions:
         adjusted = apply_adjustment(base, "domain=web who=team stack=python,go")
         assert adjusted == Answers(stacks=("python", "go"), who="team", domain="web")
         assert apply_adjustment(base, "   ") == base
-        with pytest.raises(ValueError, match="unknown key"):
+        with pytest.raises(ValueError, match="ne se change pas ici"):
             apply_adjustment(base, "archetype=web-app")
 
 
@@ -204,7 +205,8 @@ class TestWizardAsksThreeQuestions:
         asked: list[tuple[str, str]] = []
 
         def ask(prompt: str, **kw: Any) -> str:
-            asked.append((prompt, str(kw.get("default", ""))))
+            if "choices" not in kw:  # la langue des agents : ses réponses sont fermées, elle n'est pas des trois
+                asked.append((prompt, str(kw.get("default", ""))))
             return str(kw.get("default", ""))
 
         monkeypatch.setattr(cmd_init.Prompt, "ask", staticmethod(ask))
@@ -212,7 +214,7 @@ class TestWizardAsksThreeQuestions:
         scan = _scan(tmp_path, "python")
         result = cmd_init._run_wizard(tmp_path, scan, ArchetypeResolver().resolve(scan), "lexical")
 
-        choices = [(p, d) for p, d in asked if "Choice" in p]
+        choices = [(p, d) for p, d in asked if "Ton choix" in p]
         assert len(choices) == 3
         assert choices[0][1] == str(STACK_QUESTION.index_of("python"))  # pile pré-remplie
         assert choices[1][1] == str(WHO_QUESTION.index_of("solo"))
@@ -234,8 +236,8 @@ class TestWizardAsksThreeQuestions:
         assert result["standard_profile"] == "governed"
         assert [d.name for d in result["scan"].stacks] == ["python", "go"]
         printed = capsys.readouterr().err
-        assert "Archetype:   web-app" in printed  # premier résumé
-        assert "Archetype:   infra-ops" in printed  # après ajustement
+        assert "Équipe     web-app" in printed  # premier résumé
+        assert "Équipe     infra-ops" in printed  # après ajustement
 
     def test_unreadable_answer_is_reasked_then_default_stands(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
@@ -244,7 +246,7 @@ class TestWizardAsksThreeQuestions:
         calls = {"n": 0}
 
         def ask(prompt: str, **kw: Any) -> str:
-            if "Choice" in prompt:
+            if "Ton choix" in prompt and "choices" not in kw:
                 calls["n"] += 1
                 return "zzz"
             return str(kw.get("default", ""))
@@ -261,7 +263,7 @@ class TestWizardAsksThreeQuestions:
         moa_answers = iter(["dependabot[bot]", "Ada Lovelace"])
 
         def ask(prompt: str, **kw: Any) -> str:
-            if "MOA" in prompt:
+            if "valide les besoins" in prompt:
                 return next(moa_answers)
             return str(kw.get("default", ""))
 
@@ -306,7 +308,8 @@ class TestExpressAsksNothing:
         if declared:
             assert data["governance"]["roles"]["moa"] == git_name
             assert data["governance"]["requirement_gate"] == "warn"
-            assert "non confirmée" in result.output
+            assert f"{git_name} valide les besoins, d'après git" in result.output
+            assert "governance.roles.moa" in result.output
         else:
             assert "governance" not in data
 
@@ -363,7 +366,7 @@ class TestUpReadsTheDeducedNeeds:
 
         # `run_up_pipeline` ne lit que `ctx.obj` (même raccourci que project_setup).
         ctx: Any = SimpleNamespace(obj={"yes": False, "output": "text"})
-        cmd_up.run_up_pipeline(ctx, tmp_path, name="x", user="u", archetypes=[], backend="lexical", no_standard=False, needs=[], dry_run=False, no_cockpit=True, interactive=True, quiet=True)
+        cmd_up.run_up_pipeline(ctx, tmp_path, name="x", user="u", archetypes=[], backend="lexical", no_standard=False, needs=[], dry_run=False, no_cockpit=True, interactive=True)
         assert seen.get("needs") == ["multi-agent-orchestration"]
         assert "init_deduced_needs" not in ctx.obj
 
@@ -393,5 +396,5 @@ def test_la_langue_ne_change_que_les_libelles() -> None:
 def test_la_route_lit_la_langue_demandee(tmp_path: Path) -> None:
     from grimoire.tools.project_setup import setup_questions_view
 
-    assert setup_questions_view(tmp_path, {"lang": ["fr"]})["questions"][0]["prompt"] == "Quelle pile technique ce projet utilise-t-il ?"
+    assert setup_questions_view(tmp_path, {"lang": ["fr"]})["questions"][0]["prompt"] == "Quels langages et outils ce projet utilise-t-il ?"
     assert setup_questions_view(tmp_path, {"lang": ["de"]})["questions"][0]["prompt"] == setup_questions_view(tmp_path, {})["questions"][0]["prompt"]

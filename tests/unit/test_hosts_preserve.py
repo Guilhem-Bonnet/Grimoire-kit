@@ -90,7 +90,7 @@ class TestAvecDeclaration:
         state = _up(project)
         step = state.steps[-1]
         assert step.status == "done" and not state.failed
-        assert AGENT in step.detail and "user-owned" in step.detail
+        assert f"laissés à toi : {AGENT}" in step.detail
         assert (project / AGENT).read_text(encoding="utf-8") == "# ma commande a moi\n"
 
     def test_up_idempotent_le_fichier_reste_intact_a_chaque_passage(self, project: Path) -> None:

@@ -14,7 +14,7 @@ audience: utilisateur
 grimoire up mon-projet --archetype web-app --name "Mon projet" --user "Alice"
 ```
 
-Sur un projet déjà installé, elle ne fait que compléter ce qui manque. Pour voir ce qu'elle ferait, sans rien écrire :
+Sur un projet déjà installé, elle met à jour les fichiers de Grimoire et ne touche pas aux tiens. Pour voir ce qu'elle ferait, sans rien écrire :
 
 ```bash
 grimoire up . --dry-run
@@ -23,7 +23,7 @@ grimoire up . --dry-run
 | Tu veux | Ajoute |
 |---|---|
 | répondre à des questions au lieu de passer des options | `--interactive` |
-| des agents adaptés à un domaine | `--archetype web-app` (la liste est dans [Choisir un archétype](choisir-un-archetype.md)) |
+| des agents adaptés à un domaine, ou en changer plus tard | `--archetype web-app` (la liste : `grimoire registry list`) |
 | choisir où va la mémoire | `--backend local` (voir plus bas) |
 | choisir le niveau de contrôle d'après un besoin | `--needs solo-prototyping` (la liste est dans [Installer par besoins](installer-par-besoins.md)) |
 | installer sans le contrôle des preuves | `--no-standard` |

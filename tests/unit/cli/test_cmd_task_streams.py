@@ -56,7 +56,7 @@ def test_list_rend_les_taches_sur_stdout(projet: Path) -> None:
 
     assert res.exit_code == 0, res.output
     assert tid in res.stdout
-    assert "ready" in res.stdout
+    assert "[prête]" in res.stdout
     assert res.stderr == ""
 
 

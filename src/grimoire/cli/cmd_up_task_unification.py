@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 __all__ = ["step_task_unification"]
 
-_ALL_THERE = "toutes les tâches du tableau y sont"
+_ALL_THERE = "aucune à reprendre"
 
 
 def step_task_unification(state: _UpState, target: Path, *, dry_run: bool, blocked: bool) -> None:
