@@ -24,6 +24,8 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
+from grimoire.__version__ import __version__
+
 pytestmark = pytest.mark.slow
 
 
@@ -74,6 +76,21 @@ def test_a_dry_run_reports_the_backup_path(fresh_project: Path) -> None:
     assert "-pre-" in tarball.parent.name
     assert tarball.parent.parent.name == "_archive"
     assert tarball.name.startswith("grimoire-state")
+
+
+@pytest.mark.parametrize(("before", "undoable"), [(None, False), ("3.0.0", True)])
+def test_the_answer_says_whether_the_update_can_be_undone(fresh_project: Path, before: str | None, undoable: bool) -> None:
+    """À version égale, `grimoire update --undo` n'a rien à annuler : l'écran le proposait quand même."""
+    from grimoire.cli.app import app
+    from grimoire.core.layout import KIT_UP_VERSION_MARKER
+
+    marker = fresh_project / KIT_UP_VERSION_MARKER
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(f"{before or __version__}\n", encoding="utf-8")
+    result = CliRunner().invoke(app, ["upgrade-flow", "run", "--project-root", str(fresh_project), "--json"])
+    payload = _last_json_line(result.output)
+    assert payload["ok"] is True, result.output
+    assert payload["backup_path"] and payload["undoable"] is undoable
 
 
 def test_a_dry_run_is_a_preview_run_never_listed_as_a_flow_run(fresh_project: Path) -> None:

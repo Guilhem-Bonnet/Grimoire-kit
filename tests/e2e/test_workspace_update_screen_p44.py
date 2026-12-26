@@ -59,7 +59,7 @@ def _open_preview(page: Page) -> list[dict]:
 
     page.on("request", _on_request)
     _goto(page, "piloter")
-    button = page.locator("button", has_text="Mettre à jour — aperçu")
+    button = page.locator("button", has_text="Voir la mise à jour")
     button.wait_for(state="visible", timeout=15_000)
     button.click()
     page.locator(".pl-update .pl-preview .tbl").first.wait_for(state="visible", timeout=90_000)
@@ -78,11 +78,11 @@ def test_l_apercu_s_ouvre_en_plein_canevas_et_les_etapes_non_jouees_le_disent(
         "l'aperçu ne doit plus vivre dans l'inspecteur"
     )
     assert page.locator("#canvas .pl-sheet").is_hidden(), "la fiche cède la place à l'écran de mise à jour"
-    assert screen.locator("h2").inner_text().startswith("Mise à jour du kit")
+    assert screen.locator("h2").inner_text().startswith("Mettre à jour Grimoire")
 
     text = screen.inner_text()
-    assert "non exécutée en aperçu" in text
-    assert "jamais atteint" not in text
+    assert "pas jouée dans l’aperçu" in text
+    assert "pas atteinte" not in text
 
     # Maquette : les neuf étapes tiennent en UNE barre compacte, sur une seule rangée.
     steps = screen.locator("ol.pl-steps > li")
@@ -96,25 +96,25 @@ def test_l_apercu_s_ouvre_en_plein_canevas_et_les_etapes_non_jouees_le_disent(
     )
     assert columns == 9
 
-    # Deux colonnes : « Ce que la mise à jour écrirait » à gauche, tableaux de `up` à droite.
+    # Deux colonnes : « Ce qui va changer » à gauche, tableaux de `up` à droite.
     left = screen.locator(".pl-up-cols > .pl-changes")
     right = screen.locator(".pl-up-cols > .pl-preview-tables")
     assert left.is_visible() and right.is_visible()
     lbox, rbox = left.bounding_box(), right.bounding_box()
     assert lbox["x"] + lbox["width"] <= rbox["x"] + 1, "deux colonnes côte à côte"
     assert abs(lbox["y"] - rbox["y"]) < 2
-    assert "Ce que la mise à jour écrirait" in left.inner_text()
+    assert "Ce qui va changer" in left.inner_text()
 
     # En-tête : fil, titre, sous-ligne du run ; pied : sauvegarde et commande équivalente.
     assert screen.locator(".pl-up-crumb").inner_text().startswith("Projets › ")
-    assert "Run " in screen.locator(".pl-up-sub").inner_text()
+    assert "étapes jouées sur 9." in screen.locator(".pl-up-sub").inner_text()
     foot = screen.locator(".pl-up-foot")
     assert foot.is_visible()
     assert "Sauvegarde" in foot.inner_text()
     assert "grimoire upgrade-flow run --dry-run" in foot.locator(".pl-up-formula").inner_text()
     assert foot.get_by_role("button").count() == 0, "pas de bouton Restaurer : c'est une écriture"
 
-    page.get_by_role("button", name="Retour à la fiche").click()
+    page.get_by_role("button", name="Retour").click()
     assert page.locator("#canvas .pl-update").is_hidden()
     assert page.locator("#canvas .pl-sheet").is_visible()
 
@@ -161,7 +161,7 @@ def test_changements_par_categorie_diff_au_clic_et_confirmation_conservee(
     changes = screen.locator(".pl-changes")
     changes.locator(".pl-cat-diff").first.wait_for(state="visible", timeout=30_000)
     category = changes.locator(".pl-cat-diff").first
-    assert category.inner_text() == "Diff"
+    assert category.inner_text() == "Voir"
     files = changes.locator(".pl-cat-files").first
     assert category.get_attribute("aria-expanded") == "false"
     assert files.is_hidden(), "la liste d'une catégorie n'apparaît qu'au clic"
@@ -184,7 +184,7 @@ def test_changements_par_categorie_diff_au_clic_et_confirmation_conservee(
     _capture(page, "p44-categorie-et-diff-clair")
 
     # Le bouton de confirmation existant est conservé — et jamais cliqué ici.
-    confirm = screen.get_by_role("button", name="Confirmer la mise à jour")
+    confirm = screen.get_by_role("button", name="Mettre à jour maintenant")
     assert confirm.count() == 1
     assert confirm.is_visible() and confirm.is_enabled()
     assert posts, "l'aperçu a bien appelé la route"

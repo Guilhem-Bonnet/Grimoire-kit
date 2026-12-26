@@ -25,10 +25,10 @@ def _goto(page: Page, space: str) -> None:
     page.wait_for_function("(id) => window.GrimoireWorkspace.module === id", arg=space)
 
 
-def _row(page: Page, specialty: str):
+def _row(page: Page, slug: str):
     section = page.locator(".pl-section", has=page.locator("h3", has_text="Propositions"))
     section.wait_for()
-    return section.locator(".pl-prop-row", has_text=specialty)
+    return section.locator(f".pl-prop-row[data-proposal='{slug}']")
 
 
 def test_ouvrir_le_fichier_d_une_reparation_selectionne_la_ligne_citee(workspace: Page, real_project: Path) -> None:
@@ -37,11 +37,10 @@ def test_ouvrir_le_fichier_d_une_reparation_selectionne_la_ligne_citee(workspace
     cited = real_project / "_grimoire" / "overrides" / "_e2e_repair_open.md"
     cited.parent.mkdir(parents=True, exist_ok=True)
     cited.write_text("première ligne\nVoir dead-target-open pour le détail.\ntroisième ligne\n", encoding="utf-8")
-    specialty = "repair-e2e-open-file"
     create_manual_proposal(
         real_project,
         slug="repair-e2e-open",
-        specialty=specialty,
+        specialty="repair-e2e-open-file",
         artifact_type="repair",
         carrier_reason="aucune substitution évidente",
         artifact_ref="_grimoire/overrides/_e2e_repair_open.md:2 → dead-target-open",
@@ -51,7 +50,7 @@ def test_ouvrir_le_fichier_d_une_reparation_selectionne_la_ligne_citee(workspace
         workspace.wait_for_selector("body[data-ready='1']")
         _goto(workspace, "piloter")
         workspace.wait_for_selector(".pl-sheet")
-        row = _row(workspace, specialty)
+        row = _row(workspace, "repair-e2e-open")
         row.wait_for()
         assert row.get_by_role("button", name="Accepter").count() == 0, "pas de substitution évidente"
 

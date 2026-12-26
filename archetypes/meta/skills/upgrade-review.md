@@ -9,7 +9,7 @@ tools: ["read", "execute"]
 `grimoire upgrade-flow run` s'arrête volontairement, non décidé, dès qu'une
 décision engage l'humain : un checkpoint `destructive` (retrait d'agents
 orphelins), ou une proposition V1 (override en dérive, fiche mémoire non
-raccordée, besoin/hôte non déclaré). Ce skill lit ce contexte, l'explique,
+raccordée, assistants non déclarés). Ce skill lit ce contexte, l'explique,
 recommande — et n'applique jamais rien lui-même. Chaque décision passe par
 la CLI existante, jamais par une écriture directe de ce skill.
 
@@ -36,8 +36,8 @@ projet :
 
 | `category` | Recommandation |
 |---|---|
-| `memory-unlinked` (`memory-link`) sans porteur plausible | proposer un porteur, sinon `reject` |
-| `needs-unresolved` / `hosts-undeclared` (`needs-hosts`) | vérifier d'abord que la commande/l'hôte existe réellement dans le dépôt (Makefile, package.json, pyproject, `.claude/`, `.github/`) avant de recommander `accept` |
+| `memory-unlinked` (`memory-link`) | lire la note : `accept` si elle parle du métier de l'agent proposé, sinon `reject` |
+| `hosts-undeclared` (`needs-hosts`) | vérifier d'abord que chaque assistant cité sert vraiment ici (`.claude/`, `.github/`, `.codex/`…) avant de recommander `accept` |
 | `override-drift` (`override-migration`) | `accept` si le contexte de l'override est préservé par la conversion (`--dry-run` d'abord), sinon revue humaine |
 | `dead-reference` / `doctor-preexisting` (`repair`) | `accept` si une substitution est évidente ; sinon ouvrir le fichier à la ligne citée et décider |
 

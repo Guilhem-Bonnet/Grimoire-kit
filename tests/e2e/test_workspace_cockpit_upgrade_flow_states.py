@@ -57,6 +57,11 @@ def _open_project_level(page: Page) -> None:
     page.wait_for_selector(".pl-sheet", timeout=15_000)
 
 
+def _confirm(page: Page) -> None:
+    """Le premier bouton sous l'aperçu : « Mettre à jour maintenant », ou « Relancer quand même » sans rien à écrire."""
+    page.locator(".pl-up-do button").first.click()
+
+
 def test_apercu_en_echec_affiche_l_erreur_et_reactive_le_bouton(workspace: Page) -> None:
     workspace.route(
         "**/api/projects/update*",
@@ -72,7 +77,7 @@ def test_apercu_en_echec_affiche_l_erreur_et_reactive_le_bouton(workspace: Page)
     _goto(workspace, "piloter")
     _open_project_level(workspace)
 
-    update_button = workspace.locator("button", has_text="Mettre à jour — aperçu")
+    update_button = workspace.locator("button", has_text="Voir la mise à jour")
     update_button.wait_for(state="visible", timeout=15_000)
     update_button.click()
 
@@ -80,9 +85,13 @@ def test_apercu_en_echec_affiche_l_erreur_et_reactive_le_bouton(workspace: Page)
     workspace.wait_for_function(
         "() => document.querySelector('.pl-preview')?.textContent.includes('grimoire upgrade-flow a échoué')"
     )
-    assert "grimoire upgrade-flow a échoué" in preview.inner_text()
+    assert "L’aperçu a échoué : grimoire upgrade-flow a échoué." in preview.inner_text()
+    assert workspace.get_by_role("button", name="Mettre à jour maintenant").count() == 0
+
+    workspace.locator(".pl-update").get_by_role("button", name="Retour").click()
+    update_button.wait_for(state="visible")
     assert update_button.is_enabled(), "un aperçu en échec doit réactiver le bouton, pas le laisser bloqué"
-    assert update_button.inner_text() == "Mettre à jour — aperçu"
+    assert update_button.inner_text() == "Voir la mise à jour"
 
 
 def test_confirmer_upgraded_but_failed_devrait_rafraichir_les_propositions(workspace: Page) -> None:
@@ -109,23 +118,22 @@ def test_confirmer_upgraded_but_failed_devrait_rafraichir_les_propositions(works
     _goto(workspace, "piloter")
     _open_project_level(workspace)
 
-    update_button = workspace.locator("button", has_text="Mettre à jour — aperçu")
+    update_button = workspace.locator("button", has_text="Voir la mise à jour")
     update_button.wait_for(state="visible", timeout=15_000)
     update_button.click()
 
-    confirm_button = workspace.locator("button", has_text="Confirmer la mise à jour")
-    confirm_button.wait_for(state="visible", timeout=15_000)
-    confirm_button.click()
+    _confirm(workspace)
 
     workspace.wait_for_function(
-        "() => document.querySelector('.pl-preview')?.textContent.includes('Échec de la mise à jour')"
+        "() => document.querySelector('.pl-preview')?.textContent.includes('La mise à jour n’est pas allée au bout')"
     )
     # Comportement attendu (issue #538) : le nombre de propositions en
     # attente doit être annoncé, exactement comme sur un succès — le champ
     # existe dans la réponse (`confirm_payload.proposals`), seul l'affichage
     # y est aveugle aujourd'hui.
     preview_text = workspace.locator(".pl-preview").inner_text()
-    assert "proposition(s) en attente" in preview_text
+    assert "La mise à jour n’est pas allée au bout : apply a refusé après écriture." in preview_text
+    assert "1 proposition t’attend plus bas." in preview_text
 
 
 def test_confirmer_sans_rien_a_retirer_annonce_la_fin_sans_checkpoint(workspace: Page) -> None:
@@ -147,10 +155,10 @@ def test_confirmer_sans_rien_a_retirer_annonce_la_fin_sans_checkpoint(workspace:
     workspace.route("**/api/projects/update*", _route)
     _goto(workspace, "piloter")
     _open_project_level(workspace)
-    workspace.locator("button", has_text="Mettre à jour — aperçu").click()
-    workspace.locator("button", has_text="Confirmer la mise à jour").click()
+    workspace.locator("button", has_text="Voir la mise à jour").click()
+    _confirm(workspace)
 
     workspace.wait_for_function(
-        "() => document.querySelector('.pl-preview')?.textContent.includes('Mise à jour terminée.')"
+        "() => document.querySelector('.pl-preview')?.textContent.includes('C’est fait : Grimoire est à jour dans ce projet.')"
     )
-    assert "checkpoint destructif en attente" not in workspace.locator("body").inner_text()
+    assert "une décision t’attend" not in workspace.locator("body").inner_text()

@@ -255,6 +255,8 @@ def _run_upgrade_flow(root: Path, *, dry_run: bool) -> dict[str, Any]:
             or (_stopped_at_node(stopped_at) if not ok and stopped_at != "destructive" else None),
         ),
         "backupPath": payload.get("backup_path"),
+        # `grimoire update --undo` a de quoi revenir en arrière : faux après une relance à version égale.
+        "undoable": bool(payload.get("undoable")),
         "moved": payload.get("moved") or [],
         "removals": payload.get("removals") or [],
         "removalsError": payload.get("removals_error"),

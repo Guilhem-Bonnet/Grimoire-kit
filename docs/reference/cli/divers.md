@@ -180,44 +180,35 @@ commande. Détail : [Persona d'entrée → Non-choix](../hotes.md#non-choix).
 
 ### `grimoire proposals`
 
-Le déclencheur d'artefact (issue #395) : à la répétition d'une même
-spécialité manquante (jamais au premier non-choix), propose un agent — ou un
-skill à attacher à un porteur existant — mais ne crée jamais rien sans
-acceptation explicite.
+Ce que Grimoire propose de changer dans le projet. Rien ne se fait sans réponse : il n'y a pas d'option `--auto`. Le
+cockpit (page **Projets**) montre les mêmes propositions, avec les mêmes mots.
 
 ```bash
 grimoire proposals list
 grimoire proposals accept terraform-specialist
 grimoire proposals reject terraform-specialist
-grimoire -o json proposals list
 ```
 
 | Commande | Description |
 |----------|-------------|
-| `grimoire proposals list` | Propositions en attente, rafraîchies depuis `grimoire registry dispatches` |
-| `grimoire proposals accept <slug>` | Écrit l'artefact réel dans `_grimoire/overrides/` (même chemin que l'outil d'ajout d'agent) |
-| `grimoire proposals reject <slug>` | Marque la proposition refusée — reproposée seulement si son compte double depuis ce refus |
+| `grimoire proposals list` | Les propositions qui attendent, et la commande qui répond à chacune |
+| `grimoire proposals accept <nom>` | Écrit le changement dans le projet |
+| `grimoire proposals reject <nom>` | Refuse ; elle ne revient que si le besoin se répète deux fois plus |
 
-Seuil configurable via `proposals.threshold` dans `project-context.yaml`
-(défaut 2, jamais 1). Aucune option `--auto` : accepter reste toujours un
-geste explicite. Même moteur que le cockpit (espace Piloter, section
-Agents), qui montre et actionne les mêmes propositions.
+Une proposition vient d'une mise à jour ([les quatre sortes](../mise-a-jour-en-detail.md#les-propositions)) ou de
+demandes répétées qu'aucun agent ne couvre : Grimoire propose alors un agent, ou un savoir-faire à ajouter à un agent
+existant. Il faut deux demandes de la même spécialité (`proposals.threshold` dans `project-context.yaml`, jamais 1).
 
-**Choix du porteur (issue #402)** — la persona d'entrée du projet (le
-`concierge`, ou l'agent que `agents.entry` désigne dans
-`project-context.yaml`) route les demandes vers un spécialiste ; elle n'en
-exécute aucune elle-même, donc elle n'est jamais retenue comme porteuse d'un
-skill, même quand c'est elle que le ledger enregistre comme agent de repli
-(`grimoire agent-miss --fallback ...`). La colonne « Porteur » de
-`grimoire proposals list` (et le champ `target_agent` en JSON) montre
-l'agent réellement retenu, distinct au besoin du `fallback_agent` brut ; la
-colonne « Raison » (`carrier_reason`) explique le choix :
+`-o json` donne aussi l'agent retenu (`target_agent`), l'agent qui avait répondu à sa place (`fallback_agent`) et la
+raison du choix (`carrier_reason`) :
 
 | `carrier_reason` | Sens |
 |---|---|
-| `repli observé` | Le repli enregistré n'est pas la persona d'entrée — il est utilisé tel quel |
-| `porteur par catégorie : <agent>` | Le repli était vide ou était la persona d'entrée ; exactement un agent déclaré couvre la catégorie observée (`use_when`, ou faisceau `execute` pour une catégorie d'exécution) |
-| `persona d'entrée exclue, aucun porteur : agent` | Le repli était vide ou était la persona d'entrée, et zéro ou plusieurs agents couvrent la catégorie — la proposition devient un agent plutôt qu'un skill ambigu |
+| `repli observé` | L'agent qui a répondu est gardé |
+| `porteur par catégorie : <agent>` | Personne n'avait répondu, ou seulement la persona d'entrée ; un seul agent couvre le sujet (`use_when`) |
+| `persona d'entrée exclue, aucun porteur : agent` | Aucun agent, ou plusieurs, couvrent le sujet : un nouvel agent est proposé |
+
+La persona d'entrée (`concierge`, ou `agents.entry`) distribue les demandes : un savoir-faire ne lui est jamais ajouté.
 
 ### `grimoire plugins list`
 

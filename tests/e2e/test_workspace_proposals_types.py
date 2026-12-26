@@ -59,10 +59,14 @@ def _open_piloter(page: Page) -> None:
     page.wait_for_selector(".pl-sheet")
 
 
-def _row(page: Page, specialty_or_slug: str):
+def _row(page: Page, slug: str):
     section = _proposals_section(page)
     section.wait_for()
-    return section.locator(".pl-prop-row", has_text=specialty_or_slug)
+    return section.locator(f".pl-prop-row[data-proposal='{slug}']")
+
+
+def _gone(page: Page, slug: str) -> None:
+    page.locator(f".pl-prop-row[data-proposal='{slug}']").wait_for(state="detached")
 
 
 def test_accepter_une_proposition_type_skill_cree_le_fichier_et_l_attache(
@@ -85,13 +89,10 @@ def test_accepter_une_proposition_type_skill_cree_le_fichier_et_l_attache(
     _open_piloter(workspace)
     row = _row(workspace, SKILL_SLUG)
     row.wait_for()
-    assert "skill" in row.inner_text().lower()
+    assert "savoir-faire" in row.inner_text().lower()
     row.get_by_role("button", name="Accepter").click()
 
-    workspace.wait_for_function(
-        "(slug) => !Array.from(document.querySelectorAll('.pl-prop-row')).some((r) => r.textContent.includes(slug))",
-        arg=SKILL_SLUG,
-    )
+    _gone(workspace, SKILL_SLUG)
     assert dest.is_file(), "accepter un type « skill » doit écrire le fichier skill réel"
 
     from grimoire.hosts.collect import collect_agents, effective_agent_frontmatter
@@ -130,13 +131,10 @@ def test_accepter_une_proposition_type_needs_hosts_declare_les_hotes_actives(
         _open_piloter(workspace)
         row = _row(workspace, NEEDS_HOSTS_SLUG)
         row.wait_for()
-        assert "besoins" in row.inner_text().lower()
+        assert "assistants" in row.inner_text().lower()
         row.get_by_role("button", name="Accepter").click()
 
-        workspace.wait_for_function(
-            "(slug) => !Array.from(document.querySelectorAll('.pl-prop-row')).some((r) => r.textContent.includes(slug))",
-            arg=NEEDS_HOSTS_SLUG,
-        )
+        _gone(workspace, NEEDS_HOSTS_SLUG)
 
         from grimoire.tools._common import load_yaml_roundtrip
 
@@ -149,10 +147,8 @@ def test_accepter_une_proposition_type_needs_hosts_declare_les_hotes_actives(
 def test_une_proposition_repair_sans_substitution_n_offre_pas_accepter(
     workspace: Page, real_project: Path
 ) -> None:
-    """Le serveur (`accept_blocker`, joint à `proposals_view`) sait qu'une
-    réparation sans motif de substitution sera toujours refusée (revue
-    humaine requise) : la fiche cache « Accepter ». Le bouton « Refuser »,
-    lui, doit rester utilisable : cette réparation n'est pas bloquée à vie."""
+    """Une réparation sans substitution évidente serait toujours refusée : la fiche n'offre pas
+    « Accepter » ; « Ignorer » la referme."""
     from grimoire.proposals import create_manual_proposal, list_proposals
 
     create_manual_proposal(
@@ -165,16 +161,13 @@ def test_une_proposition_repair_sans_substitution_n_offre_pas_accepter(
     )
 
     _open_piloter(workspace)
-    row = _row(workspace, REPAIR_NO_SUB_SPECIALTY)
+    row = _row(workspace, "repair-e2e-no-sub")
     row.wait_for()
     assert row.get_by_role("button", name="Accepter").count() == 0, (
         "une réparation sans substitution évidente ne doit jamais offrir « Accepter »"
     )
-    row.get_by_role("button", name="Refuser").click()
-    workspace.wait_for_function(
-        "(specialty) => !Array.from(document.querySelectorAll('.pl-prop-row')).some((r) => r.textContent.includes(specialty))",
-        arg=REPAIR_NO_SUB_SPECIALTY,
-    )
+    row.get_by_role("button", name="Ignorer").click()
+    _gone(workspace, "repair-e2e-no-sub")
     proposals = {p.slug: p for p in list_proposals(real_project, sync=False)}
     assert proposals["repair-e2e-no-sub"].status == "rejected"
 
@@ -203,23 +196,19 @@ def test_accepter_une_proposition_repair_avec_substitution_corrige_le_fichier(
     )
 
     _open_piloter(workspace)
-    row = _row(workspace, REPAIR_WITH_SUB_SPECIALTY)
+    row = _row(workspace, "repair-e2e-with-sub")
     row.wait_for()
     row.get_by_role("button", name="Accepter").click()
 
-    workspace.wait_for_function(
-        "(specialty) => !Array.from(document.querySelectorAll('.pl-prop-row')).some((r) => r.textContent.includes(specialty))",
-        arg=REPAIR_WITH_SUB_SPECIALTY,
-    )
+    _gone(workspace, "repair-e2e-with-sub")
     assert fixture.read_text(encoding="utf-8") == f"Voir {new} pour le détail.\n"
 
 
-def test_une_migration_override_en_revue_dit_quoi_faire_a_la_main(
+def test_une_migration_override_en_revue_passe_par_l_assistant(
     workspace: Page, real_project: Path
 ) -> None:
-    """Sans le préfixe « conversion sûre » dans `carrier_reason`, l'acceptation
-    est toujours refusée (revue humaine requise) : la fiche ne montre pas
-    « Accepter » mais le motif et la commande à lancer, sur la ligne même."""
+    """Sans « conversion sûre » dans `carrier_reason`, l'acceptation serait toujours refusée : la ligne dit ce
+    qu'il y a à comparer et « Demander à l’assistant » prépare la question dans la conversation."""
     from grimoire.core import layout
     from grimoire.proposals import create_manual_proposal, list_proposals
 
@@ -244,63 +233,61 @@ def test_une_migration_override_en_revue_dit_quoi_faire_a_la_main(
     )
 
     _open_piloter(workspace)
-    row = _row(workspace, OVERRIDE_MIGRATION_SPECIALTY)
+    row = _row(workspace, slug)
     row.wait_for()
     assert row.get_by_role("button", name="Accepter").count() == 0
-    manual = row.locator("[data-manual]")
-    assert manual.is_visible()
-    assert "revue humaine requise" in manual.inner_text()
-    assert f"grimoire agent override convert {migration_agent} --dry-run" in manual.inner_text()
-    # La proposition reste affichée (jamais acceptée par erreur) — on la
-    # referme explicitement pour ne pas polluer le projet partagé de session.
-    row.get_by_role("button", name="Refuser").click()
+    assert "les deux sont à comparer" in row.inner_text()
+    row.get_by_role("button", name="Demander à l’assistant").click()
+    workspace.wait_for_function("() => window.GrimoireWorkspace.module === 'assistant'")
     workspace.wait_for_function(
-        "(specialty) => !Array.from(document.querySelectorAll('.pl-prop-row')).some((r) => r.textContent.includes(specialty))",
-        arg=OVERRIDE_MIGRATION_SPECIALTY,
+        "(slug) => document.querySelector('#as-input')?.value.includes(`(Proposition ${slug})`)", arg=slug
     )
+
+    _goto(workspace, "piloter")
+    row = _row(workspace, slug)
+    row.get_by_role("button", name="Ignorer").click()
+    _gone(workspace, slug)
     proposals = {p.slug: p for p in list_proposals(real_project, sync=False)}
     assert proposals[slug].status == "rejected"
     override.unlink(missing_ok=True)
 
 
-def test_une_proposition_memory_link_sans_porteur_n_offre_pas_accepter(
+def test_les_anciennes_propositions_impossibles_a_accepter_ne_sont_plus_montrees(
     workspace: Page, real_project: Path
 ) -> None:
-    """`target_agent` vide : l'acceptation serait toujours refusée (le
-    déclencheur conclut lui-même « à placer à la main »). La fiche ne montre
-    donc pas « Accepter » — avant ce correctif le bouton était là, et son
-    refus partait dans la Console que la coque ne montre plus : « Accepter ne
-    fait rien ». Elle dit à la place quoi raccorder, et où."""
-    from grimoire.proposals import create_manual_proposal, list_proposals
+    """Une note sans agent et des commandes à déclarer à la main : écrites par une ancienne version, elles se
+    referment seules et ne sont pas montrées."""
+    from grimoire.proposals import create_manual_proposal, list_proposals, reject_proposal
 
-    slug = "memory-link-e2e"
     create_manual_proposal(
         real_project,
-        slug=slug,
+        slug="memory-link-e2e",
         specialty=MEMORY_LINK_SPECIALTY,
         artifact_type="memory-link",
         carrier_reason="aucun porteur plausible : à placer à la main",
         artifact_ref="_grimoire/_memory/some-fiche.md",
     )
-
-    _open_piloter(workspace)
-    row = _row(workspace, MEMORY_LINK_SPECIALTY)
-    row.wait_for()
-    assert row.get_by_role("button", name="Accepter").count() == 0, (
-        "une fiche sans porteur ne doit jamais offrir « Accepter » : le serveur la refuse toujours"
+    create_manual_proposal(
+        real_project,
+        slug="needs-declare-commands",
+        specialty="needs-declare-commands",
+        artifact_type="needs-hosts",
+        artifact_ref="tests",
     )
-    manual = row.locator("[data-manual]")
-    assert manual.is_visible()
-    assert "aucun porteur plausible" in manual.inner_text()
-    assert "_grimoire/_memory/some-fiche.md" in manual.inner_text()
-
-    row.get_by_role("button", name="Refuser").click()
-    workspace.wait_for_function(
-        "(specialty) => !Array.from(document.querySelectorAll('.pl-prop-row')).some((r) => r.textContent.includes(specialty))",
-        arg=MEMORY_LINK_SPECIALTY,
+    create_manual_proposal(
+        real_project, slug="temoin-e2e", specialty="temoin-e2e", artifact_type="skill", target_agent=TARGET_AGENT
     )
-    proposals = {p.slug: p for p in list_proposals(real_project, sync=False)}
-    assert proposals[slug].status == "rejected"
+
+    try:
+        _open_piloter(workspace)
+        _row(workspace, "temoin-e2e").wait_for()
+        assert _row(workspace, "memory-link-e2e").count() == 0
+        assert _row(workspace, "needs-declare-commands").count() == 0
+        statuses = {p.slug: p.status for p in list_proposals(real_project)}
+        assert statuses["memory-link-e2e"] == "resolved"
+        assert statuses["needs-declare-commands"] == "resolved"
+    finally:
+        reject_proposal(real_project, "temoin-e2e")
 
 
 def test_une_acceptation_refusee_affiche_le_motif_sur_la_ligne(
@@ -325,7 +312,7 @@ def test_une_acceptation_refusee_affiche_le_motif_sur_la_ligne(
     )
 
     _open_piloter(workspace)
-    row = _row(workspace, MEMORY_LINK_GONE_SPECIALTY)
+    row = _row(workspace, slug)
     row.wait_for()
     accept = row.get_by_role("button", name="Accepter")
     accept.click()
@@ -341,7 +328,4 @@ def test_une_acceptation_refusee_affiche_le_motif_sur_la_ligne(
     proposals = {p.slug: p for p in list_proposals(real_project, sync=False)}
     assert proposals[slug].status == "pending", "un refus ne marque jamais la proposition acceptée"
     row.get_by_role("button", name="Refuser").click()
-    workspace.wait_for_function(
-        "(specialty) => !Array.from(document.querySelectorAll('.pl-prop-row')).some((r) => r.textContent.includes(specialty))",
-        arg=MEMORY_LINK_GONE_SPECIALTY,
-    )
+    _gone(workspace, slug)

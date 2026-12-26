@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from grimoire.core import layout
+from grimoire.core.override_drift import compute_kit_source_hash
 from grimoire.proposals import (
     accept_proposal,
     count_pending,
@@ -79,20 +80,45 @@ def test_override_migration_deja_partielle_devient_resolved_au_listing(project: 
     assert count_pending(project) == 0
 
 
-def test_hosts_deja_declares_ou_besoins_deja_resolus_deviennent_resolved(project: Path) -> None:
+@pytest.mark.parametrize("change", ["Corps.\nMa règle.\n", "Corps.\n"])
+def test_une_copie_que_la_personne_a_changee_n_a_plus_rien_a_revoir(project: Path, change: str) -> None:
+    """« Accepter » restait proposé, et échouait à chaque fois : la copie est devenue l'agent de la personne."""
+    kit = layout.kit_dir(project) / layout.AGENTS_SUBDIR / "dev.md"
+    mine = layout.overrides_dir(project) / layout.AGENTS_SUBDIR / "dev.md"
+    for folder in (kit.parent, mine.parent):
+        folder.mkdir(parents=True)
+    kit.write_text("---\nname: dev\n---\nCorps.\n", encoding="utf-8")
+    stamp = f'kit_source_hash: "{compute_kit_source_hash(kit)}"\n'
+    mine.write_text(f"---\n{stamp}name: dev\n---\nCorps.\n", encoding="utf-8")
+    create_manual_proposal(
+        project, slug="override-migration-dev", specialty="copie dev", artifact_type="override-migration",
+        target_agent="dev", carrier_reason="conversion sûre : copie identique",
+    )
+    assert _status(project, "override-migration-dev") == "pending"
+
+    mine.write_text(f"---\n{stamp}name: dev\nicon: à moi  # et ce commentaire\n---\n{change}", encoding="utf-8")
+    assert _status(project, "override-migration-dev") == "resolved"
+
+
+def test_des_assistants_deja_declares_referment_la_proposition(project: Path) -> None:
     _declare_hosts(project, ["claude", "codex"])
     _hosts_proposal(project, "claude")
-    cfg = project / "project-context.yaml"
-    cfg.write_text(cfg.read_text(encoding="utf-8") + "needs:\n  commands:\n    test-runner: pytest\n", encoding="utf-8")
-    create_manual_proposal(
-        project,
-        slug="needs-declare-commands",
-        specialty="besoins",
-        artifact_type="needs-hosts",
-        artifact_ref="test-runner",
-    )
     assert _status(project, "hosts-declare-enabled") == "resolved"
-    assert _status(project, "needs-declare-commands") == "resolved"
+
+
+@pytest.mark.parametrize(
+    ("slug", "kind", "ref"),
+    [
+        ("memory-link-decisions-log-md", "memory-link", "_grimoire/_memory/decisions-log.md"),
+        ("needs-declare-commands", "needs-hosts", "test-runner"),
+    ],
+)
+def test_une_ancienne_proposition_sans_rien_a_accepter_se_referme(project: Path, slug: str, kind: str, ref: str) -> None:
+    """Les mises à jour d'avant en écrivaient quatre par projet neuf, et la seule réponse possible était « Refuser »."""
+    create_manual_proposal(project, slug=slug, specialty="s", artifact_type=kind, artifact_ref=ref)
+    assert count_pending(project) == 0
+    assert _status(project, slug) == "resolved"
+    assert accept_proposal(project, slug)["status"] == "already-resolved"
 
 
 def test_une_condition_non_satisfaite_reste_pending(project: Path) -> None:

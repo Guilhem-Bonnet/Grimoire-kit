@@ -1374,18 +1374,22 @@ def proposals_view(project_root: Path) -> dict[str, Any]:
     naturellement le cache au prochain appel.
     """
     from grimoire.core.standard_generation import PROPOSALS_DIR
-    from grimoire.proposals import accept_blocker, list_proposals
+    from grimoire.proposal_words import proposal_words
+    from grimoire.proposals import Proposal, accept_blocker, list_proposals
     from grimoire.tools import view_cache
 
     root = project_root.resolve()
     signature = view_cache.path_signature([root / PROPOSALS_DIR])
+
     # `accept_blocker` : le refus qu'« Accepter » rencontrerait à coup sûr
-    # (même texte que `accept_proposal`), pour que la fiche montre ce qu'il
-    # reste à faire à la main plutôt qu'un bouton qui échoue toujours.
+    # (même texte que `accept_proposal`), pour que la fiche propose l'aide de
+    # l'assistant plutôt qu'un bouton qui échoue toujours.
+    def _row(proposal: Proposal) -> dict[str, Any]:
+        title, what = proposal_words(proposal)
+        return {**proposal.to_dict(), "title": title, "what": what, "accept_blocker": accept_blocker(proposal)}
+
     view = view_cache.cached(
-        f"proposals_view:{root}",
-        signature,
-        lambda: {"proposals": [{**p.to_dict(), "accept_blocker": accept_blocker(p)} for p in list_proposals(root)]},
+        f"proposals_view:{root}", signature, lambda: {"proposals": [_row(p) for p in list_proposals(root)]}
     )
     return _with_correction_state(root, view)
 

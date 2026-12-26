@@ -268,7 +268,7 @@ function renderSpanInspector(ctx, span) {
 
 // Statut kernel d'un run (`flow_runs._attach_live_status`), en clair.
 const RUN_STATUS_WORD = {
-  checkpointed: 'checkpoint en attente', running: 'en cours', completed: 'terminé',
+  checkpointed: 'décision en attente', running: 'en cours', completed: 'terminé',
   failed: 'en échec', aborted: 'abandonné',
 };
 

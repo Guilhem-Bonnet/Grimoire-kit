@@ -37,12 +37,11 @@ ce qu'accepter changerait concrètement (fichier visé, ou une commande
 <agent> --dry-run` pour `override-migration`), et une recommandation motivée
 par CE projet :
 
-- `memory-link` sans porteur plausible → proposer un porteur, sinon
-  recommander `reject`.
-- `needs-hosts` (`needs-declare-commands`/`hosts-declare-enabled`) →
-  vérifier D'ABORD que la commande/l'hôte cité existe réellement dans le
-  dépôt (Makefile, package.json, pyproject, `.claude/`, `.github/`) avant de
-  recommander quoi que ce soit.
+- `memory-link` → lire la note : si elle parle du métier de l'agent proposé,
+  recommander `accept`, sinon `reject`.
+- `needs-hosts` → vérifier D'ABORD que chaque assistant cité sert vraiment
+  dans ce dépôt (`.claude/`, `.github/`, `.codex/`…) avant de recommander
+  `accept`.
 - `override-migration` → recommander `accept` si le contexte de l'override
   est préservé par la conversion (`--dry-run` d'abord), sinon revue humaine.
 - `repair` avec substitution évidente → recommander `accept` ; sans

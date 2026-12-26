@@ -50,6 +50,7 @@ __all__ = [
     "convert_override",
     "describe_drift",
     "keep_override",
+    "nothing_to_review",
     "project_override_drift",
 ]
 
@@ -277,6 +278,24 @@ def describe_drift(drift: OverrideDrift) -> tuple[str, str]:
 class OverrideConversionRefusedError(GrimoireAgentError):
     """A named refusal to convert an override — never a silent no-op."""
 
+    #: Le texte de l'agent est encore celui du kit : seul son en-tête porte ce qu'une version partielle perdrait.
+    same_text = False
+
+
+def nothing_to_review(project_root: Path, name: str) -> bool:
+    """La personne a changé sa copie de *name*, et le kit n'a pas bougé depuis : c'est son agent à elle."""
+    override = _agent_files_dir(project_root) / f"{name}.md"
+    header = FRONTMATTER_RE.match(override.read_text(encoding="utf-8"))
+    stamp = _STAMP_RE.search(header.group(1)) if header else None
+    kit_file = layout.kit_dir(project_root) / layout.AGENTS_SUBDIR / f"{name}.md"
+    if stamp is None or stamp.group(2).strip("\"'") != compute_kit_source_hash(kit_file):
+        return False
+    try:
+        convert_override(project_root, name, dry_run=True)
+    except OverrideConversionRefusedError:
+        return True
+    return False
+
 
 def keep_override(project_root: Path, name: str) -> Path:
     """La personne a relu sa version et la garde : l'empreinte du kit est remise à jour, rien d'autre ne change.
@@ -373,10 +392,12 @@ def convert_override(project_root: Path, name: str, *, dry_run: bool = False) ->
         )
 
     if lost := _lost_by_converting(override_text, override_meta, kit_text, kit_meta):
-        raise OverrideConversionRefusedError(
+        refusal = OverrideConversionRefusedError(
             f"« {name} » : une version partielle perdrait {', '.join(lost)}. Rien n'a été changé. "
             f"Pour garder ta copie telle quelle : grimoire agent override keep {name}"
         )
+        refusal.same_text = True
+        raise refusal
 
     # Un champ absent de la copie est un ajout du kit depuis, ou un retrait voulu : rien ne les distingue, donc on le dit.
     restored = tuple(sorted(str(k) for k in kit_meta if k not in override_meta))
