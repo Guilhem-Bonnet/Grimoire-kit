@@ -1,1 +1,0 @@
-- refactor(blueprints): les règles de validation (`blueprint_validate`, `validate_manifest`, contrôles structurels) sont des listes de petites règles nommées, à comportement identique.
