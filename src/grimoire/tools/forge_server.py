@@ -28,55 +28,43 @@ from typing import Any, cast
 
 from grimoire.tools.blueprint_checkpoint import (
     checkpoint_lint,
-    checkpoint_shape_errors,
     compile_checkpoint_section,
 )
 from grimoire.tools.blueprint_context import (
     CONTEXT_WINDOW_TOKENS,
     DEFAULT_EDGE_CHANNEL,
-    DIGEST_CONTRACTS,
     DIGEST_TOKENS,
     EDGE_CHANNELS,
     NODE_BASE_TOKENS,
     isolation_regions,
-    region_membership,
 )
 from grimoire.tools.blueprint_context import as_dict as _as_dict
 from grimoire.tools.blueprint_context import context_policy as _context_policy
 from grimoire.tools.blueprint_context import context_section as _context_section
-from grimoire.tools.blueprint_context import (
-    context_shape_errors as _context_shape_errors,
-)
 from grimoire.tools.blueprint_evals import (
     compile_evals_section,
     evals_lint,
-    evals_shape_errors,
     evals_summary,
 )
 from grimoire.tools.blueprint_gate import (
     compile_gate_section,
     gate_lint,
-    gate_shape_errors,
 )
 from grimoire.tools.blueprint_primitives import (
-    PRIMITIVE_NAMES,
     STUDIO_FAMILY_PINS,
-    is_valid_role,
 )
 from grimoire.tools.blueprint_primitives import (
     primitives_catalogue as _primitives_catalogue,
 )
 from grimoire.tools.blueprint_resilience import (
-    ERROR_CONTRACT,
     compile_resilience_section,
     resilience_lint,
-    resilience_shape_errors,
     trace_failure,
 )
+from grimoire.tools.blueprint_rules import RULES, BlueprintContext
 from grimoire.tools.blueprint_scatter import (
     compile_scatter_section,
     scatter_lint,
-    scatter_shape_errors,
 )
 from grimoire.tools.blueprint_security import (
     compile_security_section,
@@ -619,189 +607,8 @@ class ForgeAPI:
         Une connexion dont les contrats de pins ne correspondent pas ne
         compile pas.
         """
-        errors: list[str] = []
-        nodes = blueprint.get("nodes", [])
-        node_ids = [n.get("id") for n in nodes]
-        if len(node_ids) != len(set(node_ids)):
-            errors.append("ids de nodes non uniques")
-        for n in nodes:
-            role = n.get("role")
-            if not is_valid_role(role):
-                errors.append(
-                    f"role invalide ({role}) sur node {n.get('id')} — attendu "
-                    f"l'une des 7 primitives : {' | '.join(PRIMITIVE_NAMES)}"
-                )
-        pin_contracts = {
-            f"{n.get('id')}.{p.get('id')}": p.get("contract")
-            for n in nodes
-            for p in n.get("pins", [])
-        }
-        for edge in blueprint.get("edges", []):
-            missing = False
-            for end in ("from", "to"):
-                if edge.get(end) not in pin_contracts:
-                    errors.append(f"edge {end} inconnu : {edge.get(end)}")
-                    missing = True
-            if missing:
-                continue
-            c_from = pin_contracts[edge["from"]]
-            c_to = pin_contracts[edge["to"]]
-            if c_from != c_to:
-                errors.append(
-                    f"connexion invalide {edge['from']} -> {edge['to']} : "
-                    f"contrats incompatibles ({c_from} != {c_to})"
-                )
-            elif edge.get("contract") and edge["contract"] != c_from:
-                errors.append(
-                    f"edge {edge['from']} -> {edge['to']} : contrat déclaré "
-                    f"({edge['contract']}) != contrat des pins ({c_from})"
-                )
-            channel = edge.get("channel")
-            if channel is not None and channel not in EDGE_CHANNELS:
-                errors.append(
-                    f"edge {edge['from']} -> {edge['to']} : channel invalide "
-                    f"({channel}) — attendu {' | '.join(EDGE_CHANNELS)}"
-                )
-
-        # Régions d'isolation (C3) : membres existants + quarantaine (R-C7).
-        regions = isolation_regions(blueprint)
-        if regions:
-            id_set = set(node_ids)
-            membership = region_membership(regions)
-            for region in regions:
-                if not region["members"]:
-                    errors.append(f"région {region['id']} : aucun membre")
-                for m in region["members"]:
-                    if m not in id_set:
-                        errors.append(f"région {region['id']} : membre inconnu {m}")
-            for edge in blueprint.get("edges", []):
-                src = str(edge.get("from", "")).split(".")[0]
-                dst = str(edge.get("to", "")).split(".")[0]
-                src_region = membership.get(src)
-                if src_region and membership.get(dst) != src_region:
-                    contract = pin_contracts.get(edge.get("from")) or edge.get("contract")
-                    if contract not in DIGEST_CONTRACTS:
-                        errors.append(
-                            f"R-C7 : la région {src_region} exporte via "
-                            f"{edge.get('from')} -> {edge.get('to')} un contrat "
-                            f"non-digest ({contract}) — sortir via "
-                            f"{' ou '.join(DIGEST_CONTRACTS)} (quarantaine)"
-                        )
-
-        # Gate universel (P2.1) : forme des politiques (dont R-G4, schéma
-        # résolu contre le projet) + frontière de confiance R-G1/R-G2.
-        #
-        # `rel` vient du blueprint (corps d'une requête HTTP cockpit) : sans le
-        # `is_relative_to`, un `rel` du genre `../../etc/passwd` transformait ce
-        # contrôle en oracle d'existence de fichier arbitraire sur la machine
-        # (CodeQL py/path-injection) — un `../` ne « résout » désormais jamais,
-        # même quand le fichier visé existe réellement hors du projet.
-        def _schema_resolves(rel: str) -> bool:
-            candidate = (self.project_root / rel).resolve()
-            return candidate.is_relative_to(self.project_root) and candidate.is_file()
-
-        for n in nodes:
-            errors.extend(gate_shape_errors(n, resolve_schema=_schema_resolves))
-        gate_errors, _ = gate_lint(nodes, blueprint.get("edges", []))
-        errors.extend(gate_errors)
-
-        # Famille résilience (P2.2) : forme (R-F1) + plan de défaillance
-        # (R-F2 contrat d'erreur, R-F4 escalation terminale).
-        for n in nodes:
-            errors.extend(resilience_shape_errors(n))
-        res_errors, _ = resilience_lint(nodes, blueprint.get("edges", []))
-        errors.extend(res_errors)
-
-        # Éclatement parallèle (P4.1) : R-S1 plafond, R-S2 garde de budget —
-        # un fan-out non borné est le premier facteur d'explosion de coût.
-        for n in nodes:
-            errors.extend(scatter_shape_errors(n))
-        sc_errors, _ = scatter_lint(nodes, blueprint.get("edges", []))
-        errors.extend(sc_errors)
-
-        # Reprise (P3.2) : R-K2 forme des frontières, R-K1 porte humaine sans
-        # checkpoint — suspendre sans pouvoir reprendre perd le travail fait.
-        errors.extend(checkpoint_shape_errors(blueprint))
-        ck_errors, _ = checkpoint_lint(blueprint)
-        errors.extend(ck_errors)
-
-        # Évals (P1.2) : forme des suites (R-E1) + path-taken vs plan déclaré.
-        for n in nodes:
-            errors.extend(evals_shape_errors(n))
-        ev_errors, _ = evals_lint(blueprint)
-        errors.extend(ev_errors)
-
-        catalogue = self._catalogue()
-        if catalogue:
-            known = {p["id"] for p in catalogue.get("patterns", [])}
-            # Deux vocabulaires de contrats coexistent, et les confondre fermait
-            # une porte sur l'autre : le catalogue déclare les objets métier du
-            # standard (task-envelope, evidence-pack…), le format déclare ceux
-            # qu'il impose lui-même. `error-envelope` est du second : exigé sur
-            # toute edge `failure` par R-F2, absent du catalogue, donc rejeté
-            # ici comme « inconnu ». Aucune edge d'erreur ne pouvait passer,
-            # quel que soit le contrat qu'on y mettait.
-            contracts = {c["id"] for c in catalogue.get("contracts", [])}
-            contracts.add(ERROR_CONTRACT)
-            for n in nodes:
-                if n.get("kind") == "pattern" and n.get("ref") not in known:
-                    errors.append(f"pattern inconnu du catalogue : {n.get('ref')}")
-                for p in n.get("pins", []):
-                    if p.get("contract") and p["contract"] not in contracts:
-                        errors.append(
-                            f"contrat inconnu : {p['contract']} (node {n.get('id')})"
-                        )
-        for n in nodes:
-            if n.get("kind") == "artifact":
-                # `.resolve()` + `is_relative_to` (CodeQL py/path-injection) :
-                # même raison que `_schema_resolves`, un `ref` avec `../` ne
-                # doit jamais devenir un oracle d'existence hors du projet.
-                target = (self.project_root / str(n.get("ref", ""))).resolve()
-                if not (target.is_relative_to(self.project_root) and target.exists()):
-                    errors.append(f"artefact absent du projet : {n.get('ref')}")
-            elif n.get("kind") == "composite":
-                ref = str(n.get("ref", ""))
-                if ref.startswith("use-case:"):
-                    if catalogue is not None:
-                        known_uc = {u["id"] for u in catalogue.get("useCases", [])}
-                        if ref.removeprefix("use-case:") not in known_uc:
-                            errors.append(f"use-case inconnu du catalogue : {ref}")
-                elif ref.endswith(".blueprint.json"):
-                    sub_blueprint = (self.project_root / ref).resolve()
-                    if not (
-                        sub_blueprint.is_relative_to(self.project_root) and sub_blueprint.is_file()
-                    ):
-                        errors.append(f"sous-blueprint absent du projet : {ref}")
-                else:
-                    errors.append(
-                        f"ref composite invalide (use-case:<id> ou "
-                        f"chemin .blueprint.json) : {ref}"
-                    )
-
-        # ── politique de contexte (C1) : forme + R-C4 + R-C5 ──
-        for n in nodes:
-            errors.extend(_context_shape_errors(n))
-        for n in nodes:
-            if _context_policy(n).get("isolation") != "isolated":
-                continue
-            nid = str(n.get("id"))
-            bad: set[str] = set()
-            for p in n.get("pins", []):
-                if p.get("direction") == "out" and p.get("contract") not in DIGEST_CONTRACTS:
-                    bad.add(str(p.get("contract")))
-            for edge in blueprint.get("edges", []):
-                if str(edge.get("from", "")).split(".")[0] != nid:
-                    continue
-                contract = edge.get("contract")
-                if contract and contract not in DIGEST_CONTRACTS:
-                    bad.add(str(contract))
-            for contract in sorted(bad):
-                errors.append(
-                    f"R-C5 : node isolé {nid} exporte un contrat non-digest "
-                    f"({contract}) — sortir via handoff-packet ou context-pack, "
-                    f"ou lever l'isolation"
-                )
-        return errors
+        ctx = BlueprintContext(blueprint, self.project_root, self._catalogue)
+        return [error for rule in RULES for error in rule(ctx)]
 
     def blueprint_lint(self, blueprint: dict[str, Any]) -> dict[str, Any]:
         """Lint normatif (H4) : erreurs bloquantes + avertissements catalogue.
