@@ -1011,10 +1011,10 @@ def archive_orphans(target: Path, report: OrphanReport, *, why: str = "", take_b
         readme = dest_root / "README.md"
         already = readme.read_text(encoding="utf-8", errors="replace") if readme.exists() else ""
         names = ", ".join(sorted({o.name for o in report.orphans}))
-        why = why or f"Grimoire {_kit_version()} ne livre plus ces fichiers."
-        notes = (f"# Fichiers rangés le {_today()}\n\nRien n'est supprimé.", f"{why} Rangés : {names}.", take_back)
-        with readme.open("a", encoding="utf-8") as log:
-            log.writelines(f"{note}\n\n" for note in notes if note not in already)
+        event = f"{why or f'Grimoire {_kit_version()} ne livre plus ces fichiers.'} Rangés : {names}."
+        notes = (f"# Fichiers rangés le {_today()}\n\nRien n'est supprimé.", event, take_back)
+        with readme.open("a", encoding="utf-8") as log:  # chaque rangement s'y ajoute ; le titre et le mode d'emploi, une fois
+            log.writelines(f"{note}\n\n" for note in notes if note is event or note not in already)
     return moved
 
 

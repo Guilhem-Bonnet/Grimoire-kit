@@ -499,7 +499,8 @@ def test_la_note_de_l_archive_ne_se_repete_pas(project: Path) -> None:
         _run("remove", name, str(project))
     note = next((project / "_archive").rglob("README.md")).read_text(encoding="utf-8")
     assert "fichiers du kit" not in note
-    assert [note.count(words) for words in ("# ", "Rien n'est supprimé", "Pour en reprendre un", "Rangés : un.", "Rangés : deux.")] == [1] * 5
+    assert [note.count(words) for words in ("# ", "Rien n'est supprimé", "Pour en reprendre un", "Rangés : deux.")] == [1] * 4
+    assert note.count("Rangés : un.") == 2, "chaque rangement est noté"
 
 
 def test_retirer_sa_version_d_un_agent_de_grimoire_rend_celle_de_grimoire(project: Path) -> None:
