@@ -45,7 +45,7 @@
 .pl-insp-block h4 { font-size: var(--t-min); text-transform: none; color: var(--ink3); margin: 0 0 6px; font-weight: 500; }
 .pl-insp-row { display: flex; justify-content: space-between; gap: var(--sp-2); padding: 4px 0; font-size: var(--t-s); }
 .pl-actions { display: flex; flex-direction: column; gap: 6px; margin-top: var(--sp-2); }
-.pl-preview, .pl-review-preview { margin-top: 8px; padding: 8px; border: 1px dashed var(--line); border-radius: var(--r); font-size: var(--t-min); color: var(--ink2); }
+.pl-preview { margin-top: 8px; padding: 8px; border: 1px dashed var(--line); border-radius: var(--r); font-size: var(--t-min); color: var(--ink2); }
 .pl-nodes { margin: 8px 0; }
 /* Un bloc de code garde sa largeur propre et défile horizontalement —
    jamais pre-wrap, qui casse l'alignement d'une sortie CLI/Rich à
@@ -73,16 +73,9 @@
 .pl-props { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--card); box-shadow: var(--shadow); overflow: hidden; }
 .pl-prop-row { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--line); min-width: 0; }
 .pl-prop-row:first-child { border-top: 0; }
-.pl-prop-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); min-width: 0; }
-.pl-prop-head .chip { flex: none; }
 .pl-prop-name { font-weight: 600; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
 .pl-prop-facts { margin: 0; color: var(--ink2); font-size: var(--t-s); overflow-wrap: anywhere; }
 .pl-prop-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); margin-top: 2px; }
-.pl-prop-manual { display: flex; align-items: flex-start; gap: 6px; min-width: 0; margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r); background: var(--e1); color: var(--ink2); font-size: var(--t-s); }
-.pl-prop-manual .ico { flex: none; margin-top: 1px; }
-.pl-prop-manual > span { min-width: 0; overflow-wrap: anywhere; }
-.pl-prop-manual b { color: var(--ink); font-weight: 600; }
-.pl-prop-manual code { font-family: var(--mono); font-size: var(--t-min); }
 /* Un display d auteur l emporte sur l attribut hidden : on le rend explicite. */
 .pl-sheet[hidden], .pl-wrap[hidden], .pl-cat-files[hidden], .pl-up-foot[hidden] { display: none; }
 .pl-update { max-width: 1360px; width: 100%; box-sizing: border-box; margin: 0 auto; }
@@ -93,7 +86,14 @@
 .pl-up-delta { font-weight: 500; color: var(--ink2); }
 .pl-up-crumb, .pl-up-sub { color: var(--ink3); font-size: var(--t-min); }
 .pl-up-sub { color: var(--ink2); font-size: var(--t-s); }
-.pl-up-aside { display: flex; align-items: center; gap: var(--sp-2); }
+.pl-up-aside, .pl-up-do { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.pl-up-go { display: flex; flex-direction: column; gap: var(--sp-3); }
+.pl-up-go > :is(p, ul) { margin: 0; }
+.pl-update.pl-up-done { max-width: none; padding-bottom: 0; }
+.pl-up-done .pl-up-head { display: none; }
+.pl-up-done .pl-up-go { padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--card); box-shadow: var(--shadow); }
+.pl-up-done .pl-up-go > p:first-child { font-weight: 600; }
+.pl-review { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
 .pl-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; }
 .pl-steps li { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .pl-step-bar { height: 4px; border-radius: 2px; background: var(--line); }
@@ -108,6 +108,9 @@
    Le seuil passe sous cette largeur pour garder les deux colonnes de
    l'artboard, et s'aligne sur les autres paliers de l'écran (760 px). */
 @container canvas (max-width: 760px) { .pl-up-cols { grid-template-columns: minmax(0, 1fr); } }
+/* Sans les détails techniques, une seule carte : elle se lit d'un trait, sans s'étirer. */
+:root[data-technical="off"] .pl-up-cols { grid-template-columns: minmax(0, 1fr); }
+:root[data-technical="off"] .pl-update:not(.pl-up-done) { max-width: 860px; }
 .pl-upcard { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; min-width: 0; }
 .pl-upcard-h { padding: 12px 16px; display: flex; align-items: center; gap: var(--sp-2); background: var(--e1); }
 .pl-upcard-h h3 { margin: 0; font-size: var(--t-s); font-weight: 600; color: var(--ink); }

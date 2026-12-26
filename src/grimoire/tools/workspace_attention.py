@@ -637,20 +637,24 @@ def _collect_checkpoints(read: _ProjectRead) -> None:
         if run.get("status") != "checkpointed":
             continue
         node = run.get("currentNode") or "?"
-        _item(read, CHECKPOINT, str(run["runId"]), f"{run['blueprintId']} : checkpoint « {node} »",
-              "arrêté au checkpoint, jamais décidé à ta place", since=run.get("createdAt"),
+        what = (
+            ("La mise à jour de Grimoire attend ta réponse", "Rien n'est supprimé sans elle.")
+            if run["blueprintId"] == "project-upgrade"
+            else (f"« {run['blueprintId']} » attend ta décision", f"Arrêté à l'étape « {node} », jamais décidé à ta place.")
+        )
+        _item(read, CHECKPOINT, str(run["runId"]), *what, since=run.get("createdAt"),
               run_id=run["runId"], blueprint=run["blueprintId"], node=node)
 
 
 def _collect_proposals(read: _ProjectRead) -> None:
+    from grimoire.proposal_words import proposal_words
     from grimoire.proposals import list_proposals
 
     assert read.root is not None
     for proposal in list_proposals(read.root, sync=False):
         if proposal.status != "pending":
             continue
-        _item(read, PROPOSAL, proposal.slug, f"{proposal.artifact_type} « {proposal.specialty} »",
-              f"proposée après {proposal.count} observation(s)",
+        _item(read, PROPOSAL, proposal.slug, *proposal_words(proposal),
               since=proposal.created_at or proposal.first_seen, slug=proposal.slug)
 
 

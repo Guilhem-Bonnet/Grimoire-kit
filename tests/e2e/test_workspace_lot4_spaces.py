@@ -334,7 +334,7 @@ def test_choisir_un_projet_dans_la_flotte_change_la_portee_et_ouvre_sa_fiche(
 
         page.wait_for_url(f"**project={slug_b}**")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
-        page.locator("button", has_text="Mettre à jour").first.wait_for(state="visible", timeout=15_000)
+        page.locator("button", has_text="Voir la mise à jour").first.wait_for(state="visible", timeout=15_000)
         assert page.evaluate("() => window.GrimoireWorkspace.scope.project") == slug_b
         assert page.locator("button", has_text="Ouvrir ce projet").count() == 0
         assert page.locator("#zoom-seg button").count() == 0

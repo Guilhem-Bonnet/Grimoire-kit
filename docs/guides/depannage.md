@@ -101,7 +101,7 @@ grimoire memory remember "On garde SQLite tant que le volume tient"
 
 ### Une mise à jour reste en attente
 
-Elle attend ta réponse avant de retirer des fichiers. Relance `grimoire update` : elle reprend où elle en était et dit ce qu'il reste à décider. Le détail est dans [Mettre à jour un projet](mettre-a-jour.md).
+Elle attend ta réponse avant de retirer des fichiers. Relance `grimoire update` : elle reprend où elle en était et dit ce qu'il reste à décider. Dans le cockpit, page **Projets**, « Demander à l'assistant » te l'explique. Voir [Mettre à jour un projet](mettre-a-jour.md#sil-reste-une-question).
 
 ### Revenir à la version d'avant
 

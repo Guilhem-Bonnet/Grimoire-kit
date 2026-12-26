@@ -68,7 +68,7 @@ def test_le_changement_de_projet_n_interroge_que_le_projet_cible(
         page.locator(".tbl tbody tr", has_text=slug_b).first.click()
         page.wait_for_url(f"**project={slug_b}**")
         page.wait_for_selector("body[data-ready='1']", timeout=30_000)
-        page.wait_for_selector("button:has-text('Mettre à jour')")
+        page.wait_for_selector("button:has-text('Voir la mise à jour')")
         assert fleet == [], f"la fiche d'un projet a relu la flotte : {fleet}"
 
         # Depuis #1243 la fiche se charge par sections : les sous-vues rapides, puis les agents, puis les

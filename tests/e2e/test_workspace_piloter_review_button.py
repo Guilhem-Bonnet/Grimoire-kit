@@ -1,21 +1,10 @@
-"""Le bouton « Revoir dans l'IDE » de Piloter (issue #520, lot 2).
+"""« Demander à l’assistant » sur la fiche de Piloter (issue #520, lot 2).
 
-`grimoire upgrade-flow run` s'arrête volontairement, non décidé, au
-checkpoint `destructive` ou sur une proposition V1 — rien depuis le cockpit
-n'aidait jusqu'ici à ouvrir la revue de ces décisions ailleurs que par la CLI
-à la main (le lot 1, PR précédente, a livré le skill/prompt
-`upgrade-review` et `grimoire upgrade-flow review`). Ce bouton ne fait que
-préparer et exposer le texte que le prompt `/grimoire-upgrade-review`
-attend — il n'écrit jamais rien, et n'est présent dans la page que quand il y
-a un travail réel à revoir.
+`grimoire upgrade-flow run` s'arrête, non décidé, au checkpoint `destructive`. La fiche propose alors de poser la
+question à l'assistant du projet : le message nomme le run et attend dans le champ de saisie, la personne l'envoie.
 
-Trois scénarios, trois fixtures dédiées (comme
-``test_workspace_piloter_upgrade_checkpoint_badge.py``) : un projet neuf sans
-rien en attente (le bouton doit être absent), un projet avec une seule
-proposition en attente et aucun checkpoint (le bouton doit apparaître), et un
-projet dont le dernier run `project-upgrade` est checkpointé au node
-`destructive` (même fabrication directe via ``FlowEngine`` que le test du
-badge — rejouer le vrai flow serait lent et hors sujet ici).
+Trois projets jetables : rien en attente, une proposition sans run arrêté, et un run `project-upgrade` checkpointé
+(fabriqué par ``FlowEngine``, comme dans ``test_workspace_piloter_upgrade_checkpoint_badge.py``).
 """
 
 from __future__ import annotations
@@ -35,8 +24,6 @@ import pytest
 pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais e2e ignoré")
 
 from playwright.sync_api import Browser, Page
-
-from .details_techniques import avec_details_techniques
 
 _FABRICATE_CHECKPOINTED_RUN = """
 import io
@@ -169,7 +156,7 @@ def _serve(root: Path, tmp_path_factory: pytest.TempPathFactory, label: str) -> 
 
 @pytest.fixture(scope="session")
 def served_idle_project(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, str]]:
-    """Un projet neuf, sans run et sans proposition — le bouton doit être absent."""
+    """Un projet neuf, sans run et sans proposition."""
     root = tmp_path_factory.mktemp("review-btn-idle") / "projet-review-idle"
     init = _init_project(root, "projet-review-idle")
     if not (root / "_grimoire" / "kit").is_dir():
@@ -179,7 +166,7 @@ def served_idle_project(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tu
 
 @pytest.fixture(scope="session")
 def served_pending_proposal_project(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, str]]:
-    """Un projet avec une seule proposition en attente, aucun checkpoint — le bouton doit apparaître."""
+    """Un projet avec une seule proposition en attente, aucun checkpoint."""
     root = tmp_path_factory.mktemp("review-btn-proposal") / "projet-review-proposal"
     init = _init_project(root, "projet-review-proposal")
     if not (root / "_grimoire" / "kit").is_dir():
@@ -235,105 +222,60 @@ def _open_project(page: Page, served: str, project_name: str) -> None:
     page.wait_for_selector("h2:has-text('" + project_name + "')", timeout=15_000)
 
 
-def test_the_review_button_is_absent_with_nothing_pending(
+def _new_page(browser: Browser) -> Page:
+    return browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce").new_page()
+
+
+def test_sans_travail_en_attente_la_fiche_ne_propose_pas_l_assistant(
     browser: Browser, served_idle_project: tuple[str, str],
 ) -> None:
     served, _slug = served_idle_project
-    context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
-    page = context.new_page()
-    avec_details_techniques(page)
+    page = _new_page(browser)
     try:
         _open_project(page, served, "projet-review-idle")
-        page.wait_for_selector(".pl-actions")
-        assert page.locator("button", has_text="Revoir dans l'IDE").count() == 0
+        page.wait_for_selector(".pl-actions", state="attached")
+        assert page.locator("[data-role='ask-review']").count() == 0
     finally:
-        context.close()
+        page.context.close()
 
 
-def test_the_review_button_appears_with_a_pending_proposal(
+def test_une_proposition_sans_run_arrete_n_ajoute_rien_aux_actions(
     browser: Browser, served_pending_proposal_project: tuple[str, str],
 ) -> None:
+    """La proposition porte sa propre aide, sur sa ligne ; le bloc Actions est réservé à un run arrêté."""
     served, _slug = served_pending_proposal_project
-    context = browser.new_context(
-        viewport={"width": 1440, "height": 900}, reduced_motion="reduce",
-        permissions=["clipboard-read", "clipboard-write"],
-    )
-    page = context.new_page()
-    avec_details_techniques(page)
+    page = _new_page(browser)
     try:
         _open_project(page, served, "projet-review-proposal")
-        btn = page.locator("button", has_text="Revoir dans l'IDE")
-        btn.wait_for(timeout=15_000)
-        btn.click()
-
-        page.wait_for_selector("text=Copié dans le presse-papiers")
-        clipboard_text = page.evaluate("() => navigator.clipboard.readText()")
-        assert clipboard_text.startswith("/grimoire-upgrade-review")
-        assert "override-migration-agent-x" in clipboard_text
-
-        preview_code = page.locator(".pl-review-preview code").first
-        assert "override-migration-agent-x" in preview_code.inner_text()
+        page.locator(".pl-prop-row[data-proposal='override-migration-agent-x'] [data-role='ask-review']").wait_for()
+        assert page.locator(".pl-actions [data-role='ask-review']").count() == 0
     finally:
-        context.close()
+        page.context.close()
 
 
-def test_the_review_button_appears_with_a_pending_checkpoint_and_names_the_run(
+def test_un_run_arrete_sur_sa_decision_prepare_la_question_sans_l_envoyer(
     browser: Browser, served_checkpoint_project: tuple[str, str, str],
 ) -> None:
     served, _slug, run_id = served_checkpoint_project
-    context = browser.new_context(
-        viewport={"width": 1440, "height": 900}, reduced_motion="reduce",
-        permissions=["clipboard-read", "clipboard-write"],
-    )
-    page = context.new_page()
-    avec_details_techniques(page)
+    assert run_id
+    page = _new_page(browser)
+    sent: list[str] = []
+    page.on("request", lambda r: sent.append(r.post_data or "") if r.method == "POST" else None)
     try:
         _open_project(page, served, "projet-review-checkpoint")
-        btn = page.locator("button", has_text="Revoir dans l'IDE")
-        btn.wait_for(timeout=15_000)
-        btn.click()
+        actions = page.locator(".pl-actions")
+        button = actions.locator("[data-role='ask-review']")
+        button.wait_for(timeout=15_000)
+        assert button.inner_text() == "Demander à l’assistant"
+        command = actions.locator("code", has_text="grimoire upgrade-flow review")
+        assert command.count() == 1 and command.is_hidden(), "la commande est un détail technique"
+        button.click()
 
-        page.wait_for_selector("text=Copié dans le presse-papiers")
-        clipboard_text = page.evaluate("() => navigator.clipboard.readText()")
-        assert clipboard_text.startswith("/grimoire-upgrade-review")
-        if run_id:
-            assert run_id in clipboard_text
-
-        assert page.locator("text=Aucun IDE ouvrable déclaré").count() == 1
-        assert page.locator("code", has_text="grimoire upgrade-flow review").count() >= 1
+        page.wait_for_function("() => window.GrimoireWorkspace.module === 'assistant'")
+        page.wait_for_function("() => document.querySelector('#as-input')?.value")
+        message = page.locator("#as-input").input_value()
+        assert f"attend ma décision ({run_id})" in message
+        assert "N’applique rien avant ma réponse." in message
+        assert not any(run_id in body for body in sent), "le message attend dans le champ, il n'est pas parti"
     finally:
-        context.close()
-
-
-def test_the_review_button_falls_back_to_manual_copy_when_the_clipboard_is_unavailable(
-    browser: Browser, served_pending_proposal_project: tuple[str, str],
-) -> None:
-    """`reviewBtn` (``piloter.js``) catche l'échec de `navigator.clipboard.
-    writeText` (permission refusée, contexte non sécurisé, API absente) et
-    affiche le texte à copier à la main plutôt que de rester silencieux —
-    seul le scénario « copié » (permission accordée) était couvert jusqu'ici.
-    Un contexte SANS permission clipboard-write, plus une redéfinition de
-    `navigator.clipboard.writeText` en promesse rejetée, rend ce refus
-    déterministe (le seul refus de permission ne l'est pas de façon fiable
-    en Chromium headless)."""
-    served, _slug = served_pending_proposal_project
-    context = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
-    page = context.new_page()
-    avec_details_techniques(page)
-    page.add_init_script(
-        "Object.defineProperty(navigator, 'clipboard', { value: "
-        "{ writeText: () => Promise.reject(new Error('denied')) }, configurable: true });"
-    )
-    try:
-        _open_project(page, served, "projet-review-proposal")
-        btn = page.locator("button", has_text="Revoir dans l'IDE")
-        btn.wait_for(timeout=15_000)
-        btn.click()
-
-        page.wait_for_selector("text=Presse-papiers indisponible")
-        assert page.locator("text=Copié dans le presse-papiers").count() == 0
-        preview_code = page.locator(".pl-review-preview code").first
-        assert preview_code.inner_text().startswith("/grimoire-upgrade-review")
-        assert "override-migration-agent-x" in preview_code.inner_text()
-    finally:
-        context.close()
+        page.context.close()

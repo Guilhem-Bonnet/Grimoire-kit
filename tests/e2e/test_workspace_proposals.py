@@ -84,7 +84,7 @@ def test_lister_accepter_et_refuser_une_proposition(
     # ── Liste : les deux propositions et leurs faits sont visibles ────────
     assert ACCEPT_SPECIALTY in section.inner_text()
     assert REJECT_SPECIALTY in section.inner_text()
-    assert "2 non-choix" in section.inner_text()
+    assert "2 demandes n'ont trouvé aucun agent fait pour ça." in section.inner_text()
 
     # ── Accepter ────────────────────────────────────────────────────────
     accept_row = section.locator(".pl-prop-row", has_text=ACCEPT_SPECIALTY)

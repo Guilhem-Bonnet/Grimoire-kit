@@ -1,4 +1,4 @@
-"""Le badge « checkpoint destructif en attente » survit à une navigation
+"""Le badge « à jour, une décision t’attend » survit à une navigation
 Flotte → Projet (restes #506/#510, validation finale de la boucle de mise à
 jour, issue #511/#513).
 
@@ -181,7 +181,7 @@ def checkpoint_badge_workspace(browser: Browser, served_upgrade_checkpoint: tupl
         context.close()
 
 
-_BADGE_TEXT = "mis à niveau, checkpoint destructif en attente"
+_BADGE_TEXT = "à jour, une décision t’attend"
 
 
 def test_the_checkpoint_badge_survives_a_fleet_then_project_navigation(
@@ -202,7 +202,7 @@ def test_the_checkpoint_badge_survives_a_fleet_then_project_navigation(
 
     # Premier rendu de la fiche : le badge doit déjà être là, dérivé du
     # backend (`GET /api/workspace/flows/runs`) — jamais un état posé
-    # seulement après un clic « Confirmer ».
+    # seulement après un clic « Mettre à jour maintenant ».
     page.wait_for_selector(f"text={_BADGE_TEXT}", timeout=15_000)
 
     # Aller-retour Flotte → Projet, dans la même session navigateur : c'est

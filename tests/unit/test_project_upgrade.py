@@ -140,11 +140,13 @@ def _seed_drifted_override(root: Path) -> str:
 
 def _seed_unlinked_fiche(root: Path) -> str:
     """Returns the project-root-relative path — the form `artifact_ref` carries and
-    a real agent's `context:` entry uses (e.g. `_grimoire/_memory/notes-securite.md`)."""
+    a real agent's `context:` entry uses (e.g. `_grimoire/_memory/notes-securite.md`).
+
+    Its name is a word of `security-auditor`'s `use_when`: exactly one carrier, so a proposal."""
     learnings = root / "_grimoire" / "_memory" / "agent-learnings"
     learnings.mkdir(parents=True, exist_ok=True)
-    (learnings / "monitoring.md").write_text("# Monitoring\n\nSurveiller les métriques clés.\n", encoding="utf-8")
-    return "_grimoire/_memory/agent-learnings/monitoring.md"
+    (learnings / "plantages.md").write_text("# Plantages\n\nTrier par pile d'appels.\n", encoding="utf-8")
+    return "_grimoire/_memory/agent-learnings/plantages.md"
 
 
 # ── backup ────────────────────────────────────────────────────────────────────
@@ -723,10 +725,60 @@ def test_propose_memory_links_flags_unreferenced_fiche(upgrade_project: Path) ->
     matching = [p for p in proposals if p.artifact_ref == fiche_rel]
     assert matching, f"expected a memory-link proposal for {fiche_rel}, got {[p.artifact_ref for p in proposals]}"
     proposal = matching[0]
-    assert proposal.artifact_type == "memory-link"
+    assert (proposal.artifact_type, proposal.target_agent) == ("memory-link", "security-auditor")
 
     listed = list_proposals(upgrade_project)
     assert proposal.slug in {p.slug for p in listed}
+
+
+@pytest.mark.parametrize(
+    ("name", "uses", "carrier"),
+    [
+        ("Sécurité-réseau", {"a": "Durcir la securite.", "b": "Écrire du code."}, "a"),
+        ("dns_interne", {"a": "Régler le DNS.", "b": "Écrire du code."}, "a"),
+        ("dns", {"a": "Régler le DNS.", "b": "Diagnostiquer un dns."}, ""),  # deux agents : à la personne de choisir
+        ("notes-sur-les-dates", {"a": "Travailler sur les images."}, ""),  # « sur », « les » : jamais un sujet
+        ("dates", {"a": "Tenir des mandates."}, ""),  # un morceau de mot n'est pas un mot
+        ("notes-du-projet", {"a": "Relire les agents du projet."}, ""),  # tout, dans un projet, parle du projet
+        ("security-auditor", {"security-auditor": "Durcir.", "b": "Lancer un security scan."}, "security-auditor"),
+    ],
+)
+def test_une_note_va_a_l_agent_dont_le_metier_porte_son_nom(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str, uses: dict[str, str], carrier: str
+) -> None:
+    """Le découpage rendait ce qui sépare les mots, jamais les mots : aucune note n'a jamais trouvé son agent."""
+    from types import SimpleNamespace
+
+    from grimoire.hosts import collect
+    from grimoire.tools import project_upgrade
+
+    monkeypatch.setattr(collect, "effective_agent_frontmatter", lambda _root, agent: {"use_when": uses[agent.name]})
+    agents = [SimpleNamespace(name=agent) for agent in uses]
+    assert project_upgrade._carrier_for_words(tmp_path, agents, project_upgrade._words(name)) == carrier
+
+
+def test_rien_a_accepter_rien_a_proposer(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Un projet neuf recevait quatre propositions que « Accepter » refusait toujours ; et une copie d'agent réécrite
+    par la personne, sur un agent de Grimoire qui n'a pas bougé, n'a rien à revoir."""
+    from grimoire.core.override_drift import compute_kit_source_hash
+    from grimoire.proposals import list_proposals
+    from grimoire.tools.project_upgrade import propose_memory_links, propose_needs_hosts, propose_override_migrations
+
+    root = tmp_path_factory.mktemp("upgrade-neuf") / "projet"
+    root.mkdir(parents=True)
+    _grimoire(["init", ".", "-y", "--name", "neuf", "--backend", "local"], root)
+    kit_agent = root / "_grimoire" / "kit" / "agents" / "security-auditor.md"
+    mine = root / "_grimoire" / "overrides" / "agents" / kit_agent.name
+    mine.parent.mkdir(parents=True, exist_ok=True)
+    stamp = f'---\nkit_source_hash: "{compute_kit_source_hash(kit_agent)}"\n'
+    mine.write_text(kit_agent.read_text(encoding="utf-8").replace("---\n", stamp, 1) + "\nMa règle.\n", encoding="utf-8")
+    learnings = root / "_grimoire" / "_memory" / "agent-learnings"
+    learnings.mkdir(parents=True, exist_ok=True)
+    (learnings / "cuisine.md").write_text("# Cuisine\n", encoding="utf-8")
+
+    for propose in (propose_memory_links, propose_needs_hosts, propose_override_migrations):
+        assert propose(root) == [], propose.__name__
+    assert list_proposals(root) == []
 
 
 def test_propose_memory_links_skips_a_referenced_fiche(upgrade_project: Path) -> None:
@@ -751,11 +803,11 @@ def test_accept_memory_link_creates_partial_override_when_carrier_has_none(upgra
     proposal = create_manual_proposal(
         upgrade_project,
         slug="memory-link-test-securite",
-        specialty="fiche mémoire non raccordée : agent-learnings/monitoring.md",
+        specialty="fiche mémoire non raccordée : agent-learnings/plantages.md",
         artifact_type="memory-link",
         target_agent="security-auditor",
         carrier_reason="porteur par mot entier : security-auditor",
-        artifact_ref="_grimoire/_memory/agent-learnings/monitoring.md",
+        artifact_ref="_grimoire/_memory/agent-learnings/plantages.md",
         category="memory-unlinked",
     )
 
@@ -769,7 +821,7 @@ def test_accept_memory_link_creates_partial_override_when_carrier_has_none(upgra
     # The kit agent's own declared context survives — only the fiche is added,
     # never replacing what security-auditor already carried.
     context = list(data.get("context") or [])
-    assert "_grimoire/_memory/agent-learnings/monitoring.md" in context
+    assert "_grimoire/_memory/agent-learnings/plantages.md" in context
     assert "_grimoire/_memory/shared-context.md" in context
 
 
@@ -834,11 +886,11 @@ def test_accept_memory_link_appends_to_an_existing_override_context(upgrade_proj
     proposal = create_manual_proposal(
         upgrade_project,
         slug="memory-link-test-optimizer",
-        specialty="fiche mémoire non raccordée : agent-learnings/monitoring.md",
+        specialty="fiche mémoire non raccordée : agent-learnings/plantages.md",
         artifact_type="memory-link",
         target_agent="agent-optimizer",
         carrier_reason="porteur par mot entier : agent-optimizer",
-        artifact_ref="_grimoire/_memory/agent-learnings/monitoring.md",
+        artifact_ref="_grimoire/_memory/agent-learnings/plantages.md",
         category="memory-unlinked",
     )
 
@@ -848,28 +900,8 @@ def test_accept_memory_link_appends_to_an_existing_override_context(upgrade_proj
     data, _body = parse_frontmatter(override_path.read_text(encoding="utf-8"))
     assert list(data.get("context") or []) == [
         "_grimoire/_memory/agent-learnings/preexisting.md",
-        "_grimoire/_memory/agent-learnings/monitoring.md",
+        "_grimoire/_memory/agent-learnings/plantages.md",
     ]
-
-
-def test_accept_memory_link_refuses_only_for_lack_of_carrier(upgrade_project: Path) -> None:
-    """The one legitimate refusal left: no plausible carrier at all — never "pas d'override"."""
-    from grimoire.proposals import accept_proposal, create_manual_proposal
-
-    proposal = create_manual_proposal(
-        upgrade_project,
-        slug="memory-link-test-orpheline",
-        specialty="fiche mémoire non raccordée : agent-learnings/orpheline.md",
-        artifact_type="memory-link",
-        target_agent="",
-        carrier_reason="aucun porteur plausible : à placer à la main",
-        artifact_ref="agent-learnings/orpheline.md",
-        category="memory-unlinked",
-    )
-
-    result = accept_proposal(upgrade_project, proposal.slug)
-    assert result["ok"] is False
-    assert "override" not in result["error"].lower()
 
 
 # ── needs / hosts ─────────────────────────────────────────────────────────────
@@ -932,25 +964,6 @@ def test_accept_needs_hosts_declares_enabled_hosts_and_preserves_comments(upgrad
         assert payload.get("all_ok") is True, check.stdout + check.stderr
     finally:
         config_path.write_text(original, encoding="utf-8")
-
-
-def test_accept_needs_hosts_refuses_to_invent_a_command(upgrade_project: Path) -> None:
-    """`needs-declare-commands` never gets a mechanical write — no default command exists to use."""
-    from grimoire.proposals import accept_proposal, create_manual_proposal
-
-    proposal = create_manual_proposal(
-        upgrade_project,
-        slug="needs-declare-commands",
-        specialty="besoins d'exécution non résolus",
-        artifact_type="needs-hosts",
-        carrier_reason="déclarer needs.commands pour : migration-tool",
-        artifact_ref="migration-tool",
-        category="needs-unresolved",
-    )
-
-    result = accept_proposal(upgrade_project, proposal.slug)
-    assert result["ok"] is False
-    assert "à la main" in result["error"]
 
 
 # ── verify ────────────────────────────────────────────────────────────────────
@@ -1208,8 +1221,8 @@ def test_upgrade_flow_run_end_to_end(tmp_path_factory: pytest.TempPathFactory) -
     Seeds an orphan agent, a drifted override and an unreferenced memory
     fiche before running — the same three findings the 2026-09-11 migration
     report walked through by hand. Asserts every mechanical postcondition
-    plus the three proposals, then that the run ends on its own: the orphan
-    was moved to ``_archive/``, nothing is left to remove.
+    plus the two proposals that need a person, then that the run ends on its
+    own: the orphan was moved to ``_archive/``, nothing is left to remove.
     """
     root = tmp_path_factory.mktemp("upgrade-e2e") / "projet"
     root.mkdir(parents=True)
@@ -1243,7 +1256,7 @@ def test_upgrade_flow_run_end_to_end(tmp_path_factory: pytest.TempPathFactory) -
     by_type = {p.artifact_type for p in proposals}
     assert "override-migration" in by_type
     assert "memory-link" in by_type
-    assert "needs-hosts" in by_type
+    assert "needs-hosts" not in by_type, "l'installation a déjà déclaré les assistants : rien à décider"
     assert any(p.artifact_type == "override-migration" and p.target_agent == drifted_name for p in proposals)
     assert any(p.artifact_type == "memory-link" and p.artifact_ref == fiche_rel for p in proposals)
 

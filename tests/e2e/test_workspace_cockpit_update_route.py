@@ -13,7 +13,7 @@ garde déjà ce défaut — au niveau HTTP, avec un client `urllib` fabriqué à
 main sur quatre routes choisies pour ne pas dépendre d'un projet scaffoldé.
 Cette version-ci ne le refait pas : elle prouve la même propriété par le seul
 chemin qui compte pour un utilisateur — un vrai navigateur, un vrai clic sur
-le bouton « Mettre à jour » de l'espace Piloter (spec §4), qui appelle la
+le bouton « Voir la mise à jour » de l'espace Piloter (spec §4), qui appelle la
 route citée par la PR (`/api/projects/update`) que la garde existante ne
 couvre pas. C'est l'étage « parcours utilisateur » que l'issue #353 demande de
 rebrancher sur les parcours qui ont cassé.
@@ -48,19 +48,22 @@ def test_mettre_a_jour_depuis_piloter_ne_repond_pas_404_sur_un_projet_selectionn
     # ce projet (P31), la Flotte montre donc sa fiche et le bouton — c'est ce
     # qui exerce vraiment la route posée en query string.
 
-    update_button = workspace.locator("button", has_text="Mettre à jour — aperçu")
+    update_button = workspace.locator("button", has_text="Voir la mise à jour")
     update_button.wait_for(state="visible", timeout=15_000)
     update_button.click()
 
     preview = workspace.locator(".pl-preview")
     preview.wait_for(state="visible", timeout=15_000)
+    preview.get_by_text("Voici ce qui va changer.").or_(preview.get_by_text("Rien à faire")).or_(
+        preview.get_by_text("L’aperçu a échoué")
+    ).first.wait_for(timeout=90_000)
     preview_text = preview.inner_text()
 
     # Avant le correctif, `ctx.api.updateProject` retombait dans le `catch` de
     # `piloter.js` avec `ApiError('HTTP 404', ...)`, rendu ici comme
-    # `"refusé : HTTP 404"`. Le verdict retenu est « pas de refus HTTP », dans
+    # `"L’aperçu a échoué : HTTP 404."`. Le verdict retenu est « pas de refus HTTP », dans
     # le même esprit que la garde existante : ces routes peuvent légitimement
     # refuser une charge incomplète, ce n'est jamais leur injoignabilité qui
     # est en jeu ici.
-    assert "refusé" not in preview_text, f"le clic « Mettre à jour » a échoué : {preview_text!r}"
+    assert "L’aperçu a échoué" not in preview_text, f"le clic « Mettre à jour » a échoué : {preview_text!r}"
     assert "404" not in preview_text, f"la route a répondu 404 malgré la query string : {preview_text!r}"
