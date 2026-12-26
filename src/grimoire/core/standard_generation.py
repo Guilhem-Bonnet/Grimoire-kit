@@ -155,6 +155,19 @@ LOCK_IGNORE_BLOCK = (
     "# File locks — transient, created beside each file the kit writes under lock\n"
     + "".join(f"{line}\n" for line in LOCK_IGNORE_LINES)
 )
+# Le journal des tâches et ce qui l'entoure (verrous, baux, instantané) appartiennent au poste : sessions, chemins. Le
+# tableau des tâches reste suivi ; les idées aussi, elles n'existent nulle part ailleurs. Un journal déjà suivi par git
+# le reste : ce motif n'agit que sur les fichiers que git ne connaît pas.
+LEDGER_IGNORE = "_grimoire-runtime-output/ledger/*"
+LEDGER_IGNORE_BLOCK = (
+    "# Task journal — sessions and machine paths; the task board and the ideas stay tracked\n"
+    f"{LEDGER_IGNORE}\n"
+    "!_grimoire-runtime-output/ledger/ideas.jsonl\n"
+)
+#: Une règle du projet sur ce journal, ou sur tout son dossier : l'écarter ou le garder est alors déjà choisi.
+_LEDGER_CHOICE = re.compile(
+    r"^!?/?(?:\*\*/)?_grimoire-runtime-output/?(?:\*{1,2}|ledger\b.*)?\s*$", re.MULTILINE
+)
 GITIGNORE_SECTION = (
     f"{GITIGNORE_MARKER}\n"
     "# Session runs — ephemeral runtime data\n"
@@ -164,7 +177,24 @@ GITIGNORE_SECTION = (
     + MEMORY_READS_IGNORE_BLOCK
     + LEXICAL_INDEX_IGNORE_BLOCK
     + LOCK_IGNORE_BLOCK
+    + LEDGER_IGNORE_BLOCK
 )
+
+
+def gitignore_section(lines: list[str]) -> tuple[int, int] | None:
+    """Où est la section du kit : son marqueur, et la fin de ce que le kit a écrit à la suite."""
+    ours = {line for line in GITIGNORE_SECTION.splitlines() if line}
+    start = next((i for i, line in enumerate(lines) if line.strip() == GITIGNORE_MARKER), None)
+    if start is None:
+        return None
+    end = start
+    for index in range(start, len(lines)):
+        bare = lines[index].rstrip("\r\n")
+        if bare in ours:
+            end = index + 1
+        elif bare:
+            break
+    return start, end
 
 
 def ensure_grimoire_gitignore(root: Path) -> Path | None:
@@ -193,17 +223,23 @@ def ensure_grimoire_gitignore(root: Path) -> Path | None:
         return None
     crlf = "\r\n" in existing  # les fins de ligne du projet sont gardées
     existing = existing.replace("\r\n", "\n") if crlf else existing
-    if GITIGNORE_MARKER in existing:
-        # Section posée avant ces lignes (reçu de lecture, index lexical) : on n'ajoute que celles qui manquent.
+    lines = existing.splitlines(keepends=True)
+    section = gitignore_section(lines)
+    if section is not None:
+        # Section posée avant ces lignes : on n'ajoute que celles qui manquent, à sa suite (la désinstallation les y retrouve).
         missing = "".join(
             block for line, block in (
                 (MEMORY_READS_IGNORE, MEMORY_READS_IGNORE_BLOCK), (LEXICAL_INDEX_IGNORE, LEXICAL_INDEX_IGNORE_BLOCK),
                 (LOCK_IGNORE, LOCK_IGNORE_BLOCK),
             ) if line not in existing
-        )
+        ) + ("" if _LEDGER_CHOICE.search(existing) else LEDGER_IGNORE_BLOCK)
         if not missing:
             return None
-        content = existing.rstrip() + "\n" + missing
+        start, end = section
+        if end == start + 1:  # section d'une version ancienne, dont rien n'est reconnu : à la fin de son paragraphe
+            end = next((i for i in range(end, len(lines)) if not lines[i].strip()), len(lines))
+        before = "".join(lines[:end])
+        content = before + ("" if before.endswith("\n") else "\n") + missing + "".join(lines[end:])
     else:
         content = existing.rstrip() + "\n\n" + GITIGNORE_SECTION if existing.strip() else GITIGNORE_SECTION
     try:

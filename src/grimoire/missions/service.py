@@ -41,7 +41,7 @@ from grimoire.missions.admission import (
     release_capacity,
     wip_claim_guard,
 )
-from grimoire.missions.board import PRIORITIES, board_status_of, build_board, priority_of, write_board
+from grimoire.missions.board import PRIORITIES, board_card_ids, board_status_of, priority_of, write_projection
 from grimoire.missions.gates import GateRefusal, GateVerdict, check_transition
 from grimoire.missions.intake import IntakeRequest, MissionIntakeService
 from grimoire.missions.ledger import MissionLedger, ReapReport
@@ -515,6 +515,7 @@ class TaskService:
             mission_id, title, acceptance=acceptance, owner=owner, expected_evidence=expected_evidence,
             risk_profile=risk, checks=checks, test_depth=test_depth, description=description,
             priority=priority, extra=fields or None, finition=finition, data_class=data_class.strip(),
+            taken=board_card_ids(self.home_root / BOARD_RELPATH),
         )
         if checks:
             self._seal_checks(task.id, checks, actor)
@@ -1466,7 +1467,7 @@ class TaskService:
             return None
         dest = self.home_root / BOARD_RELPATH
         try:
-            write_board(dest, build_board(self.ledger, project=self.home_root.name))
+            write_projection(self.ledger, dest, project=self.home_root.name)
         except (OSError, GrimoireError):
             return None
         # Le hook lit la tâche ``in_progress`` du board via un cache dérivé,

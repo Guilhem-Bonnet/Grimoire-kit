@@ -10,19 +10,27 @@ La projection est délibérément à sens unique. La fonction inverse
 ledger — une migration ponctuelle — et elle est lossy par construction : neuf
 états ledger se projettent sur huit états board, donc l'aller-retour ne restitue
 pas l'état de départ, seulement une classe d'équivalence.
+
+Le tableau voyage avec git, le ledger non : il porte donc aussi les cartes d'autres
+postes. Elles n'entrent pas dans ce ledger et n'en sortent pas effacées :
+:func:`write_projection` les rend telles qu'elles sont arrivées.
 """
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from grimoire.core.exceptions import GrimoireMissionError
 from grimoire.core.fsio import atomic_write, locked
 from grimoire.missions.schemas import DependencyKind, RiskProfile, TaskState
 from grimoire.missions.verifiability import as_dict as verifiability_as_dict
 from grimoire.missions.waiting import attention_rank
 
 if TYPE_CHECKING:
+    from collections.abc import Collection, Iterable
+
     from grimoire.missions.ledger import MissionLedger
     from grimoire.missions.schemas import MissionTask
 
@@ -31,14 +39,17 @@ __all__ = [
     "BOARD_WORDS",
     "PRIORITIES",
     "blockers_of",
+    "board_card_ids",
     "board_status_of",
     "build_board",
     "priority_of",
     "priority_rank",
+    "shared_cards",
     "state_word",
     "task_state_of",
     "write_board",
     "write_board_bytes",
+    "write_projection",
 ]
 
 # Ordre normatif du cycle de vie, tel que le vérificateur du standard l'attend.
@@ -251,23 +262,24 @@ def build_board(
     *,
     project: str = "",
     mission_id: str | None = None,
+    others: Iterable[dict[str, Any]] = (),
 ) -> dict[str, Any]:
     """Construit la projection board complète depuis le ledger.
 
     Le résultat est destiné à ``_grimoire/standard/task-board.yaml`` et satisfait
     le vérificateur du standard : cycle de vie normatif, clés requises sur chaque
-    carte, motif de blocage sur toute carte bloquée.
+    carte, motif de blocage sur toute carte bloquée. *others* : les cartes d'autres
+    postes (:func:`shared_cards`), rangées à leur place sans être modifiées.
     """
     # Ce qui attend la décision d'un humain passe en tête (K6) ; puis, dans chaque colonne, la plus
     # pressante d'abord (issue #638) ; à priorité égale, l'identifiant garde l'ordre stable qu'un diff attend.
     all_tasks = ledger.list_tasks()
     closed = frozenset(t.id for t in all_tasks if t.status is TaskState.CLOSED)
-    tasks = sorted(
-        (t for t in all_tasks if mission_id is None or t.mission_id == mission_id),
-        key=lambda t: (
-            attention_rank(t), BOARD_LIFECYCLE.index(board_status_of(t.status)), -priority_rank(priority_of(t)), t.id
-        ),
-    )
+    rows = [
+        (attention_rank(t), _task_entry(t, closed)) for t in all_tasks if mission_id is None or t.mission_id == mission_id
+    ]
+    rows += [(attention_rank(None), card) for card in others]
+    rows.sort(key=lambda row: (row[0], *_card_order(row[1])))
     return {
         "$schema": "grimoire-agentic-standard-task-board/v1",
         "metadata": {
@@ -278,8 +290,15 @@ def build_board(
         },
         "states": list(BOARD_LIFECYCLE),
         "transitions": _TRANSITIONS,
-        "tasks": [_task_entry(task, closed) for task in tasks],
+        "tasks": [card for _, card in rows],
     }
+
+
+def _card_order(card: dict[str, Any]) -> tuple[int, int, str]:
+    """La place d'une carte : sa colonne, la plus pressante d'abord, puis son identifiant. La même sur chaque poste."""
+    status = str(card.get("status", ""))
+    column = BOARD_LIFECYCLE.index(status) if status in BOARD_LIFECYCLE else len(BOARD_LIFECYCLE)
+    return column, -priority_rank(str(card.get("priority", ""))), str(card["task_id"])
 
 
 # Portes du cycle de vie — inchangées : c'est la promesse du standard, pas une
@@ -327,3 +346,55 @@ def write_board(dest: Path, board: dict[str, Any]) -> None:
     stream = io.StringIO()
     yaml.dump(board, stream)
     write_board_bytes(dest, stream.getvalue())
+
+
+# ── Un tableau que plusieurs postes écrivent ─────────────────────────────────
+
+#: L'identifiant de chaque carte, lu sans analyser le YAML : rapide, et visible même dans un conflit git.
+_CARD_ID = re.compile(r"""^[ \t]*(?:-[ \t]+)?task_id:[ \t]*["']?([^"'\s]+)""", re.MULTILINE)
+#: Un passage en conflit git : ce qu'il y a ici, l'ancêtre commun s'il est montré, ce qui arrive.
+_CONFLICT = re.compile(
+    r"^<{7}[^\n]*\n(.*?)(?:^\|{7}[^\n]*\n.*?)?^={7}\n(.*?)^>{7}[^\n]*(?:\n|\Z)", re.MULTILINE | re.DOTALL
+)
+
+
+def _read(dest: Path) -> str:
+    try:
+        return dest.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def board_card_ids(dest: Path) -> frozenset[str]:
+    """Les identifiants des cartes du tableau *dest*, celles d'autres postes comprises ; vide s'il n'existe pas."""
+    return frozenset(_CARD_ID.findall(_read(dest)))
+
+
+def shared_cards(dest: Path, known: Collection[str]) -> list[dict[str, Any]]:
+    """Les cartes du tableau *dest* absentes de *known* : celles d'un autre poste, arrivées par git.
+
+    D'un tableau en conflit git, les cartes des deux côtés. Lève :class:`GrimoireMissionError` quand un tableau qui
+    en porte ne se lit pas : le récrire les effacerait.
+    """
+    from ruamel.yaml import YAML
+    from ruamel.yaml.error import YAMLError
+
+    text = _read(dest)
+    if set(_CARD_ID.findall(text)) <= set(known):
+        return []
+    cards: dict[str, dict[str, Any]] = {}
+    for side in dict.fromkeys((_CONFLICT.sub(r"\1", text), _CONFLICT.sub(r"\2", text))):
+        try:
+            board = YAML(typ="safe").load(side)
+        except (YAMLError, ValueError) as exc:
+            raise GrimoireMissionError(f"{dest} ne se lit pas, et porte des tâches d'un autre poste : {exc}") from exc
+        for card in (board.get("tasks") if isinstance(board, dict) else None) or ():
+            if isinstance(card, dict) and card.get("task_id") and str(card["task_id"]) not in known:
+                cards[str(card["task_id"])] = card
+    return list(cards.values())
+
+
+def write_projection(ledger: MissionLedger, dest: Path, *, project: str) -> None:
+    """Récrit le tableau *dest* depuis *ledger*, en gardant les cartes que *ledger* ne connaît pas."""
+    others = shared_cards(dest, {task.id for task in ledger.list_tasks()})
+    write_board(dest, build_board(ledger, project=project, others=others))

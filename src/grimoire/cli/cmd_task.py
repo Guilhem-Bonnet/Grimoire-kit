@@ -58,9 +58,11 @@ def board_export(
     """Régénère le task board depuis le Mission Ledger.
 
     Le fichier produit est un artefact de sortie : l'éditer à la main ne change
-    rien au ledger, et le prochain export l'écrasera.
+    rien au ledger, et le prochain export l'écrasera. Les tâches d'un autre poste,
+    que ce ledger ne connaît pas, y restent telles quelles.
     """
-    from grimoire.missions.board import build_board, write_board
+    from grimoire.core.exceptions import GrimoireMissionError
+    from grimoire.missions.board import build_board, shared_cards, write_board
     from grimoire.missions.ledger import MissionLedger
 
     root = project_root.resolve()
@@ -70,8 +72,14 @@ def board_export(
         console.print("[dim]Le board reste ce qu'il est — rien n'a été écrasé.[/dim]")
         raise typer.Exit(1)
 
-    board = build_board(MissionLedger(ledger_path), project=root.name, mission_id=mission)
+    ledger = MissionLedger(ledger_path)
     dest = output if output is not None else root / _BOARD_RELPATH
+    try:
+        others = shared_cards(dest, {t.id for t in ledger.list_tasks()}) if output is None and mission is None else []
+    except GrimoireMissionError as exc:
+        console.print(f"[red]✗[/red] {exc}")
+        raise typer.Exit(1) from None
+    board = build_board(ledger, project=root.name, mission_id=mission, others=others)
 
     if dry_run:
         typer.echo(json.dumps(board, indent=2, ensure_ascii=False))

@@ -1,0 +1,4 @@
+- fix(tasks): dans un projet partagé par git, ajouter ou faire avancer une tâche n'efface plus du tableau celles d'un autre poste. Avant, la première tâche ajoutée dans un clone les faisait toutes disparaître, sans rien dire
+- fix(tasks): un conflit git dans le tableau des tâches se règle au geste suivant, en gardant les tâches des deux côtés
+- fix(tasks): une nouvelle tâche ne reprend plus l'identifiant d'une tâche existante, ni son dossier de preuve
+- fix(standard): git ne prend plus le journal des tâches, qui porte des identifiants de session et des chemins de la machine. Le tableau des tâches et les idées restent partagés, et un journal déjà suivi par git le reste

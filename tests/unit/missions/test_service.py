@@ -122,11 +122,12 @@ def test_chaque_ecriture_reprojette_le_board_et_le_hook_suit(projet: Path) -> No
 
 
 def test_le_board_suit_meme_quand_il_a_ete_ecrit_a_la_main(projet: Path) -> None:
-    (projet / BOARD).write_text("tasks:\n  - task_id: fantome\n    status: in_progress\n", encoding="utf-8")
+    (projet / BOARD).write_text("tasks:\n  - task_id: ailleurs\n    status: in_progress\n", encoding="utf-8")
     service, tid = ouvre(projet)
     service.transition(tid, TaskState.READY, "amelia")
     data = YAML(typ="safe").load(projet / BOARD)
-    assert [t["task_id"] for t in data["tasks"]] == [tid], "la carte fantôme ne survit pas à la projection"
+    assert [t["task_id"] for t in data["tasks"]] == [tid, "ailleurs"], "la carte d'un autre poste reste au tableau"
+    assert service.ledger.get_task("ailleurs") is None, "sans entrer au registre (ADR-005)"
 
 
 def test_un_projet_non_enrole_ne_recoit_pas_de_board(tmp_path: Path) -> None:

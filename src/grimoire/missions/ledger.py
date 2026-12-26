@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from contextlib import suppress
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -561,15 +561,20 @@ class MissionLedger:
         test_depth: str = "",
         finition: str = "",
         data_class: str = "",
+        taken: Collection[str] = (),
     ) -> MissionTask:
+        """Crée une tâche. *taken* : des identifiants déjà pris ailleurs, à ne pas redonner."""
         self._load()
         if mission_id not in self._missions:
             raise GrimoireMissionError(f"Mission not found: {mission_id}")
         if not acceptance:
             raise GrimoireMissionError("At least one acceptance criterion is required")
-        slug = _slug(title, 12)
         if task_id is None:
-            task_id = f"GAO-{slug}-{sum(k.startswith(f'GAO-{slug}') for k in self._tasks) + 1:03d}"
+            prefix, busy = f"GAO-{_slug(title, 12)}", {*self._tasks, *taken}
+            number = sum(k.startswith(prefix) for k in self._tasks) + 1
+            while f"{prefix}-{number:03d}" in busy:
+                number += 1
+            task_id = f"{prefix}-{number:03d}"
         task = MissionTask(
             id=task_id,
             mission_id=mission_id,

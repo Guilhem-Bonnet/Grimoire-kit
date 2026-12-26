@@ -56,6 +56,12 @@ Quatre conséquences opposables :
 4. **La projection ne remonte jamais vers la source.** Éditer le YAML ne change
    pas le ledger. Si la projection diverge, c'est la projection qui a tort.
 
+**Précision du 2026-12-26.** Le tableau voyage avec git, le ledger reste sur chaque
+poste : une carte absente du ledger n'est donc pas une divergence, c'est la carte
+d'un autre poste. La projection la rend telle quelle au lieu de l'effacer. Le
+point 4 tient : cette carte n'entre pas dans le ledger et son état n'y est pas cru.
+L'import reste un geste explicite, ou celui de `grimoire up` (ADR-007).
+
 ## Alternatives écartées
 
 **Faire du `task-board.yaml` la source et jeter le ledger.** Le YAML n'a ni

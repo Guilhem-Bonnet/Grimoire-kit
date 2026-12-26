@@ -116,6 +116,20 @@ fichiers (W1-07), questions, pauses, traces, preuves de tâche : tout ce que por
 le Mission Ledger. Une unité partagée et les tâches locales qui la réalisent ne
 sont pas encore liées (voir les tranches suivantes).
 
+### Le tableau des tâches, dans git
+
+`_grimoire/standard/task-board.yaml` est versionné : il montre à tous où en est
+chaque tâche. Chaque poste le récrit depuis son propre registre, avec deux règles :
+
+- les tâches d'un autre poste y restent telles que git les a apportées ; elles ne
+  sont ni effacées, ni reprises dans ton registre ;
+- si git laisse un conflit dans ce fichier, la prochaine commande qui change une
+  tâche garde celles des deux côtés et récrit un fichier propre.
+
+Pour travailler toi-même sur une tâche venue d'ailleurs (un second ordinateur, par
+exemple), reprends-la dans ton registre : `grimoire task migrate-standard .`. À
+partir de là, ton poste la récrit aussi : évite de la faire avancer des deux côtés.
+
 ### Cockpit et kanban
 
 Pas de vue d'équipe dans cette tranche. `grimoire -o json team unit list` donne

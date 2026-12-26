@@ -28,7 +28,7 @@ from grimoire.core.exceptions import GrimoireMissionError
 from grimoire.core.standard_generation import STANDARD_DIR
 from grimoire.core.standard_state import invalidate_cache, is_standard_enrolled
 from grimoire.core.yaml_io import load_yaml_mapping_or_empty
-from grimoire.missions.board import build_board, task_state_of, write_board, write_board_bytes
+from grimoire.missions.board import task_state_of, write_board_bytes, write_projection
 from grimoire.missions.ledger import MissionLedger
 from grimoire.missions.schemas import MissionState, TaskState
 from grimoire.missions.service import DEFAULT_LEDGER_RELPATH
@@ -208,6 +208,8 @@ _KNOWN_BOARD_KEYS = frozenset(
         "evidence_pack_ref",
         "verifiability",
         "blockers",
+        "directives_pending",
+        "directives_unacknowledged",
     }
 )
 
@@ -400,7 +402,7 @@ def migrate_standard_tasks(
     imported, skipped = _import_tasks(ledger, tasks)
 
     if imported > 0:
-        write_board(board_path, build_board(ledger, project=root.name, mission_id=TASK_UNIFICATION_MISSION_ID))
+        write_projection(ledger, board_path, project=root.name)
         invalidate_cache(root)
 
     snapshot_path = str(snapshot.relative_to(root)) if snapshot.is_relative_to(root) else str(snapshot)
