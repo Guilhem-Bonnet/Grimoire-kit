@@ -1,6 +1,6 @@
 {
  "schema": "grimoire-kit-file-hashes/v1",
- "generated_for": "3.141.0",
+ "generated_for": "3.142.0",
  "digests": {
   "002d1e68ce00769ee09d1e94f4af260b952837f7d1557080c2fd505216c23ac0": {
    "version": "3.11.2",
@@ -3302,6 +3302,10 @@
    "version": "3.4.2",
    "path": "framework/tools/harmony-check.py"
   },
+  "bca90e2a217c998768d73be63c41e7b6b3025bffe60d5a26f513adfb237477c3": {
+   "version": "3.141.0",
+   "path": "archetypes/minimal/archetype.dna.yaml"
+  },
   "bcd6184e1aca8c8adefb93cf8f212eba66554f05b0071d77b9eba332e269f17a": {
    "version": "3.36.0",
    "path": "framework/tools/agent-darwinism.py"
@@ -3685,6 +3689,10 @@
   "cf921e5d0f15546c443d409656b7a9b888aa2a7438da89487ac922045472221a": {
    "version": "3.139.0",
    "path": "framework/workflows/subagent-orchestration.md"
+  },
+  "cfec3d68e8150766d100bea6677175b9981177d9d2a01b8bff010b84252cae81": {
+   "version": "3.141.0",
+   "path": "archetypes/meta/archetype.dna.yaml"
   },
   "d016593282d02422fa7766342ef4a8784500ee762ad8d0cb7d699d7cc836c04d": {
    "version": "3.35.0",
@@ -4513,6 +4521,10 @@
   "fc0ba7d9e66fe1c6080435574e140b9b9a2935d39b93d9ef4cc01130cef873e7": {
    "version": "3.42.0",
    "path": "archetypes/stack/skills/stack-ansible.md"
+  },
+  "fc9fb1440546c14946f78cfb820394e250405db4e74faa98b22e0a4b62a6c451": {
+   "version": "3.141.0",
+   "path": "archetypes/minimal/archetype.dna.yaml"
   },
   "fcb1381d6f6eb2df4db8da385879c19619314fbbc98fc7e4a22ee3872ccb4b83": {
    "version": "3.4.2",

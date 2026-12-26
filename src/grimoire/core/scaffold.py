@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path, PurePath
@@ -59,9 +60,8 @@ _LEGEND_RE = re.compile(r"<!--\s*grimoire:legend\b.*?-->", re.DOTALL)
 def _render_placeholders(text: str, variables: dict[str, str]) -> str:
     """Substitute ``{{key}}`` for known keys only, outside legend blocks.
 
-    Unknown placeholders are left intact on purpose: the blank agent template
-    of the ``minimal`` archetype ships ``{{agent_name}}`` as a fill-in-the-blank,
-    and blanking it would destroy what the file is for.
+    Unknown placeholders are left intact on purpose: ``{{current_step}}`` and
+    the like are filled by the assistant at run time (see ``_EXPERT_ROLES``).
     """
     def _substitute(chunk: str) -> str:
         for key, value in variables.items():
@@ -133,7 +133,7 @@ def _copy_tree_if_changed(src: Path, dst: Path) -> bool:
         if not entry.is_file() or is_build_artifact(entry.relative_to(src)):
             continue
         target = dst / entry.relative_to(src)
-        if _same_bytes(entry, target):
+        if target.is_symlink() or _same_bytes(entry, target):
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(entry, target)
@@ -213,6 +213,19 @@ class ScaffoldPlan:
     @property
     def total_operations(self) -> int:
         return len(self.directories) + len(self.copies) + len(self.templates)
+
+    def written_among(self, paths: Iterable[Path], *, root: Path) -> list[Path]:
+        """Those of *paths*, found under *root*, that this plan writes: by name or inside a folder it copies whole.
+        A link is never one of them.
+
+        The scaffolder resolves its target, so both sides compare relative to the project: a project reached
+        through a link, or as ``.``, must not look like one the kit never wrote to.
+        """
+        home = root.resolve()
+        targets = [*(copy.dst for copy in self.copies), *(render.dst for render in self.templates)]
+        written = {target.relative_to(home) for target in targets}
+        named = ((path, path.relative_to(root)) for path in paths if not path.is_symlink())
+        return [path for path, rel in named if not written.isdisjoint((rel, *rel.parents))]
 
 
 @dataclass
@@ -500,7 +513,8 @@ class ProjectScaffolder:
 
         for fc in plan.copies:
             label = fc.label or fc.dst.relative_to(self._target).as_posix()
-            if fc.dst.exists() and not self._force and (fc.tier == TIER_SEED or self._filled_in(fc)):
+            linked = fc.src.is_file() and fc.dst.is_symlink()  # écrire à travers un lien changerait un fichier d'ailleurs
+            if linked or (fc.dst.exists() and not self._force and fc.tier == TIER_SEED):
                 result.preserved_files.append(label)
                 continue
             fc.dst.parent.mkdir(parents=True, exist_ok=True)
@@ -517,7 +531,10 @@ class ProjectScaffolder:
                 result.unchanged_files.append(label)
                 continue
             else:
+                mode = fc.dst.stat().st_mode if fc.dst.exists() else None
                 shutil.copy2(fc.src, fc.dst)
+                if mode is not None:
+                    fc.dst.chmod(mode)  # un script rendu exécutable le reste
             result.copied_files.append(label)
 
         for tr in plan.templates:
@@ -564,11 +581,10 @@ class ProjectScaffolder:
     # that can fill it, most specific first.
     #
     # Only roles resolvable from the installed agent set belong here. The kit
-    # ships three other families of ``{{…}}`` that must survive installation:
+    # ships two other families of ``{{…}}`` that must survive installation:
     # runtime slots the LLM fills per run (``{{current_step}}``, ``{{run_id}}``),
-    # infrastructure the kit cannot know (``{{lxc_id}}``, ``{{host_ip}}``), and
-    # the blank-agent template of the ``minimal`` archetype. Substitution is
-    # therefore opt-in per key, never a blanket sweep.
+    # and infrastructure the kit cannot know (``{{lxc_id}}``, ``{{host_ip}}``).
+    # Substitution is therefore opt-in per key, never a blanket sweep.
     _EXPERT_ROLES: ClassVar[dict[str, tuple[str, ...]]] = {
         "ops": ("ops-engineer", "deploy-orchestrator", "platform-architect"),
         "debug": ("systems-debugger", "reliability-engineer"),
@@ -609,10 +625,6 @@ class ProjectScaffolder:
         variables["project_name"] = self._project_name
         variables["init_date"] = date.today().isoformat()
         return variables
-
-    def _filled_in(self, fc: FileCopy) -> bool:
-        """The kit hands out a blank agent to fill in: written in, even halfway, it is theirs. Still blank, it is refreshed."""
-        return _is_agent_markdown(fc.dst) and self._agent_identity(fc.src) is None and shipped_by_kit(fc.dst) is None
 
     @staticmethod
     def _agent_identity(path: Path) -> tuple[str, str] | None:
@@ -1053,6 +1065,11 @@ class ProjectScaffolder:
             if src.is_file():
                 p.copies.append(FileCopy(src=src, dst=dst_custom / name, label=f"framework/{name}"))
 
+        # Git hook scripts: `grimoire hooks install` puts them there, an update only refreshes those still as shipped.
+        for src in sorted((fw / "hooks").glob("*.sh")):
+            if shipped_by_kit(dst := self._kit_dir() / layout.HOOKS_SUBDIR / src.name) is not None:
+                p.copies.append(FileCopy(src=src, dst=dst, label=f"hooks/{src.name}"))
+
         # Prompt templates
         pt_src = fw / "prompt-templates"
         if pt_src.is_dir():
@@ -1190,12 +1207,8 @@ class ProjectScaffolder:
             # Un même agent planifié deux fois (pile + archétype) ne compte qu'une ligne (#908).
             if fc.dst.stem in listed:
                 continue
-            # The blank `custom-agent.md` template ships with an unrendered
-            # `name: "{{agent_tag}}"` — not yet an agent (see `layout.
-            # agent_identity`'s docstring). Listing it anyway made the
-            # manifest name an install that never existed, and a doctor
-            # check comparing the manifest against disk (issue #490, second
-            # rejeu réel) flagged every single project for it.
+            # A card without a name is not an agent yet (see `layout.agent_identity`): the manifest would list an
+            # install that never existed, and `doctor` would report it (issue #490).
             if self._agent_identity(fc.src) is None:
                 continue
             name = fc.dst.stem

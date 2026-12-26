@@ -301,7 +301,7 @@ def test_la_suite_complete_avec_coeur_rust_reste_sur_main() -> None:
     triggers = workflow.get("on") or workflow.get(True)
     assert "push" in triggers
     etapes = [s for job in workflow["jobs"].values() for s in job.get("steps", []) if s.get("name") == "Full SDK suite with the compiled core loaded"]
-    assert len(etapes) == 7
+    assert len(etapes) == 6
     assert all(s["if"] == "github.event_name != 'pull_request'" for s in etapes)
 
 

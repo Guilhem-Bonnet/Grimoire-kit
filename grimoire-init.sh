@@ -110,7 +110,7 @@ Options install:
   install --force           Forcer la réinstallation (overwrite fichiers existants)
 
 Archétypes:
-  minimal     Meta-agents (Atlas, Sentinel, Mnemo) + 1 agent vierge
+  minimal     Meta-agents (Atlas, Sentinel, Mnemo)
   infra-ops   Agents Infrastructure & DevOps complets (10 agents)
   web-app     Agents Full-Stack (Stack, Pixel) + agents stack auto
   fix-loop    Orchestrateur boucle de correction certifiée + workflow 9 phases

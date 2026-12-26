@@ -46,12 +46,21 @@ PROMPT_TEMPLATES_SUBDIR = "prompt-templates"
 FRAMEWORK_SUBDIR = "framework"
 MEMORY_CODE_SUBDIR = "memory"
 TOOLS_SUBDIR = "tools"
+#: Scripts posés par ``grimoire hooks install`` ; ``up`` rafraîchit ceux qui y sont et n'en ajoute aucun.
+HOOKS_SUBDIR = "hooks"
 
 #: Sous-dossiers du tier kit que le kit ne livre plus. ``grimoire up`` n'élague pas le
 #: tier kit : ce que les versions précédentes y ont copié y reste. ``find_orphans`` les
 #: signale pour que l'archivage les retire (jamais une suppression silencieuse).
 #: ``teams`` : les manifestes d'équipe n'avaient aucun producteur dans le kit (R12).
 RETIRED_KIT_SUBDIRS: tuple[str, ...] = ("teams",)
+
+#: Fichiers du tier kit que le kit ne livre plus et qui ne sont pas des agents : ``find_orphans`` les signale aussi, tant
+#: qu'ils sont tels que livrés. ``custom-agent.md`` était une fiche vierge à remplir ; remplie, elle est à la personne.
+RETIRED_KIT_FILES: tuple[str, ...] = (f"{AGENTS_SUBDIR}/custom-agent.md",)
+
+#: Sous-dossiers du tier kit où seul ``up`` écrit : ce qu'il n'y remettrait plus vient d'une ancienne version.
+REFRESHED_KIT_SUBDIRS: tuple[str, ...] = (FRAMEWORK_SUBDIR, MEMORY_CODE_SUBDIR)
 
 #: Pre-boundary locations, still read so an unmigrated project keeps working.
 #: Order matters: most recent layout first. Kept until ``grimoire migrate`` has

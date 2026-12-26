@@ -70,6 +70,8 @@ def test_a_superseded_revision_reads_as_behind(
     monkeypatch.setattr(
         ph, "shipped_by_kit", lambda _p: {"version": "3.10.0", "path": "framework/outil.py"}
     )
+    # Fichier inventé : le plan de la mise à jour ne le connaît pas.
+    monkeypatch.setattr(ph, "_refreshed_by_up", lambda _root, late: late)
 
     kit = ph.kit_alignment(project)
     assert kit["behind"] == 1
@@ -763,6 +765,7 @@ def test_content_at_a_prerelease_is_behind_the_stable_that_replaced_it(
     monkeypatch.setattr(
         ph, "shipped_by_kit", lambda _p: {"version": "3.63.0-rc1", "path": "kit/x.md"}
     )
+    monkeypatch.setattr(ph, "_refreshed_by_up", lambda _root, late: late)
 
     kit = ph.kit_alignment(project)
 

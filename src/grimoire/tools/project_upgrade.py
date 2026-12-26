@@ -965,9 +965,42 @@ def find_orphans(target: Path) -> OrphanReport:
         report.kept.extend(p for p in files if p not in shipped)
         if shipped:
             report.orphans.append(OrphanAgent(name=f"{layout.KIT_DIR}/{subdir}", paths=tuple(shipped)))
+    for name in layout.RETIRED_KIT_FILES:
+        if shipped_by_kit(path := layout.kit_dir(target) / name) is not None:
+            report.orphans.append(OrphanAgent(name=f"{layout.KIT_DIR}/{name}", paths=(path,)))
 
+    report.orphans.extend(_left_behind(target))
     report.orphans.extend(find_deleted(target, known=roster).orphans)
+    # Un dossier lié peut servir à d'autres projets : ce qui vit hors de celui-ci n'est pas à ranger.
+    home = target.resolve()
+    report.orphans = [old for old in report.orphans if all(path.resolve().is_relative_to(home) for path in old.paths)]
     return report
+
+
+def _left_behind(target: Path) -> list[OrphanAgent]:
+    """Ce qu'une ancienne version a laissé là où seul ``up`` écrit : livré tel quel, et qu'il n'y remettrait plus.
+
+    Un fichier que cite un fichier du projet reste en place : le ranger ferait un lien mort. Les scripts de mémoire
+    s'importent entre eux : dès qu'un seul est cité ou modifié, ils restent tous.
+    """
+    from grimoire.cli.cmd_up import kit_refresh_plan
+    from grimoire.core import layout
+    from grimoire.core.citations import cited_by_the_project
+    from grimoire.core.kit_hashes import shipped_by_kit
+
+    present = [
+        path for name in layout.REFRESHED_KIT_SUBDIRS
+        for path in sorted((layout.kit_dir(target) / name).rglob("*")) if path.is_file()
+    ]
+    found = [path for path in present if shipped_by_kit(path) is not None]
+    delivered = set(kit_refresh_plan(target).written_among(found, root=target))
+    old = {path.relative_to(target).as_posix(): path for path in found if path not in delivered}
+    kept = cited_by_the_project(target, old)
+    kept |= {path.relative_to(target).as_posix() for path in present if path.suffix == ".py" and path not in found}
+    scripts = f"{layout.KIT_DIR}/{layout.MEMORY_CODE_SUBDIR}/"
+    if any(name.startswith(scripts) for name in kept):
+        kept |= {name for name in old if name.startswith(scripts)}
+    return [OrphanAgent(name=name, paths=(path,)) for name, path in old.items() if name not in kept]
 
 
 def _free_path(path: Path) -> Path:
@@ -1037,7 +1070,7 @@ def projected_removals(target: Path) -> list[str]:
     # ``find_orphans`` passe sous silence ce qu'il ne peut pas lire : on le vérifie d'abord.
     for directory in (
         *layout.agent_dirs(target),
-        *(layout.kit_dir(target) / name for name in layout.RETIRED_KIT_SUBDIRS),
+        *(layout.kit_dir(target) / name for name in (*layout.RETIRED_KIT_SUBDIRS, *layout.REFRESHED_KIT_SUBDIRS)),
         *(target / tree for tree, _ in HOST_AGENT_DIRS),
     ):
         for path in files_or_raise(directory):

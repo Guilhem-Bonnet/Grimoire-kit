@@ -1,7 +1,7 @@
 //! Coeur Rust optionnel de `grimoire.hosts.collect` et `grimoire.hosts.surface`.
 //!
 //! Troisieme port Rust du kit (issue #354 de Guilhem-Bonnet/Grimoire-kit,
-//! apres `rust/grimoire-policies-core/` et `rust/grimoire-schema-core/`,
+//! apres `rust/grimoire-policies-core/` et un port des reglages, retire depuis,
 //! meme montage). Ce crate porte les fonctions **pures** de la lecture des
 //! definitions d'agent et de la garde de distinction :
 //!
@@ -39,7 +39,7 @@
 //!
 //! ## Une dependance de plus que les deux premiers ports, et pourquoi
 //!
-//! `rust/grimoire-policies-core/` et `rust/grimoire-schema-core/` recevaient
+//! Les deux premiers recevaient
 //! deja une donnee analysee (un dict Python venu de ruamel). Ici,
 //! `parse_frontmatter` lit lui-meme du texte YAML brut — il faut donc un
 //! analyseur YAML cote Rust. `yaml-rust2` (fork maintenu de `yaml-rust`,
@@ -102,7 +102,7 @@ use yaml_rust2::{Yaml, YamlLoader};
 
 // ── Representation dynamique minimale ───────────────────────────────────────
 //
-// Meme philosophie que rust/grimoire-schema-core/ : une representation
+// Une representation
 // suffisante pour porter une valeur YAML/Python arbitraire (frontmatter d'un
 // fichier d'agent, potentiellement malforme), convertible dans les deux sens
 // a la frontiere PyO3.

@@ -130,12 +130,6 @@ class TestPlaceholderRendering:
         assert "{{current_step}}" in status
         assert "{{progress_bar}}" in status
 
-    def test_blank_agent_template_keeps_its_blanks(self, tmp_path: Path) -> None:
-        """The `minimal` archetype ships a fill-in-the-blank agent on purpose."""
-        root = self._installed(tmp_path, ("minimal",))
-        blank = root.joinpath(*AGENTS_DIR) / "custom-agent.md"
-        assert "{{agent_name}}" in blank.read_text(encoding="utf-8")
-
     def test_infrastructure_placeholders_are_left_to_the_user(self, tmp_path: Path) -> None:
         """The kit cannot know `{{lxc_id}}` or `{{host_ip}}` — it must not guess."""
         root = self._installed(tmp_path, ("infra-ops",))

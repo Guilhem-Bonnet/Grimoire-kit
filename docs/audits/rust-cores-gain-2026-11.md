@@ -8,6 +8,10 @@ Mesuré le 2026-11-13 (UTC) sur `main` à `faa33529`, grimoire-kit 3.84.0.
 Script : `scripts/bench/rust_cores_gain.py`. Ce rapport mesure ; il ne
 tranche pas. Aucun crate ni aucun module du produit n'a été modifié.
 
+> Suite, le 2026-12-26 : le crate `schema` a été retiré (issue #1228). Ses
+> chiffres restent ici, le script ne les remesure plus. `policies` attend une
+> relecture à part : c'est le moteur des gardes.
+
 ## Question
 
 `rust/` porte sept crates, 11 535 lignes de Rust dans leurs `src/`. Chacune
