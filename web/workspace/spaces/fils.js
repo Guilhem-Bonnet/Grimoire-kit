@@ -30,7 +30,7 @@ import {
 
 
 const WINDOW_LABEL = { 60: '1 h', 240: '4 h', 1440: '24 h' };
-const NOBODY = 'Chaque agent apparaît ici dès qu’il travaille.';
+const NOBODY = 'Chaque assistant apparaît ici dès qu’il travaille.';
 
 const LIVENESS = {
   active: { label: 'en cours', tone: 'acc', icon: 'i-session-live' },
@@ -89,7 +89,7 @@ function attentionFor(data) {
 function sentence(data) {
   const sessions = data.sessions || [];
   const projects = new Set(sessions.map((session) => session.project).filter(Boolean));
-  if (!sessions.length) return `Aucun agent n’a travaillé depuis ${WINDOW_LABEL[data.window_minutes] || `${data.window_minutes} min`}.`;
+  if (!sessions.length) return `Aucun assistant n’a travaillé depuis ${WINDOW_LABEL[data.window_minutes] || `${data.window_minutes} min`}.`;
   const live = sessions.filter((session) => session.liveness === 'active' || session.liveness === 'waiting').length;
   const parts = [plural(sessions.length, 'session', 'sessions')];
   if (live) parts.push(`${live} en cours`);

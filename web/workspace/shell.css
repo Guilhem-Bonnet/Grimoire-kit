@@ -189,9 +189,10 @@ input:not([type="checkbox"]):not([type="radio"]) {
   cursor: pointer;
 }
 
-/* `.chip` et `.seg` posent `display` : sans cette règle l'attribut `hidden`
+/* `.btn`, `.chip` et `.seg` posent `display` : sans cette règle l'attribut `hidden`
    (feuille du navigateur) ne cache rien — la pastille de validation et le
    sélecteur de zoom, vides, restaient affichés dans la barre de document. */
+.btn[hidden],
 .chip[hidden],
 .seg[hidden] {
   display: none;

@@ -191,6 +191,7 @@ def test_un_dossier_deja_pris_s_ouvre_sans_rien_perdre(fleet_workspace: Page, se
     # Un code qui existe déjà, mais que le cockpit ne connaît pas : la liste ne le montre pas.
     (root / "vieux-code" / ".git").mkdir(parents=True)
     form = _open_form(fleet_workspace)
+    expect(form.get_by_role("button", name="Ouvrir ce projet")).to_be_hidden()
     form.get_by_label("Comment s’appelle ton projet ?").fill("Vieux code")
     form.get_by_role("button", name="Créer le projet").click()
     expect(form.get_by_role("status")).to_contain_text("Il y a déjà un projet dans ce dossier")
