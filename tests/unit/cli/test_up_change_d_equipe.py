@@ -87,6 +87,17 @@ def test_un_changement_d_equipe_laisse_le_projet_comme_une_installation_neuve(
     assert _files(changed, *folders) == _files(fresh, *folders)
 
 
+def test_un_savoir_faire_aux_fins_de_ligne_windows_est_range_comme_les_autres(tmp_path: Path) -> None:
+    """Git sous Windows réécrit les fichiers du kit : ceux de l'ancienne équipe passaient pour ceux de la personne."""
+    target = _project(tmp_path, "a", "web-app")
+    skill = target / "_grimoire" / "kit" / "skills" / "web-frontend-ux.md"
+    skill.write_bytes(b"\r\n".join(skill.read_bytes().splitlines()) + b"\r\n")
+
+    _up(target, "-a", "stack")
+
+    assert not skill.exists()
+
+
 def test_les_agents_de_l_ancienne_equipe_sont_ranges_pas_supprimes(tmp_path: Path) -> None:
     target = _project(tmp_path, "a", "infra-ops")
     kit = target / "_grimoire" / "kit" / "agents"

@@ -79,11 +79,21 @@ def is_kit_agent(path: Path) -> bool:
     return signed is not None and f"archetypes/{signed[1]}/agents/{path.name}" in {p.replace(".tpl.", ".") for p in shipped}
 
 
+def _digest(data: bytes) -> str:
+    """SHA-256 of *data*; a shipped text that git rewrote with Windows line ends keeps the digest it was shipped with."""
+    digest = hashlib.sha256(data).hexdigest()
+    if b"\r\n" in data and digest not in load_catalog():
+        shipped = hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
+        if shipped in load_catalog():
+            return shipped
+    return digest
+
+
 def digest_of(path: Path) -> str:
-    """SHA-256 of *path*, or ``""`` when it cannot be read."""
+    """:func:`_digest` of *path*, or ``""`` when it cannot be read."""
     try:
         # Gardé par (date, taille, inode) : l'alignement hache ~300 fichiers du kit à chaque lecture du cockpit.
-        return file_memo.derived(path, "sha256", lambda data: hashlib.sha256(data).hexdigest())
+        return file_memo.derived(path, "sha256", _digest)
     except OSError:
         return ""
 

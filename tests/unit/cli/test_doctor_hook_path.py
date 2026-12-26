@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from grimoire.cli.doctor_hooks import _unresolvable_hooks, check_hook_path
+from grimoire.missions.timer import plan_timer
 
 #: Sous Windows, ``shutil.which`` ne retient qu'un fichier dont l'extension est
 #: dans ``PATHEXT``.
@@ -42,6 +43,16 @@ def project(tmp_path: Path) -> Path:
     root = tmp_path / "projet"
     root.mkdir()
     return root
+
+
+@pytest.fixture
+def minuteur(project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Le minuteur du projet, posé comme par ``orchestrate install-timer``."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    unit = plan_timer(project).timer_path
+    unit.parent.mkdir(parents=True)
+    unit.write_text("[Timer]\n", encoding="utf-8")
+    return unit
 
 
 def _programme_unique() -> str:
@@ -184,6 +195,17 @@ def test_des_reglages_illisibles_ne_signalent_rien(
 # ── Intégration au PATH réel de l'unité ───────────────────────────────────────
 
 
+def test_sans_minuteur_pose_rien_n_est_signale(
+    tmp_path: Path, project: Path, _user_settings_isolees: Path, minuteur: Path
+) -> None:
+    """Qui n'a posé aucun minuteur n'a pas de « tâches automatiques » : l'alerte ne lui disait rien d'utile."""
+    _ecrire_reglages(_user_settings_isolees, [f"{tmp_path / 'disparu' / _programme_unique()} hook claude"])
+    assert check_hook_path(project)
+    minuteur.unlink()
+    assert check_hook_path(project) == []
+
+
+@pytest.mark.usefixtures("minuteur")
 def test_un_hook_dans_un_dossier_temporaire_est_signale(
     tmp_path: Path, project: Path, _user_settings_isolees: Path
 ) -> None:
@@ -194,12 +216,13 @@ def test_un_hook_dans_un_dossier_temporaire_est_signale(
     (check,) = check_hook_path(project)
 
     assert check.name == "hook_path"
-    assert check.passed is True, "une unité peut ne pas être installée : doctor n'échoue pas"
+    assert check.passed is True, "le projet marche sans ce minuteur : doctor n'échoue pas"
     assert check.level == "warn"
     assert programme.name in check.detail
     assert check.remedy
 
 
+@pytest.mark.usefixtures("minuteur")
 def test_un_hook_que_l_unite_garde_se_tait(
     tmp_path: Path, project: Path, _user_settings_isolees: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -210,6 +233,7 @@ def test_un_hook_que_l_unite_garde_se_tait(
     assert check_hook_path(project) == []
 
 
+@pytest.mark.usefixtures("minuteur")
 def test_un_hook_dont_le_dossier_manque_est_signale(
     tmp_path: Path, project: Path, _user_settings_isolees: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -223,6 +247,7 @@ def test_un_hook_dont_le_dossier_manque_est_signale(
     assert nom in check.detail
 
 
+@pytest.mark.usefixtures("minuteur")
 @pytest.mark.skipif(os.name == "nt", reason="un nom de dossier ne peut pas contenir de fin de ligne")
 def test_un_hook_dont_le_dossier_porte_une_fin_de_ligne_est_signale(
     tmp_path: Path, project: Path, _user_settings_isolees: Path, monkeypatch: pytest.MonkeyPatch
