@@ -2988,6 +2988,10 @@ body[data-active-space] .panel-head {
  * superposition, bouton primaire indigo, bouton fantôme) et ses tokens. Posé
  * au-dessus de la barre d'état, centré ; la région vide ne prend aucune place.
  * Sous prefers-reduced-motion, la règle globale coupe l'entrée animée. */
+/* « Donne ce qui manque » (spaces/debloquer.js), sur À traiter et sur la fiche. */
+.debloquer { display: flex; flex: 1 1 100%; flex-direction: column; align-items: flex-start; gap: var(--sp-2); min-width: 0; }
+.debloquer textarea { align-self: stretch; box-sizing: border-box; resize: vertical; }
+
 #toast {
   position: fixed;
   left: 50%;

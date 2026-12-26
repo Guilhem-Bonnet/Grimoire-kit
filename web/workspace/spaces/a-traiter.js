@@ -28,6 +28,7 @@ import { ALREADY_SAID, FALLBACK, HYGIENE, KINDS, reasonWords, summaryWords, titl
 import { moaGuide, MOA_KINDS } from './a-traiter-moa.js';
 import { copyText, glyph, kpiRow, listNav, rowActions, spaceHead } from '../shell.js';
 import { agoText } from '../live.js';
+import { debloquerForm } from './debloquer.js';
 import { mountSince } from './a-traiter-since.js';
 import { groupSections } from './a-traiter-group.js';
 
@@ -260,7 +261,9 @@ function moaBlock(moa) {
 /** Le détail de l'élément choisi, dans le panneau de droite : de quoi il
  *  s'agit, depuis quand, ce que le serveur sait de sa référence, la même
  *  action que la ligne (rien de nouveau ne s'écrit d'ici), et l'équivalent CLI. */
-function renderDetail(ctx, item) {
+function renderDetail(ctx, item, reread) {
+  // Un redessin du pouls rend le curseur à qui écrivait.
+  const typing = ctx.inspector.contains(document.activeElement) ? document.activeElement : null;
   const kind = kindOf(item);
   const ref = item.ref || {};
   const moa = moaGuide(item);
@@ -277,6 +280,10 @@ function renderDetail(ctx, item) {
     held.dataset.role = 'pilot-reason';
     box.append(held);
   }
+  const unblock = item.kind === 'task_blocked' && !ctx.host.readOnly
+    ? debloquerForm(ctx, { id: ref.task_id, project: ctx.scope.all ? item.project.slug : undefined, onDone: reread })
+    : null;
+  if (unblock) box.append(unblock);
   const at = Date.parse(item.since || '');
   box.append(kv([
     ['Projet', ctx.scope.all ? projectName(item) : ''],
@@ -304,7 +311,7 @@ function renderDetail(ctx, item) {
     box.append(node('span', 'at-eyebrow tech-only', 'Ce que le contrôle refuse'), list);
   }
   const actions = node('div', 'at-actions');
-  actions.append(actionNode(ctx, item, { primary: true }));
+  actions.append(actionNode(ctx, item, { primary: !unblock }));
   box.append(actions);
   if (ctx.host.readOnly) box.append(node('p', 'at-lead', readOnlyReason(ctx)));
   const command = cliOf(item);
@@ -316,6 +323,7 @@ function renderDetail(ctx, item) {
     box.append(equiv);
   }
   ctx.inspector.replaceChildren(box);
+  if (typing && box.contains(typing)) typing.focus({ preventScroll: true });
   ctx.dock.echo(command);
 }
 
@@ -409,7 +417,7 @@ export async function mount(root, ctx) {
       const act = r.el.querySelector('a.at-act');
       if (act) act.classList.toggle('pri', on);
     }
-    renderDetail(ctx, row.item);
+    renderDetail(ctx, row.item, () => refresh());
     if (focus) {
       row.el.focus({ preventScroll: !reveal });
       if (reveal) row.el.scrollIntoView({ block: 'nearest' });
@@ -555,7 +563,11 @@ export async function mount(root, ctx) {
         head.append(title, chips);
         text.append(head, sub);
         li.append(pastille, text, sinceNode(item), rowActionsOf(ctx, item), actionNode(ctx, item));
-        li.addEventListener('click', () => select(group.id, { focus: true }));
+        li.addEventListener('click', () => {
+          select(group.id, { focus: true });
+          // Sur un téléphone le détail est replié : la ligne qui attend une réponse le montre.
+          if (item.kind === 'task_blocked') ctx.openPanel?.('inspector', { detail: true });
+        });
         list.append(li);
         rows.push({ item, group, el: li });
       }

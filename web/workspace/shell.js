@@ -668,6 +668,17 @@ function holdToast(held) {
   }
 }
 
+/** Le même toast sans « Annuler » : la réussite d'un geste dont la page se redessine aussitôt. */
+export function doneToast(message) {
+  dropToast();
+  const region = $('toast');
+  if (!region) return;
+  const card = mk('div', { class: 'toast-card', 'data-phase': 'done', 'data-tone': 'ok' }, mk('span', { class: 'toast-msg', text: message }));
+  toast = { card, phase: 'done', held: false, timer: null, remaining: 0, started: 0 };
+  region.replaceChildren(card);
+  armToast(DONE_DELAY_MS);
+}
+
 /** Montre le toast d'un geste qui vient de partir. `undo()` rejoue la route
  *  inverse et rend une promesse ; `undone` est le message de réussite ;
  *  `delay` borne la fenêtre d'annulation (10 s par défaut). */

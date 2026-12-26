@@ -95,12 +95,13 @@ import {
 import { agoText, costText, durationText } from '../live.js';
 import { activityBlockAsync } from '../activity.js';
 import { DONE_RECENT_LIMIT, splitRecent } from './board-split.js';
-import { assistantStep, awaitsReview, blockedWords, isTechnicalView, missingWords, requester, requesterName, sinceWords, situation, stateWords, urgentPriority, COLUMN_LABEL, PRESENCE_ORDER, PRESENCE_UI } from './travail-logic.js';
+import { assistantStep, awaitsReview, blockedWords, isTechnicalView, missingWords, requester, requesterName, sinceWords, situation, stateWords, urgentPriority, COLUMN_LABEL, PRESENCE_ORDER, PRESENCE_UI, UNBLOCK_TO } from './travail-logic.js';
 import { renderSessionInspector, renderSessions } from './sessions.js';
 import { newTaskBlock, newTaskButton } from './task-create.js';
 import { appendQuestionV2, isV2 } from './decision-card.js';
 import { pilotJournalBlock } from './pilote-journal.js';
 import { ideaBlock, ideaButton, requestIdeaFocus } from './task-intake.js';
+import { debloquerForm } from './debloquer.js';
 import { sessionOf } from '../assistant/session.js';
 import { el as rcEl, plural as rcPlural, receiptMeta, replayControl, servedList, whenText } from './recall-receipt.js';
 
@@ -488,7 +489,7 @@ function cardAge(task) {
 // qui demande une raison.
 const FORWARD = {
   proposed: 'ready', ready: 'in_progress', in_progress: 'review',
-  blocked: 'ready', review: 'accepted', accepted: 'released',
+  blocked: UNBLOCK_TO, review: 'accepted', accepted: 'released',
 };
 // READY, CLAIMED et RUNNING peuvent passer à BLOCKED ; rien d'autre.
 const BLOCKABLE = new Set(['ready', 'in_progress']);
@@ -2814,6 +2815,8 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
   feedback.dataset.role = 'transition-feedback';
   feedback.setAttribute('aria-live', 'polite');
   if (gestureFeedback) feedback.append(gestureFeedback.build());
+  // Bloquée : on donne ce qui manque ici même ; « C'est réglé » reste, en second.
+  const unblock = stuck && (portfolio || !ctx.host.readOnly) ? debloquerForm(ctx, { id: taskId, project, onDone: onWritten }) : null;
   for (const target of targets) {
     const gateRow = document.createElement('div');
     gateRow.className = `ex-gate-row${target === 'blocked' ? ' tech-only' : ''}`;
@@ -2843,7 +2846,7 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
     const btn = document.createElement('button');
     btn.type = 'button';
     // Un seul bouton primaire : le passage suivant (celui que les gates ci-dessus décrivent en tête).
-    btn.className = (stuck || !ask) && target === targets.find((t) => t !== 'blocked') ? 'btn pri' : 'btn';
+    btn.className = !unblock && (stuck || !ask) && target === targets.find((t) => t !== 'blocked') ? 'btn pri' : 'btn';
     btn.dataset.role = 'transition';
     btn.textContent = locked ? 'Écriture désactivée (cockpit)'
       : ((stuck && target === nextMoves(detail).forward && 'C’est réglé : débloquer')
@@ -2930,6 +2933,7 @@ async function renderInspector(ctx, task, onWritten, onTimeline, portfolio = fal
     moves.append(gateRow);
   }
   if (ask) moves[stuck ? 'append' : 'prepend'](ask);
+  if (unblock) moves.prepend(unblock);
   gateBlock.append(text('h4', null, 'Et maintenant ?'), moves, feedback);
   // Bloquer une tâche est un geste d'expert : seul, il laisserait une carte vide.
   if (!ask && !targets.some((t) => t !== 'blocked')) gateBlock.classList.add('tech-only');

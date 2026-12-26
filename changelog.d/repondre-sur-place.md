@@ -1,0 +1,1 @@
+- feat(cockpit): une tâche bloquée se débloque sur place : « Donne ce qui manque », puis « Envoyer et débloquer », depuis « À traiter » comme depuis la fiche de la tâche
