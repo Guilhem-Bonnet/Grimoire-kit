@@ -496,17 +496,23 @@ def test_sub_agents_carry_effort_max_turns_and_background(governed: Path) -> Non
     assert "maxTurns: 30" in scribe  # défaut faute d'override
     assert "background: true" in scribe  # dispatché en invisible, pas le point d'entrée
 
-    assert "effort: 'low'" in concierge  # reasoning: medium (défaut du fixture) -> effort low
+    assert "effort: 'medium'" in concierge  # reasoning: medium (défaut du fixture)
     assert "background:" not in concierge, "le point d'entrée tourne en avant-plan, attendu par l'humain"
 
 
-def test_high_reasoning_gets_high_effort(project: Path) -> None:
-    _write_agent(project, "gros-cerveau", "Tu raisonnes beaucoup.", reasoning="high")
+@pytest.mark.parametrize(
+    ("reasoning", "effort", "model"),
+    [("extreme", "high", "opus"), ("high", "high", "opus"), ("medium", "medium", "inherit"), ("low", "low", "haiku")],
+)
+def test_l_effort_et_le_modele_suivent_le_raisonnement_declare(project: Path, reasoning: str, effort: str, model: str) -> None:
+    """``extreme`` n'était pas reconnu : l'agent qui demandait le plus tournait à l'effort le plus bas."""
+    _write_agent(project, "gros-cerveau", "Tu raisonnes beaucoup.", reasoning=reasoning)
     emitter = emitter_for(HostId.CLAUDE_CODE_CLI)
     assert emitter is not None
     apply_plan(emitter.plan(build_surface(project), project), project)
-    gros_cerveau = (project / ".claude/agents/gros-cerveau.md").read_text(encoding="utf-8")
-    assert "effort: 'high'" in gros_cerveau
+    written = (project / ".claude/agents/gros-cerveau.md").read_text(encoding="utf-8")
+    assert f"effort: '{effort}'" in written
+    assert f"model: '{model}'" in written
 
 
 def test_max_turns_override_from_the_agent_file_wins(project: Path) -> None:

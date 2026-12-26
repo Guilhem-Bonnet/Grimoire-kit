@@ -332,7 +332,7 @@ def _category_carrier(project_root: Path, category: str, entry_name: str) -> str
     if not category:
         return ""
     try:
-        from grimoire.hosts.collect import collect_agents, effective_agent_frontmatter
+        from grimoire.hosts.collect import collect_agents, employment_of
         from grimoire.hosts.surface import ToolVerb
 
         agents = collect_agents(project_root)
@@ -341,14 +341,13 @@ def _category_carrier(project_root: Path, category: str, entry_name: str) -> str
 
     raw_candidates: list[tuple[str, str, bool]] = []
     for agent in agents:
-        # `effective_agent_frontmatter`, pas une relecture directe de
+        # `employment_of` lit le frontmatter effectif, jamais directement
         # `agent.definition_ref` : depuis l'issue #427, un override partiel
         # (`extends: kit`) ne redéfinit `use_when` que s'il le veut, et
         # `definition_ref` pointe alors vers le fichier kit — une relecture
         # brute y trouverait le `use_when` du kit, jamais celui, différent,
         # que l'override a choisi.
-        use_when = str(effective_agent_frontmatter(project_root, agent).get("use_when") or "")
-        raw_candidates.append((agent.name, use_when, ToolVerb.EXECUTE in agent.tools))
+        raw_candidates.append((agent.name, employment_of(project_root, agent), ToolVerb.EXECUTE in agent.tools))
 
     if _use_rust_backend():
         assert _rust_core is not None  # guarded by _use_rust_backend
@@ -972,6 +971,7 @@ def accept_proposal(project_root: Path, slug: str) -> dict[str, Any]:
         return {"ok": False, "error": blocker}
 
     accept_by_type = {
+        "agent": _accept_agent,
         "skill": _accept_skill,
         "override-migration": _accept_override_migration,
         "memory-link": _accept_memory_link,
@@ -979,7 +979,9 @@ def accept_proposal(project_root: Path, slug: str) -> dict[str, Any]:
         "repair": _accept_repair,
         "memory-correction": _accept_memory_correction,
     }
-    accept_fn = accept_by_type.get(proposal.artifact_type, _accept_agent)
+    accept_fn = accept_by_type.get(proposal.artifact_type)
+    if accept_fn is None:  # écrite par une version plus récente
+        return {"ok": False, "error": f"type de proposition inconnu : {proposal.artifact_type}"}
 
     try:
         result = accept_fn(root, proposal)
@@ -1051,33 +1053,19 @@ def accept_blocker(proposal: Proposal) -> str:
 
 
 def _accept_agent(project_root: Path, proposal: Proposal) -> dict[str, Any]:
-    from grimoire.core.exceptions import GrimoireAgentError
-    from grimoire.hosts import collect
-    from grimoire.tools.agent_creation import AgentCreationError, create_agent_file
+    from grimoire.tools.agent_creation import AgentCreationError, create_agent_file, deliver_agents, undelivered
 
+    subject = f"« {proposal.specialty} »" + (f" ({proposal.category})" if proposal.category else "")
     try:
         result = create_agent_file(
             project_root,
             proposal.slug,
-            agent_role=proposal.agent_role,
-            use_when=proposal.use_when,
-            dont_use_when=proposal.dont_use_when,
-            tool_boundary=proposal.tool_boundary,
+            description=f"Spécialiste de {subject}. À appeler dès qu'une demande porte sur ce sujet.",
             tools=proposal.tools,
         )
     except AgentCreationError as exc:
         raise RuntimeError(exc.message) from exc
-
-    dest = Path(result["path"])
-    try:
-        skills = collect.collect_skills(project_root)
-        collect.collect_agents(project_root, known_skills=frozenset(s.slug for s in skills))
-    except GrimoireAgentError as exc:
-        dest.unlink(missing_ok=True)
-        raise RuntimeError(
-            f"agent créé puis annulé : {exc} (même faisceau et même fiche qu'un agent existant)"
-        ) from exc
-    return result
+    return {**result, "to_do": undelivered(deliver_agents(project_root))}
 
 
 def _accept_skill(project_root: Path, proposal: Proposal) -> dict[str, Any]:

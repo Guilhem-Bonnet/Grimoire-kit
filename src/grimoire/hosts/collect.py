@@ -496,6 +496,11 @@ PARTIAL_OVERRIDE_FIELDS = frozenset(
 )
 
 
+def employment_of(project_root: Path, agent: AgentSpec) -> str:
+    """Quand appeler *agent* : son ``use_when``, ou la phrase qui le décrit quand la personne n'a écrit qu'elle."""
+    return str(effective_agent_frontmatter(project_root, agent).get("use_when") or agent.description)
+
+
 def _kit_counterpart(project_root: Path, override_path: Path) -> Path:
     """Kit agent file *override_path* would extend, same file name, kit tier."""
     return kit_dir_agents(project_root) / override_path.name
@@ -779,6 +784,7 @@ def collect_agents(
                 context_sizes=context_sizes,
                 override_ref=override_ref,
                 override_kind=override_kind,
+                own=override_ref is not None and not _kit_counterpart(project_root, path).is_file(),
                 body_fingerprint=body_fingerprint(body),
             )
         )

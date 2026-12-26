@@ -1001,17 +1001,20 @@ def archive_orphans(target: Path, report: OrphanReport, *, why: str = "", take_b
             rel = path.relative_to(target)
             dest = _free_path(dest_root / rel)
             dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(path), str(dest))
+            try:
+                shutil.move(str(path), str(dest))
+            except OSError:
+                dest.unlink(missing_ok=True)  # la copie faite avant l'échec : l'original, lui, est toujours en place
+                raise
             moved.append(rel.as_posix())
     if moved:
         readme = dest_root / "README.md"
+        already = readme.read_text(encoding="utf-8", errors="replace") if readme.exists() else ""
         names = ", ".join(sorted({o.name for o in report.orphans}))
-        title = "" if readme.exists() else f"# Agents et fichiers du kit archivés le {_today()}\n"
-        with readme.open("a", encoding="utf-8") as notes:
-            notes.write(
-                f"{title}\n{why or f'Le kit installé ({_kit_version()}) ne livre plus ces fichiers.'} Rangés : {names}.\n"
-                f"Rien n'est supprimé. {take_back}\n"
-            )
+        why = why or f"Grimoire {_kit_version()} ne livre plus ces fichiers."
+        notes = (f"# Fichiers rangés le {_today()}\n\nRien n'est supprimé.", f"{why} Rangés : {names}.", take_back)
+        with readme.open("a", encoding="utf-8") as log:
+            log.writelines(f"{note}\n\n" for note in notes if note not in already)
     return moved
 
 
@@ -1220,8 +1223,8 @@ def _words(text: str) -> set[str]:
 
 
 def _carrier_for_words(project_root: Path, agents: list[Any], words: set[str], *, exclude: str = "") -> str:
-    """The agent *words* name, else the only one whose ``use_when`` holds one of them, else ``""``."""
-    from grimoire.hosts.collect import effective_agent_frontmatter
+    """The agent *words* name, else the only one whose employment sentence holds one of them, else ``""``."""
+    from grimoire.hosts.collect import employment_of
 
     if not words:
         return ""
@@ -1232,7 +1235,7 @@ def _carrier_for_words(project_root: Path, agents: list[Any], words: set[str], *
         agent.name
         for agent in agents
         if agent.name != exclude
-        and words & _words(str(effective_agent_frontmatter(project_root, agent).get("use_when") or ""))
+        and words & _words(employment_of(project_root, agent))
     ]
     return found[0] if len(found) == 1 else ""
 

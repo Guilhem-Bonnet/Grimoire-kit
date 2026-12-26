@@ -14,7 +14,7 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from grimoire.cli.app import _ALIASES, _expand_aliases, add_agent, app, history_cmd, main, remove_agent
+from grimoire.cli.app import _ALIASES, _expand_aliases, app, history_cmd, main
 from grimoire.cli.cmd_doctor import doctor
 from grimoire.traces.ledger import DELEGATION_BURST_WINDOW_S
 
@@ -369,98 +369,6 @@ class TestStatus:
     def test_status_shows_version(self, project: Path) -> None:
         result = runner.invoke(app, ["status", str(project)])
         assert "grimoire-kit" in result.output
-
-
-# ── Add / Remove ──────────────────────────────────────────────────────────────
-
-class TestAddRemove:
-    @pytest.fixture()
-    def project(self, tmp_path: Path) -> Path:
-        runner.invoke(app, ["init", str(tmp_path), "--name", "test-proj"])
-        return tmp_path
-
-    # ── add ──
-
-    def test_add_agent(self, project: Path) -> None:
-        result = runner.invoke(app, ["add", "my-agent", str(project)])
-        assert result.exit_code == 0
-        assert "Added agent" in result.output
-        content = (project / "project-context.yaml").read_text(encoding="utf-8")
-        assert "my-agent" in content
-
-    def test_add_agent_duplicate(self, project: Path) -> None:
-        runner.invoke(app, ["add", "agent-x", str(project)])
-        result = runner.invoke(app, ["add", "agent-x", str(project)])
-        assert result.exit_code == 0
-        assert "already" in result.output
-
-    def test_add_multiple_agents(self, project: Path) -> None:
-        runner.invoke(app, ["add", "alpha", str(project)])
-        runner.invoke(app, ["add", "beta", str(project)])
-        content = (project / "project-context.yaml").read_text(encoding="utf-8")
-        assert "alpha" in content
-        assert "beta" in content
-
-    def test_add_no_project(self, tmp_path: Path) -> None:
-        result = runner.invoke(app, ["add", "agent-x", str(tmp_path)])
-        assert result.exit_code == 1
-
-    def test_add_agent_preserves_existing_comments(self, project: Path) -> None:
-        """`add` round-trips project-context.yaml through _load_yaml_rw() /
-        _save_yaml_rw() (ruamel round-trip mode) — unrelated comments in the
-        file must survive untouched (grimoire-kit#430 covered the sibling
-        _common.py load_yaml()/save_yaml() pair used by `grimoire upgrade`;
-        this confirms app.py's own round-trip helpers, listed in #431 as
-        already using ruamel round-trip mode, actually hold up)."""
-        config = project / "project-context.yaml"
-        text = config.read_text(encoding="utf-8")
-        assert "# Grimoire" in text or "#" in text  # sanity: init produced a commented file
-        before = text
-
-        result = runner.invoke(app, ["add", "my-agent", str(project)])
-        assert result.exit_code == 0
-
-        after = config.read_text(encoding="utf-8")
-        before_comment_lines = {line for line in before.splitlines() if line.strip().startswith("#")}
-        after_lines = set(after.splitlines())
-        missing = before_comment_lines - after_lines
-        assert not missing, f"comments dropped by `add`: {missing}"
-
-    # ── remove ──
-
-    def test_remove_agent(self, project: Path) -> None:
-        runner.invoke(app, ["add", "to-remove", str(project)])
-        result = runner.invoke(app, ["-y", "remove", "to-remove", str(project)])
-        assert result.exit_code == 0
-        assert "Removed agent" in result.output
-        content = (project / "project-context.yaml").read_text(encoding="utf-8")
-        assert "to-remove" not in content
-
-    def test_remove_nonexistent(self, project: Path) -> None:
-        result = runner.invoke(app, ["remove", "ghost", str(project)])
-        assert result.exit_code == 1
-        assert "not in project" in result.output
-
-    def test_remove_no_project(self, tmp_path: Path) -> None:
-        result = runner.invoke(app, ["remove", "x", str(tmp_path)])
-        assert result.exit_code == 1
-
-    # ── roundtrip ──
-
-    def test_add_remove_roundtrip(self, project: Path) -> None:
-        runner.invoke(app, ["add", "temp", str(project)])
-        content_after_add = (project / "project-context.yaml").read_text(encoding="utf-8")
-        assert "temp" in content_after_add
-
-        runner.invoke(app, ["-y", "remove", "temp", str(project)])
-        content_after_rm = (project / "project-context.yaml").read_text(encoding="utf-8")
-        assert "temp" not in content_after_rm
-
-    def test_add_in_help(self) -> None:
-        # "add"/"remove" live behind --all since #552 (condensed first-hour --help).
-        result = runner.invoke(app, ["--help", "--all"])
-        assert "add" in result.output
-        assert "remove" in result.output
 
 
 # ── Validate ──────────────────────────────────────────────────────────────────
@@ -1670,52 +1578,6 @@ class TestCommandAliases:
         assert "Aliases" in result.output or "aliases" in result.output.lower()
 
 
-# ── Add/Remove --dry-run ─────────────────────────────────────────────────────
-
-
-class TestAddRemoveDryRun:
-    """Tests for --dry-run flag on add/remove commands."""
-
-    @pytest.fixture()
-    def project(self, tmp_path: Path) -> Path:
-        runner.invoke(app, ["init", str(tmp_path), "--name", "test-proj"])
-        return tmp_path
-
-    def test_add_dry_run_shows_plan(self, project: Path) -> None:
-        result = runner.invoke(app, ["add", "my-agent", str(project), "--dry-run"])
-        assert result.exit_code == 0
-        assert "dry-run" in result.output.lower()
-        assert "my-agent" in result.output
-
-    def test_add_dry_run_does_not_modify(self, project: Path) -> None:
-        content_before = (project / "project-context.yaml").read_text(encoding="utf-8")
-        runner.invoke(app, ["add", "ghost-agent", str(project), "--dry-run"])
-        content_after = (project / "project-context.yaml").read_text(encoding="utf-8")
-        assert content_before == content_after
-        assert "ghost-agent" not in content_after
-
-    def test_remove_dry_run_shows_plan(self, project: Path) -> None:
-        runner.invoke(app, ["add", "to-rm", str(project)])
-        result = runner.invoke(app, ["remove", "to-rm", str(project), "--dry-run"])
-        assert result.exit_code == 0
-        assert "dry-run" in result.output.lower()
-        assert "to-rm" in result.output
-
-    def test_remove_dry_run_does_not_modify(self, project: Path) -> None:
-        runner.invoke(app, ["add", "keeper", str(project)])
-        content_before = (project / "project-context.yaml").read_text(encoding="utf-8")
-        runner.invoke(app, ["remove", "keeper", str(project), "--dry-run"])
-        content_after = (project / "project-context.yaml").read_text(encoding="utf-8")
-        assert content_before == content_after
-        assert "keeper" in content_after
-
-    def test_add_help_shows_dry_run(self) -> None:
-        assert "--dry-run" in _command_option_decls(add_agent, "dry_run")
-
-    def test_remove_help_shows_dry_run(self) -> None:
-        assert "--dry-run" in _command_option_decls(remove_agent, "dry_run")
-
-
 # ── Env var overrides ─────────────────────────────────────────────────────────
 
 
@@ -1802,61 +1664,6 @@ class TestConfigSet:
         result = runner.invoke(app, ["config", "set", "project.stack", "python,docker"])
         assert result.exit_code == 1
         assert "config edit" in result.output.lower() or "list" in result.output.lower()
-
-
-# ── JSON output for add/remove ────────────────────────────────────────────────
-
-
-class TestAddRemoveJson:
-    """Tests for JSON output on add/remove commands."""
-
-    @pytest.fixture()
-    def project(self, tmp_path: Path) -> Path:
-        runner.invoke(app, ["init", str(tmp_path), "--name", "json-test"])
-        return tmp_path
-
-    def test_add_json(self, project: Path) -> None:
-        result = runner.invoke(app, ["-o", "json", "add", "my-ag", str(project)])
-        assert result.exit_code == 0
-        data = json.loads(result.output)
-        assert data["ok"] is True
-        assert data["action"] == "add"
-        assert data["agent"] == "my-ag"
-
-    def test_add_json_duplicate(self, project: Path) -> None:
-        runner.invoke(app, ["add", "dup", str(project)])
-        result = runner.invoke(app, ["-o", "json", "add", "dup", str(project)])
-        assert result.exit_code == 0
-        data = json.loads(result.output)
-        assert data["status"] == "already_exists"
-
-    def test_add_json_dry_run(self, project: Path) -> None:
-        result = runner.invoke(app, ["-o", "json", "add", "ghost", str(project), "--dry-run"])
-        assert result.exit_code == 0
-        data = json.loads(result.output)
-        assert data["dry_run"] is True
-
-    def test_remove_json(self, project: Path) -> None:
-        runner.invoke(app, ["add", "to-rm", str(project)])
-        result = runner.invoke(app, ["-o", "json", "remove", "to-rm", str(project)])
-        assert result.exit_code == 0
-        data = json.loads(result.output)
-        assert data["ok"] is True
-        assert data["action"] == "remove"
-
-    def test_remove_json_not_found(self, project: Path) -> None:
-        result = runner.invoke(app, ["-o", "json", "remove", "ghost", str(project)])
-        assert result.exit_code == 1
-        data = json.loads(result.output)
-        assert data["ok"] is False
-        assert data["status"] == "not_found"
-
-    def test_remove_json_dry_run(self, project: Path) -> None:
-        runner.invoke(app, ["add", "keeper", str(project)])
-        result = runner.invoke(app, ["-o", "json", "remove", "keeper", str(project), "--dry-run"])
-        assert result.exit_code == 0
-        data = json.loads(result.output)
-        assert data["dry_run"] is True
 
 
 # ── Did-you-mean suggestions ──────────────────────────────────────────────────
@@ -2040,42 +1847,6 @@ class TestYesFlag:
 
     def test_help_shows_yes(self) -> None:
         assert "--yes" in _main_option_decls("yes")
-
-    def test_remove_prompts_without_yes(self, tmp_path: Path) -> None:
-        runner.invoke(app, ["init", str(tmp_path), "--name", "yn-test"])
-        runner.invoke(app, ["-y", "add", "agent-x", str(tmp_path)])
-        # Without --yes nor input, confirm aborts
-        result = runner.invoke(app, ["remove", "agent-x", str(tmp_path)], input="n\n")
-        assert result.exit_code != 0
-
-    def test_remove_with_yes_skips_prompt(self, tmp_path: Path) -> None:
-        runner.invoke(app, ["init", str(tmp_path), "--name", "yes-test"])
-        runner.invoke(app, ["-y", "add", "agent-y", str(tmp_path)])
-        result = runner.invoke(app, ["-y", "remove", "agent-y", str(tmp_path)])
-        assert result.exit_code == 0
-        assert "Removed" in result.output
-
-    def test_remove_json_implies_yes(self, tmp_path: Path) -> None:
-        runner.invoke(app, ["init", str(tmp_path), "--name", "json-yes"])
-        runner.invoke(app, ["-y", "add", "agent-z", str(tmp_path)])
-        result = runner.invoke(app, ["-o", "json", "remove", "agent-z", str(tmp_path)])
-        assert result.exit_code == 0
-        data = json.loads(result.output)
-        assert data["ok"] is True
-
-    def test_remove_dry_run_skips_prompt(self, tmp_path: Path) -> None:
-        runner.invoke(app, ["init", str(tmp_path), "--name", "dry-yn"])
-        runner.invoke(app, ["-y", "add", "ag", str(tmp_path)])
-        result = runner.invoke(app, ["remove", "ag", str(tmp_path), "--dry-run"])
-        assert result.exit_code == 0
-        assert "plan" in result.output.lower()
-
-    def test_remove_confirm_yes_input(self, tmp_path: Path) -> None:
-        runner.invoke(app, ["init", str(tmp_path), "--name", "yn-ok"])
-        runner.invoke(app, ["-y", "add", "ag2", str(tmp_path)])
-        result = runner.invoke(app, ["remove", "ag2", str(tmp_path)], input="y\n")
-        assert result.exit_code == 0
-        assert "Removed" in result.output
 
 
 # ── R25 — Upgrade JSON output ────────────────────────────────────────────────
@@ -2263,15 +2034,6 @@ class TestAutoDiscovery:
             pytest.raises(typer.Exit),
         ):
             _find_config(tmp_path)
-
-    def test_add_works_from_subdirectory(self, cli_project: Path) -> None:
-        """grimoire add finds config when invoked from a subdirectory."""
-        subdir = cli_project / "subdir"
-        subdir.mkdir()
-        result = runner.invoke(app, ["add", "test-agent", str(subdir)])
-        # Should succeed (agent not in registry is ok — the config is found)
-        # or fail with agent-not-found, NOT with "Not a Grimoire project"
-        assert "Not a Grimoire project" not in result.output
 
 
 # ── R26 — Spinner helper ─────────────────────────────────────────────────────
@@ -2467,47 +2229,6 @@ class TestDeprecationWarnings:
                 _warn_deprecated()
         finally:
             del _DEPRECATED_FLAGS["--old-test"]
-
-
-# ── R26 — Integration: add/remove create audit entries ────────────────────────
-
-
-class TestAuditIntegration:
-    """Tests verifying that add/remove commands create audit log entries."""
-
-    def test_add_creates_audit_entry(self, cli_project: Path) -> None:
-        from grimoire.cli.app import _AUDIT_FILENAME
-
-        mem_dir = cli_project / "_grimoire" / "_memory"
-        mem_dir.mkdir(parents=True, exist_ok=True)
-        runner.invoke(app, ["add", "test-agent-xyz", str(cli_project)])
-        # Whether add succeeds or not, check if audit was attempted
-        log_file = mem_dir / _AUDIT_FILENAME
-        if log_file.is_file():
-            content = log_file.read_text(encoding="utf-8").strip()
-            if content:
-                last = json.loads(content.splitlines()[-1])
-                assert last["cmd"] == "add"
-
-    def test_remove_creates_audit_entry(self, cli_project: Path) -> None:
-        from grimoire.cli.app import _AUDIT_FILENAME
-
-        # First add an agent
-        runner.invoke(app, ["add", "audit-test-agent", str(cli_project)])
-        mem_dir = cli_project / "_grimoire" / "_memory"
-        mem_dir.mkdir(parents=True, exist_ok=True)
-
-        # Clear log to isolate remove
-        log_file = mem_dir / _AUDIT_FILENAME
-        if log_file.is_file():
-            log_file.unlink()
-
-        runner.invoke(app, ["--yes", "remove", "audit-test-agent", str(cli_project)])
-        if log_file.is_file():
-            content = log_file.read_text(encoding="utf-8").strip()
-            if content:
-                last = json.loads(content.splitlines()[-1])
-                assert last["cmd"] == "remove"
 
 
 # ── R27: Command Suggestions ─────────────────────────────────────────────────

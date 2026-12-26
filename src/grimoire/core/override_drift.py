@@ -29,6 +29,7 @@ the operator's own judgment are for.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import re
 from dataclasses import dataclass, field
@@ -36,6 +37,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from grimoire.core import layout
+from grimoire.core.agent_map import without_agent_map
 from grimoire.core.exceptions import GrimoireAgentError
 from grimoire.core.safe_sources import FRONTMATTER_RE
 
@@ -52,6 +54,7 @@ __all__ = [
     "keep_override",
     "nothing_to_review",
     "project_override_drift",
+    "renew_old_stamps",
 ]
 
 #: Frontmatter key an override records its kit source's digest under.
@@ -79,12 +82,27 @@ _UNKNOWN = "unknown"
 
 
 def compute_kit_source_hash(kit_path: Path) -> str:
-    """Truncated SHA-256 of *kit_path*'s current bytes, or :data:`NO_KIT_SOURCE`."""
+    """Truncated SHA-256 of *kit_path*'s current text, or :data:`NO_KIT_SOURCE`.
+
+    The list of installed agents is left out: adding an agent rewrites it, and that is not Grimoire changing the file.
+    """
     try:
-        digest = hashlib.sha256(kit_path.read_bytes()).hexdigest()
+        raw = kit_path.read_bytes()
     except OSError:
         return NO_KIT_SOURCE
-    return digest[:_HASH_LENGTH]
+    text = raw.decode("utf-8", errors="surrogateescape")
+    return _short_digest(without_agent_map(text).encode("utf-8", errors="surrogateescape"))
+
+
+def _short_digest(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()[:_HASH_LENGTH]
+
+
+def _taken_from(recorded: str, kit_path: Path) -> bool:
+    """*recorded* est l'empreinte de *kit_path* tel qu'il est ; avant la 3.142, elle comptait aussi la liste des agents."""
+    return recorded == compute_kit_source_hash(kit_path) or (
+        kit_path.is_file() and recorded == _short_digest(kit_path.read_bytes())
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,7 +183,7 @@ def _drift_for(project_root: Path, agent: AgentSpec) -> OverrideDrift | None:
         status = "fresh"  # agent de la personne : aucune version du kit à comparer
     elif recorded_hash == _UNKNOWN:
         status = "unknown"
-    elif recorded_hash == current_hash:
+    elif _taken_from(recorded_hash, kit_path):
         status = "fresh"
     else:
         status = "stale"
@@ -185,6 +203,7 @@ def _drift_for(project_root: Path, agent: AgentSpec) -> OverrideDrift | None:
             # rien du contenu réel du kit.
             added = tuple(sorted(set(kit_meta) - set(override_meta) - {KIT_SOURCE_HASH_KEY}))
             removed = tuple(sorted(set(override_meta) - set(kit_meta) - {KIT_SOURCE_HASH_KEY}))
+            kit_body, override_body = without_agent_map(kit_body), without_agent_map(override_body)
             body_delta = len(kit_body.splitlines()) - len(override_body.splitlines())
             convertible = override_body.strip() == kit_body.strip() and not _lost_by_converting(
                 override_text, override_meta, kit_text, kit_meta
@@ -282,13 +301,33 @@ class OverrideConversionRefusedError(GrimoireAgentError):
     same_text = False
 
 
+def _stamp(text: str) -> re.Match[str] | None:
+    """La ligne de l'empreinte, dans l'en-tête de *text*."""
+    header = FRONTMATTER_RE.match(text)
+    return _STAMP_RE.search(text, header.start(1), header.end(1)) if header else None
+
+
+def renew_old_stamps(project_root: Path) -> None:
+    """À appeler avant de changer la liste des agents : récrit les empreintes d'avant la 3.142 qui valent encore.
+
+    Elles comptaient cette liste. Une fois la liste changée, plus rien ne dirait que la copie était à jour.
+    """
+    root = project_root.resolve()
+    for override in sorted(_agent_files_dir(root).glob("*.md")):
+        kit_file = layout.kit_dir(root) / layout.AGENTS_SUBDIR / override.name
+        with contextlib.suppress(OSError, UnicodeDecodeError):  # illisible ou protégé : `doctor` en parle, pas ici
+            stamp = _stamp(override.read_text(encoding="utf-8"))
+            recorded = stamp.group(2).strip("\"'") if stamp else ""
+            if recorded != compute_kit_source_hash(kit_file) and _taken_from(recorded, kit_file):
+                keep_override(root, override.stem)
+
+
 def nothing_to_review(project_root: Path, name: str) -> bool:
     """La personne a changé sa copie de *name*, et le kit n'a pas bougé depuis : c'est son agent à elle."""
     override = _agent_files_dir(project_root) / f"{name}.md"
-    header = FRONTMATTER_RE.match(override.read_text(encoding="utf-8"))
-    stamp = _STAMP_RE.search(header.group(1)) if header else None
+    stamp = _stamp(override.read_text(encoding="utf-8"))
     kit_file = layout.kit_dir(project_root) / layout.AGENTS_SUBDIR / f"{name}.md"
-    if stamp is None or stamp.group(2).strip("\"'") != compute_kit_source_hash(kit_file):
+    if stamp is None or not _taken_from(stamp.group(2).strip("\"'"), kit_file):
         return False
     try:
         convert_override(project_root, name, dry_run=True)
@@ -313,8 +352,7 @@ def keep_override(project_root: Path, name: str) -> Path:
         raise OverrideConversionRefusedError(
             f"{override_path} n'est pas enregistré en UTF-8 : enregistre-le en UTF-8 dans ton éditeur, puis relance."
         ) from exc
-    header = FRONTMATTER_RE.match(text)
-    stamp = _STAMP_RE.search(text, header.start(1), header.end(1)) if header else None
+    stamp = _stamp(text)
     if stamp is None:
         raise OverrideConversionRefusedError(f"« {name} » ne dit pas de quelle version de Grimoire il est parti : rien à mettre à jour.")
     current = compute_kit_source_hash(layout.kit_dir(root) / layout.AGENTS_SUBDIR / f"{name}.md")
@@ -376,6 +414,7 @@ def convert_override(project_root: Path, name: str, *, dry_run: bool = False) ->
         )
     kit_text = kit_path.read_text(encoding="utf-8")
     kit_meta, kit_body = parse_frontmatter(kit_text)
+    kit_body, override_body = without_agent_map(kit_body), without_agent_map(override_body)
 
     if override_body.strip() != kit_body.strip():
         import difflib

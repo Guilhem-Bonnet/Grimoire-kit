@@ -1,0 +1,9 @@
+- feat(agents): un agent à soi se crée en une commande, `grimoire add relecteur-seo -d "Relit les pages du site"` : Grimoire écrit son fichier et le donne aux assistants du projet. Avant, la commande notait seulement un nom, et rien ne marchait
+- feat(agents): `grimoire remove` range l'agent dans `_archive/` au lieu d'en oublier le nom ; plus rien à confirmer, puisque rien n'est supprimé
+- feat(mcp): `grimoire_add_agent` demande une phrase qui décrit l'agent, accepte ses consignes et ses droits, et le livre aux assistants
+- feat(copilot): dans VS Code, un agent à soi apparaît dans la liste des agents, à côté de `concierge`
+- fix(agents): créer un agent ne fait plus passer une copie de `concierge` pour « en retard », et la liste des agents de cette copie suit les ajouts et les retraits
+- fix(agents): les propositions reconnaissent un agent à soi par sa description ; en accepter une crée un agent que l'assistant sait appeler
+- fix(agents): sous Claude Code, `agent-optimizer` et `systems-debugger`, qui demandent le plus de réflexion, tournaient à l'effort le plus bas ; un agent à soi prend un effort moyen au lieu du plus bas
+- fix(cli): `grimoire status` compte les agents réellement installés
+- docs(agents): « Créer un agent », « Choisir l'équipe d'agents » et « Les premières semaines » tiennent chacun en une page ; les réglages du fichier d'un agent ont leur référence

@@ -757,6 +757,18 @@ def test_une_note_va_a_l_agent_dont_le_metier_porte_son_nom(
     assert project_upgrade._carrier_for_words(tmp_path, agents, project_upgrade._words(name)) == carrier
 
 
+def test_une_note_trouve_aussi_un_agent_a_soi_par_sa_description(tmp_path: Path) -> None:
+    from grimoire.hosts.collect import collect_agents
+    from grimoire.tools import project_upgrade
+    from grimoire.tools.agent_creation import create_agent_file
+
+    (tmp_path / "project-context.yaml").write_text("project:\n  name: bureau\n", encoding="utf-8")
+    create_agent_file(tmp_path, "maison", description="Règle les imprimantes.")
+    create_agent_file(tmp_path, "atelier", description="Dessine les plans.")
+    words = project_upgrade._words("imprimantes-du-bureau")
+    assert project_upgrade._carrier_for_words(tmp_path, collect_agents(tmp_path), words) == "maison"
+
+
 def test_rien_a_accepter_rien_a_proposer(tmp_path_factory: pytest.TempPathFactory) -> None:
     """Un projet neuf recevait quatre propositions que « Accepter » refusait toujours ; et une copie d'agent réécrite
     par la personne, sur un agent de Grimoire qui n'a pas bougé, n'a rien à revoir."""

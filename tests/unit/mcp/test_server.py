@@ -324,20 +324,25 @@ class TestMemorySearch:
 
 class TestAddAgent:
     def test_add_agent_creates_override_file(self, project: Path) -> None:
-        result = grimoire_add_agent("my-custom-agent", project_path=str(project))
+        result = grimoire_add_agent(
+            "my-custom-agent", "Relit les textes du site", instructions="Vérifie les titres.", project_path=str(project)
+        )
         data = _json(result)
         assert data["status"] == "created"
+        assert data["hosts"]["ok"] is True
         assert data["agent_id"] == "my-custom-agent"
         dest = project / "_grimoire" / "overrides" / "agents" / "my-custom-agent.md"
         assert dest.is_file()
         assert data["path"] == str(dest)
-        assert 'name: "my-custom-agent"' in dest.read_text(encoding="utf-8")
+        card = dest.read_text(encoding="utf-8")
+        assert 'name: "my-custom-agent"' in card and 'description: "Relit les textes du site"' in card
+        assert card.endswith("Vérifie les titres.\n"), "les consignes données remplacent les consignes par défaut"
 
     def test_add_agent_seen_by_doctor_and_routing(self, project: Path) -> None:
         from grimoire.core.integrity import installed_agent_tags
         from grimoire.core.layout import installed_agents
 
-        grimoire_add_agent("routable-agent", project_path=str(project))
+        grimoire_add_agent("routable-agent", "Route les colis", project_path=str(project))
 
         assert "routable-agent" in installed_agent_tags(project)
         tags = installed_agents(project)
@@ -346,8 +351,8 @@ class TestAddAgent:
         assert path == project / "_grimoire" / "overrides" / "agents" / "routable-agent.md"
 
     def test_add_agent_duplicate_refused(self, project: Path) -> None:
-        grimoire_add_agent("dup-agent", project_path=str(project))
-        result = grimoire_add_agent("dup-agent", project_path=str(project))
+        grimoire_add_agent("dup-agent", "Un", project_path=str(project))
+        result = grimoire_add_agent("dup-agent", "Deux", project_path=str(project))
         data = _json(result)
         assert "error" in data
         assert "dup-agent" in data["error"]
@@ -358,22 +363,34 @@ class TestAddAgent:
         (kit_agents / "existing-agent.md").write_text(
             '---\nname: "existing-agent"\n---\n', encoding="utf-8"
         )
-        result = grimoire_add_agent("existing-agent", project_path=str(project))
+        result = grimoire_add_agent("existing-agent", "Autre", project_path=str(project))
         data = _json(result)
         assert "error" in data
         overrides_dest = project / "_grimoire" / "overrides" / "agents" / "existing-agent.md"
         assert not overrides_dest.exists()
 
     def test_add_agent_unsafe_name_refused(self, project: Path) -> None:
-        result = grimoire_add_agent("../evil", project_path=str(project))
+        result = grimoire_add_agent("../evil", "Sort du projet", project_path=str(project))
         data = _json(result)
         assert "error" in data
         assert not (project.parent / "evil.md").exists()
 
+    def test_add_agent_writes_the_name_like_the_command_does(self, project: Path) -> None:
+        """``Concierge.md`` écraserait ``concierge.md`` sur un disque qui confond majuscules et minuscules."""
+        assert _json(grimoire_add_agent("Relecteur SEO", "Relit", project_path=str(project)))["agent_id"] == "relecteur-seo"
+        assert "existe déjà" in _json(grimoire_add_agent("RELECTEUR-seo", "Relit", project_path=str(project)))["error"]
+        assert "Nom d'agent impossible" in _json(grimoire_add_agent("_", "Relit", project_path=str(project)))["error"]
+        assert "Au choix : read" in _json(grimoire_add_agent("x", "Y", tools=",", project_path=str(project)))["error"]
+
     def test_add_agent_no_project(self, tmp_path: Path) -> None:
-        result = grimoire_add_agent("nope", project_path=str(tmp_path))
+        result = grimoire_add_agent("nope", "Rien", project_path=str(tmp_path))
         data = _json(result)
         assert "error" in data
+
+    def test_add_agent_needs_a_sentence_and_known_rights(self, project: Path) -> None:
+        assert "Il manque une phrase" in _json(grimoire_add_agent("muet", "  ", project_path=str(project)))["error"]
+        assert "Droit inconnu : tout" in _json(grimoire_add_agent("x", "Y", tools="tout", project_path=str(project)))["error"]
+        assert not (project / "_grimoire" / "overrides" / "agents").exists()
 
 
 # ── grimoire_standard_* ───────────────────────────────────────────────────────
