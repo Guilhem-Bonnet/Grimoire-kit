@@ -16,18 +16,15 @@ from typing import Any
 
 from grimoire.bridges.schemas import HostId
 from grimoire.hosts import collect
-from grimoire.hosts.detection import alias_for_host, enabled_host_ids
-from grimoire.hosts.emitters import EmitPlan, EmitResult, apply_plans, conflict_exits, emitter_for, supported_hosts
+from grimoire.hosts.detection import enabled_host_ids
+from grimoire.hosts.emitters import EmitPlan, apply_plans, conflict_exits, emitter_for, supported_hosts
 from grimoire.hosts.emitters.base import owned_managed_paths
 
 __all__ = [
     "HostSyncOutcome",
     "disabled_host_orphans",
-    "orphans_detail",
-    "preserved_detail",
     "selected_host_ids",
     "sync_host_surfaces",
-    "unsynced_detail",
 ]
 
 
@@ -99,19 +96,6 @@ def disabled_host_orphans(project_root: Path, surface: Any) -> dict[HostId, list
     return orphans
 
 
-def orphans_detail(orphans: dict[HostId, list[str]]) -> str:
-    """Suffixe de détail d'étape pour les fichiers d'hôtes non déclarés (jamais supprimés) ; vide sans orphelin."""
-    if not orphans:
-        return ""
-    every = [f for fs in orphans.values() for f in fs]
-    shown = ", ".join(every[:5]) + (f", … (+{len(every) - 5})" if len(every) > 5 else "")
-    hosts = ", ".join(alias_for_host(h) for h in orphans)
-    return (
-        f" ; {len(every)} managed file(s) left for host(s) not in hosts.enabled ({hosts}): {shown}"
-        " — `grimoire host sync --prune-disabled` to remove them"
-    )
-
-
 def sync_host_surfaces(
     project_root: Path,
     *,
@@ -162,30 +146,3 @@ def sync_host_surfaces(
     if not outcome.ok:
         print(f"[grimoire] {outcome.warning}", file=sys.stderr)
     return outcome
-
-
-def unsynced_detail(results: list[EmitResult], project_root: Path) -> str:
-    """Pourquoi une synchronisation déjà faite ne laisse pas les hôtes activés à jour ; vide si elle les y laisse.
-
-    ``host_sync.ok`` est exigé (D-07) : un fichier que le kit a préservé parce que l'utilisateur
-    l'a modifié reste, pour l'hôte, une surface périmée. Les conflits d'un hôte désactivé
-    (``hosts.enabled``) ne comptent pas : le projet ne demande pas que cet hôte soit à jour. Un
-    fichier déclaré dans ``hosts.preserve`` n'est pas un conflit (``EmitResult.skipped`` l'exclut).
-    """
-    enabled = enabled_host_ids(project_root)
-    conflicts = [label for r in results if r.host_id in enabled for label in r.skipped]
-    if not conflicts:
-        return ""
-    return (
-        f"{len(conflicts)} host file(s) edited by hand or not owned by the kit, left untouched: "
-        f"{', '.join(conflicts)} — {conflict_exits(conflicts)} (`grimoire host probe` details)"
-    )
-
-
-def preserved_detail(results: list[EmitResult], project_root: Path) -> str:
-    """Fichiers déclarés ``hosts.preserve`` des hôtes activés, à lister dans le rapport ; vide s'il n'y en a pas."""
-    enabled = enabled_host_ids(project_root)
-    kept = sorted({label for r in results if r.host_id in enabled for label in r.preserved})
-    if not kept:
-        return ""
-    return f"; {len(kept)} user-owned (hosts.preserve), not delivered by the kit: {', '.join(kept)}"

@@ -801,7 +801,10 @@ def put_http(
 ) -> tuple[int, dict[str, Any]]:
     """``PUT`` complet : le code HTTP et la charge, avec les refus du domaine déjà traduits."""
     try:
-        body = json.loads(raw or b"{}")
+        try:
+            body = json.loads(raw or b"{}")
+        except RecursionError:  # trop imbriqué : la connexion se coupait sans réponse
+            body = None
         if not isinstance(body, dict):
             raise ValueError("corps JSON attendu : un objet")
         if confirms is not None and not confirms(body):

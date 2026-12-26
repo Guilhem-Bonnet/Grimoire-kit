@@ -96,16 +96,20 @@ def _open(browser: Browser, cockpit: Cockpit, *, width: int = 1440, height: int 
     return page
 
 
-@pytest.fixture
-def page(browser: Browser, cockpit: Cockpit) -> Iterator[Page]:
-    """La page d'accueil du cockpit, sur une conversation neuve."""
-    page = _open(browser, cockpit)
+def _fresh(page: Page) -> None:
+    """Une conversation neuve : celle du test précédent revient par le flux, à un moment quelconque ; l'effacer, puis rouvrir."""
     expect(page.locator(".as-who")).to_contain_text("Claude Code")
-    # La conversation du test précédent revient par le flux, à un moment quelconque : l'effacer, puis rouvrir.
     page.evaluate("async () => (await import('/workspace/api.js')).api.chatOf('recettes').chatNew()")
     page.reload()
     expect(page.locator(".as-who")).to_contain_text("Claude Code")
     expect(page.locator(".as")).to_have_attribute("data-view", "home")
+
+
+@pytest.fixture
+def page(browser: Browser, cockpit: Cockpit) -> Iterator[Page]:
+    """La page d'accueil du cockpit, sur une conversation neuve."""
+    page = _open(browser, cockpit)
+    _fresh(page)
     yield page
     page.context.close()
 
