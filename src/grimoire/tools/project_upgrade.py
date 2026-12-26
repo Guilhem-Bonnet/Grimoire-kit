@@ -971,28 +971,36 @@ def find_orphans(target: Path) -> OrphanReport:
 
     report.orphans.extend(_left_behind(target))
     report.orphans.extend(find_deleted(target, known=roster).orphans)
+    # Un dossier lié peut servir à d'autres projets : ce qui vit hors de celui-ci n'est pas à ranger.
+    home = target.resolve()
+    report.orphans = [old for old in report.orphans if all(path.resolve().is_relative_to(home) for path in old.paths)]
     return report
 
 
 def _left_behind(target: Path) -> list[OrphanAgent]:
     """Ce qu'une ancienne version a laissé là où seul ``up`` écrit : livré tel quel, et qu'il n'y remettrait plus.
 
-    Un fichier que cite un fichier de la personne reste en place : le ranger ferait un lien mort.
+    Un fichier que cite un fichier du projet reste en place : le ranger ferait un lien mort. Les scripts de mémoire
+    s'importent entre eux : dès qu'un seul est cité ou modifié, ils restent tous.
     """
     from grimoire.cli.cmd_up import kit_refresh_plan
     from grimoire.core import layout
-    from grimoire.core.integrity import cited_by_the_project
+    from grimoire.core.citations import cited_by_the_project
     from grimoire.core.kit_hashes import shipped_by_kit
 
-    found = [
+    present = [
         path for name in layout.REFRESHED_KIT_SUBDIRS
-        for path in sorted((layout.kit_dir(target) / name).rglob("*"))
-        if path.is_file() and shipped_by_kit(path) is not None
+        for path in sorted((layout.kit_dir(target) / name).rglob("*")) if path.is_file()
     ]
+    found = [path for path in present if shipped_by_kit(path) is not None]
     delivered = set(kit_refresh_plan(target).written_among(found, root=target))
     old = {path.relative_to(target).as_posix(): path for path in found if path not in delivered}
-    cited = cited_by_the_project(target) if old else set()
-    return [OrphanAgent(name=name, paths=(path,)) for name, path in old.items() if name not in cited]
+    kept = cited_by_the_project(target, old)
+    kept |= {path.relative_to(target).as_posix() for path in present if path.suffix == ".py" and path not in found}
+    scripts = f"{layout.KIT_DIR}/{layout.MEMORY_CODE_SUBDIR}/"
+    if any(name.startswith(scripts) for name in kept):
+        kept |= {name for name in old if name.startswith(scripts)}
+    return [OrphanAgent(name=name, paths=(path,)) for name, path in old.items() if name not in kept]
 
 
 def _free_path(path: Path) -> Path:

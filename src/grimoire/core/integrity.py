@@ -308,30 +308,6 @@ def dead_path_references(project_root: Path, files: Sequence[Path] | None = None
     return dead
 
 
-def cited_by_the_project(project_root: Path) -> set[str]:
-    """Les chemins ``_grimoire/…`` que nomment les fichiers de la personne : tout ce qui n'est pas dans ``_grimoire/kit/``.
-
-    Ses propres fichiers à côté de ceux du kit (``.github/``, ``.claude/``…) comptent aussi : un script à elle qui
-    lance un outil du kit en a besoin.
-    """
-    kit = layout.kit_dir(project_root)
-    memo: dict[Path, int] = {}
-    files = {project_root / name for name in _DELIVERED_FILES}
-    for tree in (*_DELIVERED_TREES, *_SHARED_TREES):
-        if (top := project_root / tree) != kit:
-            files.update(_collect_tree(project_root, top, memo))
-    cited: set[str] = set()
-    for path in files:
-        if path.suffix not in _READABLE_SUFFIXES:
-            continue
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
-        cited.update(target for line in text.splitlines() for target, _start, _end in iter_path_targets(line))
-    return cited
-
-
 def installed_agent_tags(project_root: Path) -> set[str]:
     """Agent tags actually on disk, across every tier.
 
