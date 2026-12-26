@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -254,207 +255,187 @@ def _schema_issues(blueprint: dict[str, Any]) -> tuple[list[str], str, bool]:
     return errors, "checked against schemas/blueprint-v1.schema.json", True
 
 
-def _structural_issues(blueprint: dict[str, Any], project_root: Path | None) -> list[Issue]:
-    """Checks reproducing what ``blueprint_compile`` requires, statically."""
-    issues: list[Issue] = []
-    nodes = blueprint.get("nodes")
-    nodes = nodes if isinstance(nodes, list) else []
-    edges = blueprint.get("edges")
-    edges = edges if isinstance(edges, list) else []
+@dataclass(frozen=True, slots=True)
+class _Draft:
+    """Ce que lisent les règles structurelles."""
 
+    nodes: list[Any]
+    edges: list[Any]
+    extensions: Any
+    project_root: Path | None
+
+
+def _studio_draft_issues(draft: _Draft) -> Iterable[Issue]:
     # Studio downgrade trap: v1 typing is bypassed if no node carries `pins`.
-    if nodes and all(isinstance(n, dict) and "pins" not in n for n in nodes):
-        issues.append(
-            Issue(
-                "$.nodes",
-                "no node declares a `pins` key",
-                "at least the `pins` key on every node (an empty list is fine)",
-                "add `\"pins\": []` to each node, otherwise the file is treated as a Studio draft "
-                "and re-projected, ignoring your typing",
-                doc=DOC_CONTRACTS,
-            )
+    if draft.nodes and all(isinstance(n, dict) and "pins" not in n for n in draft.nodes):
+        yield Issue(
+            "$.nodes", "no node declares a `pins` key", "at least the `pins` key on every node (an empty list is fine)",
+            "add `\"pins\": []` to each node, otherwise the file is treated as a Studio draft "
+            "and re-projected, ignoring your typing", doc=DOC_CONTRACTS
         )
 
+
+def _node_issues(draft: _Draft) -> Iterable[Issue]:
     seen_ids: set[str] = set()
-    pin_contracts: dict[str, str] = {}
-    for i, node in enumerate(nodes):
+    for i, node in enumerate(draft.nodes):
         base = f"$.nodes[{i}]"
         if not isinstance(node, dict):
-            issues.append(Issue(base, "node is not an object", "an object {id, kind, ref, pins}", "rewrite the node"))
+            yield Issue(base, "node is not an object", "an object {id, kind, ref, pins}", "rewrite the node")
             continue
-        node_id = str(node.get("id", ""))
-        if not node_id or not IDENTIFIER_RE.match(node_id):
-            issues.append(
-                Issue(
-                    f"{base}.id",
-                    f"invalid node id {node.get('id')!r}",
-                    "a non-empty id without dots or whitespace (edge endpoints are split on '.')",
-                    "rename the node (e.g. plan, verify-step)",
-                )
-            )
-        elif node_id in seen_ids:
-            issues.append(
-                Issue(
-                    f"{base}.id",
-                    f"duplicate node id {node_id!r}",
-                    "unique node ids across the blueprint",
-                    "rename one of the duplicated nodes",
-                )
-            )
-        else:
-            seen_ids.add(node_id)
-
+        yield from _node_id_issues(base, node, seen_ids)
         kind = node.get("kind")
         if kind not in NODE_KINDS:
-            issues.append(
-                Issue(
-                    f"{base}.kind",
-                    f"unknown kind {kind!r}",
-                    "one of: " + ", ".join(NODE_KINDS),
-                    "set kind to the matching value (pattern for catalogue patterns, "
-                    "extension-node for <ext>/<node> refs...)",
-                )
+            yield Issue(
+                f"{base}.kind", f"unknown kind {kind!r}", "one of: " + ", ".join(NODE_KINDS),
+                "set kind to the matching value (pattern for catalogue patterns, "
+                "extension-node for <ext>/<node> refs...)"
             )
-        ref = str(node.get("ref", ""))
-        if kind == "pattern" and not PATTERN_REF_RE.match(ref):
-            issues.append(
-                Issue(
-                    f"{base}.ref",
-                    f"pattern ref {ref!r} is not a catalogue pattern id",
-                    "an id like ORC-01, GOV-01, QUA-04",
-                    "use a pattern id from the catalogue (web/data/catalogue-export.json)",
-                )
+        yield from _ref_issues(base, kind, str(node.get("ref", "")), draft.project_root)
+        yield from _pin_issues(base, node)
+
+
+def _node_id_issues(base: str, node: dict[str, Any], seen_ids: set[str]) -> Iterable[Issue]:
+    node_id = str(node.get("id", ""))
+    if not node_id or not IDENTIFIER_RE.match(node_id):
+        yield Issue(
+            f"{base}.id", f"invalid node id {node.get('id')!r}",
+            "a non-empty id without dots or whitespace (edge endpoints are split on '.')",
+            "rename the node (e.g. plan, verify-step)"
+        )
+    elif node_id in seen_ids:
+        yield Issue(
+            f"{base}.id", f"duplicate node id {node_id!r}", "unique node ids across the blueprint",
+            "rename one of the duplicated nodes"
+        )
+    else:
+        seen_ids.add(node_id)
+
+
+def _ref_issues(base: str, kind: Any, ref: str, project_root: Path | None) -> Iterable[Issue]:
+    if kind == "pattern" and not PATTERN_REF_RE.match(ref):
+        yield Issue(
+            f"{base}.ref", f"pattern ref {ref!r} is not a catalogue pattern id", "an id like ORC-01, GOV-01, QUA-04",
+            "use a pattern id from the catalogue (web/data/catalogue-export.json)"
+        )
+    elif kind == "extension-node" and not EXTENSION_REF_RE.match(ref):
+        yield Issue(
+            f"{base}.ref", f"extension-node ref {ref!r} is not <extensionId>/<nodeId>",
+            "e.g. crewai/crewai-crew, as declared in the extension manifest provides.nodes",
+            "point the ref at an extension node and list the extension under $.extensions"
+        )
+    elif kind == "composite" and not (ref.startswith("use-case:") or ref.endswith(".blueprint.json")):
+        yield Issue(
+            f"{base}.ref", f"composite ref {ref!r} is neither use-case:<id> nor a .blueprint.json path",
+            "use-case:<catalogue-id> or a project-relative path ending in .blueprint.json",
+            "fix the ref, or use kind artifact/pattern instead"
+        )
+    elif kind == "artifact" and project_root is not None and not (project_root / ref).exists():
+        yield Issue(
+            f"{base}.ref", f"artifact {ref!r} does not exist under {project_root}",
+            "a project-relative path to an existing governed artifact",
+            f"create {ref} in the project or fix the ref (compilation is blocked otherwise)"
+        )
+
+
+def _pin_list(node: dict[str, Any]) -> list[Any]:
+    pins = node.get("pins")
+    return pins if isinstance(pins, list) else []
+
+
+def _pin_issues(base: str, node: dict[str, Any]) -> Iterable[Issue]:
+    if "pins" in node and not isinstance(node.get("pins"), list):
+        yield Issue(f"{base}.pins", "pins is not a list", "a list of pins {id, direction, contract}", "fix pins")
+    for j, pin in enumerate(_pin_list(node)):
+        pin_base = f"{base}.pins[{j}]"
+        if not isinstance(pin, dict):
+            yield Issue(pin_base, "pin is not an object", "an object {id, direction, contract}", "rewrite the pin")
+            continue
+        pin_id = str(pin.get("id", ""))
+        if not pin_id or not IDENTIFIER_RE.match(pin_id):
+            yield Issue(
+                f"{pin_base}.id", f"invalid pin id {pin.get('id')!r}", "a non-empty id without dots or whitespace",
+                "rename the pin (e.g. in, out, mission)"
             )
-        elif kind == "extension-node" and not EXTENSION_REF_RE.match(ref):
-            issues.append(
-                Issue(
-                    f"{base}.ref",
-                    f"extension-node ref {ref!r} is not <extensionId>/<nodeId>",
-                    "e.g. crewai/crewai-crew, as declared in the extension manifest provides.nodes",
-                    "point the ref at an extension node and list the extension under $.extensions",
-                )
+        if pin.get("direction") not in ("in", "out"):
+            yield Issue(
+                f"{pin_base}.direction", f"invalid direction {pin.get('direction')!r}", "\"in\" or \"out\"",
+                "set the pin direction"
             )
-        elif kind == "composite" and not (
-            ref.startswith("use-case:") or ref.endswith(".blueprint.json")
-        ):
-            issues.append(
-                Issue(
-                    f"{base}.ref",
-                    f"composite ref {ref!r} is neither use-case:<id> nor a .blueprint.json path",
-                    "use-case:<catalogue-id> or a project-relative path ending in .blueprint.json",
-                    "fix the ref, or use kind artifact/pattern instead",
-                )
-            )
-        elif kind == "artifact" and project_root is not None and not (project_root / ref).exists():
-            issues.append(
-                Issue(
-                    f"{base}.ref",
-                    f"artifact {ref!r} does not exist under {project_root}",
-                    "a project-relative path to an existing governed artifact",
-                    f"create {ref} in the project or fix the ref (compilation is blocked otherwise)",
-                )
+        if not pin.get("contract"):
+            yield Issue(
+                f"{pin_base}.contract", "missing contract", "a contract id such as task-envelope or handoff-packet",
+                "declare the contract carried by the pin"
             )
 
-        pins = node.get("pins")
-        if "pins" in node and not isinstance(pins, list):
-            issues.append(
-                Issue(f"{base}.pins", "pins is not a list", "a list of pins {id, direction, contract}", "fix pins")
-            )
-            pins = []
-        for j, pin in enumerate(pins if isinstance(pins, list) else []):
-            pin_base = f"{base}.pins[{j}]"
-            if not isinstance(pin, dict):
-                issues.append(
-                    Issue(pin_base, "pin is not an object", "an object {id, direction, contract}", "rewrite the pin")
-                )
-                continue
-            pin_id = str(pin.get("id", ""))
-            if not pin_id or not IDENTIFIER_RE.match(pin_id):
-                issues.append(
-                    Issue(
-                        f"{pin_base}.id",
-                        f"invalid pin id {pin.get('id')!r}",
-                        "a non-empty id without dots or whitespace",
-                        "rename the pin (e.g. in, out, mission)",
-                    )
-                )
-            if pin.get("direction") not in ("in", "out"):
-                issues.append(
-                    Issue(
-                        f"{pin_base}.direction",
-                        f"invalid direction {pin.get('direction')!r}",
-                        "\"in\" or \"out\"",
-                        "set the pin direction",
-                    )
-                )
-            if not pin.get("contract"):
-                issues.append(
-                    Issue(
-                        f"{pin_base}.contract",
-                        "missing contract",
-                        "a contract id such as task-envelope or handoff-packet",
-                        "declare the contract carried by the pin",
-                    )
-                )
-            pin_contracts[f"{node_id}.{pin_id}"] = str(pin.get("contract", ""))
 
-    for i, edge in enumerate(edges):
+def _edge_issues(draft: _Draft) -> Iterable[Issue]:
+    pin_contracts = {
+        f"{node.get('id', '')}.{pin.get('id', '')}": str(pin.get("contract", ""))
+        for node in draft.nodes
+        if isinstance(node, dict)
+        for pin in _pin_list(node)
+        if isinstance(pin, dict)
+    }
+    for i, edge in enumerate(draft.edges):
         base = f"$.edges[{i}]"
         if not isinstance(edge, dict):
-            issues.append(Issue(base, "edge is not an object", "an object {from, to, contract}", "rewrite the edge"))
+            yield Issue(base, "edge is not an object", "an object {from, to, contract}", "rewrite the edge")
             continue
         endpoints: dict[str, str] = {}
         for end in ("from", "to"):
             value = str(edge.get(end, ""))
             if value not in pin_contracts:
-                issues.append(
-                    Issue(
-                        f"{base}.{end}",
-                        f"endpoint {value!r} does not resolve to a declared pin",
-                        "<nodeId>.<pinId> where the pin exists on the node",
-                        "declare the pin on the node, or fix the endpoint",
-                    )
+                yield Issue(
+                    f"{base}.{end}", f"endpoint {value!r} does not resolve to a declared pin",
+                    "<nodeId>.<pinId> where the pin exists on the node",
+                    "declare the pin on the node, or fix the endpoint"
                 )
             else:
                 endpoints[end] = value
-        if len(endpoints) == 2:
-            c_from = pin_contracts[endpoints["from"]]
-            c_to = pin_contracts[endpoints["to"]]
-            if c_from != c_to:
-                issues.append(
-                    Issue(
-                        f"{base}",
-                        f"pin contracts differ ({c_from!r} != {c_to!r})",
-                        "the same contract on both connected pins",
-                        "align the two pin contracts, or route through an adapter node",
-                        doc=DOC_CONTRACTS,
-                    )
-                )
-            elif edge.get("contract") and edge["contract"] != c_from:
-                issues.append(
-                    Issue(
-                        f"{base}.contract",
-                        f"declared contract {edge['contract']!r} != pin contract {c_from!r}",
-                        "edge.contract equal to the contract of both pins",
-                        "fix edge.contract (or drop it: it is optional)",
-                    )
-                )
+        if len(endpoints) < 2:
+            continue
+        c_from = pin_contracts[endpoints["from"]]
+        c_to = pin_contracts[endpoints["to"]]
+        if c_from != c_to:
+            yield Issue(
+                f"{base}", f"pin contracts differ ({c_from!r} != {c_to!r})", "the same contract on both connected pins",
+                "align the two pin contracts, or route through an adapter node", doc=DOC_CONTRACTS
+            )
+        elif edge.get("contract") and edge["contract"] != c_from:
+            yield Issue(
+                f"{base}.contract", f"declared contract {edge['contract']!r} != pin contract {c_from!r}",
+                "edge.contract equal to the contract of both pins", "fix edge.contract (or drop it: it is optional)"
+            )
 
-    issues.extend(_cycle_issues(nodes, edges))
 
-    extensions = blueprint.get("extensions")
-    for i, entry in enumerate(extensions if isinstance(extensions, list) else []):
+def _extension_issues(draft: _Draft) -> Iterable[Issue]:
+    for i, entry in enumerate(draft.extensions if isinstance(draft.extensions, list) else []):
         ext_id = entry.get("id") if isinstance(entry, dict) else None
         if not isinstance(ext_id, str) or not ID_RE.match(ext_id):
-            issues.append(
-                Issue(
-                    f"$.extensions[{i}].id",
-                    f"invalid extension id {ext_id!r}",
-                    "a published extension id (lowercase, digits, hyphens)",
-                    "use the id from the extension manifest / registry",
-                )
+            yield Issue(
+                f"$.extensions[{i}].id", f"invalid extension id {ext_id!r}",
+                "a published extension id (lowercase, digits, hyphens)",
+                "use the id from the extension manifest / registry"
             )
-    return issues
+
+
+def _flow_cycle_issues(draft: _Draft) -> Iterable[Issue]:
+    return _cycle_issues(draft.nodes, draft.edges)
+
+
+STRUCTURAL_RULES: tuple[Callable[[_Draft], Iterable[Issue]], ...] = (
+    _studio_draft_issues, _node_issues, _edge_issues, _flow_cycle_issues, _extension_issues,
+)
+
+
+def _structural_issues(blueprint: dict[str, Any], project_root: Path | None) -> list[Issue]:
+    """Checks reproducing what ``blueprint_compile`` requires, statically."""
+    nodes = blueprint.get("nodes")
+    nodes = nodes if isinstance(nodes, list) else []
+    edges = blueprint.get("edges")
+    edges = edges if isinstance(edges, list) else []
+    draft = _Draft(nodes, edges, blueprint.get("extensions"), project_root)
+    return [issue for rule in STRUCTURAL_RULES for issue in rule(draft)]
 
 
 def _cycle_issues(nodes: list[Any], edges: list[Any]) -> list[Issue]:
