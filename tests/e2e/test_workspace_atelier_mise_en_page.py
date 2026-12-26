@@ -205,7 +205,7 @@ def test_the_assistant_is_a_side_column_that_folds_into_a_pill(browser: Browser,
             expect(note).to_be_hidden()
             why.click()
             expect(note).to_be_visible()
-            expect(note).to_contain_text("Vocal indisponible", use_inner_text=True)
+            expect(note).to_contain_text("Tu ne peux pas encore parler ici", use_inner_text=True)
             why.click()
             expect(note).to_be_hidden()
         # Replier : il ne reste que la pastille, qui dit ce qui attend ; au clavier comme à la souris.

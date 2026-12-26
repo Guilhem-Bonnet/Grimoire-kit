@@ -82,7 +82,7 @@ function buttonView() {
   status.className = 'conv-status';
   status.setAttribute('aria-live', 'polite');
   status.setAttribute('data-role', 'conversation-status');
-  // Vocal indisponible : le bouton reste, désactivé (`aria-disabled`, donc atteignable au clavier), avec la raison et le geste.
+  // Sans voix, le bouton reste, désactivé (`aria-disabled`, donc atteignable au clavier), avec la raison et le geste.
   const note = document.createElement('span');
   note.className = 'conv-note';
   note.id = `conv-note-${Math.random().toString(36).slice(2, 8)}`;

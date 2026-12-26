@@ -146,13 +146,13 @@ export function createAtelierMascotte(ctx, hooks) {
     conversation.sync();
   }
 
-  // Le long message « Vocal indisponible : … » du mode conversation devient, ici, une ligne :
+  // Le long message « Tu ne peux pas encore parler ici : … » du mode conversation devient, ici, une ligne :
   // le message reste dans la page (il décrit le bouton) mais ne se déplie que sur « Pourquoi ? ».
   function shortenNote(conv) {
     const note = conv.querySelector('.conv-note');
     if (!note) return;
     const why = el('button', 'at-why', 'Pourquoi ?', { type: 'button', 'data-act': 'why', 'aria-expanded': 'false', 'aria-controls': note.id });
-    const line = el('span', 'at-why-line', 'Vocal indisponible.', { 'data-role': 'conversation-summary', 'aria-hidden': 'true' });
+    const line = el('span', 'at-why-line', 'Voix pas encore prête.', { 'data-role': 'conversation-summary', 'aria-hidden': 'true' });
     const sync = () => {
       why.hidden = note.hidden;
       line.hidden = note.hidden;
