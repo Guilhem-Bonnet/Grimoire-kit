@@ -84,6 +84,23 @@ def set_aside_line(count: int, folder: str) -> str:
     return f"{old} dans {folder}"
 
 
+def _tarball(outputs: dict[str, dict[str, Any]]) -> str | None:
+    return (outputs.get("backup") or {}).get("tarball")
+
+
+def _moved(outputs: dict[str, dict[str, Any]]) -> list[str]:
+    """Ce que cette exécution a rangé, et elle seule."""
+    return (outputs.get("orphans") or {}).get("moved") or []
+
+
+def _print_moved(root: Path, moved: list[str]) -> None:
+    from grimoire.tools.project_upgrade import archive_root
+
+    if moved:
+        folder = archive_root(root).relative_to(root).as_posix()
+        console.print(set_aside_line(len(moved), f"{folder}/orphans/"), soft_wrap=True)
+
+
 def _fail_run(
     ctx: typer.Context,
     message: str,
@@ -92,7 +109,8 @@ def _fail_run(
     run_id: str,
     done: list[str],
     failed_node: str,
-    backup_path: str | None = None,
+    root: Path,
+    outputs: dict[str, dict[str, Any]],
 ) -> None:
     """Même contrat que :func:`_fail`, mais pour un échec DANS la boucle de
     `run` (issue #506, PR B) : un nœud qui lève ou qu'`engine.resume` refuse
@@ -102,13 +120,12 @@ def _fail_run(
     « rien n'a tourné » de « huit nœuds sur neuf ont réussi » : il ne voit
     qu'un texte d'erreur, jamais où s'arrêter dans le déroulé.
 
-    *backup_path* : même défaut que sur le chemin de refus d'`apply` — le
-    tarball que `backup` a réellement écrit ce run, ou `None` s'il n'a pas
-    encore tourné. Avant ce paramètre, seul le refus spécial d'`apply`
-    portait `backup_path` dans sa réponse ; tout autre nœud en échec après
-    `backup` (`verify` compris — la panne réelle du 2026-09-17) rendait
-    `backupPath: null` côté cockpit alors que la sauvegarde avait réussi.
+    *outputs* : ce que les nœuds passés ont rendu. L'échec dit quand même où
+    est la sauvegarde (panne réelle du 2026-09-17 : `backupPath: null` côté
+    cockpit alors que `backup` avait réussi) et ce qui a déjà été rangé :
+    la reprise, elle, n'aura plus rien à ranger, donc plus rien à en dire.
     """
+    moved = _moved(outputs)
     if _fmt(ctx, json_flag=json_flag) == "json":
         typer.echo(json.dumps(
             {
@@ -117,12 +134,14 @@ def _fail_run(
                 "run_id": run_id,
                 "done": list(done),
                 "failed_node": failed_node,
-                "backup_path": backup_path,
+                "backup_path": _tarball(outputs),
+                "moved": moved,
             },
             ensure_ascii=False,
         ))
     else:
         console.print(f"[red]refusé[/red] : {message}")
+        _print_moved(root, moved)
     raise typer.Exit(1)
 
 
@@ -583,7 +602,6 @@ def _node_handlers(node_outputs: dict[str, dict[str, Any]]) -> dict[str, Any]:
         propose_memory_links,
         propose_needs_hosts,
         propose_override_migrations,
-        set_aside,
         verify_upgrade,
     )
 
@@ -602,8 +620,7 @@ def _node_handlers(node_outputs: dict[str, dict[str, Any]]) -> dict[str, Any]:
 
     def _orphans(root: Path) -> dict[str, Any]:
         report = find_orphans(root)
-        archive_orphans(root, report)
-        return {**report.to_dict(), "moved": set_aside(root)}
+        return {**report.to_dict(), "moved": archive_orphans(root, report)}
 
     def _overrides(root: Path) -> dict[str, Any]:
         return {"proposals": [p.slug for p in propose_override_migrations(root)]}
@@ -688,7 +705,7 @@ def upgrade_flow_run(
     from grimoire.flows.engine import FlowEngine, log_repairs
     from grimoire.flows.executor import InteractiveNodeExecutor
     from grimoire.proposals import list_proposals
-    from grimoire.tools.project_upgrade import archive_root, bundled_blueprint_path
+    from grimoire.tools.project_upgrade import bundled_blueprint_path
 
     if executor not in ("interactive", "dispatch"):
         _fail(ctx, f"--executor inconnu : {executor!r} (attendu : interactive, dispatch)", json_flag=json_flag)
@@ -778,7 +795,7 @@ def upgrade_flow_run(
             _fail_run(
                 ctx, f"{held} : `grimoire orchestrate resume`, puis relance",
                 json_flag=json_flag, run_id=run_id, done=done, failed_node=node_id,
-                backup_path=(node_outputs.get("backup") or {}).get("tarball"),
+                root=root, outputs=node_outputs,
             )
             return
         if node_id not in handlers:
@@ -792,7 +809,7 @@ def upgrade_flow_run(
         except GrimoireRuntimeError as exc:
             _fail_run(
                 ctx, f"node {node_id} : {exc}", json_flag=json_flag, run_id=run_id, done=done, failed_node=node_id,
-                backup_path=(node_outputs.get("backup") or {}).get("tarball"),
+                root=root, outputs=node_outputs,
             )
             return
         if node_id == "apply":
@@ -805,7 +822,7 @@ def upgrade_flow_run(
                 # `GrimoireRuntimeError` (and `_fail`) used to.
                 from grimoire.tools.project_upgrade import write_apply_failure_report
 
-                backup_path = (node_outputs.get("backup") or {}).get("tarball")
+                backup_path = _tarball(node_outputs)
                 report_path = write_apply_failure_report(root, detail, backup_path=backup_path)
                 error = (
                     f"apply refusé : doctor={detail.get('doctor_failures')} "
@@ -821,6 +838,7 @@ def upgrade_flow_run(
                             "state": "upgraded-but-failed",
                             "failing_checks": detail.get("failing_checks") or [],
                             "backup_path": backup_path,
+                            "moved": _moved(node_outputs),
                             "repairs_proposed": repairs_proposed,
                             "report_path": str(report_path),
                             "error": error,
@@ -833,6 +851,7 @@ def upgrade_flow_run(
                         f"[red]anomalie[/red] mis à niveau, flow en échec sur {control} — "
                         f"terminé avant : {', '.join(done) or 'rien'} (rapport : {report_path})"
                     )
+                    _print_moved(root, _moved(node_outputs))
                 raise typer.Exit(1)
         # `node_outputs` (issue #510) garde le `detail` de chaque nœud déjà
         # exécuté — réutilisé ici (issue #506, PR B) pour retrouver le
@@ -853,7 +872,7 @@ def upgrade_flow_run(
             _fail_run(
                 ctx, f"node {node_id} refusé : {list(outcome.faults)}",
                 json_flag=json_flag, run_id=run_id, done=done, failed_node=node_id,
-                backup_path=(node_outputs.get("backup") or {}).get("tarball"),
+                root=root, outputs=node_outputs,
             )
             return
         done.append(node_id)
@@ -864,7 +883,7 @@ def upgrade_flow_run(
             _fail_run(
                 ctx, f"pause en vigueur après le node {node_id} : {list(outcome.warnings)}",
                 json_flag=json_flag, run_id=run_id, done=done, failed_node=node_id,
-                backup_path=(node_outputs.get("backup") or {}).get("tarball"),
+                root=root, outputs=node_outputs,
             )
             return
         assert outcome.contract is not None
@@ -882,20 +901,19 @@ def upgrade_flow_run(
     except GrimoireRuntimeError as exc:
         _fail_run(
             ctx, str(exc), json_flag=json_flag, run_id=run_id, done=done, failed_node=str(stopped_at),
-            backup_path=(node_outputs.get("backup") or {}).get("tarball"),
+            root=root, outputs=node_outputs,
         )
         return
     if not dry_run:
         _close_replaced(engine, root, [other for other, _ in pending if other != run_id])
-    moved = (node_outputs.get("orphans") or {}).get("moved") or []
 
     if _fmt(ctx, json_flag=json_flag) == "json":
         typer.echo(json.dumps(
             {
                 "ok": True, "run_id": run_id, "done": done, "stopped_at": stopped_at,
                 "repairs_proposed": repairs_proposed,
-                "backup_path": (node_outputs.get("backup") or {}).get("tarball"),
-                "moved": moved,
+                "backup_path": _tarball(node_outputs),
+                "moved": _moved(node_outputs),
                 "removals": (plan or {}).get("items") or [],
                 "removals_error": (plan or {}).get("error"),
             },
@@ -915,8 +933,6 @@ def upgrade_flow_run(
         _print_decision(run_id, plan)
     else:
         console.print("Mise à jour terminée.")
-    if moved:
-        folder = archive_root(root).relative_to(root).as_posix()
-        console.print(set_aside_line(len(moved), f"{folder}/orphans/"), soft_wrap=True)
+    _print_moved(root, _moved(node_outputs))
     if not dry_run and (waiting := sum(p.status == "pending" for p in list_proposals(root, sync=False))):
         console.print(f"{waiting} proposition(s) attendent ta réponse : `grimoire proposals list`.")

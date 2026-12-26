@@ -236,6 +236,19 @@ class TestPeremption:
         assert result.removed == [".github/instructions/grimoire-rules.instructions.md"]
         assert not _rule_files(project, COPILOT_DIR, ".instructions.md")
 
+    def test_un_fichier_perime_repris_a_la_main_reste(self, project: Path) -> None:
+        add_rule(project, "project", "ALWAYS run tests")
+        _sync(project, HostId.GITHUB_COPILOT)
+        label = ".github/instructions/grimoire-rules.instructions.md"
+        mine = (project / label).read_text(encoding="utf-8") + "\nMa ligne.\n"
+        (project / label).write_text(mine, encoding="utf-8")
+        rules_path(project, "project").unlink()
+
+        result = _sync(project, HostId.GITHUB_COPILOT)
+
+        assert not result.removed and label in result.preserved
+        assert (project / label).read_text(encoding="utf-8") == mine
+
     def test_un_fichier_sans_marqueur_au_meme_nom_est_preserve(self, project: Path) -> None:
         mine = project / CURSOR_DIR / "grimoire-rules-mine.mdc"
         mine.parent.mkdir(parents=True)

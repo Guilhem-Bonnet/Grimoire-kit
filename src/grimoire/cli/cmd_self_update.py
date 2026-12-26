@@ -124,6 +124,8 @@ def _update_project(root: Path, version: str, *, tool_failed: bool) -> bool:
         if not backup and (found := _latest(root)) and found[1].get("to") == version:
             backup = _backup_dir(root, str(found[0]))
         if backup:
+            if moved := len(report.get("moved") or []):
+                typer.echo(set_aside_line(moved, f"{backup}orphans/"))
             typer.echo(f"Sauvegarde : {backup}")
             typer.echo("Pour revenir en arrière : grimoire update --undo")
         return False

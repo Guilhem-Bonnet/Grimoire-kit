@@ -294,7 +294,7 @@ class TestNextSteps:
                 redis=_probe("redis", installed=False),
             ),
         )
-        pip = next(s for s in plan.next_steps if s.startswith("pip install"))
+        pip = next(s for s in plan.next_steps if "pip install" in s)
         assert "neo4j" in pip
         assert "redis" in pip
 

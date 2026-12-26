@@ -103,22 +103,29 @@ def _locked_by_uv(folder: Path, _monkeypatch: pytest.MonkeyPatch) -> Path:
     return folder / ".venv"
 
 
+def _locked_elsewhere(folder: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """``UV_PROJECT_ENVIRONMENT`` range l'environnement hors du projet."""
+    _locked_by_uv(folder, monkeypatch)
+    monkeypatch.setenv("UV_PROJECT_ENVIRONMENT", str(folder / "ailleurs/env"))
+    monkeypatch.chdir(folder)
+    return folder / "ailleurs/env"
+
+
 def _uvx(folder: Path, _monkeypatch: pytest.MonkeyPatch) -> Path:
     (folder / "CACHEDIR.TAG").touch()
     return folder / "archive-v0/x1"
 
 
 def _pipx_run(folder: Path, _monkeypatch: pytest.MonkeyPatch) -> Path:
-    (folder / "pipx").mkdir()
-    (folder / "pipx/CACHEDIR.TAG").touch()
-    return folder / "pipx/x1"
+    return _env(folder / "pipx/849fc9e6fa39b97", "pipx_metadata.json")
 
 
 @pytest.mark.parametrize(
     ("place", "advice"),
     [
         (_from_sources, "git pull"),
-        (_locked_by_uv, "uv sync --upgrade-package grimoire-kit"),
+        (_locked_by_uv, "uv lock --upgrade-package grimoire-kit"),
+        (_locked_elsewhere, "uv lock --upgrade-package grimoire-kit"),
         (_uvx, "uvx --from grimoire-kit@latest grimoire"),
         (_pipx_run, "pipx run --no-cache --spec grimoire-kit grimoire"),
     ],
@@ -152,14 +159,46 @@ def test_neither_pip_nor_uv_says_what_is_missing(tmp_path: Path, monkeypatch: py
     assert updater.extras_install_hint(["carte"]).startswith("uv pip install")  # jamais un `pip` qui n'est pas là
 
 
-def test_a_uv_project_that_does_not_pin_grimoire_is_updated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def _lock_without_grimoire(folder: Path, _monkeypatch: pytest.MonkeyPatch) -> Path:
+    (folder / "uv.lock").write_text('[[package]]\nname = "rich"\n', encoding="utf-8")
+    return folder / ".venv"
+
+
+def _second_env(folder: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Un essai à côté du ``.venv`` du projet : uv n'y remet rien."""
+    _locked_by_uv(folder, monkeypatch)
+    return folder / "essai"
+
+
+def _tool_left_out_of_backups(folder: Path, _monkeypatch: pytest.MonkeyPatch) -> Path:
+    """``CACHEDIR.TAG`` dit seulement aux sauvegardes de sauter un dossier : il ne le rend pas temporaire."""
+    (folder / "CACHEDIR.TAG").touch()
+    return _env(folder / "tools/grimoire-kit", "uv-receipt.toml")
+
+
+@pytest.mark.parametrize("place", [_lock_without_grimoire, _second_env, _tool_left_out_of_backups])
+def test_an_ordinary_install_is_updated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, place: Any) -> None:
     monkeypatch.setattr("grimoire.tools.install_trust.installed_distribution", lambda: None)
-    (tmp_path / "uv.lock").write_text('[[package]]\nname = "rich"\n', encoding="utf-8")
-    calls = _machine(monkeypatch, tmp_path / ".venv")
+    calls = _machine(monkeypatch, place(tmp_path, monkeypatch))
     monkeypatch.setattr("grimoire.cli.app.is_online", lambda: True)
     monkeypatch.setattr("urllib.request.urlopen", FakeRelease())
 
     result = runner.invoke(app, ["self", "update"])
 
     assert result.exit_code == 0, result.output
-    assert calls[-1][:4] == IN_PLACE
+    assert IN_PLACE in [call[:4] for call in calls]
+
+
+def test_success_is_said_only_when_the_new_version_answers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Une copie trouvée par ``PYTHONPATH`` n'est pas celle que l'installation remplace."""
+    monkeypatch.setattr("grimoire.tools.install_trust.installed_distribution", lambda: None)
+    _machine(monkeypatch, tmp_path)
+    answer = subprocess.CompletedProcess([], 0, "3.0.0 /opt/kit/grimoire\n", "")
+    monkeypatch.setattr(subprocess, "run", lambda *_a, **_kw: answer)
+    monkeypatch.setattr("grimoire.cli.app.is_online", lambda: True)
+    monkeypatch.setattr("urllib.request.urlopen", FakeRelease())
+
+    result = runner.invoke(app, ["self", "update"])
+
+    said = " ".join(result.output.split())
+    assert result.exit_code == 1 and "/opt/kit/grimoire" in said and "outil mis à jour" not in said, said

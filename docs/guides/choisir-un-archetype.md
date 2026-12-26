@@ -52,7 +52,7 @@ bash grimoire-init.sh validate --all
 | Sentinel (agent-optimizer) | Audit qualité des agents, optimisation prompts, Self-Improvement Loop |
 | Mnemo (memory-keeper) | Mémoire Qdrant, contradictions, consolidation |
 
-**+ 1 template vierge** (`custom-agent.tpl.md`) pour créer vos propres agents.
+**+ 1 modèle vierge** pour créer vos propres agents (voir [Créer un agent](creer-un-agent.md)).
 
 **Acceptance Criteria (générables via `gen-tests.py`) :**
 - `cc-pass-before-done` — cc-verify.sh PASS avant toute déclaration terminé (**hard**)
@@ -495,7 +495,7 @@ Les blocs `<example>` contiennent des exemples réalistes. Remplacez-les par des
 ### Étape 3 : Ajouter/retirer des agents
 
 - **Retirer** : Supprimez le fichier `.md` et sa ligne dans `agent-manifest.csv` et `shared-context.md`
-- **Ajouter** : Copiez `custom-agent.tpl.md`, remplissez, enregistrez (voir [creating-agents.md](creer-un-agent.md))
+- **Ajouter** : Écrivez-le dans `_grimoire/overrides/agents/`, puis lancez `grimoire up` (voir [Créer un agent](creer-un-agent.md))
 
 ### Étape 4 : Remplir `shared-context.md`
 
