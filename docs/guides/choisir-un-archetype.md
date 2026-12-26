@@ -33,7 +33,7 @@ Chaque équipe y ajoute ce qu'il faut pour son domaine :
 | `creative-studio` | des contenus, un design, une marque | trois agents : identité visuelle, illustration, 3D ; un savoir-faire en rédaction |
 | `fix-loop` | des pannes qui reviennent | un agent et son processus : une correction ne compte que si un essai, rouge avant, passe après |
 | `agentic-standard` | un projet où chaque décision se justifie : audit, normes | un contrôle des preuves plus strict |
-| `minimal` | partir de la base et créer tes propres agents | un modèle de fiche à remplir, `custom-agent` |
+| `minimal` | partir de la base et créer tes propres agents | rien : tu ajoutes les tiens avec `grimoire add` |
 
 `grimoire registry list` affiche cette liste dans le terminal.
 

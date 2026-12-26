@@ -53,6 +53,10 @@ TOOLS_SUBDIR = "tools"
 #: ``teams`` : les manifestes d'équipe n'avaient aucun producteur dans le kit (R12).
 RETIRED_KIT_SUBDIRS: tuple[str, ...] = ("teams",)
 
+#: Fichiers du tier kit que le kit ne livre plus et qui ne sont pas des agents : ``find_orphans`` les signale aussi, tant
+#: qu'ils sont tels que livrés. ``custom-agent.md`` était une fiche vierge à remplir ; remplie, elle est à la personne.
+RETIRED_KIT_FILES: tuple[str, ...] = (f"{AGENTS_SUBDIR}/custom-agent.md",)
+
 #: Pre-boundary locations, still read so an unmigrated project keeps working.
 #: Order matters: most recent layout first. Kept until ``grimoire migrate`` has
 #: had a full release cycle to move projects over.

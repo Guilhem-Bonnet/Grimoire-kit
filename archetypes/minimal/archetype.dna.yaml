@@ -3,7 +3,7 @@ $schema: "grimoire-archetype-dna/v1"
 id: minimal
 name: "Minimal"
 version: "1.0.1"
-description: "Archétype de base universel — meta-agent Sentinel (agent-optimizer, avec les skills attachés meta-memory-quality et meta-project-navigation) + agent template vierge"
+description: "La base, sans agent de domaine : tu ajoutes les tiens avec `grimoire add`"
 icon: "microscope"
 author: "grimoire-kit"
 tags: [base, universal, starter, meta]
@@ -91,9 +91,6 @@ agents:
   - path: "../../archetypes/meta/agents/agent-optimizer.md"
     required: true
     description: "Sentinel — audit qualité agents, self-improvement loop"
-  - path: "../../archetypes/minimal/agents/custom-agent.tpl.md"
-    required: false
-    description: "Template vierge pour créer un agent personnalisé"
 
 workflows: []
 shared_context_template: null

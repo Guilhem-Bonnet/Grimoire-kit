@@ -63,8 +63,8 @@ def is_kit_agent(path: Path) -> bool:
 
     An agent is rendered at install time, so its digest is not always in the catalog, and its name proves nothing:
     anyone may write a ``python-expert.md``. Every agent the kit ever shipped names its archetype near the top; that
-    archetype must have shipped an agent of this name. ``custom-agent.md`` is the blank one people fill in: filled
-    in, it is theirs.
+    archetype must have shipped an agent of this name. ``custom-agent.md`` is the blank one that earlier versions
+    left for people to fill in: filled in, it is theirs.
     """
     if shipped_by_kit(path) is not None:
         return True

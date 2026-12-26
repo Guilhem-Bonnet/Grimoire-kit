@@ -32,9 +32,7 @@ agents:
 # project-navigator hérite en plus, chez agent-optimizer, du rôle résiduel
 # d'arbitre sur shared-context.md quand deux sources se contredisent.
 # Cette liste documente l'attachement ; l'attachement effectif et vérifié au
-# build est le champ `skills:` du frontmatter de l'agent porteur. custom-agent
-# reste un gabarit vierge (archetypes/minimal/agents/custom-agent.tpl.md),
-# hors périmètre de ce lot : ce n'est pas un agent, rien à lui attacher.
+# build est le champ `skills:` du frontmatter de l'agent porteur.
 skills:
   - path: "../../archetypes/meta/skills/meta-art-direction.md"
     attached_to: agent-optimizer

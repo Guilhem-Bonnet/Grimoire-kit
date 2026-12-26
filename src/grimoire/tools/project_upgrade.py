@@ -965,6 +965,9 @@ def find_orphans(target: Path) -> OrphanReport:
         report.kept.extend(p for p in files if p not in shipped)
         if shipped:
             report.orphans.append(OrphanAgent(name=f"{layout.KIT_DIR}/{subdir}", paths=tuple(shipped)))
+    for name in layout.RETIRED_KIT_FILES:
+        if shipped_by_kit(path := layout.kit_dir(target) / name) is not None:
+            report.orphans.append(OrphanAgent(name=f"{layout.KIT_DIR}/{name}", paths=(path,)))
 
     report.orphans.extend(find_deleted(target, known=roster).orphans)
     return report
