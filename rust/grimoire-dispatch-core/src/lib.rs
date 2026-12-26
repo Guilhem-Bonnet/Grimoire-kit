@@ -2,7 +2,7 @@
 //! et du routage de fournisseurs par palier de cout (`grimoire.providers.routing`).
 //!
 //! Cinquieme port Rust optionnel du kit (issue #354 de Guilhem-Bonnet/Grimoire-kit),
-//! meme montage que `rust/grimoire-policies-core/`, `rust/grimoire-schema-core/`,
+//! meme montage que `rust/grimoire-policies-core/`,
 //! `rust/grimoire-hosts-core/` et `rust/grimoire-flows-core/`.
 //!
 //! ## Ce qui est porte

@@ -12,7 +12,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 # Cinquieme port Rust du kit (issue #354), meme montage que
-# rust/grimoire-policies-core/, rust/grimoire-schema-core/,
+# rust/grimoire-policies-core/,
 # rust/grimoire-hosts-core/ et rust/grimoire-flows-core/ : pyo3 n'est requis
 # que par la frontiere PyO3 (module `py_bridge`, en bas de lib.rs).
 #

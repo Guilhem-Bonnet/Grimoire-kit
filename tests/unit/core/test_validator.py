@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+import pytest
+
 from grimoire.core.validator import ValidationError, validate_config
 
 
@@ -463,3 +467,35 @@ def test_schema_declares_agents_entry() -> None:
 
     agents = generate_schema()["properties"]["agents"]["properties"]
     assert "entry" in agents
+
+
+# ── Valeurs d'une forme inattendue ───────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("section", "path"),
+    [
+        ({"project": {"name": "x", "type": ["webapp"]}}, "project.type"),
+        ({"project": {"name": "x", "type": ("webapp",)}}, "project.type"),
+        ({"project": {"name": "x", "type": {"nested": True}}}, "project.type"),
+        ({"project": {"name": "x", "type": {"webapp"}}}, "project.type"),
+        ({"project": {"name": "x", "type": 3}}, "project.type"),
+        ({"project": {"name": "x", "type": True}}, "project.type"),
+        ({"user": {"skill_level": {"nested": True}}}, "user.skill_level"),
+        ({"user": {"name": 123}}, "user.name"),
+        ({"user": {"language": ["fr"]}}, "user.language"),
+        ({"memory": {"backend": ["local"]}}, "memory.backend"),
+        ({"memory": {"knowledge_graph": ["planned"]}}, "memory.knowledge_graph"),
+        ({"agents": {"archetype": ["minimal"]}}, "agents.archetype"),
+        ({"project": {"name": "x", "repos": [{"name": 123}]}}, "project.repos[0].name"),
+        ({"project": {"name": "x", "repos": [{"name": "x", "path": 1}]}}, "project.repos[0].path"),
+        ({"project": {"name": "x", "repos": [{"name": "x", "default_branch": []}]}}, "project.repos[0].default_branch"),
+        ({"installed_archetypes": [1]}, "installed_archetypes[0]"),
+        ({"source": {"assist": {"model": 3}}}, "source.assist.model"),
+        ({"hosts": {"enabled": [3]}}, "hosts.enabled[0]"),
+        ({"hosts": {"preserve": ["C:/x.md"]}}, "hosts.preserve[0]"),
+    ],
+)
+def test_a_value_of_the_wrong_shape_is_reported_never_raised(section: dict[str, Any], path: str) -> None:
+    """Une liste ou un dictionnaire là où un mot est attendu se dit ; ça ne fait pas planter `validate`."""
+    assert [e.path for e in validate_config({**_minimal(), **section})] == [path]

@@ -4,6 +4,10 @@ audience: contributeur
 
 # Bench des cœurs Rust optionnels
 
+> Retiré le 2026-12-26 avec le crate `schema`. Le banc à jour est
+> `scripts/bench/rust_cores_gain.py`, son rapport
+> `docs/audits/rust-cores-gain-2026-11.md`.
+
 Deux modules du kit ont une implémentation Rust optionnelle (issue
 [#354](https://github.com/Guilhem-Bonnet/Grimoire-kit/issues/354)) :
 `grimoire.policies.engine.PolicyEngine.evaluate` (`rust/grimoire-policies-core/`,

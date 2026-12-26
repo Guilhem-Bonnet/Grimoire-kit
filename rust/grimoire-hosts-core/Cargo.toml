@@ -12,7 +12,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 # Troisieme port Rust du kit (issue #354), meme montage que
-# rust/grimoire-policies-core/ et rust/grimoire-schema-core/ : pyo3 n'est
+# rust/grimoire-policies-core/ : pyo3 n'est
 # requis que par la frontiere PyO3 (module `py_bridge`, en bas de lib.rs).
 #
 # Contrairement aux deux premiers ports, ce crate lit lui-meme du texte
@@ -33,8 +33,8 @@ yaml-rust2 = { version = "0.13", default-features = false }
 pyo3 = { version = "0.29", features = ["abi3-py312"], optional = true }
 
 [features]
-# Meme raisonnement que rust/grimoire-policies-core/Cargo.toml et
-# rust/grimoire-schema-core/Cargo.toml : la feature `extension-module` de
+# Meme raisonnement que rust/grimoire-policies-core/Cargo.toml :
+# la feature `extension-module` de
 # pyo3 (active par defaut, indispensable pour que l'extension soit
 # chargeable par Python) empeche de lier le binaire de test de `cargo test`
 # — d'ou `cargo test --no-default-features` dans le job CI dedie, qui ne

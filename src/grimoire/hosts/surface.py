@@ -36,7 +36,7 @@ Same contract as the two earlier ports (``grimoire.policies.engine``,
 ``grimoire.core.validator``): never required (nothing published depends on
 it), the pure-Python path above is unchanged and is what runs when the
 compiled module is absent. ``GRIMOIRE_HOSTS_BACKEND`` (sibling of
-``GRIMOIRE_SCHEMA_BACKEND``/``GRIMOIRE_POLICIES_BACKEND``) overrides the
+``GRIMOIRE_POLICIES_BACKEND``) overrides the
 choice — ``"python"`` forces this reference implementation, ``"rust"``
 forces the compiled module and raises
 :class:`~grimoire.core.exceptions.GrimoireAgentError` if it is not
