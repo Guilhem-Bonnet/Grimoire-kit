@@ -85,6 +85,22 @@ def test_memory_seeds_carry_no_unresolved_placeholder(tmp_path: Path, name: str)
     assert "rendering-test" in text
 
 
+def test_an_update_keeps_the_type_and_the_technologies_of_the_project(tmp_path: Path) -> None:
+    """``up`` ne relit pas le code : il écrivait « generic » et « stack non détectée » là où ``init`` avait trouvé."""
+    from grimoire.cli.cmd_up import refresh_kit_tier
+
+    (tmp_path / "project-context.yaml").write_text(
+        "project:\n  name: p\n  type: api\n  stack: [fastapi, react]\nagents:\n  archetype: fix-loop\n", encoding="utf-8"
+    )
+
+    refresh_kit_tier(tmp_path)
+
+    shared = (tmp_path / "_grimoire/_memory/shared-context.md").read_text(encoding="utf-8")
+    assert '"fastapi", "react"' in shared and "api" in shared and "generic" not in shared
+    fixer = next(tmp_path.rglob("fix-loop-orchestrator.md")).read_text(encoding="utf-8")
+    assert "fastapi, react" in fixer and "stack non détectée" not in fixer
+
+
 def test_legend_documents_placeholders_without_becoming_one() -> None:
     """Substituting inside the legend turned the documentation into nonsense."""
     text = (

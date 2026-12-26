@@ -665,6 +665,7 @@ def _refresh_scaffolder(target: Path, resolved: ResolvedArchetype | None = None)
         language=vals.communication_language or (cfg.user.language if cfg else ""),
         skill_level=vals.user_skill_level or (cfg.user.skill_level if cfg else ""),
         scan=None,
+        declared=(cfg.project.type, cfg.project.stack) if cfg else ("generic", ()),
         resolved=resolved or _infer_resolved(target, cfg),
         backend=(cfg.memory.backend if cfg else "") or "local",
     )

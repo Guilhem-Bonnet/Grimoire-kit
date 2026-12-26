@@ -16,7 +16,12 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from grimoire.core import kit_hashes
-from grimoire.core.standard_generation import GITIGNORE_MARKER, GITIGNORE_SECTION, STANDARD_GENERATION_MANIFEST
+from grimoire.core.standard_generation import (
+    GITIGNORE_MARKER,
+    GITIGNORE_SECTION,
+    RUNS_DIR,
+    STANDARD_GENERATION_MANIFEST,
+)
 from grimoire.hosts import collect
 from grimoire.hosts.emitters import base
 from grimoire.hosts.emitters.claude_code import _permission_rules
@@ -24,7 +29,7 @@ from grimoire.hosts.emitters.zed import _tasks_removal
 
 __all__ = ["UninstallPlan", "plan_uninstall"]
 
-#: Données de la personne : mémoire, preuves, tâches, contexte. Seul ``--with-data`` les retire.
+#: Là où vivent les données de la personne : mémoire, preuves, tâches, contexte. Seul ``--with-data`` les retire.
 _DATA_ROOTS = ("_grimoire", "_grimoire-output", "_grimoire-runtime-output", "project-context.yaml")
 _HOST_DIRS = (
     ".agents", ".claude", ".codex", ".cursor", ".gemini", ".github", ".kimi-code", ".opencode", ".vscode", ".zed",
@@ -68,7 +73,8 @@ class UninstallPlan:
     linked: dict[str, str] = field(default_factory=dict)
     """Part du kit atteinte par un lien, jamais suivi pour écrire : chemin relatif -> cible."""
     data: list[str] = field(default_factory=list)
-    """Données gardées (présentes, et ``--with-data`` absent)."""
+    """Ce que la personne a écrit ou fait écrire. Gardé, sauf ``--with-data`` : alors aussi dans ``remove``."""
+    with_data: bool = False
     directories: list[Path] = field(default_factory=list)
     """Dossiers que le kit crée même sans rien y mettre : retirés s'ils sont vides."""
 
@@ -311,10 +317,14 @@ def _git_hooks(root: Path) -> list[str]:
     return [name for name in _HOOK_MAP if (hooks / name).is_file() and _is_grimoire_hook(hooks / name)]
 
 
+#: La seule date que l'installation écrit dans un fichier de la personne (``failure-museum.md``).
+_INSTALL_DATE = re.compile(r"^(\*Initialisé le : )[0-9-]{10}".encode(), re.MULTILINE)
+
+
 def _comparable(rel: str, data: bytes) -> bytes:
-    """Les instructions Copilot gardent le numéro de la version d'installation, n'avaient pas d'empreinte
-    avant la 3.138, et peuvent citer deux fois le même agent : rien de cela ne vient de la personne."""
-    data = data.replace(b"\r\n", b"\n")
+    """*data* sans ce que l'installation y a mis de changeant : la date du jour ; et dans les instructions Copilot, qui
+    n'avaient pas d'empreinte avant la 3.138, le numéro de version et un agent cité deux fois."""
+    data = _INSTALL_DATE.sub(rb"\1", data.replace(b"\r\n", b"\n"))
     if rel != _COPILOT_FILE:
         return data
     data = base._SEED_STAMP.sub("", data.decode("utf-8", errors="surrogateescape")).encode("utf-8", errors="surrogateescape")
@@ -328,10 +338,19 @@ def _is_data(rel: str) -> bool:
     return any(rel == top or rel.startswith(f"{top}/") for top in _DATA_ROOTS)
 
 
+def _is_leftover(rel: str) -> bool:
+    """Un verrou ou un état de session, que le kit refait à chaque usage."""
+    if rel.startswith(f"{RUNS_DIR.as_posix()}/"):
+        return True
+    name = PurePosixPath(rel).name
+    is_lock = name.startswith(".") and name.endswith((".lock", ".xlock"))
+    return is_lock and (_is_data(rel) or rel.startswith(".project-context.yaml."))
+
+
 def plan_uninstall(root: Path, *, with_data: bool = False) -> UninstallPlan:
     """Lire le projet et décider, fichier par fichier ; n'écrit rien."""
     root = root.resolve()
-    plan = UninstallPlan(root)
+    plan = UninstallPlan(root, with_data=with_data)
     enrolled = (root / "project-context.yaml").is_file()
     expected, plan.directories = _kit_writes(root) if enrolled else ({}, [])
     try:
@@ -363,8 +382,7 @@ def plan_uninstall(root: Path, *, with_data: bool = False) -> UninstallPlan:
             if ours or rel in (*_ROOT_FILES, *_HOST_DIRS, *_DATA_ROOTS):
                 plan.keep[rel] = "lien symbolique, non suivi"
             continue
-        is_lock = path.name.startswith(".") and path.name.endswith((".lock", ".xlock"))
-        if is_lock and (_is_data(rel) or rel.startswith(".project-context.yaml.")):
+        if _is_leftover(rel):
             plan.remove.append(rel)
             continue
         if rel in preserved:
@@ -376,6 +394,7 @@ def plan_uninstall(root: Path, *, with_data: bool = False) -> UninstallPlan:
             plan.keep[rel] = "illisible"
             continue
         text = content.decode("utf-8", errors="replace")
+        as_delivered = rel in expected and _comparable(rel, content) == _comparable(rel, expected[rel])
         # Les données d'abord : une note de mémoire qui cite un marqueur du kit reste une donnée.
         if rel.startswith("_grimoire/kit/hooks/") and (git_hooks or ".pre-commit-config.yaml" in plan.keep):
             plan.keep[rel] = "tes hooks Git l'appellent"  # le retirer bloquerait tes commits
@@ -383,12 +402,15 @@ def plan_uninstall(root: Path, *, with_data: bool = False) -> UninstallPlan:
             plan.remove.append(rel)
         elif _is_data(rel):
             untouched = rel.startswith("_grimoire/standard/") and generated.get(rel) == kit_hashes.digest_of(path)
+            blank_form = bool(text.strip()) and kit_hashes.shipped_by_kit(path)  # un modèle de preuve jamais rempli
             if rel.startswith("_grimoire/overrides/"):
                 plan.keep[rel] = "ta personnalisation"
-            elif untouched or with_data:
+            elif as_delivered or untouched or blank_form:
                 plan.remove.append(rel)
             else:
                 plan.data.append(rel)
+                if with_data:
+                    plan.remove.append(rel)
         elif _is_shared(rel):
             try:
                 new = _shared(rel, content.decode("utf-8"), rules)
@@ -427,9 +449,7 @@ def plan_uninstall(root: Path, *, with_data: bool = False) -> UninstallPlan:
                 plan.remove.append(rel)
             else:
                 plan.keep[rel] = "tu l'as modifié"
-        elif (rel in expected and _comparable(rel, content) == _comparable(rel, expected[rel])) or (
-            ours and kit_hashes.shipped_by_kit(path)
-        ):
+        elif as_delivered or (ours and kit_hashes.shipped_by_kit(path)):
             plan.remove.append(rel)
         elif re.search(rf"^(<!--|#|//) {base.MANAGED_MARKER}", text[:4096], re.MULTILINE):
             # Marqueur sans empreinte : rien ne dit si la personne l'a retouché depuis.
@@ -440,5 +460,5 @@ def plan_uninstall(root: Path, *, with_data: bool = False) -> UninstallPlan:
             continue
         kit_found = True
     if not kit_found and not enrolled:
-        return UninstallPlan(root, linked=plan.linked)
+        return UninstallPlan(root, linked=plan.linked, with_data=with_data)
     return plan

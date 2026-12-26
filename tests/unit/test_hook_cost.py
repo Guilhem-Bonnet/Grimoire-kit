@@ -313,7 +313,7 @@ def test_a_warm_standard_state_cache_never_imports_ruamel(tmp_path: Path) -> Non
 def test_a_hook_call_stays_within_a_generous_time_budget(tmp_path: Path) -> None:
     """A portable regression guard, not the 50 ms target itself.
 
-    ``scripts/bench-rust-cores.py --macro-runs 15`` is how issue #419's
+    ``scripts/bench/rust_cores_gain.py`` (its end-to-end part) is how issue #419's
     numeric target is actually measured, on one dedicated machine, before and
     after — a shared, possibly noisy CI runner is not that machine, and a
     tight assertion here would flake on the runner's own weather rather than

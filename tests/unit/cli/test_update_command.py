@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 import tarfile
+from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -790,7 +791,8 @@ def test_the_backup_is_kept_out_of_git(tmp_path: Path) -> None:
 
     folder = project_upgrade.backup_project(root).tarball.parent
 
-    assert (folder / ".gitignore").read_text(encoding="utf-8") == "grimoire-state*\n"
+    listed = (folder / ".gitignore").read_text(encoding="utf-8").split()
+    assert all(any(fnmatch(entry.name, pattern) for pattern in listed) for entry in folder.iterdir()), "rien n'en paraît dans git status"
 
 
 def test_a_cut_update_says_what_it_cannot_know(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
