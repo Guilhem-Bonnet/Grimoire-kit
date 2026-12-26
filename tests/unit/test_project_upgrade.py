@@ -46,22 +46,22 @@ def upgrade_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def _seed_orphan(root: Path) -> str:
-    """Copy a real kit agent under a name the current kit does not deliver — the orphan."""
+    """Copy a real kit agent under a name an older kit shipped and the current one does not — the orphan."""
     kit_agents = root / "_grimoire" / "kit" / "agents"
     real_agents = sorted(kit_agents.glob("*.md"))
     assert real_agents, "grimoire init should have delivered at least one kit agent"
     template = real_agents[0].read_text(encoding="utf-8")
-    orphan_body = template.replace(real_agents[0].stem, "retired-specialist", 1)
+    orphan_body = template.replace(real_agents[0].stem, "memory-keeper", 1)
     if "name:" not in orphan_body:
-        orphan_body = orphan_body.replace("---\n", '---\nname: "retired-specialist"\n', 1)
-    (kit_agents / "retired-specialist.md").write_text(orphan_body, encoding="utf-8")
+        orphan_body = orphan_body.replace("---\n", '---\nname: "memory-keeper"\n', 1)
+    (kit_agents / "memory-keeper.md").write_text(orphan_body, encoding="utf-8")
 
     claude_agents = root / ".claude" / "agents"
     claude_agents.mkdir(parents=True, exist_ok=True)
-    (claude_agents / "retired-specialist.md").write_text(
+    (claude_agents / "memory-keeper.md").write_text(
         "<!-- grimoire:managed -->\n" + orphan_body, encoding="utf-8"
     )
-    return "retired-specialist"
+    return "memory-keeper"
 
 
 def _seed_feature_agent(root: Path) -> str:
@@ -87,7 +87,7 @@ def _seed_declared_custom_agent(root: Path, name: str = "fix-loop-orchestrator")
     keeps via ``agents.custom_agents`` — the exact shape the 2026-09-11 migration report
     described for ``fix-loop-orchestrator``."""
     kit_agents = root / "_grimoire" / "kit" / "agents"
-    real_agents = sorted(p for p in kit_agents.glob("*.md") if p.stem not in {"retired-specialist", "vectus"})
+    real_agents = sorted(p for p in kit_agents.glob("*.md") if p.stem not in {"memory-keeper", "vectus"})
     template = real_agents[0].read_text(encoding="utf-8")
     body = template.replace(real_agents[0].stem, name, 1)
     if "name:" not in body:
@@ -432,6 +432,25 @@ def test_find_orphans_detects_stale_kit_agent(upgrade_project: Path) -> None:
     assert len(orphan.paths) == 2
 
 
+def test_an_agent_i_wrote_in_the_kit_folder_stays_where_it_is(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Aucune version du kit n'a livré ce nom : la mise à jour rangeait dans ``_archive/`` un agent écrit par la
+    personne, avec sa copie pour Claude Code, sans la nommer."""
+    from grimoire.tools.project_upgrade import find_orphans, projected_removals
+
+    root = tmp_path_factory.mktemp("upgrade-mine") / "projet"
+    (root / "_grimoire/kit/agents").mkdir(parents=True)
+    (root / ".claude/agents").mkdir(parents=True)
+    (root / "project-context.yaml").write_text("project:\n  name: p\n", encoding="utf-8")
+    mine = root / "_grimoire/kit/agents/mon-agent.md"
+    mine.write_text('---\nname: "mon-agent"\n---\n\nÀ moi.\n', encoding="utf-8")
+    (root / ".claude/agents/mon-agent.md").write_text("<!-- grimoire:managed -->\nÀ moi.\n", encoding="utf-8")
+
+    report = find_orphans(root)
+
+    assert (report.names, report.kept) == ([], [mine])
+    assert projected_removals(root) == []
+
+
 def test_find_orphans_ignores_the_live_roster(upgrade_project: Path) -> None:
     from grimoire.cli.cmd_up import fresh_kit_agent_roster
     from grimoire.tools.project_upgrade import find_orphans
@@ -450,16 +469,15 @@ def test_find_orphans_keeps_feature_declared_and_override_agents(upgrade_project
     feature_name = _seed_feature_agent(upgrade_project)
     declared_name = _seed_declared_custom_agent(upgrade_project)
     override_name = _seed_override_only_agent(upgrade_project)
+    orphan_name = _seed_orphan(upgrade_project)
 
     report = find_orphans(upgrade_project)
 
     assert feature_name not in report.names
     assert declared_name not in report.names
     assert override_name not in report.names
-    # The orphan seeded by `test_find_orphans_detects_stale_kit_agent` above is
-    # still correctly flagged — this fix narrows false positives, it does not
-    # blind the node to real ones.
-    assert "retired-specialist" in report.names
+    # This narrows false positives, it does not blind the node to real orphans.
+    assert orphan_name in report.names
 
 
 def test_find_orphans_keeps_legacy_custom_tier_agent(upgrade_project: Path) -> None:
@@ -470,6 +488,7 @@ def test_find_orphans_keeps_legacy_custom_tier_agent(upgrade_project: Path) -> N
     from grimoire.tools.project_upgrade import find_orphans
 
     legacy_name = _seed_legacy_custom_agent(upgrade_project)
+    orphan_name = _seed_orphan(upgrade_project)
 
     report = find_orphans(upgrade_project)
 
@@ -477,17 +496,16 @@ def test_find_orphans_keeps_legacy_custom_tier_agent(upgrade_project: Path) -> N
         f"{legacy_name!r} vit dans une tier possédée par le projet (custom legacy), "
         "il ne doit jamais être archivé comme orphelin"
     )
-    # The orphan seeded by `test_find_orphans_detects_stale_kit_agent` above is
-    # still correctly flagged — this fix narrows false positives on
-    # project-owned tiers, it does not blind the node to real kit-tier orphans.
-    assert "retired-specialist" in report.names
+    # This narrows false positives, it does not blind the node to real orphans.
+    assert orphan_name in report.names
 
 
 def test_archive_orphans_moves_never_deletes(upgrade_project: Path) -> None:
     from grimoire.tools.project_upgrade import archive_orphans, archive_root, find_orphans
 
+    _seed_orphan(upgrade_project)
     report = find_orphans(upgrade_project)
-    assert report.orphans, "the orphan seeded earlier in this module must still be found"
+    assert report.orphans
     original_paths = [p for o in report.orphans for p in o.paths]
 
     moved = archive_orphans(upgrade_project, report)

@@ -25,6 +25,12 @@ from ._fake_release import FakeRelease, sha
 runner = CliRunner()
 
 
+@pytest.fixture(autouse=True)
+def _ordinary_install(monkeypatch: pytest.MonkeyPatch) -> None:
+    """La suite tourne depuis les sources, où ``self update`` refuse : ici, une installation ordinaire."""
+    monkeypatch.setattr("grimoire.cli.updater._would_not_last", lambda: None)
+
+
 def _update(net: FakeRelease, *, installed: str = "3.0.0", extras: list[str] | None = None):
     ok = MagicMock(returncode=0)
     seen: dict[str, object] = {}
@@ -39,6 +45,7 @@ def _update(net: FakeRelease, *, installed: str = "3.0.0", extras: list[str] | N
     with patch("grimoire.cli.app.is_online", return_value=True), \
          patch("grimoire.cli.app.__version__", installed), \
          patch("urllib.request.urlopen", net), \
+         patch("grimoire.cli.updater.find_spec", return_value=object()), \
          patch("shutil.which", return_value=None), \
          patch("grimoire.tools.install_trust.installed_extras", return_value=extras or []), \
          patch("subprocess.run", side_effect=run) as mock_run:
@@ -116,20 +123,8 @@ _RECEIPTS = {"uv": "uv-receipt.toml", "pipx": "pipx_metadata.json"}
 
 @pytest.mark.parametrize("manager", ["uv", "pipx"])
 def test_the_install_goes_through_the_manager_that_owns_the_environment(manager: str, tmp_path: Path) -> None:
-    (tmp_path / _RECEIPTS[manager]).touch()
-    calls: list[list[str]] = []
-
-    def run(cmd, **_kw):
-        calls.append(list(cmd))
-        return MagicMock(returncode=0)
-
-    with patch("grimoire.cli.app.is_online", return_value=True), \
-         patch("urllib.request.urlopen", FakeRelease()), \
-         patch("sys.prefix", str(tmp_path)), \
-         patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"), \
-         patch("grimoire.tools.install_trust.installed_extras", return_value=[]), \
-         patch("subprocess.run", side_effect=run):
-        result = runner.invoke(app, ["self", "update"])
+    (tmp_path / "grimoire-kit").mkdir()
+    result, calls = _managed_update(manager, tmp_path)
     assert result.exit_code == 0, result.output
     install = calls[-1]
     assert install[0] == f"/usr/bin/{manager}" and "install" in install and "--force" in install

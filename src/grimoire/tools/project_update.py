@@ -255,6 +255,7 @@ def _run_upgrade_flow(root: Path, *, dry_run: bool) -> dict[str, Any]:
             or (_stopped_at_node(stopped_at) if not ok and stopped_at != "destructive" else None),
         ),
         "backupPath": payload.get("backup_path"),
+        "moved": payload.get("moved") or [],
         "removals": payload.get("removals") or [],
         "removalsError": payload.get("removals_error"),
         "repairsProposed": payload.get("repairs_proposed") or 0,

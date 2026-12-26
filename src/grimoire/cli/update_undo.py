@@ -29,7 +29,7 @@ from grimoire.cli.cmd_uninstall import _agreed
 from grimoire.cli.uninstall_plan import plan_uninstall
 from grimoire.core.fsio import atomic_write, locked
 from grimoire.core.layout import KIT_UP_VERSION_MARKER
-from grimoire.tools.project_upgrade import BACKUP_PATHS, NOT_OURS, archive_root, backup_project
+from grimoire.tools.project_upgrade import BACKUP_PATHS, archive_root, backup_project, left_out
 
 __all__ = ["mark_update", "seal_update", "undo_update", "up_version"]
 
@@ -66,7 +66,7 @@ def _files(root: Path) -> Iterator[str]:
             continue
         for current, dirs, names in os.walk(start):
             here = Path(current)
-            dirs[:] = [d for d in dirs if d not in NOT_OURS and not (here / d).is_symlink()]
+            dirs[:] = [d for d in dirs if not (here / d).is_symlink() and not left_out((here / d).relative_to(root).as_posix())]
             for name in names:
                 path = here / name
                 rel = path.relative_to(root).as_posix()
@@ -178,7 +178,7 @@ def _plan(root: Path, tarball: Path, record: dict[str, Any]) -> _Plan:
     with tarfile.open(tarball, "r:gz") as tar:
         for member in tar:
             rel = member.name
-            if member.isdir() or rel.startswith(_DATA) or not NOT_OURS.isdisjoint(rel.split("/")):
+            if member.isdir() or rel.startswith(_DATA) or left_out(rel):
                 continue
             archived.add(rel)
             path = root / rel

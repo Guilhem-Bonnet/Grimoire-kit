@@ -81,14 +81,16 @@ def is_newer(candidate: str, installed: str) -> bool:
 def _detect_manager() -> tuple[str, str | None]:
     """Gestionnaire qui a installé le grimoire en cours : ``("uv" | "pipx" | "pip", binaire)``.
 
-    ``uv tool`` et ``pipx`` laissent leur reçu à la racine de l'environnement qu'ils gèrent. Leur demander
-    la liste de leurs outils trompe : lancé depuis le ``.venv`` d'un projet, on mettrait à jour l'autre grimoire.
+    ``uv tool`` et ``pipx`` laissent leur reçu à la racine de l'environnement qu'ils gèrent. Il faut aussi que
+    leur commande écrive là : installé avec ``UV_TOOL_DIR`` ou ``pipx --global``, elle en poserait un autre à côté.
     """
     import shutil
 
     for kind, receipt in (("uv", "uv-receipt.toml"), ("pipx", "pipx_metadata.json")):
         if (Path(sys.prefix) / receipt).is_file() and (binary := shutil.which(kind)):
-            return kind, binary
+            theirs = _receipt_file((kind, binary))
+            if theirs is not None and theirs.parent.resolve() == Path(sys.prefix).resolve():
+                return kind, binary
     return "pip", None
 
 
@@ -96,9 +98,29 @@ def _pip(verb: str) -> list[str]:
     """``pip <verb>`` pour cet environnement ; un ``.venv`` créé par uv n'a pas ``pip``, uv fait le travail."""
     import shutil
 
-    if find_spec("pip") is None and (uv_bin := shutil.which("uv")):
-        return [uv_bin, "pip", verb, "--python", sys.executable]
+    if find_spec("pip") is None:
+        return [shutil.which("uv") or "uv", "pip", verb, "--python", sys.executable]
     return [sys.executable, "-m", "pip", verb]
+
+
+def _would_not_last() -> str | None:
+    """Pourquoi une mise à jour sur place échouerait ou serait perdue, et le bon geste ; sinon ``None``."""
+    import shutil
+
+    from grimoire.tools import install_trust as trust
+
+    here = Path(sys.prefix).resolve()
+    if (sources := trust.editable_sources()) is not None:
+        return f"ce Grimoire tourne depuis ses sources. Mets-les à jour avec git pull, dans {sources}"
+    lock = here.parent / "uv.lock"
+    if lock.is_file() and 'name = "grimoire-kit"' in lock.read_text(encoding="utf-8"):
+        return f"uv fixe sa version dans ce projet. Lance dans {here.parent} : uv sync --upgrade-package grimoire-kit"
+    if cache := next((folder for folder in here.parents if (folder / "CACHEDIR.TAG").is_file()), None):
+        run = "pipx run --no-cache --spec grimoire-kit" if cache.name == "pipx" else "uvx --from grimoire-kit@latest"
+        return f"ce Grimoire est dans un dossier temporaire, la mise à jour serait perdue. Lance-le avec : {run} grimoire"
+    if find_spec("pip") is None and shutil.which("uv") is None:
+        return "il faut uv pour cet environnement, et uv est introuvable. Installe-le ou ajoute-le à ton PATH, puis relance"
+    return None
 
 
 def detect_update_cmd() -> tuple[list[str], str]:
@@ -252,7 +274,7 @@ def registry_install_cmd(manager: tuple[str, str | None], extras: list[str], car
         return join_command("uv", "tool", "install", "--force", *carry, name)
     if kind == "pipx":
         return join_command("pipx", "install", "--force", name)
-    return join_command("pip", "install", "--upgrade", name)
+    return join_command(*_pip("install"), "--upgrade", name)
 
 
 
@@ -386,6 +408,9 @@ def run_update(
             installed=installed, latest=latest, channel=channel, source=origin, **extra,
         )
         return installed, ""
+
+    if not check and (why := _would_not_last()) is not None:
+        raise refuse(why)
 
     with tempfile.TemporaryDirectory(prefix="grimoire-update-") as scratch:
         try:

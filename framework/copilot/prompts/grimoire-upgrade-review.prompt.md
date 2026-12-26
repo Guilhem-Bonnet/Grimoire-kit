@@ -20,8 +20,7 @@ cd {project-root} && grimoire upgrade-flow review --json
 
 Si cette commande refuse (outil `grimoire` plus ancien que le kit du
 projet), STOP : afficher le message de refus et proposer la mise à jour de
-l'outil (`pipx upgrade grimoire-kit` / `pip install -U grimoire-kit`) avant
-toute autre étape.
+l'outil (`grimoire self update`) avant toute autre étape.
 
 Sinon, complète avec :
 

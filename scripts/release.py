@@ -254,8 +254,8 @@ def wheel_check(repo: Path, version: str) -> None:
         if version not in shown:
             raise ReleaseError(f"la roue annonce {shown.strip()!r}, pas {version}")
         say(f"  roue {wheels[0].name} : `grimoire --version` -> {shown.strip()}")
-        # Une mise à jour cassée ne se répare pas par une mise à jour.
-        run([grimoire, "update", "--check"], work)
+        # Une mise à jour cassée ne se répare pas par une mise à jour. Hors ligne : une panne de PyPI n'y change rien.
+        run([grimoire, "update", "--check", "--offline"], work)
         say("  `grimoire update --check` : répond sans aucun extra")
         run([grimoire, "ceremony", "budget", "--file", str(repo / CEREMONY_FILE)], repo)
         say("  `grimoire ceremony budget` : budget tenu sur la roue")

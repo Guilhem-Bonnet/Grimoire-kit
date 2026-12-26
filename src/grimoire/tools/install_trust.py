@@ -295,15 +295,27 @@ def installed_distribution() -> metadata.Distribution | None:
         return None
 
 
-def _is_dev_install(dist: metadata.Distribution) -> bool:
-    raw = dist.read_text("direct_url.json")
-    if not raw:
-        return False
+def _direct_url(dist: metadata.Distribution) -> dict[str, Any]:
     try:
-        info = json.loads(raw)
+        info = json.loads(dist.read_text("direct_url.json") or "{}")
     except ValueError:
-        return False
-    return isinstance(info, dict) and isinstance(info.get("dir_info"), dict)
+        return {}
+    return info if isinstance(info, dict) else {}
+
+
+def _is_dev_install(dist: metadata.Distribution) -> bool:
+    return isinstance(_direct_url(dist).get("dir_info"), dict)
+
+
+def editable_sources() -> Path | None:
+    """Le dossier des sources d'une installation éditable (``pip install -e``), sinon ``None``."""
+    from urllib.request import url2pathname
+
+    dist = installed_distribution()
+    info = _direct_url(dist) if dist is not None else {}
+    if not (info.get("dir_info") or {}).get("editable"):
+        return None
+    return Path(url2pathname(urlparse(str(info.get("url"))).path))
 
 
 def local_trust(dist: metadata.Distribution | None = None) -> Verdict:

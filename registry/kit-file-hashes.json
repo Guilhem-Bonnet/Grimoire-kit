@@ -846,6 +846,10 @@
    "version": "3.32.0",
    "path": "framework/tools/hook-safety-gate.py"
   },
+  "32cac7b40356bf92f95541063722705f59dd90a1c491bbcde927c021c2c9b0ba": {
+   "version": "3.140.0",
+   "path": "framework/copilot/prompts/grimoire-upgrade-review.prompt.md"
+  },
   "3325c2912962979f46c9d3fd1bb8ccbce168aadfdf97080ea5250d72d9ab180c": {
    "version": "3.4.2",
    "path": "framework/memory/requirements/requirements-qdrant.txt"
@@ -1001,6 +1005,10 @@
   "3fffcd8f0f93d80b17cf073df6f064e1d94ff4a4ebcf332d2184bc0f68765867": {
    "version": "3.4.2",
    "path": "framework/prompt-templates/audit-report.md"
+  },
+  "402dffa1c35159c053ba93b20b7a111040909d2a04442776dda35e82030f4f35": {
+   "version": "3.140.0",
+   "path": "archetypes/meta/skills/upgrade-review.md"
   },
   "403f52432bcad9b2b22c79d0b7810b292c897b247e53abbf5634b88495d72d00": {
    "version": "3.39.0",

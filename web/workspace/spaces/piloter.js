@@ -1403,6 +1403,10 @@ function renderSheet(root, ctx, slug, name, sheet, options) {
         }
         if (result.nodes) preview.append(renderNodeList(result.nodes));
         if (result.backupPath) preview.append(text('div', 'lbl', `Sauvegarde : ${result.backupPath}`));
+        if (result.moved?.length) {
+          const old = result.moved.length > 1 ? `${result.moved.length} anciens fichiers du kit rangés` : '1 ancien fichier du kit rangé';
+          preview.append(text('div', 'lbl', `${old} dans le dossier orphans/ de la sauvegarde.`));
+        }
         // `proposals` est joint par le backend dès que le run les connaît —
         // `completed`, `upgraded-checkpoint-pending` ET `upgraded-but-failed`
         // (`project_update.py::_run_upgrade_flow`) — jamais seulement sur

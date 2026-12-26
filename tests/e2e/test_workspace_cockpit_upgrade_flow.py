@@ -113,9 +113,10 @@ def test_confirmer_depuis_piloter_fait_apparaitre_une_proposition(
     )
     for node_label in ("Sauvegarde", "Aperçu", "Application", "Destructif"):
         assert node_label in preview_text, f"le déroulé nœud par nœud doit nommer « {node_label} »"
-    # L'agent que le kit ne livre plus est rangé, pas supprimé : il n'y a rien à décider.
+    # L'agent que le kit ne livre plus est rangé, pas supprimé : l'écran le dit, il n'y a rien à décider.
+    assert "1 ancien fichier du kit rangé dans le dossier orphans/ de la sauvegarde." in preview_text
     root = served_cockpit_upgrade[2]
-    assert list((root / "_archive").glob("*/orphans/**/retired-specialist.md"))
+    assert list((root / "_archive").glob("*/orphans/**/memory-keeper.md"))
     assert "checkpoint destructif en attente" not in workspace.locator("body").inner_text()
 
 

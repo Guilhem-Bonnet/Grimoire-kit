@@ -59,7 +59,8 @@ Si la liste ne peut pas être lue (dossier interdit, lien cassé), la mise à jo
 pourquoi : corrige, puis relance. Une pause `hold` l'arrête aussi.
 
 Un ancien fichier du kit que la nouvelle version ne livre plus est rangé dans `_archive/…/orphans/`, jamais
-supprimé, sans question. Pour le reprendre, remets-le à sa place.
+supprimé, sans question. Pour reprendre un agent, copie son fichier dans `_grimoire/overrides/agents/`, puis lance
+`grimoire up`. Un agent que tu as écrit toi-même n'est jamais rangé, même posé dans `_grimoire/kit/agents/`.
 
 Si tu relances la commande alors qu'une mise à jour attend, elle est reprise : la sauvegarde, `up` et
 les vérifications sont rejoués, sans créer une nouvelle attente. S'il en restait plusieurs, la plus

@@ -21,8 +21,7 @@ grimoire upgrade-flow review --project-root . --json
 
 Refuse de tourner (message explicite) si l'outil `grimoire` est plus ancien
 que le kit aligné du projet (`tool_version`, issue #515) — dans ce cas,
-mettre l'outil à jour avant de continuer (`pipx upgrade grimoire-kit` /
-`pip install -U grimoire-kit`).
+mettre l'outil à jour avant de continuer (`grimoire self update`).
 
 Complète si utile : `grimoire doctor -o json`, `git status --short` (si
 dépôt git).
@@ -75,10 +74,9 @@ Message de commit proposé : `chore(<projet>): consommer grimoire-kit
 
 ## 6. Checkpoint destructif
 
-Si `checkpoint_pending` est vrai : lister ce que le nœud `orphans` a
-déjà identifié comme retirable (`_archive/<date>-pre-<version>/orphans/`),
-attendre la décision explicite, puis soumettre par la CLI — jamais de
-suppression hors de ce mécanisme :
+Si `checkpoint_pending` est vrai : lister ce que le run voudrait retirer
+(`checkpoint_plan.items`), attendre la décision explicite, puis soumettre
+par la CLI — jamais de suppression hors de ce mécanisme :
 
 ```bash
 grimoire flow resume <run_id> --result <fichier.json>

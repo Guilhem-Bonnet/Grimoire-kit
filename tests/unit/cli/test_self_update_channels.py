@@ -26,6 +26,12 @@ from ._fake_release import FakeGithub, FakeRelease, sha
 runner = CliRunner()
 
 
+@pytest.fixture(autouse=True)
+def _ordinary_install(monkeypatch: pytest.MonkeyPatch) -> None:
+    """La suite tourne depuis les sources, où ``self update`` refuse : ici, une installation ordinaire."""
+    monkeypatch.setattr("grimoire.cli.updater._would_not_last", lambda: None)
+
+
 def _invoke(net, *args: str, installed: str = "3.0.0", online: bool = True, which=None):
     ok = MagicMock(returncode=0)
     calls: list[list[str]] = []
@@ -276,13 +282,13 @@ def test_uv_and_pipx_get_their_own_offline_flags(tmp_path: Path) -> None:
     bundle = _bundle(tmp_path / "bundle")
     for receipt, expected in (("uv-receipt.toml", "--offline"), ("pipx_metadata.json", "--pip-args=--no-index")):
         calls: list[list[str]] = []
-        env = tmp_path / receipt
-        env.mkdir()
+        env = tmp_path / receipt / "grimoire-kit"
+        env.mkdir(parents=True)
         (env / receipt).touch()  # chaque outil laisse son reçu à la racine de l'environnement
 
-        def recording(cmd, *, sink: list[list[str]] = calls, **_kw):
+        def recording(cmd, *, sink: list[list[str]] = calls, tools: Path = env.parent, **_kw):
             sink.append(list(cmd))
-            return MagicMock(returncode=0)
+            return MagicMock(returncode=0, stdout=str(tools))
 
         with patch("grimoire.cli.app.__version__", "3.0.0"), patch("sys.prefix", str(env)), \
              patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"), \

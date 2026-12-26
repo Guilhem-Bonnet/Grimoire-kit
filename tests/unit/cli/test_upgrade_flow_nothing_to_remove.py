@@ -112,6 +112,19 @@ def test_with_nothing_to_remove_the_update_finishes_alone(tmp_path: Path, played
     assert "Mise à jour terminée." in _run(tmp_path)
 
 
+def test_what_was_set_aside_is_said_even_after_a_failure(tmp_path: Path, played: list[str]) -> None:
+    """Le premier passage range puis échoue : le suivant n'a plus rien à ranger, il redit quand même où c'est."""
+    old = project_upgrade.archive_root(tmp_path) / "orphans/_grimoire/kit/agents/ancien.md"
+    old.parent.mkdir(parents=True)
+    old.write_text("x", encoding="utf-8")
+    (project_upgrade.archive_root(tmp_path) / "orphans/README.md").write_text("x", encoding="utf-8")
+
+    assert _run_json(tmp_path)["moved"] == ["_grimoire/kit/agents/ancien.md"]
+    said = _run(tmp_path)
+    folder = old.relative_to(tmp_path).as_posix().removesuffix("_grimoire/kit/agents/ancien.md")
+    assert f"1 ancien fichier du kit rangé dans {folder}" in said, said
+
+
 @pytest.mark.parametrize(
     ("answer", "shown"),
     [

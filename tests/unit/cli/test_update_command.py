@@ -30,7 +30,6 @@ runner = CliRunner()
 
 _REAL_ORIGIN = cmd_task._comment_origin
 _REAL_UPDATE = updater.run_update
-_REAL_MANAGER = updater._detect_manager
 OLD = "3.0.0"
 NEW = "99.0.0"
 
@@ -74,6 +73,7 @@ def _flow(monkeypatch: pytest.MonkeyPatch, root: Path, *, code: int = 0, **repor
 def _isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("GRIMOIRE_COCKPIT_HOME", str(tmp_path / "cockpit"))
     monkeypatch.setattr(updater, "_detect_manager", lambda: ("pip", None))
+    monkeypatch.setattr(updater, "_would_not_last", lambda: None)  # la suite tourne depuis les sources
     monkeypatch.setattr("grimoire.cli.app.is_online", lambda: True)
     monkeypatch.chdir(tmp_path)
 
@@ -269,7 +269,7 @@ def test_what_was_set_aside_is_said_and_asks_nothing(
 
     said = _text(_update())
 
-    assert f"{expected} _archive/2026-01-01-pre-x/orphans/." in said and "décider" not in said
+    assert f"{expected} _archive/2026-01-01-pre-x/orphans/" in said and "décider" not in said
 
 
 @pytest.mark.parametrize(("version", "current"), [(OLD, False), (__version__, True), (None, False)])
@@ -645,48 +645,16 @@ def test_the_backup_leaves_packages_and_work_copies_out_and_is_still_reused(tmp_
     assert project_upgrade.backup_project(root).tarball == first
 
 
-# ── la bonne installation ─────────────────────────────────────────────────────
+def test_a_folder_of_mine_called_worktrees_is_in_the_backup(tmp_path: Path) -> None:
+    """Seul ``.claude/worktrees`` porte les copies de Claude Code : un skill de ce nom doit pouvoir revenir."""
+    root = _project(tmp_path / "p")
+    mine = ".agents/skills/worktrees/SKILL.md"
+    (root / mine).parent.mkdir(parents=True)
+    (root / mine).write_text("mes notes\n", encoding="utf-8")
 
-
-def _machine(monkeypatch: pytest.MonkeyPatch, prefix: Path, *, pip: bool = True) -> None:
-    """Un ``grimoire`` qui tourne dans *prefix*, sur une machine où uv et pipx en ont chacun installé un autre."""
-    monkeypatch.setattr(updater, "_detect_manager", _REAL_MANAGER)
-    monkeypatch.setattr(updater, "find_spec", lambda _name: object() if pip else None)
-    monkeypatch.setattr(sys, "prefix", str(prefix))
-    monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr(
-        subprocess, "run", lambda argv, **_kw: subprocess.CompletedProcess(argv, 0, "grimoire-kit 3.139.0\n", "")
-    )
-
-
-@pytest.mark.parametrize(("receipt", "kind"), [("uv-receipt.toml", "uv"), ("pipx_metadata.json", "pipx")])
-def test_the_tool_that_installed_this_grimoire_updates_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, receipt: str, kind: str
-) -> None:
-    (tmp_path / receipt).write_text("", encoding="utf-8")
-    _machine(monkeypatch, tmp_path)
-
-    assert updater.verified_install_cmd(tmp_path / "g.whl", [])[0] == f"/usr/bin/{kind}"
-    assert updater.uninstall_hint().startswith(kind)
-
-
-def test_a_project_environment_updates_itself_not_the_other_install(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _machine(monkeypatch, tmp_path)
-
-    assert updater.verified_install_cmd(tmp_path / "g.whl", [])[:4] == [sys.executable, "-m", "pip", "install"]
-    assert updater.detect_update_cmd()[0] == [sys.executable, "-m", "pip", "install", "--upgrade", "grimoire-kit"]
-
-
-def test_an_environment_without_pip_goes_through_uv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """``uv venv`` ne pose pas ``pip`` : ``python -m pip`` y échoue."""
-    _machine(monkeypatch, tmp_path, pip=False)
-
-    expected = ["/usr/bin/uv", "pip", "install", "--python", sys.executable]
-    assert updater.verified_install_cmd(tmp_path / "g.whl", [])[:5] == expected
-    assert updater.extras_install_cmd(["redis"])[0][:5] == expected
-    assert updater.uninstall_hint().startswith("/usr/bin/uv pip uninstall")
+    with tarfile.open(project_upgrade.backup_project(root).tarball) as tar:
+        assert mine in tar.getnames()
+    assert mine in update_undo._files(root)
 
 
 # ── après relecture ───────────────────────────────────────────────────────────

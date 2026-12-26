@@ -1479,6 +1479,11 @@ class TestSelfDiagnose:
 class TestSelfUpdate:
     """Tests for ``grimoire self update`` and ``grimoire update``."""
 
+    @pytest.fixture(autouse=True)
+    def _ordinary_install(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """La suite tourne depuis les sources, où ``self update`` refuse : ici, une installation ordinaire."""
+        monkeypatch.setattr("grimoire.cli.updater._would_not_last", lambda: None)
+
     @patch("grimoire.cli.app.is_online", return_value=False)
     def test_self_update_offline(self, _mock_online: MagicMock) -> None:
         result = runner.invoke(app, ["self", "update"])
@@ -1508,6 +1513,7 @@ class TestSelfUpdate:
 
         with patch("urllib.request.urlopen", net), \
              patch("grimoire.tools.install_trust.installed_extras", return_value=[]), \
+             patch("grimoire.cli.updater.find_spec", return_value=object()), \
              patch("shutil.which", return_value=None), \
              patch("subprocess.run", return_value=fake_run) as mock_run:
             result = runner.invoke(app, ["self", "update"])
@@ -1523,13 +1529,15 @@ class TestSelfUpdate:
     @patch("grimoire.cli.app.is_online", return_value=True)
     def test_self_update_detects_pipx(self, _mock_online: MagicMock, tmp_path: Path) -> None:
         net = FakeRelease()  # PyPI, wheel et SHA256SUMS cohérents : la vérification passe
-        (tmp_path / "pipx_metadata.json").write_text("{}", encoding="utf-8")  # le reçu de pipx, à la racine
+        env = tmp_path / "grimoire-kit"
+        env.mkdir()
+        (env / "pipx_metadata.json").write_text("{}", encoding="utf-8")  # le reçu de pipx, à la racine
 
         with patch("urllib.request.urlopen", net), \
              patch("grimoire.tools.install_trust.installed_extras", return_value=[]), \
-             patch("sys.prefix", str(tmp_path)), \
+             patch("sys.prefix", str(env)), \
              patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"), \
-             patch("subprocess.run", return_value=MagicMock(returncode=0)) as mock_run:
+             patch("subprocess.run", return_value=MagicMock(returncode=0, stdout=str(tmp_path))) as mock_run:
             result = runner.invoke(app, ["self", "update"])
 
         assert result.exit_code == 0
@@ -1543,13 +1551,15 @@ class TestSelfUpdate:
         # Regression: a `uv tool install` env has no pip — `python -m pip
         # install --upgrade` fails. update must route through `uv tool install`.
         net = FakeRelease()  # PyPI, wheel et SHA256SUMS cohérents : la vérification passe
-        (tmp_path / "uv-receipt.toml").write_text("", encoding="utf-8")  # le reçu de uv, à la racine
+        env = tmp_path / "grimoire-kit"
+        env.mkdir()
+        (env / "uv-receipt.toml").write_text("", encoding="utf-8")  # le reçu de uv, à la racine
 
         with patch("urllib.request.urlopen", net), \
              patch("grimoire.tools.install_trust.installed_extras", return_value=[]), \
-             patch("sys.prefix", str(tmp_path)), \
+             patch("sys.prefix", str(env)), \
              patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"), \
-             patch("subprocess.run", return_value=MagicMock(returncode=0)) as mock_run:
+             patch("subprocess.run", return_value=MagicMock(returncode=0, stdout=str(tmp_path))) as mock_run:
             result = runner.invoke(app, ["self", "update"])
 
         assert result.exit_code == 0
