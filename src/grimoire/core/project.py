@@ -32,7 +32,7 @@ class AgentInfo:
     id: str
     name: str
     path: Path
-    source: str = "local"  # local | builtin | registry
+    source: str = "local"  # local : une équipe de Grimoire | custom : un agent de la personne
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,12 +70,6 @@ _EXPECTED_DIRS = ("_grimoire", "_grimoire-output", "_grimoire/_memory")
 
 
 # ── Project class ─────────────────────────────────────────────────────────────
-
-
-#: Agent directories under ``_grimoire/``, in resolution order. Published so
-#: every reader of the project's personas — status, host emitters — walks the
-#: same tree.
-AGENT_DIR_NAMES: tuple[str, ...] = ("agents", "_config/agents", "_config/custom/agents")
 
 
 class GrimoireProject:
@@ -157,34 +151,23 @@ class GrimoireProject:
         )
 
     def agents(self) -> list[AgentInfo]:
-        """List agents deployed in this project."""
-        agents: list[AgentInfo] = []
+        """List agents deployed in this project, then those ``agents.custom_agents`` names without a file."""
+        from grimoire.core import layout
 
-        # Scan _grimoire/agents/, legacy _grimoire/_config/agents/, and _grimoire/_config/custom/agents/
-        for agents_dir_name in AGENT_DIR_NAMES:
-            agents_dir = self.grimoire_dir / agents_dir_name
-            if agents_dir.is_dir():
-                for f in sorted(agents_dir.iterdir()):
-                    if f.suffix == ".md" and f.is_file():
-                        agents.append(AgentInfo(
-                            id=f.stem,
-                            name=f.stem.replace("-", " ").title(),
-                            path=f,
-                            source="local",
-                        ))
+        own = layout.overrides_dir(self._root) / layout.AGENTS_SUBDIR
+        kit = layout.kit_dir(self._root) / layout.AGENTS_SUBDIR
 
-        # Custom agents from config
-        if self._config is not None:
-            for agent_id in self._config.agents.custom_agents:
-                if not any(a.id == agent_id for a in agents):
-                    agents.append(AgentInfo(
-                        id=agent_id,
-                        name=agent_id.replace("-", " ").title(),
-                        path=self._root / agent_id,
-                        source="custom",
-                    ))
+        def info(tag: str, persona: str, path: Path, *, custom: bool) -> AgentInfo:
+            name = tag.replace("-", " ").title() if persona == tag else persona
+            return AgentInfo(id=tag, name=name, path=path, source="custom" if custom else "local")
 
-        return agents
+        found = layout.installed_agents(self._root)
+        declared = self._config.agents.custom_agents if self._config is not None else ()
+        return [
+            *(info(tag, persona, path, custom=path.parent == own and not (kit / path.name).is_file())
+              for tag, (persona, path) in found.items()),
+            *(info(tag, tag, self._root / tag, custom=True) for tag in declared if tag not in found),
+        ]
 
     def status(self) -> ProjectStatus:
         """Return a full status snapshot of this project."""

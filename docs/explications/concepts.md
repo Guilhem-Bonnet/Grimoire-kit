@@ -408,8 +408,8 @@ votre-projet/
 ## <img src="../assets/icons/play.svg" width="28" height="28" alt=""> Pour aller plus loin
 
 - [getting-started.md](../tutoriels/premier-projet.md) — Guide d'installation pas à pas
-- [creating-agents.md](../guides/creer-un-agent.md) — Créer un agent custom
-- [archetype-guide.md](../guides/choisir-un-archetype.md) — Comprendre les archétypes
+- [Créer un agent](../guides/creer-un-agent.md)
+- [Choisir l'équipe d'agents](../guides/choisir-un-archetype.md)
 - [memory-system.md](memoire.md) — Le système de mémoire en détail
 - [workflow-design-patterns.md](workflows.md) — Patterns de workflows
 - [Dépanner](../guides/depannage.md) — Résoudre les problèmes courants

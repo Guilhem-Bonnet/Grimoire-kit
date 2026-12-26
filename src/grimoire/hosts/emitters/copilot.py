@@ -195,7 +195,7 @@ def _agent_file(
         "description": agent.description,
         "tools": list(map_verbs(agent.tools, _TOOL_TABLE)),
         "model": _agent_model(agent, copilot_models or {}),
-        "user-invocable": agent.entry_point,
+        "user-invocable": agent.entry_point or agent.own,
     }
     routed = [other for other in surface.agents if not other.entry_point and other.name != agent.name]
     boundary = ", ".join(v.value for v in agent.tools)
@@ -229,6 +229,8 @@ def _agent_file(
         "économique, conclusions seulement — et tu rends son résultat ; la vérification reste la "
         "tienne. Tu ne réponds jamais « je n'ai pas les droits » : tu agis, ou le spécialiste agit."
         if agent.entry_point
+        else "Tu traites la demande qu'on te confie ; appelé par un autre agent, tu ne clos pas la tâche globale."
+        if agent.own
         else "Agent routé en interne : tu traites une tranche de travail, tu ne clos pas la tâche globale."
     )
     persona = persona_section(agent)

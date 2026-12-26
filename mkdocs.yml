@@ -148,7 +148,7 @@ nav:
   - Tutoriels:
       - tutoriels/index.md
       - Premier projet: tutoriels/premier-projet.md
-      - Onboarding: tutoriels/onboarding.md
+      - Les premières semaines: tutoriels/onboarding.md
       - Votre premier blueprint: nodal/premier-blueprint.md
   - Guides:
       - guides/index.md
@@ -164,7 +164,7 @@ nav:
       - Extensions: guides/extensions.md
       - Développer un plugin: guides/developper-un-plugin.md
       - Créer un agent: guides/creer-un-agent.md
-      - Choisir un archétype: guides/choisir-un-archetype.md
+      - Choisir l'équipe d'agents: guides/choisir-un-archetype.md
       - Catalogue d'expertises: guides/expertises.md
       - Cadrage produit: guides/cadrage-produit.md
       - Du besoin à la recette: guides/du-besoin-a-la-recette.md
@@ -191,6 +191,7 @@ nav:
           - Configuration, registre et divers: reference/cli/divers.md
       - Configuration: reference/configuration.md
       - grimoire.yaml: reference/grimoire-yaml.md
+      - Le fichier d'un agent: reference/fichier-agent.md
       - API Python: reference/api.md
       - API de l'observatoire: reference/observatoire.md
       - Surfaces hôtes: reference/hotes.md

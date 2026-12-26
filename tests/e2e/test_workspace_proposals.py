@@ -14,7 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Page
+from playwright.sync_api import Page, expect
 
 pytest.importorskip("playwright.sync_api", reason="playwright absent — harnais e2e ignoré")
 
@@ -55,6 +55,28 @@ def _write_pending_proposal(project: Path, specialty: str) -> str:
 
 def _proposals_section(page: Page):
     return page.locator(".pl-section", has=page.locator("h3", has_text="Propositions"))
+
+
+def test_une_suite_a_faire_reste_a_l_ecran_jusqu_a_ce_qu_on_l_ait_lue(workspace: Page, real_project: Path) -> None:
+    """Un fichier de la personne porte déjà ce nom chez son assistant : Grimoire n'y touche pas, et le dit."""
+    slug = _write_pending_proposal(real_project, "marine-acoustics")
+    hers = real_project / ".claude" / "agents" / f"{slug}.md"
+    hers.parent.mkdir(parents=True, exist_ok=True)
+    hers.write_text("Mon agent à moi.\n", encoding="utf-8")
+    try:
+        workspace.reload(wait_until="domcontentloaded")
+        workspace.wait_for_selector("body[data-ready='1']")
+        _goto(workspace, "piloter")
+        row = workspace.locator(f".pl-prop-row[data-proposal='{slug}']")
+        row.get_by_role("button", name="Accepter").click()
+        expect(row.get_by_role("status")).to_contain_text(f"Grimoire n'a pas mis à jour .claude/agents/{slug}.md")
+        expect(row.get_by_role("button")).to_have_text(["Compris"])
+        row.get_by_role("button", name="Compris").click()
+        expect(row).to_have_count(0)
+        expect(workspace.locator(".tbl").first).to_contain_text(slug)
+        assert hers.read_text(encoding="utf-8") == "Mon agent à moi.\n"
+    finally:
+        hers.unlink()
 
 
 def test_lister_accepter_et_refuser_une_proposition(

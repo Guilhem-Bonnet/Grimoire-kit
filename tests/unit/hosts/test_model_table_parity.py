@@ -13,7 +13,8 @@ d'avant L5 (3.99.0). Le test rejoue les mêmes scénarios avec le code courant e
 - le modèle du worker (palier, ``model_by_class``), de la route sensible et du relecteur, sans surcharge.
 
 Régénérer la fixture n'a de sens qu'avec le code d'avant L5 : la régénérer depuis la branche
-viderait la preuve.
+viderait la preuve. Une seule ligne y a été retouchée à la main, en 3.142.0 : l'``effort:`` de la persona ``analyste``, qui
+suit désormais son ``reasoning: medium``. Aucun modèle n'a changé.
 """
 
 from __future__ import annotations

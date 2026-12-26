@@ -677,8 +677,12 @@ def refresh_kit_tier(target: Path, resolved: ResolvedArchetype | None = None) ->
     ``up`` and ``migrate`` so a migrated project lands on exactly what a normal
     update produces.
     """
+    from grimoire.core.override_drift import own_copies_follow
+
     scaffolder = _refresh_scaffolder(target, resolved)
-    return scaffolder.execute(scaffolder.plan())
+    plan = scaffolder.plan()
+    with own_copies_follow(target):
+        return scaffolder.execute(plan)
 
 
 def kit_refresh_plan(target: Path, resolved: ResolvedArchetype | None = None) -> Any:

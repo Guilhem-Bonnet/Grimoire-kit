@@ -11,6 +11,7 @@ proposition ni erreur.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -18,12 +19,15 @@ import pytest
 from grimoire.core.standard_generation import PROPOSALS_DIR, TRACES_DIR
 from grimoire.hosts.decisions import record_agent_miss
 from grimoire.proposals import (
+    _proposal_path,
+    _save_proposal,
     accept_proposal,
     count_pending,
     list_proposals,
     reject_proposal,
     sync_proposals,
 )
+from grimoire.tools.agent_creation import create_agent_file
 
 
 @pytest.fixture
@@ -168,6 +172,15 @@ def test_a_fallback_that_is_the_entry_persona_with_one_carrier_proposes_a_skill(
     assert proposal.carrier_reason == "porteur par catégorie : infra-ops"
 
 
+def test_un_agent_a_soi_est_porteur_par_sa_seule_description(project: Path) -> None:
+    """`grimoire add` n'écrit pas de `use_when` : la phrase qui décrit l'agent dit déjà quand l'appeler."""
+    create_agent_file(project, "maison", description="S'occupe de toute demande infra de la maison.")
+    _miss(project, specialty="ansible-homelab", category="infra", fallback="concierge")
+    _miss(project, specialty="ansible-homelab", category="infra", fallback="concierge")
+    proposal = list_proposals(project)[0]
+    assert (proposal.artifact_type, proposal.target_agent) == ("skill", "maison")
+
+
 def test_carrier_resolution_survives_a_candidate_with_attached_skills(project: Path) -> None:
     """Régression #423 : le porteur par catégorie ne doit plus se taire
 
@@ -285,6 +298,30 @@ def test_accepting_an_agent_proposal_writes_a_real_override_file(project: Path) 
     refreshed = list_proposals(project)
     assert next(p for p in refreshed if p.slug == proposal.slug).status == "accepted"
     assert count_pending(project) == 0
+
+
+def test_un_agent_accepte_est_livre_avec_la_phrase_qui_dit_quand_l_appeler(project: Path) -> None:
+    """Il n'existait que dans les fichiers de Grimoire : l'assistant ne pouvait pas l'appeler."""
+    config = project / "project-context.yaml"
+    config.write_text(config.read_text(encoding="utf-8") + 'hosts:\n  enabled: ["claude"]\n', encoding="utf-8")
+    _miss(project, specialty="terraform")
+    _miss(project, specialty="terraform")
+    assert accept_proposal(project, list_proposals(project)[0].slug)["ok"] is True
+
+    delivered = (project / ".claude" / "agents" / "terraform-specialist.md").read_text(encoding="utf-8")
+    assert "Spécialiste de « terraform » (infra). À appeler dès qu'une demande porte sur ce sujet." in delivered
+
+
+def test_un_type_de_proposition_inconnu_est_refuse(project: Path) -> None:
+    """Écrite par une version plus récente, elle créait un agent au hasard."""
+    _miss(project, specialty="terraform")
+    _miss(project, specialty="terraform")
+    newer = replace(list_proposals(project)[0], slug="un-dessin", artifact_type="dessin")
+    _save_proposal(_proposal_path(project, "un-dessin"), newer)
+
+    refused = accept_proposal(project, "un-dessin")
+    assert refused == {"ok": False, "error": "type de proposition inconnu : dessin"}
+    assert not (project / "_grimoire" / "overrides" / "agents").exists()
 
 
 def test_accepting_twice_is_an_explicit_noop_the_second_time(project: Path) -> None:

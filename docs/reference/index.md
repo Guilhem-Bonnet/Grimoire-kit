@@ -8,6 +8,7 @@ Ici, le texte est exact et complet, sans récit.
 
 - [Commandes](cli/index.md), rangées par outil.
 - [Configuration du projet](configuration.md) et [`grimoire.yaml`](grimoire-yaml.md).
+- [Le fichier d'un agent](fichier-agent.md) : ses réglages, son modèle, changer un agent de Grimoire.
 - [API Python](api.md) et [API de l'observatoire](observatoire.md).
 - [Atelier de spec : le modèle optionnel du kit](atelier-modele.md).
 - [Surfaces hôtes](hotes.md) : ce que chaque hôte exécute.

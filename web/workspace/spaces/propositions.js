@@ -20,10 +20,17 @@ function proposalRow(ctx, proposal, { slug, onChanged }) {
     return runInline(currentTarget, waiting, status, async () => {
       const result = await ctx.api.proposalAction(proposal.slug, action, slug);
       if (!result?.ok) throw new Error(result?.error || 'motif non communiqué');
-      onChanged();
+      if (result.to_do) sayWhatIsLeft(result.to_do);
+      else onChanged();
     }, others);
   };
-  return el('div', { class: 'pl-prop-row', 'data-proposal': proposal.slug },
+  /** C'est fait, mais une suite revient à la personne : la ligne la garde jusqu'à ce qu'elle l'ait lue. */
+  const sayWhatIsLeft = (text) => {
+    const read = button('Compris', onChanged);
+    row.replaceChildren(el('p', { class: 'pl-prop-facts', role: 'status', text: `C’est fait. ${text}` }), el('div', { class: 'pl-prop-actions' }, read));
+    read.focus();
+  };
+  const row = el('div', { class: 'pl-prop-row', 'data-proposal': proposal.slug },
     el('b', { class: 'pl-prop-name', text: proposal.title }),
     el('p', { class: 'pl-prop-facts', text: proposal.what }),
     el('p', { class: 'pl-prop-facts tech-only', text: proposalFacts(proposal) }),
@@ -33,6 +40,7 @@ function proposalRow(ctx, proposal, { slug, onChanged }) {
       button(blocked ? 'Ignorer' : 'Refuser', decide('reject', 'Un instant…')),
       cited && button('Ouvrir le fichier', () => ctx.goto('source', cited))),
     status);
+  return row;
 }
 
 /** La section, cachée quand rien n'attend. `slug` : le projet de la fiche, pas celui que le cockpit sert. */

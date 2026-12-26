@@ -259,7 +259,7 @@ grimoire agent override convert <nom>             # n'y laisser que tes changeme
 `keep` ne change que l'empreinte notée dans l'en-tête (`kit_source_hash`) : `doctor` n'en parle plus, jusqu'au prochain
 changement de cet agent. `convert` refuse quand le texte de l'agent a été modifié, ou quand
 l'en-tête porte un champ ou un commentaire à toi qu'elle ne saurait pas garder. Le détail est dans
-[Créer un agent](../../guides/creer-un-agent.md).
+[Le fichier d'un agent](../fichier-agent.md#changer-un-agent-de-grimoire).
 
 ### `grimoire migrate`
 
@@ -400,30 +400,37 @@ bloquant).
 
 ### `grimoire add`
 
-Ajoute un agent au projet.
+Crée un agent à toi dans `_grimoire/overrides/agents/` et le donne à tes assistants.
 
 ```bash
-grimoire add AGENT_ID [PATH] [--dry-run, -n]
+grimoire add NOM [PATH] --description "Ce qu'il fait, et quand l'appeler" [--tools read,search] [--dry-run]
 ```
 
 | Option | Description |
 |--------|-------------|
-| `--dry-run, -n` | Affiche le plan sans modifier la configuration |
+| `--description, -d` | La phrase que ton assistant lit pour choisir l'agent. Dans un terminal, elle est demandée si tu ne la donnes pas. |
+| `--tools` | Ce qu'il peut faire, parmi `read`, `search`, `edit`, `execute` et `web`. Sans cette option : tout. |
+| `--dry-run, -n` | Montre le fichier qui serait créé, sans rien écrire |
+
+Le nom est simplifié : « Relecteur SEO » devient `relecteur-seo`. Un fichier déjà là n'est jamais écrasé.
+
+Le pas-à-pas est dans [Créer un agent](../../guides/creer-un-agent.md).
 
 ### `grimoire remove`
 
-Retire un agent du projet.
+Retire un agent à toi. Son fichier est rangé dans `_archive/`, rien n'est supprimé. Si tu avais changé un agent de
+Grimoire, c'est la version de Grimoire qui revient. Une copie que tu as modifiée chez un assistant reste en place : la
+réponse la nomme. Si le retrait est interrompu, relance la même commande, elle finit le travail.
 
 ```bash
-grimoire remove AGENT_ID [PATH] [--dry-run, -n]
+grimoire remove NOM [PATH] [--dry-run]
 ```
 
 | Option | Description |
 |--------|-------------|
-| `--dry-run, -n` | Affiche le plan sans modifier la configuration |
+| `--dry-run, -n` | Montre ce qui serait rangé, sans rien écrire |
 
-!!! warning "Confirmation"
-    La commande `remove` demande une confirmation interactive. Utilisez `--yes/-y` pour la bypasser (CI/scripting), ou `-o json` (confirmation implicite).
+### `grimoire upgrade`
 
 Migre la structure du projet vers la dernière version.
 

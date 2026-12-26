@@ -88,6 +88,8 @@ def proposals_accept(
         console.print(f"Rien à faire : {escape(str(result.get('reason') or 'déjà acceptée'))}.")
         return
     console.print(f"[green]C'est fait :[/green] {escape(str(result.get('path') or slug))}")
+    if to_do := result.get("to_do"):
+        console.print(escape(str(to_do)))
 
 
 @proposals_app.command("reject")

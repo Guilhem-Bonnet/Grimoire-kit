@@ -79,6 +79,8 @@ _MATCHER_TABLE: dict[str, tuple[str, ...]] = {
 _TIER_BY_REASONING = {"high": "strong", "medium": "inherit", "low": "cheap"}
 #: Pas un palier : le modèle de la session (ou de l'agent parent).
 INHERIT = "inherit"
+#: Les ``reasoning`` d'un travail difficile ; ``extreme`` est l'ancien mot pour le plus fort.
+_DEEP = frozenset({"high", "extreme"})
 
 #: Budget de tours par défaut d'un sous-agent, faute d'un ``max_turns:``
 #: déclaré dans sa fiche — assez pour une tranche de travail bornée (lire,
@@ -193,7 +195,7 @@ def tier_for(agent: AgentSpec) -> str:
     honnête du milieu.
     """
     reasoning = agent.affinity.reasoning.lower()
-    if reasoning == "high":
+    if reasoning in _DEEP:
         return "mid" if agent.affinity.cost.lower() == "low" else "strong"
     if agent.affinity.cost.lower() == "low":
         return "cheap"
@@ -213,11 +215,14 @@ def _model_for(agent: AgentSpec, models: dict[str, str] | None = None) -> str:
 
 
 def _effort_for(agent: AgentSpec) -> str:
-    """``reasoning: high`` -> ``effort: high`` ; tout le reste (medium, low) ->
-    ``effort: low``. Binaire à dessein : Claude Code n'a pas de palier
-    intermédiaire pour ce champ, et un agent qui n'a pas explicitement demandé
-    un gros raisonnement n'a pas besoin du budget d'effort le plus large."""
-    return "high" if agent.affinity.reasoning.lower() == "high" else "low"
+    """L'effort suit ``reasoning`` : ``high``, ``medium`` (aussi quand rien n'est déclaré) ou ``low``.
+
+    Un agent au palier économique reste à ``low``. L'effort de la session n'est jamais laissé à l'agent : réglée au
+    maximum, elle ferait payer ce maximum à chaque délégation.
+    """
+    if agent.affinity.reasoning.lower() in _DEEP:
+        return "high"
+    return "low" if tier_for(agent) == "cheap" else "medium"
 
 
 def _max_turns_for(agent: AgentSpec) -> int:

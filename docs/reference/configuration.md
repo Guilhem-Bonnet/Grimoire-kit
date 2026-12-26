@@ -123,7 +123,7 @@ Valeurs acceptées :
 |---|---|---|---|
 | `delegation` | `string` | `"demander"` | Sous-agents en parallèle : `demander`, `auto` ou `jamais` |
 | `archetype` | `string` | `"minimal"` | Archétype d'agents à utiliser. Voir [valeurs valides](#agentsarchetype). |
-| `custom_agents` | `list[string]` | `[]` | Noms suivis par `grimoire add`/`grimoire remove` — bookkeeping, pas un chargement. Les fichiers d'agent créés par `grimoire_add_agent` (MCP) ou manuellement vivent dans `_grimoire/overrides/agents/`. |
+| `custom_agents` | `list[string]` | `[]` | Ancienne liste, plus écrite. Un agent à toi existe par son fichier, dans `_grimoire/overrides/agents/` : voir [Créer un agent](../guides/creer-un-agent.md). |
 | `freshness_threshold_days` | `integer` | `90` | Jours sans `agent.dispatch` journalisé au-delà desquels `grimoire doctor` et le cockpit signalent un agent livré ou en override comme périmé. Signal seulement — jamais de retrait ni de dépréciation automatique. Le même seuil plafonne aussi le jugement par agent : un agent dont le fichier de définition est plus jeune que ce seuil n'est jamais marqué périmé, il n'a simplement pas encore eu le temps d'être choisi. |
 
 ### `agents.archetype`

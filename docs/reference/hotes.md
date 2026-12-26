@@ -586,7 +586,7 @@ laisse passer la clôture. Un refus qui dépasserait cette limite n'est pas
 émis : la clôture passe et un message dit que les gates restent rouges.
 
 Le modèle des sous-agents (politique de dispatch, voir
-[Créer un agent](../guides/creer-un-agent.md)) est aussi proposé sous Copilot,
+[Le fichier d'un agent](fichier-agent.md#quand-un-assistant-appelle-un-agent-sans-choisir-de-modele)) est aussi proposé sous Copilot,
 par une entrée consultative du fichier `grimoire-pre-tool-use.json` placée après
 la garde (matcher `Agent|Task|task`, 3 s). Elle couvre `task` (harness
 Copilot), `runSubagent` (harness Local) et `Agent`/`Task`, et ne rend jamais de

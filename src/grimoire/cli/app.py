@@ -370,8 +370,10 @@ def status(
         console.print(f"[red]Config error:[/red] {exc}")
         raise typer.Exit(_EXIT_CONFIG) from None
 
+    from grimoire.core.project import GrimoireProject
     from grimoire.missions.decisions import decisions_summary
 
+    own_agents = [agent.id for agent in GrimoireProject(target).agents() if agent.source == "custom"]
     dirs = [*_REQUIRED_DIRS, _MEMORY_DIR]
     dir_status = {d: (target / d).is_dir() for d in dirs}
 
@@ -379,7 +381,7 @@ def status(
         data = {
             "project": {"name": cfg.project.name, "type": cfg.project.type, "stack": list(cfg.project.stack)},
             "user": {"name": cfg.user.name, "language": cfg.user.language, "skill_level": cfg.user.skill_level},
-            "agents": {"archetype": cfg.agents.archetype, "custom_agents": list(cfg.agents.custom_agents)},
+            "agents": {"archetype": cfg.agents.archetype, "custom_agents": own_agents},
             "memory": {"backend": cfg.memory.backend},
             "structure": dir_status,
             "version": __version__,
@@ -410,8 +412,8 @@ def status(
     # Agents
     console.print("\n[bold]Agents[/bold]")
     console.print(f"  Archetype: {cfg.agents.archetype}")
-    if cfg.agents.custom_agents:
-        console.print(f"  Custom: {', '.join(cfg.agents.custom_agents)}")
+    if own_agents:
+        console.print(f"  Custom: {', '.join(own_agents)}")
 
     # Memory
     console.print("\n[bold]Memory[/bold]")
@@ -447,26 +449,6 @@ def status(
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
-
-# ── grimoire add / remove ─────────────────────────────────────────────────────────
-
-def _load_yaml_rw(config_path: Path) -> tuple[Any, Any]:
-    """Load YAML preserving formatting (for round-trip editing)."""
-    from ruamel.yaml import YAML
-
-    yaml = YAML()
-    yaml.preserve_quotes = True
-    with open(config_path, encoding="utf-8") as fh:
-        data = yaml.load(fh)
-    return yaml, data
-
-
-def _save_yaml_rw(yaml: Any, data: Any, config_path: Path) -> None:
-    """Write YAML back preserving formatting."""
-    with open(config_path, "w", encoding="utf-8") as fh:
-        yaml.dump(data, fh)
-
-
 def _find_config(path: Path) -> Path:
     """Resolve project-context.yaml — walk up directories if needed."""
     from grimoire.tools._common import find_project_root
@@ -496,113 +478,6 @@ def _find_config_quiet(path: Path) -> Path | None:
         return find_project_root(target) / "project-context.yaml"
     except (FileNotFoundError, PermissionError, OSError):
         return None
-
-
-_add_agent_id = typer.Argument(..., help="Agent identifier to add.")
-_add_path_arg = typer.Argument(Path(), help="Project root.")
-_add_dry_run_opt = typer.Option(False, "--dry-run", "-n", help="Show plan without modifying config.")
-
-
-@app.command("add", rich_help_panel="Agents")
-def add_agent(
-    ctx: typer.Context,
-    agent_id: str = _add_agent_id,
-    path: Path = _add_path_arg,
-    dry_run: bool = _add_dry_run_opt,
-) -> None:
-    """Add a custom agent to the project configuration.
-
-    [dim]Examples:[/dim]
-      [cyan]grimoire add my-agent .[/cyan]
-      [cyan]grimoire add analyst --dry-run[/cyan]
-    """
-    config_path = _find_config(path)
-    yaml, data = _load_yaml_rw(config_path)
-    fmt = _get_fmt(ctx)
-
-    agents = data.get("agents") or {}
-    custom: list[str] = agents.get("custom_agents") or []
-
-    if agent_id in custom:
-        if fmt == "json":
-            typer.echo(json.dumps({"ok": True, "action": "add", "agent": agent_id, "status": "already_exists"}))
-        else:
-            console.print(f"[yellow]Agent '{agent_id}' already in project.[/yellow]")
-        raise typer.Exit(0)
-
-    if dry_run:
-        if fmt == "json":
-            typer.echo(json.dumps({"ok": True, "action": "add", "agent": agent_id, "dry_run": True}))
-        else:
-            console.print("[bold]grimoire add --dry-run[/bold]")
-            console.print(f"  [cyan]plan[/cyan]  Add agent: {agent_id}")
-        return
-
-    custom.append(agent_id)
-    agents["custom_agents"] = custom
-    data["agents"] = agents
-    _save_yaml_rw(yaml, data, config_path)
-    _log_operation("add", {"agent": agent_id})
-
-    if fmt == "json":
-        typer.echo(json.dumps({"ok": True, "action": "add", "agent": agent_id}))
-    else:
-        console.print(f"[green]Added agent:[/green] {agent_id}")
-
-
-_rm_agent_id = typer.Argument(..., help="Agent identifier to remove.")
-_rm_path_arg = typer.Argument(Path(), help="Project root.")
-_rm_dry_run_opt = typer.Option(False, "--dry-run", "-n", help="Show plan without modifying config.")
-
-
-@app.command("remove", rich_help_panel="Agents")
-def remove_agent(
-    ctx: typer.Context,
-    agent_id: str = _rm_agent_id,
-    path: Path = _rm_path_arg,
-    dry_run: bool = _rm_dry_run_opt,
-) -> None:
-    """Remove a custom agent from the project configuration.
-
-    [dim]Examples:[/dim]
-      [cyan]grimoire remove my-agent . --yes[/cyan]
-      [cyan]grimoire remove analyst --dry-run[/cyan]
-    """
-    config_path = _find_config(path)
-    yaml, data = _load_yaml_rw(config_path)
-    fmt = _get_fmt(ctx)
-
-    agents = data.get("agents") or {}
-    custom: list[str] = agents.get("custom_agents") or []
-
-    if agent_id not in custom:
-        if fmt == "json":
-            typer.echo(json.dumps({"ok": False, "action": "remove", "agent": agent_id, "status": "not_found"}))
-        else:
-            console.print(f"[yellow]Agent '{agent_id}' not in project.[/yellow]")
-        raise typer.Exit(1)
-
-    if dry_run:
-        if fmt == "json":
-            typer.echo(json.dumps({"ok": True, "action": "remove", "agent": agent_id, "dry_run": True}))
-        else:
-            console.print("[bold]grimoire remove --dry-run[/bold]")
-            console.print(f"  [cyan]plan[/cyan]  Remove agent: {agent_id}")
-        return
-
-    if not (ctx.obj or {}).get("yes"):
-        typer.confirm(f"Remove agent '{agent_id}' from project?", abort=True)
-
-    custom.remove(agent_id)
-    agents["custom_agents"] = custom
-    data["agents"] = agents
-    _save_yaml_rw(yaml, data, config_path)
-    _log_operation("remove", {"agent": agent_id})
-
-    if fmt == "json":
-        typer.echo(json.dumps({"ok": True, "action": "remove", "agent": agent_id}))
-    else:
-        console.print(f"[green]Removed agent:[/green] {agent_id}")
 
 
 # ── grimoire agent-miss ────────────────────────────────────────────────────────
@@ -820,6 +695,8 @@ LazyTyperGroup.configure(
     commands={
         "start": LazyCommandSpec("grimoire.cli.cmd_start", "start", rich_help_panel="Project"),
         "doctor": LazyCommandSpec("grimoire.cli.cmd_doctor", "doctor", rich_help_panel="Project"),
+        "add": LazyCommandSpec("grimoire.cli.cmd_agent_files", "add_agent", rich_help_panel="Agents"),
+        "remove": LazyCommandSpec("grimoire.cli.cmd_agent_files", "remove_agent", rich_help_panel="Agents"),
         "up": LazyCommandSpec("grimoire.cli.cmd_up", "up", rich_help_panel="Project"),
         "chat": LazyCommandSpec("grimoire.cli.cmd_chat", "chat_command", rich_help_panel="Project"),
         "context-pack": LazyCommandSpec("grimoire.cli.cmd_context_pack", "context_pack_command", rich_help_panel="Data"),
