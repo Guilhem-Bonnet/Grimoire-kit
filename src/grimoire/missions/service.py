@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from grimoire.core.exceptions import GrimoireError, GrimoireMissionError
+from grimoire.core.exceptions import GrimoireMissionError
 from grimoire.core.standard_generation import STANDARD_DIR
 from grimoire.core.standard_state import current_session, invalidate_cache
 from grimoire.missions import question_gestures, requirement_gate
@@ -41,10 +41,11 @@ from grimoire.missions.admission import (
     release_capacity,
     wip_claim_guard,
 )
-from grimoire.missions.board import PRIORITIES, board_card_ids, board_status_of, priority_of, write_projection
+from grimoire.missions.board import PRIORITIES, board_status_of, fresh_task_id, priority_of, refresh_board
 from grimoire.missions.gates import GateRefusal, GateVerdict, check_transition
 from grimoire.missions.intake import IntakeRequest, MissionIntakeService
 from grimoire.missions.ledger import MissionLedger, ReapReport
+from grimoire.missions.ledger_files import SHARED_MISSION_ID
 from grimoire.missions.mandate import ANSWER_CHANNEL, require_authority
 from grimoire.missions.pause import PAUSE_LIFTED_CAUSE, PauseState, pause_claim_guard, read_pause
 from grimoire.missions.question_gestures import BatchOutcome
@@ -496,7 +497,7 @@ class TaskService:
         ledger = self.ledger
         created_mission = False
         if not mission_id:
-            missions = ledger.list_missions()
+            missions = [m for m in ledger.list_missions() if m.id != SHARED_MISSION_ID]
             if missions:
                 mission_id = missions[0].id
             else:
@@ -515,7 +516,7 @@ class TaskService:
             mission_id, title, acceptance=acceptance, owner=owner, expected_evidence=expected_evidence,
             risk_profile=risk, checks=checks, test_depth=test_depth, description=description,
             priority=priority, extra=fields or None, finition=finition, data_class=data_class.strip(),
-            taken=board_card_ids(self.home_root / BOARD_RELPATH),
+            task_id=fresh_task_id(title, ledger, self.home_root),
         )
         if checks:
             self._seal_checks(task.id, checks, actor)
@@ -1461,14 +1462,12 @@ class TaskService:
         Un projet sans ``_grimoire/standard/`` n'a pas de board à tenir à jour ;
         on n'en crée pas un pour lui. L'échec d'écriture n'annule pas la
         transition — elle est déjà au ledger, qui est la source — mais il ne
-        doit pas non plus passer pour un succès : on rend ``None``.
+        doit pas non plus passer pour un succès : il se dit, et on rend ``None``.
         """
         if not self.writes_projections or not (self.home_root / STANDARD_DIR).is_dir():
             return None
         dest = self.home_root / BOARD_RELPATH
-        try:
-            write_projection(self.ledger, dest, project=self.home_root.name)
-        except (OSError, GrimoireError):
+        if not refresh_board(self.ledger, dest, project=self.home_root.name):
             return None
         # Le hook lit la tâche ``in_progress`` du board via un cache dérivé,
         # invalidé par empreinte fichier (grimoire.core.standard_state) ; sans

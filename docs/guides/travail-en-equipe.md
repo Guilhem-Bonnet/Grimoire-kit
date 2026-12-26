@@ -119,16 +119,28 @@ sont pas encore liées (voir les tranches suivantes).
 ### Le tableau des tâches, dans git
 
 `_grimoire/standard/task-board.yaml` est versionné : il montre à tous où en est
-chaque tâche. Chaque poste le récrit depuis son propre registre, avec deux règles :
+chaque tâche. Chaque poste le récrit depuis son propre registre, sans effacer les
+tâches des autres :
 
-- les tâches d'un autre poste y restent telles que git les a apportées ; elles ne
-  sont ni effacées, ni reprises dans ton registre ;
-- si git laisse un conflit dans ce fichier, la prochaine commande qui change une
-  tâche garde celles des deux côtés et récrit un fichier propre.
+- **Une tâche d'un autre poste** reste telle que git l'a apportée. `grimoire up` la
+  reprend dans votre registre, pour que vous puissiez la voir et vous en charger.
+  Dès que vous la faites avancer, votre version fait foi : évitez de faire avancer
+  la même tâche des deux côtés.
+- **Un conflit git** dans ce fichier se règle à la prochaine commande qui change une
+  tâche : elle garde celles des deux côtés et récrit un fichier propre.
+- **Un fichier illisible** qui porte des tâches d'un autre poste n'est pas récrit, et
+  Grimoire le dit. Votre changement est enregistré dans votre registre ; une fois le
+  fichier corrigé, `grimoire task board export` remet le tableau à jour.
+- **Le numéro d'une nouvelle tâche** est tiré au sort dès que le projet a un dépôt
+  distant (`GAO-exporter-en-482913`), pour que deux postes ne donnent pas le même.
 
-Pour travailler toi-même sur une tâche venue d'ailleurs (un second ordinateur, par
-exemple), reprends-la dans ton registre : `grimoire task migrate-standard .`. À
-partir de là, ton poste la récrit aussi : évite de la faire avancer des deux côtés.
+Le journal du registre n'a pas besoin d'être partagé. Si votre équipe le versionne
+quand même, ajoutez cette ligne au fichier `.gitattributes` du dépôt : git garde
+alors les lignes des deux postes au lieu d'ouvrir un conflit.
+
+```text
+_grimoire-runtime-output/ledger/*.jsonl merge=union
+```
 
 ### Cockpit et kanban
 

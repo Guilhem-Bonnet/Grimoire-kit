@@ -16,7 +16,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from grimoire.core import kit_hashes
-from grimoire.core.standard_generation import STANDARD_GENERATION_MANIFEST, gitignore_section
+from grimoire.core.standard_generation import GITIGNORE_MARKER, GITIGNORE_SECTION, STANDARD_GENERATION_MANIFEST
 from grimoire.hosts import collect
 from grimoire.hosts.emitters import base
 from grimoire.hosts.emitters.claude_code import _permission_rules
@@ -230,10 +230,18 @@ def _strip_json(text: str, rules: dict[str, list[str]]) -> str | None:
 
 def _strip_gitignore(text: str) -> str | None:
     lines = text.splitlines(keepends=True)
-    section = gitignore_section(lines)
-    if section is None:
+    ours = {line for line in GITIGNORE_SECTION.splitlines() if line}
+    start = next((i for i, line in enumerate(lines) if line.strip() == GITIGNORE_MARKER), None)
+    if start is None:
         return text
-    before, after = lines[: section[0]], lines[section[1] :]
+    end = start
+    for index in range(start, len(lines)):
+        bare = lines[index].rstrip("\r\n")
+        if bare in ours:
+            end = index + 1
+        elif bare:
+            break
+    before, after = lines[:start], lines[end:]
     if before and not before[-1].strip() and (not after or not after[0].strip()):
         before = before[:-1]  # la ligne vide que le kit a mise avant sa section
     result = "".join(before + after)

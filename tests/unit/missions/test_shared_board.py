@@ -6,6 +6,7 @@ ajoutée faisait disparaître toutes les autres, sans rien dire.
 
 from __future__ import annotations
 
+import logging
 import subprocess
 from pathlib import Path
 
@@ -17,11 +18,13 @@ from grimoire.cli.app import app
 from grimoire.core.standard_state import resolve_active_task
 from grimoire.core.task_board_ledger import ensure_task_board_via_ledger
 from grimoire.missions.board import write_board
+from grimoire.missions.ledger_files import SHARED_MISSION_ID
 from grimoire.missions.schemas import TaskState
-from grimoire.missions.service import TaskService
+from grimoire.missions.service import DEFAULT_LEDGER_RELPATH, TaskService
 from grimoire.missions.task_unification import migrate_standard_tasks
 
 BOARD = Path("_grimoire/standard/task-board.yaml")
+JOURNAL = Path(DEFAULT_LEDGER_RELPATH) / "events.jsonl"
 
 
 def cards(root: Path) -> dict[str, dict[str, object]]:
@@ -90,9 +93,13 @@ def postes(tmp_path: Path) -> tuple[Path, Path]:
     return alice, bob
 
 
-def share(root: Path, message: str) -> None:
-    git(root, "add", str(BOARD))
+def keep(root: Path, message: str, *files: Path | str) -> None:
+    git(root, "add", *map(str, files or (BOARD,)))
     git(root, "commit", "-q", "-m", message)
+
+
+def share(root: Path, message: str, *files: Path | str) -> None:
+    keep(root, message, *files)
     git(root, "push", "-q", "origin", "HEAD:main")
 
 
@@ -120,6 +127,115 @@ def test_deux_postes_se_partagent_le_tableau_par_git(postes: tuple[Path, Path]) 
     received = (bob / BOARD).read_text(encoding="utf-8")
     TaskService(bob).project_board()
     assert (bob / BOARD).read_text(encoding="utf-8") == received, "récrire sans rien changer ne crée aucun diff"
+
+
+def test_deux_postes_ne_donnent_pas_le_meme_identifiant(postes: tuple[Path, Path], tmp_path: Path) -> None:
+    """Chacun compte de son côté : deux tâches de même titre n'en feraient plus qu'une au tableau."""
+    alice, bob = (TaskService(root).add("Livrer une carte", ("ok",)).task.id for root in postes)
+    assert alice != bob
+    alone = TaskService(tmp_path / "seul").add("Livrer une carte", ("ok",)).task.id
+    assert alone.endswith("-001"), "sans dépôt distant, on compte"
+
+
+def test_une_equipe_peut_versionner_le_journal(postes: tuple[Path, Path]) -> None:
+    """La ligne que le guide conseille : git garde les lignes des deux postes, chaque tâche reste au registre."""
+    alice, bob = postes
+    (alice / ".gitattributes").write_text("_grimoire-runtime-output/ledger/*.jsonl merge=union\n", encoding="utf-8")
+    share(alice, "le journal aussi", ".gitattributes", JOURNAL)
+    git(bob, "pull", "-q", "--no-rebase", "origin", "main")
+
+    hers = TaskService(alice).add("Livrer une carte", ("ok",)).task.id
+    share(alice, "alice", BOARD, JOURNAL)
+    his = TaskService(bob).add("Livrer une carte", ("ok",)).task.id
+    keep(bob, "bob", BOARD, JOURNAL)
+    git(bob, "pull", "-q", "--no-rebase", "origin", "main", ok=False)
+
+    assert hers != his and "<<<<<<<" not in (bob / JOURNAL).read_text(encoding="utf-8")
+    TaskService(bob).transition(his, TaskState.READY, "bob")
+    assert {hers, his} < {task.id for task in TaskService(bob).list_tasks()}
+    assert {hers, his} < set(cards(bob))
+
+
+def test_une_tache_reprise_suit_son_auteur_tant_que_personne_n_y_touche_ici(postes: tuple[Path, Path]) -> None:
+    alice, bob = postes
+    [shared] = cards(alice)
+    assert migrate_standard_tasks(bob).tasks_imported == 1  # « grimoire up » dans le clone
+    git(bob, "checkout", "-q", "--", str(BOARD))
+    TaskService(alice).transition(shared, TaskState.READY, "alice")
+    share(alice, "alice avance")
+    git(bob, "pull", "-q", "--no-rebase", "origin", "main")
+
+    mine = TaskService(bob).add("La mienne", ("ok",))
+    assert mine.mission_id != SHARED_MISSION_ID, "ma tâche n'est pas celle d'un autre"
+    assert cards(bob)[shared]["status"] == "ready", "le registre de Bob la croit encore proposée"
+
+    TaskService(bob).transition(shared, TaskState.READY, "bob")
+    TaskService(bob).claim(shared, "bob", "poste-de-bob")
+    assert cards(bob)[shared]["status"] == "in_progress", "Bob s'en charge : sa carte fait foi"
+
+
+def test_chaque_poste_range_les_cartes_dans_le_meme_ordre(postes: tuple[Path, Path]) -> None:
+    """Ce qui attend un humain passe en tête (K6) : l'autre poste n'a pas la question, il le lit sur la carte."""
+    alice, bob = postes
+    service = TaskService(alice)
+    service.add("À faire d'abord", ("ok",), ready=True)
+    asking = service.add("Zut, une question", ("ok",), ready=True).task.id
+    service.claim(asking, "agent", "session")
+    service.ask(asking, "Quelle voie ?", "agent", options=("A", "B"))
+    order = list(cards(alice))
+    assert order[0] == asking
+    share(alice, "alice")
+    git(bob, "pull", "-q", "--no-rebase", "origin", "main")
+    mine = TaskService(bob).add("La mienne", ("ok",)).task.id
+    assert [tid for tid in cards(bob) if tid != mine] == order
+
+
+@pytest.mark.parametrize(
+    ("end", "kept"),
+    [("origin/main", "le second"), ("1a2b3c4 (ajoute une tâche)", "le premier"), ("Stashed changes", "le premier")],
+    ids=["merge", "rebase", "stash"],
+)
+def test_une_carte_en_conflit_garde_la_version_de_l_autre_poste(tmp_path: Path, end: str, kept: str) -> None:
+    """``git pull --rebase`` et ``git stash pop`` rejouent mon travail après celui des autres : les côtés s'inversent."""
+    service = TaskService(tmp_path)
+    (tmp_path / BOARD).parent.mkdir(parents=True)
+    mine = service.add("La mienne", ("ok",)).task.id
+    first, second = (f"- task_id: b-1\n  title: {side}\n  status: ready\n" for side in ("le premier", "le second"))
+    text = (tmp_path / BOARD).read_text(encoding="utf-8")
+    (tmp_path / BOARD).write_text(f"{text}<<<<<<< HEAD\n{first}=======\n{second}>>>>>>> {end}\n", encoding="utf-8")
+    service.transition(mine, TaskState.READY, "moi")
+    assert cards(tmp_path)["b-1"]["title"] == kept
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "tasks: [{task_id: b-1, title: x, status: ready}]\n",
+        '{"tasks": [{"task_id": "b-1", "title": "x", "status": "ready"}]}',
+        "tasks:\n  - 'task_id': b-1\n    title: x\n    status: ready\n",
+        "tasks:\n- title: x\n  status: ready\n  task_id: b-1\n",
+        "tasks:\r\n- task_id: b-1\r\n  title: x\r\n  status: ready\r\n",
+        "\ufefftasks:\n- task_id: b-1\n  title: x\n  status: ready\n",
+    ],
+    ids=["compact", "json", "clé entre guillemets", "identifiant en dernier", "fins de ligne Windows", "marque d'ordre"],
+)
+def test_une_carte_se_garde_quelle_que_soit_son_ecriture(tmp_path: Path, text: str) -> None:
+    (tmp_path / BOARD).parent.mkdir(parents=True)
+    (tmp_path / BOARD).write_bytes(text.encode("utf-8"))
+    mine = TaskService(tmp_path).add("La mienne", ("ok",)).task.id
+    assert set(cards(tmp_path)) == {"b-1", mine}
+    assert cards(tmp_path)["b-1"] == {"task_id": "b-1", "title": "x", "status": "ready"}
+
+
+def test_un_tableau_illisible_n_est_pas_recrit_et_cela_se_dit(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    (tmp_path / BOARD).parent.mkdir(parents=True)
+    raw = "tasks: []\n".encode("utf-16")
+    (tmp_path / BOARD).write_bytes(raw)
+    with caplog.at_level(logging.WARNING):
+        added = TaskService(tmp_path).add("La mienne", ("ok",))
+    assert added.board_path is None and (tmp_path / BOARD).read_bytes() == raw
+    assert "Ton changement est enregistré, mais le tableau partagé n'a pas suivi." in caplog.text
+    assert [task.id for task in TaskService(tmp_path).list_tasks()] == [added.task.id]
 
 
 @pytest.mark.parametrize("base", ["", "||||||| base\n"])

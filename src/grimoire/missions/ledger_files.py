@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import re
+import secrets
 import uuid
 from collections.abc import Collection, Iterator
 from contextlib import contextmanager
@@ -19,6 +20,7 @@ from grimoire.core.exceptions import GrimoireMissionError
 from grimoire.core.fsio import locked
 
 __all__ = [
+    "SHARED_MISSION_ID",
     "confined_ledger_file",
     "ledger_file_lock",
     "new_id",
@@ -46,17 +48,22 @@ def new_id(prefix: str) -> str:
     return f"{prefix}-{uuid.uuid4().hex[:12]}"
 
 
-def new_task_id(title: str, known: Collection[str], taken: Collection[str] = ()) -> str:
-    """L'identifiant d'une nouvelle tâche, jamais celui d'une tâche de *known* ni de *taken*.
+#: La mission des tâches qu'un autre poste a mises au tableau et que ``grimoire up`` a reprises ici.
+SHARED_MISSION_ID = "MIS-shared-board-001"
+
+
+def new_task_id(title: str, known: Collection[str], *, shared: bool = False) -> str:
+    """L'identifiant d'une nouvelle tâche, jamais un de ceux de *known*.
 
     Le compte seul redonnait un identifiant pris dès qu'il manquait un numéro : la nouvelle tâche remplaçait
-    l'ancienne et reprenait son dossier de preuve.
+    l'ancienne et reprenait son dossier de preuve. Dans un projet *shared*, le numéro est tiré au sort : deux postes
+    qui comptent chacun de leur côté tomberaient sur le même.
     """
     prefix = f"GAO-{slug(title, 12)}"
-    number = sum(k.startswith(prefix) for k in known) + 1
-    while f"{prefix}-{number:03d}" in known or f"{prefix}-{number:03d}" in taken:
+    number = secrets.randbelow(900_000) + 100_000 if shared else sum(k.startswith(prefix) for k in known) + 1
+    while (task_id := f"{prefix}-{number:03d}") in known:
         number += 1
-    return f"{prefix}-{number:03d}"
+    return task_id
 
 
 #: Les seuls journaux que le ledger écrit sous sa racine.

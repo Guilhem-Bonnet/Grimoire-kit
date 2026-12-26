@@ -60,7 +60,9 @@ Quatre conséquences opposables :
 poste : une carte absente du ledger n'est donc pas une divergence, c'est la carte
 d'un autre poste. La projection la rend telle quelle au lieu de l'effacer. Le
 point 4 tient : cette carte n'entre pas dans le ledger et son état n'y est pas cru.
-L'import reste un geste explicite, ou celui de `grimoire up` (ADR-007).
+L'import reste un geste explicite, ou celui de `grimoire up` (ADR-007) ; même
+importée, elle garde l'état que git apporte tant qu'aucun geste local ne la touche :
+sa source est le ledger qui l'a créée.
 
 ## Alternatives écartées
 

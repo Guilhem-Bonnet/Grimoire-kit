@@ -30,6 +30,7 @@ from grimoire.core.standard_state import invalidate_cache, is_standard_enrolled
 from grimoire.core.yaml_io import load_yaml_mapping_or_empty
 from grimoire.missions.board import task_state_of, write_board_bytes, write_projection
 from grimoire.missions.ledger import MissionLedger
+from grimoire.missions.ledger_files import SHARED_MISSION_ID
 from grimoire.missions.schemas import MissionState, TaskState
 from grimoire.missions.service import DEFAULT_LEDGER_RELPATH
 
@@ -150,15 +151,25 @@ def _ledger_has_data(ledger_root: Path) -> bool:
 # ── Le moteur de migration, partagé entre le run réel et le dry-run ──────────
 
 
-def _ensure_mission(ledger: MissionLedger) -> bool:
-    if ledger.get_mission(TASK_UNIFICATION_MISSION_ID) is not None:
+def _mission_for(board: dict[str, Any]) -> str:
+    """La mission de rattachement : à part quand le registre d'un autre poste a écrit ce tableau.
+
+    Tant que personne ne touche ici à une de ces tâches, sa carte reste celle que git apporte (``board._mine``).
+    """
+    metadata = board.get("metadata")
+    by_a_ledger = isinstance(metadata, dict) and metadata.get("source") == "mission-ledger"
+    return SHARED_MISSION_ID if by_a_ledger else TASK_UNIFICATION_MISSION_ID
+
+
+def _ensure_mission(ledger: MissionLedger, mission_id: str) -> bool:
+    if ledger.get_mission(mission_id) is not None:
         return False
     mission = ledger.create_mission(
-        TASK_UNIFICATION_MISSION_TITLE,
+        TASK_UNIFICATION_MISSION_TITLE if mission_id == TASK_UNIFICATION_MISSION_ID else "Tâches des autres postes",
         origin="standard-task-board",
         description="Tâches importées depuis _grimoire/standard/task-board.yaml (ADR-007).",
         created_by=_ACTOR,
-        mission_id=TASK_UNIFICATION_MISSION_ID,
+        mission_id=mission_id,
     )
     ledger.transition_mission(mission.id, MissionState.OPEN, actor_id=_ACTOR, reason="import task-board.yaml")
     return True
@@ -210,16 +221,17 @@ _KNOWN_BOARD_KEYS = frozenset(
         "blockers",
         "directives_pending",
         "directives_unacknowledged",
+        "waiting_for",
     }
 )
 
 
-def _import_one_task(ledger: MissionLedger, entry: dict[str, Any]) -> None:
+def _import_one_task(ledger: MissionLedger, entry: dict[str, Any], mission_id: str) -> None:
     task_id = str(entry["task_id"])
     acceptance = tuple(entry.get("acceptance_criteria") or ["Migré depuis task-board.yaml — critère à préciser"])
     extra = {k: v for k, v in entry.items() if k not in _KNOWN_BOARD_KEYS}
     task = ledger.create_task(
-        TASK_UNIFICATION_MISSION_ID,
+        mission_id,
         str(entry.get("title") or task_id),
         acceptance=acceptance,
         owner=str(entry.get("owner") or ""),
@@ -240,8 +252,8 @@ def _import_one_task(ledger: MissionLedger, entry: dict[str, Any]) -> None:
     _walk_to_state(ledger, task.id, target)
 
 
-def _import_tasks(ledger: MissionLedger, tasks: list[dict[str, Any]]) -> tuple[int, int]:
-    """Importe chaque tâche absente du ledger. Renvoie ``(importées, ignorées)``."""
+def _import_tasks(ledger: MissionLedger, tasks: list[dict[str, Any]], mission_id: str) -> tuple[int, int]:
+    """Importe dans *mission_id* chaque tâche absente du ledger. Renvoie ``(importées, ignorées)``."""
     imported = 0
     skipped = 0
     for entry in tasks:
@@ -251,7 +263,7 @@ def _import_tasks(ledger: MissionLedger, tasks: list[dict[str, Any]]) -> tuple[i
         if ledger.get_task(task_id) is not None:
             skipped += 1
             continue
-        _import_one_task(ledger, entry)
+        _import_one_task(ledger, entry, mission_id)
         imported += 1
     return imported, skipped
 
@@ -330,7 +342,7 @@ def restore_task_unification(project_root: Path, stamp: str) -> list[str]:
 # ── Dry-run : mêmes comptages, aucune écriture réelle ─────────────────────────
 
 
-def _dry_run_report(ledger_root: Path, tasks: list[dict[str, Any]], stamp: str) -> TaskUnificationReport:
+def _dry_run_report(ledger_root: Path, tasks: list[dict[str, Any]], stamp: str, mission_id: str) -> TaskUnificationReport:
     """Rejoue la migration dans un ledger jetable pour compter sans rien écrire.
 
     Le ledger réel (s'il existe déjà) est copié dans le répertoire jetable
@@ -345,8 +357,8 @@ def _dry_run_report(ledger_root: Path, tasks: list[dict[str, Any]], stamp: str) 
         else:
             tmp_ledger_root.mkdir(parents=True, exist_ok=True)
         ledger = MissionLedger(tmp_ledger_root)
-        mission_created = _ensure_mission(ledger)
-        imported, skipped = _import_tasks(ledger, tasks)
+        mission_created = _ensure_mission(ledger, mission_id)
+        imported, skipped = _import_tasks(ledger, tasks, mission_id)
     finally:
         shutil.rmtree(tmp_root, ignore_errors=True)
     return TaskUnificationReport(
@@ -393,13 +405,14 @@ def migrate_standard_tasks(
             stamp=resolved_stamp,
         )
 
+    mission_id = _mission_for(board)
     if dry_run:
-        return _dry_run_report(resolved_ledger_root, tasks, resolved_stamp)
+        return _dry_run_report(resolved_ledger_root, tasks, resolved_stamp, mission_id)
 
     snapshot = _snapshot(root, board_path, resolved_ledger_root, resolved_stamp)
     ledger = MissionLedger(resolved_ledger_root)
-    mission_created = _ensure_mission(ledger)
-    imported, skipped = _import_tasks(ledger, tasks)
+    mission_created = _ensure_mission(ledger, mission_id)
+    imported, skipped = _import_tasks(ledger, tasks, mission_id)
 
     if imported > 0:
         write_projection(ledger, board_path, project=root.name)
