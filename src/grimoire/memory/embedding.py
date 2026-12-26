@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from grimoire.core.exceptions import GrimoireMemoryError
+from grimoire.core.missing_extra import missing_extra
 
 #: Model used when the project declares none.
 DEFAULT_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
@@ -43,15 +44,16 @@ _PROBE = "grimoire embedding probe"
 #: Hub switches honoured by both engines when offline mode is requested.
 _OFFLINE_ENV = ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "HF_DATASETS_OFFLINE")
 
-_NO_ENGINE = (
-    "No embedding engine installed.\n"
-    "  → pip install grimoire-kit[qdrant]  (fastembed, ~200 MB)\n"
-    "  → or use a backend that needs no model: memory.retrieval_mode: lexical"
-)
-
 
 class EmbeddingEngineError(GrimoireMemoryError, RuntimeError):
     """No usable embedding engine, or the configured model cannot load."""
+
+
+def _no_engine() -> EmbeddingEngineError:
+    return EmbeddingEngineError(
+        f"Aucun moteur pour chercher par le sens. {missing_extra('fastembed (environ 200 Mo)', 'qdrant')}\n"
+        "Pour chercher par mots seulement, sans rien ajouter : memory.retrieval_mode: lexical"
+    )
 
 
 @contextlib.contextmanager
@@ -134,7 +136,7 @@ def _installed_engine() -> str:
             found = True
         if found:
             return engine
-    raise EmbeddingEngineError(_NO_ENGINE)
+    raise _no_engine()
 
 
 def _require_model_dir(model_path: str) -> None:
@@ -230,4 +232,4 @@ def build_embedder(
                 raise EmbeddingEngineError(msg) from exc
             return Embedder(engine=engine, model_name=model, dim=len(vector), _encode=encode)
 
-    raise EmbeddingEngineError(_NO_ENGINE)
+    raise _no_engine()

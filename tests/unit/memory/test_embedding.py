@@ -93,7 +93,7 @@ def test_sentence_transformers_is_the_fallback(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_no_engine_gives_an_actionable_error(no_engines: None) -> None:
-    with pytest.raises(EmbeddingEngineError, match="No embedding engine installed"):
+    with pytest.raises(EmbeddingEngineError, match="Aucun moteur pour chercher par le sens"):
         build_embedder()
 
 
@@ -239,7 +239,7 @@ def test_lazy_engine_falls_back_like_the_real_one(monkeypatch: pytest.MonkeyPatc
 
 @pytest.mark.usefixtures("no_engines")
 def test_a_missing_engine_is_said_without_waiting_for_a_text() -> None:
-    with pytest.raises(EmbeddingEngineError, match="No embedding engine installed"):
+    with pytest.raises(EmbeddingEngineError, match="Aucun moteur pour chercher par le sens"):
         LazyEmbedder(build_embedder, DEFAULT_MODEL)
 
 

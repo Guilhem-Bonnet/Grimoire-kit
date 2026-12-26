@@ -4,3 +4,4 @@
 - feat(cli): un outil facultatif absent (uv, Docker, Qdrant ou Ollama non choisi) est une information et plus un avertissement, dans `doctor` comme dans `up` (le champ `level` et le total `warnings` du JSON changent)
 - feat(cli): sur un projet neuf, `doctor` répond « Tout va bien » : la personne qui valide les besoins n'est réclamée qu'une fois un besoin écrit, et l'essai payant de l'arrêt d'une action risquée n'est proposé que si Grimoire lance des sessions seul
 - fix(cli): `doctor` nomme les fichiers de l'outil qui ont changé et donne la commande qui réinstalle selon l'installation (`uv tool`, `pipx` ou `pip`) ; un outil en retard sur le projet renvoie à `grimoire update`
+- fix(memoire): quand un complément facultatif manque (Qdrant, Neo4j, chromadb, tantivy, fastembed), le message donne la commande qui marche pour ton installation, au lieu d'un `pip install` qui échoue avec `pipx` ou `uv tool`
