@@ -510,11 +510,28 @@ n'est pas observable, le créneau reste pris et visible dans `queue plan` jusqu'
 contrôle). Le fichier `capacity.yaml` reste la source ; la page y écrit `quota.tokens_per_day`
 sans perdre les commentaires ni les autres réglages (la mise en forme peut changer).
 
+**Ce que la limite et la pause retiennent** : une fois la limite atteinte, Grimoire ne lance plus rien jusqu'à la remise
+à zéro. Les agents déjà partis finissent leur réponse. Tes conversations continuent. La même règle vaut pour des
+lancements bloqués : worker, relecteur, arbitre, reprise, orchestrateur, `task dispatch`, `flow run --executor
+dispatch`, `digest`, sondes d'hôte et bouton « Assigner » passent par le même contrôle. Une étape retenue n'est ni un
+échec ni une tentative : la tâche attend, et le tick la reprend quand le frein se lève ; un run de flow ou une commande
+lancée à la main se relance à la main. La consommation est lue au moment du contrôle dans les journaux des sessions que
+Grimoire a lancées, sous-agents compris ; pour chaque session, le plus grand des deux comptes (journal, ledger) fait
+foi. Il n'y a pas d'option pour passer outre. La limite protège contre l'oubli et l'accident, pas contre un agent qui
+falsifierait ses propres journaux.
+
+**Ce qui est compté, ce qui est estimé** : un `task dispatch` prend le compte de la réponse JSON du fournisseur (`usage`
+de Claude ou `usage.total_tokens`). Sans compte (sortie texte, délai dépassé), il est estimé à un jeton pour trois
+caractères de consigne et de réponse : l'événement porte `tokens_estimated`, le terminal dit « environ ». Un appel qui
+n'a rien généré (429, quota, surcharge, binaire absent) et un fournisseur `provider_type: local` comptent zéro.
+`digest` et les sondes d'hôte entrent au ledger de la même façon. Grimoire ne lit pas les journaux d'`opencode` ni de
+`gemini` : sous une limite et `on_unknown: refuse`, il ne lance pas leurs workers.
+
 **Quota** : `unlimited` est la valeur par défaut, acceptée par la configuration : le kit ne pose
 alors jamais `Defer(quota)`, seul un refus du fournisseur le peut. Fini, le jour (UTC) est atteint
 à la consommation connue, un minimum lu dans `quota.consumed` ; la décision porte la route du
-routeur, inchangée. Si des appels ont eu lieu aujourd'hui sans chiffre de tokens, la consommation
-est `unknown` : refusée en autonome (`GRIMOIRE_UNATTENDED=1`), affichée en interactif.
+routeur, inchangée. Si une session du jour n'a aucun chiffre de tokens, la consommation est
+`unknown` : sous `on_unknown: refuse`, aucun lancement ne part, à la main comme en autonome.
 
 **Consommation enregistrée** : à chaque tick appliqué, le kit lit le journal de chaque session qu'il a lancée
 (worker, relecteur, arbitre, session orchestrateur) et écrit un événement `quota.consumed` : `tokens` (le total de

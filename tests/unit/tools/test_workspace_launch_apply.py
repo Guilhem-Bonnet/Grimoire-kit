@@ -150,7 +150,7 @@ def test_un_plan_pas_pret_est_refuse_meme_avec_la_bonne_empreinte(
     empreinte = _empreinte(projet, proposed, host)
     verdict = _apply(projet, proposed, {"empreinte": empreinte}, host)
     assert verdict["lance"] is False
-    assert verdict["raison"].startswith("plan pas prêt : ")
+    assert verdict["raison"].startswith("Admission : ")  # la vérification qui bloque, telle quelle
     assert not host.of("claude", "--bg")
 
 

@@ -107,25 +107,19 @@ export function parseMillions(text) {
   return tokens >= 1 ? tokens : null;
 }
 
-export const EFFECT = 'Une fois atteinte, Grimoire ne commence plus de nouvelle tâche tout seul jusqu’à la remise à zéro. '
-  + 'Les tâches déjà commencées vont au bout (relecture et reprises comprises). Tes conversations continuent.';
+export const EFFECT = 'Une fois atteinte, Grimoire ne lance plus rien jusqu’à la remise à zéro. '
+  + 'Les agents déjà partis finissent leur réponse. Tes conversations continuent.';
 
 export function limitSentence(cap) {
   const limit = cap.tokens_per_day === 'unlimited' ? 'aucune' : `${tokensText(cap.tokens_per_day)} par jour`;
   return `Limite pour les agents lancés par Grimoire : ${limit}`;
 }
 
-/** Ce qui est compté pour la limite (pas le total de la page), et ce qui empêche de le savoir en entier.
- * *kit* : ce que la page attribue aux agents de Grimoire ; au-delà du compte, la limite est en retard. */
-export function countedLine(cap, kit = 0) {
+/** Ce qui est compté pour la limite (pas le total de la page), et ce qui empêche de le savoir en entier. */
+export function countedLine(cap) {
   if (cap.tokens_per_day === 'unlimited' || cap.error) return '';
   if (cap.used === null || cap.used === undefined) {
     return 'Compté pour cette limite aujourd’hui : on ne sait pas encore.';
-  }
-  if (kit > cap.used) {
-    const counted = cap.used > 0 ? `n’en a compté que ${tokensText(cap.used)}` : 'n’en a rien compté';
-    const tail = cap.reached || cap.holds_on_unknown ? '' : ' : elle peut ne rien retenir';
-    return `Les agents de Grimoire ont consommé au moins ${tokensText(kit)}, mais la limite ${counted}${tail}.`;
   }
   const floor = cap.status === 'partial' || cap.status === 'unknown';
   return `Compté pour cette limite aujourd’hui : ${floor ? 'au moins ' : ''}${tokensText(cap.used)}.`;
@@ -133,9 +127,9 @@ export function countedLine(cap, kit = 0) {
 
 export function capAlert(cap, resets) {
   if (cap.error) return cap.error;
-  if (cap.reached) return `Limite atteinte : Grimoire ne commence plus de nouvelle tâche tout seul jusqu’à ${resets}.`;
+  if (cap.reached) return `Limite atteinte : Grimoire ne lance plus rien jusqu’à ${resets}.`;
   if (cap.holds_on_unknown) {
-    return 'Une partie de la consommation n’est pas connue : par prudence, Grimoire ne commence pas de nouvelle tâche tout seul pour l’instant.';
+    return 'Une partie de la consommation n’est pas connue : par prudence, Grimoire ne lance rien pour l’instant.';
   }
   return '';
 }

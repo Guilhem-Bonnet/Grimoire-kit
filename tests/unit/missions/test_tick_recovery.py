@@ -902,7 +902,7 @@ def test_probe_host_true_probes_each_version_once(projet: Path, monkeypatch: pyt
     monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))  # Path.home() sous Windows
     runs: list[str] = []
 
-    def fake_probe(host_id: Any, version: str, *, binary: Any = None) -> ProbeProof:
+    def fake_probe(host_id: Any, version: str, *, binary: Any = None, project_root: Any = None) -> ProbeProof:
         runs.append(version)
         proof = ProbeProof(host_id.value, version, True, datetime.now(UTC).isoformat(timespec="seconds"))
         contract_probe._record(proof)

@@ -88,6 +88,7 @@ from grimoire.missions.dual_review import (
     pending_second_review,
     worker_models,
 )
+from grimoire.missions.launch_gate import launch_refusal
 from grimoire.missions.launcher import (
     _BG_ID,
     LEAN_SESSION_ARGS,
@@ -98,10 +99,12 @@ from grimoire.missions.launcher import (
     launched_sessions,
     mandate_precheck,
     resolve_background_session,
+    resume_host,
     resume_worker,
     session_env,
     tier_model,
 )
+from grimoire.missions.liveness import probe_status
 from grimoire.missions.manual_review import MANUAL_KEY, claim_sessions, manual_reviews, manual_tasks
 from grimoire.missions.review_receipt import CRITERION_MET, NOT_READY, READY, check_receipt, read_receipt
 from grimoire.missions.schemas import TaskState
@@ -280,9 +283,22 @@ class ReviewStage:
                         REVIEW_HALTED_EVENT, task_id, "task", REVIEWER_ACTOR, {"task_id": task_id, "session": short}
                     )
 
+    def _expire_orphans(self) -> None:
+        """Arrête au délai le relecteur d'une entrée en revue dépassée (sa tâche est repassée au travail, puis en revue) :
+        plus rien ne le juge, et il garderait sa place."""
+        for task_id in self._review_task_ids():
+            task = self._service.ledger.get_task(task_id)
+            if task is None or task.status is not TaskState.NEEDS_VERIFICATION:
+                continue
+            judged, entered = self._verdicts(task_id), self._entered_review_at(task_id)
+            for review in self._events(task_id, REVIEW_LAUNCHED_EVENT):
+                if review.id not in judged and review.created_at < entered and self._timed_out(review):
+                    self._record_judged(task, review, "timeout", 0, {"ci": "", "ci_detail": "non lue : tâche remise en revue depuis"})
+                    self._stop(review)
+
     def _open_reviews(self) -> int:
-        """Les relectures lancées et pas encore jugées, sur des tâches encore en revue, plus les relecteurs abandonnés
-        dont l'arrêt n'est pas confirmé (sur toute tâche) : le WIP du relecteur."""
+        """Les relecteurs encore au travail : relectures lancées, pas encore jugées ni rendues, sur des tâches en revue ;
+        plus les relecteurs abandonnés dont l'arrêt n'est pas confirmé (sur toute tâche) : le WIP du relecteur."""
         tasks = self._review_task_ids()
         count = sum(len(self._unhalted(task_id)) for task_id in tasks)
         for task_id in tasks:
@@ -290,8 +306,24 @@ class ReviewStage:
             if task is None or task.status is not TaskState.NEEDS_VERIFICATION:
                 continue
             judged = self._verdicts(task_id)
-            count += sum(1 for e in self._events(task_id, REVIEW_LAUNCHED_EVENT) if e.id not in judged)
+            launched = self._events(task_id, REVIEW_LAUNCHED_EVENT)
+            count += sum(
+                1 for e in launched
+                if e.id not in judged and not self._delivered(task_id, e) and not self._reviewer_stopped(e)
+            )
         return count
+
+    def _delivered(self, task_id: str, review: LedgerEvent) -> bool:
+        """Le relecteur de *review* a rendu son reçu : sa place est libre, même si le retour au worker est retenu."""
+        try:
+            receipt = read_receipt(Path(str(review.payload.get("cwd") or "")), task_id)
+        except ValueError:
+            return False
+        return (
+            receipt is not None
+            and receipt.written_at >= review.created_at
+            and session_digest(receipt.reviewer_session) == review.payload.get("session_sha256")
+        )
 
     # -- étape ---------------------------------------------------------------
 
@@ -299,6 +331,7 @@ class ReviewStage:
         if not self._policy.reviewer.enabled:
             return ()
         self._retry_halts()
+        self._expire_orphans()
         outcomes: list[ReviewOutcome] = []
         # Les tâches du tick d'abord, puis celles faites à la main (#994, sous mandat actif seulement).
         launched = launched_sessions(self._service)
@@ -552,6 +585,8 @@ class ReviewStage:
         isolate = ["--setting-sources", "user", "--strict-mcp-config"] if manual or second is not None else []
         if role.lean:
             isolate += [arg for arg in LEAN_SESSION_ARGS if arg not in isolate]
+        if held := launch_refusal(root, task_id=tid, now=self._now):
+            return ReviewOutcome(tid, "launch", "skipped", held)
         argv = [self._claude, "--bg", "--name", f"grimoire-review-{tid}", "--model", model,
                 "--permission-mode", role.permission_mode, *isolate, prompt]
         result = self._exec(argv, cwd, session_env())
@@ -621,6 +656,8 @@ class ReviewStage:
                 return ReviewOutcome(tid, "launch", "failed", why)
             until = defer(self._service, tid, why, now, REVIEWER_ACTOR)
             return ReviewOutcome(tid, "no_pr" if kind == "none" else "pr_refused", "skipped", f"{why} (revu après {until})")
+        if held := launch_refusal(root, task_id=tid, now=self._now):  # avant de créer la copie de travail
+            return ReviewOutcome(tid, "launch", "skipped", held)
         place, refused = review_tree(self._service, tid, pr, pin["origin_url"])
         if place is None:
             return ReviewOutcome(tid, "launch", "failed", refused)
@@ -737,16 +774,16 @@ class ReviewStage:
         return self._judge_silent(task, launch, review)  # pas de reçu : le relecteur travaille-t-il encore ?
 
     def _reviewer_stopped(self, review: LedgerEvent) -> bool:
-        """Le relecteur a fini son tour (``idle``) ou n'est plus listé : plus rien ne viendra écrire de reçu.
+        """Le relecteur a fini, attend une personne, ou n'est plus listé : plus rien ne viendra écrire de reçu.
 
-        Lecture de ``claude agents`` en échec : ``False`` (échec fermé, le délai de :data:`REVIEW_TIMEOUT` reste la garde).
+        ``claude agents`` illisible, ou un état inconnu : ``False`` (échec fermé, le délai de :data:`REVIEW_TIMEOUT`
+        reste la garde). Selon sa version, l'hôte dit ``status: busy`` ou ``state: working``.
         """
         short = str(review.payload.get("session") or "")
         agents = _read_agents(self._exec, Path(str(review.payload.get("cwd") or ".")), self._claude)
         if not short or agents is None:
             return False
-        mine = [a for a in agents if str(a.get("id") or "") == short]
-        return not mine or all(a.get("status") != "busy" for a in mine)
+        return all(probe_status(a) in ("idle", "waiting", "ended") for a in agents if str(a.get("id") or "") == short)
 
     def _judge_silent(self, task: MissionTask, launch: dict[str, Any], review: LedgerEvent) -> ReviewOutcome | None:
         """Un relecteur arrêté sans reçu (typiquement : CI en cours à sa lecture, il rend la main sans verdict) n'attend
@@ -992,6 +1029,8 @@ class ReviewStage:
                 self._record_judged(task, review, NOT_READY, cycle, extra)
                 self._stop(review)
             return escalated
+        if held := launch_refusal(self._service.home_root, task_id=tid, now=self._now, host=resume_host(self._service, tid, launch)):  # rien n'est jugé : au tick suivant
+            return ReviewOutcome(tid, "bounce", "skipped", held)
         ledger = self._service.ledger
         try:
             ledger.transition_task(

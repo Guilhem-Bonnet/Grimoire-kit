@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import threading
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -198,7 +199,7 @@ def test_a_folder_that_cannot_be_listed_is_said(tmp_path: Path, monkeypatch: pyt
             raise PermissionError("non")
         return real(path)
 
-    monkeypatch.setattr(workspace_depenses.os, "scandir", refused)
+    monkeypatch.setattr(os, "scandir", refused)
 
     assert _view(root)["ignored"] == 1
 
@@ -381,6 +382,7 @@ def test_cap_is_what_admission_counts(tmp_path: Path) -> None:
         "status": "lower_bound",
         "reached": True,
         "holds_on_unknown": False,
+        "closed": "",
         "error": "",
     }
 
@@ -426,6 +428,48 @@ def test_launches(tmp_path: Path, pause: str | None, expected: tuple[bool, str])
     launches = _view(root)["launches"]
 
     assert (launches["allowed"], launches["blocked_by"]) == expected
+
+
+@pytest.mark.parametrize(("timed", "said"), [(False, "Rien ne se lance tout seul"), (True, "peut lancer des agents")])
+def test_allowed_launches_say_whether_anything_starts_by_itself(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, timed: bool, said: str
+) -> None:
+    root = _project(tmp_path, "alpha")
+    _register(root)
+    monkeypatch.setattr(workspace_depenses.workspace_pilotage, "_timer_view", lambda _root: {"installed": timed})
+
+    assert said in _view(root)["launches"]["sentence"]
+    assert said in _view(root, project="*")["launches"]["sentence"]
+
+
+def test_a_timer_whose_tool_cannot_be_counted_says_why_nothing_starts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _project(tmp_path, "alpha")
+    _register(root)
+    monkeypatch.setattr(workspace_depenses.workspace_pilotage, "_timer_view", lambda _root: {"installed": True})
+    standard = root / "_grimoire" / "standard"
+    standard.mkdir(parents=True, exist_ok=True)
+    worker = "enabled: true, permission_mode: acceptEdits, host: gemini"
+    (standard / "orchestration-policy.yaml").write_text(f"orchestrator:\n  roles:\n    worker: {{{worker}}}\n", encoding="utf-8")
+    assert "peut lancer des agents" in _view(root)["launches"]["sentence"]
+    (standard / "capacity.yaml").write_text("quota:\n  tokens_per_day: 1000\n", encoding="utf-8")
+    for project in ("", "*"):
+        assert "ne sait pas compter les jetons de gemini" in _view(root, project=project)["launches"]["sentence"]
+
+
+@pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="droits POSIX, sans super-utilisateur")
+def test_a_closed_project_does_not_take_the_page_of_the_others_down(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    roots = [_project(tmp_path, name) for name in ("alpha", "beta")]
+    _register(*roots)
+    monkeypatch.setattr(workspace_depenses.workspace_pilotage, "_timer_view", lambda _root: {"installed": True})
+    closed = roots[1] / "_grimoire" / "standard"
+    closed.mkdir(parents=True, exist_ok=True)
+    closed.chmod(0)
+    try:
+        assert {row["slug"] for row in _view(roots[0], project="*")["projects"]} == {"alpha", "beta"}
+    finally:
+        closed.chmod(0o755)
 
 
 def test_running_counts_live_kit_and_claimed_sessions(tmp_path: Path) -> None:
@@ -631,11 +675,12 @@ def test_a_project_without_grimoire_is_refused(tmp_path: Path) -> None:
     assert not (bare / "_grimoire").exists()
 
 
-def test_a_linked_capacity_is_not_replaced(duo: tuple[int, Path, Path], tmp_path: Path) -> None:
+@pytest.mark.parametrize("to_itself", [False, True], ids=["vers un autre fichier", "vers lui-même"])
+def test_a_linked_capacity_is_not_replaced(duo: tuple[int, Path, Path], tmp_path: Path, to_itself: bool) -> None:
     port, alpha, _ = duo
     shared = tmp_path / "partage.yaml"
     shared.write_text("version: 1\n", encoding="utf-8")
-    (alpha / CAPACITY_FILE).symlink_to(shared)
+    (alpha / CAPACITY_FILE).symlink_to(alpha / CAPACITY_FILE if to_itself else shared)
 
     status, _ = _post(port, "alpha", 1000)
 
@@ -707,11 +752,14 @@ def test_a_pause_on_one_task_does_not_block_the_project(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "capacity",
-    ["quota:\n  tokens_per_day: 100\n", "quota:\n  tokens_per_day: 0\n"],
+    ("capacity", "start"),
+    [
+        ("quota:\n  tokens_per_day: 100\n", "Limite du jour atteinte"),
+        ("quota:\n  tokens_per_day: 0\n", "Autorisés, mais retenus"),
+    ],
     ids=["atteinte", "illisible"],
 )
-def test_allowed_launches_say_when_the_limit_holds_them(tmp_path: Path, capacity: str) -> None:
+def test_allowed_launches_say_when_the_limit_holds_them(tmp_path: Path, capacity: str, start: str) -> None:
     root = _project(tmp_path, "alpha")
     (root / CAPACITY_FILE).write_text(capacity, encoding="utf-8")
     TaskService(root).ledger.append_event(
@@ -721,7 +769,7 @@ def test_allowed_launches_say_when_the_limit_holds_them(tmp_path: Path, capacity
     launches = workspace_depenses.depenses_view(root, probe={})["launches"]
 
     assert launches["allowed"] is True
-    assert launches["sentence"].startswith("Autorisés, mais retenus")
+    assert launches["sentence"].startswith(start)
 
 
 def test_a_project_whose_name_starts_another_one_keeps_its_own_tokens(tmp_path: Path) -> None:

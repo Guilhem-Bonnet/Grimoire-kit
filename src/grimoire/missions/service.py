@@ -96,6 +96,7 @@ if TYPE_CHECKING:
 
     from grimoire.core.agentic_standard import StandardRuntimeArtifact
     from grimoire.memory.manager import MemoryManager
+    from grimoire.missions.ledger_views import LeaseView
 
 __all__ = [
     "DEFAULT_LEDGER_RELPATH",
@@ -379,8 +380,15 @@ class TaskService:
             self.ledger, capacity, now=now or datetime.now(UTC), host=host,
             route_of=self._route_ref if routes else None, paused=paused, autonomous=unattended,
             pause=pause if pause is not None else read_pause(self.home_root),
-            refuse_of=requirement_gate.queue_refusal(self.home_root),  # #1342 M3 : écartée de la file en `block`
+            refuse_of=self._queue_refusal(),
         )
+
+    def _queue_refusal(self) -> Callable[[MissionTask], str]:
+        """Ce qui écarte une tâche de la file : exigence non validée (#1342 M3), outil dont les jetons ne se comptent pas."""
+        from grimoire.missions.launch_gate import uncounted_refusal  # tardif : ``launch_gate`` importe ce module
+
+        rules = [rule for rule in (requirement_gate.queue_refusal(self.home_root), uncounted_refusal(self.home_root)) if rule]
+        return lambda task: next((why for rule in rules if (why := rule(task))), "")
 
     def _route_ref(self, task: MissionTask) -> RouteRef:
         from grimoire.missions.route_dispatch import record_route
@@ -738,7 +746,7 @@ class TaskService:
         l'epoch a changé depuis n'est pas jugé à ce tick (:class:`UnjudgedClaimError`) ; le suivant le jugera.
         """
         from grimoire.hosts.capabilities import claim_host_is_fenced, resolve_host
-        from grimoire.hosts.contract_probe import ensure_probed
+        from grimoire.hosts.contract_probe import ensure_probed, probe_waits
         from grimoire.missions.ledger_rules import UnjudgedClaimError
         from grimoire.missions.task_worktree import unpushed_work
 
@@ -753,10 +761,15 @@ class TaskService:
 
             read = load_orchestrator_policy(self.home_root)
             probe_allowed = read.policy is not None and read.policy.probe_host
+        retained: set[str] = set()  # sonde due mais retenue : le bail attend la levée, sans question
         for view in expired if probe_allowed else ():
             host_id = resolve_host(view.host)
-            if host_id is not None:
-                ensure_probed(host_id, view.host_version, enabled=True)
+            if host_id is None:
+                continue
+            if probe_waits(host_id, view.host_version, project_root=self.home_root):
+                retained.add(view.task_id)
+            else:
+                ensure_probed(host_id, view.host_version, enabled=True, project_root=self.home_root)
         held = {(v.task_id, v.epoch): unpushed_work(self, v.task_id) for v in expired}
 
         def branch_hold(task: MissionTask) -> str:
@@ -765,13 +778,18 @@ class TaskService:
                 raise UnjudgedClaimError(task.id)
             return held[key]
 
+        def fenced(view: LeaseView) -> bool:
+            if view.task_id in retained:  # ni prouvé ni réfuté : non jugé à ce tick
+                raise UnjudgedClaimError(view.task_id)
+            return claim_host_is_fenced(view.host, view.host_version, project_root=self.project_root)
+
         report = self.ledger.reap(
             quota_blocked=self._quota_blocked,
             quota_until=self._quota_until,
             actor_id=actor,
             apply=apply,
             now=now,
-            is_fenced=lambda view: claim_host_is_fenced(view.host, view.host_version, project_root=self.project_root),
+            is_fenced=fenced,
             branch_hold=branch_hold,
         )
         if any(d.written and d.action == "ready" for d in report.decisions):

@@ -30,6 +30,7 @@ son créneau jusqu'à la récolte (``task reap``) : une horloge incohérente ne 
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 from collections.abc import Callable, Mapping
@@ -51,11 +52,14 @@ from grimoire.missions.pause import PAUSE_LIFTED_CAUSE, PauseState
 from grimoire.missions.schemas import MissionTask, TaskState
 from grimoire.missions.usage_rules import (
     KIT_KEY_PREFIX,
+    SESSION_EVENTS,
+    UNREAD_HOSTS,
     RuleStatus,
     UsageRule,
     describe,
     evaluate,
     event_day,
+    launch_session_key,
     next_midnight,
     parse_rules,
     unknown_counts_today,
@@ -282,7 +286,9 @@ def load_capacity(root: Path) -> Capacity:
     fields: dict[str, Any] = {}
     path = root / CAPACITY_FILE
     data: Any = {}
-    if path.is_file():
+    if os.path.lexists(path) and not path.is_file():  # « absent » : rien ne porte ce nom
+        errors["*"] = f"{CAPACITY_FILE} présent mais illisible (lien mort, dossier ou tube)"
+    elif path.is_file():
         try:
             data = _load_yaml(path) or {}
         except (YAMLError, OSError, UnicodeDecodeError) as exc:
@@ -391,11 +397,15 @@ class TokenUse:
     status: str
     #: Les sessions du jour dont le kit n'a pas pu lire la consommation (``status: partial`` : ``tokens`` est ce qui est connu).
     unknown_sessions: int = 0
+    #: Le premier dossier de journaux que le kit n'a pas le droit de lire, ou un lien : l'accès rendu débloque, pas demain.
+    closed: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"tokens": self.tokens, "status": self.status}
         if self.unknown_sessions:
             out["unknown_sessions"] = self.unknown_sessions
+        if self.closed:
+            out["closed"] = self.closed
         return out
 
 
@@ -419,11 +429,11 @@ def _today(now: datetime) -> str:
     return now.astimezone(UTC).date().isoformat()
 
 
-def _consumed_today(events: list[Any], now: datetime) -> TokenUse:
+def _consumed_today(events: list[Any], now: datetime, live: Mapping[str, int | None] | None = None) -> TokenUse:
+    """*live* : les jetons du jour lus dans les journaux, par session (``None`` : illisible). Le plus grand fait foi."""
     today = _today(now)
-    summed, dispatched = 0, 0
+    per: dict[str, int] = {}  # session -> ses jetons du jour écrits au ledger
     kit, kit_seen = 0, set[str]()  # les appels de modèle du kit : ils s'ajoutent, sans jamais être la mesure d'une session
-    measured = False
     latest: dict[str, bool] = {}  # session -> son dernier état connu pèse-t-il « inconnu » sur aujourd'hui ?
     for event in events:
         stamp = parse_instant(event.created_at)
@@ -442,14 +452,24 @@ def _consumed_today(events: list[Any], now: datetime) -> TokenUse:
             elif isinstance(tokens, int) and not isinstance(tokens, bool) and tokens >= 0:
                 latest[key] = False  # un état connu défait l'inconnu qui le précède
                 if event_day(event.payload, _today(stamp)) == today:
-                    summed, measured = summed + tokens, True
+                    per[key] = per.get(key, 0) + tokens
         elif event.event_type == "task.dispatched" and _today(stamp) == today:
-            dispatched += 1
-    unknown = {key for key, weighs in latest.items() if weighs}
-    if measured:
-        return TokenUse(summed + kit, "partial" if unknown else "lower_bound", len(unknown))
-    # Des appels ont eu lieu aujourd'hui sans qu'aucun chiffre de tokens n'existe : on ne sait pas.
-    if dispatched or unknown:  # le statut d'avant est conservé ; les jetons du kit s'ajoutent à ce qui est connu
+            tokens = event.payload.get("tokens")  # absent d'un événement d'avant la mise à jour : il ne ferme rien
+            if isinstance(tokens, int) and not isinstance(tokens, bool) and tokens >= 0:
+                kit += tokens
+    for key, seen in (live or {}).items():
+        latest[key] = seen is None  # un journal lu à l'instant défait l'inconnu que le tick avait noté
+        if seen:
+            per[key] = max(per.get(key, 0), seen)
+    # Une session d'un hôte sans lecteur, déjà partie, ne ferme pas la journée : c'est son lancement qui est refusé.
+    blind = {
+        launch_session_key(e)[0] for e in events if e.event_type in SESSION_EVENTS and e.payload.get("host") in UNREAD_HOSTS
+    }
+    unknown = {key for key, weighs in latest.items() if weighs and key not in blind}
+    if per:
+        return TokenUse(sum(per.values()) + kit, "partial" if unknown else "lower_bound", len(unknown))
+    # Des sessions du jour sans aucun chiffre de tokens : on ne sait pas.
+    if unknown:  # les jetons du kit s'ajoutent à ce qui est connu
         return TokenUse(kit or None, "unknown", len(unknown))
     return TokenUse(kit, "lower_bound")
 
@@ -693,7 +713,8 @@ def _quota_refusal(
         if capacity.on_unknown == ON_UNKNOWN_COUNT_KNOWN or not autonomous:
             return None  # ``count_known`` : le connu seul compte, réglage explicite du projet
         what = "inconnue" if used.tokens is None or used.status == "unknown" else f"partiellement inconnue ({used.unknown_sessions} session(s) sans chiffre)"
-        return defer("unknown", f"consommation du jour {what} sous un quota fini")
+        where = f" : {used.closed} ne se lit pas" if used.closed else ""
+        return defer("unknown", f"consommation du jour {what} sous un quota fini{where}")
     return None
 
 
@@ -781,6 +802,11 @@ def build_plan(
     """
     pause = pause or PauseState()
     view = derive_view(ledger, capacity, now=now, host=host)
+    if not capacity.unlimited and ledger.project_root:  # la consommation de la page et du contrôle
+        from grimoire.missions.launch_gate import day_use  # tardif : ``launch_gate`` importe ce module
+
+        with contextlib.suppress(Exception):  # illisible : la vue du ledger reste, et le contrôle refuse au lancement
+            view = replace(view, tokens=day_use(ledger.project_root, now))
     rules = evaluate(capacity.usage_rules, ledger.list_events(), now) if capacity.usage_rules else ()
     tasks = {t.id: t for t in ledger.list_tasks()}
     since = ready_since(ledger)

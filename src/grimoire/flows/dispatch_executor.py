@@ -32,8 +32,8 @@ from __future__ import annotations
 import json
 import shlex
 import sys
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -46,9 +46,11 @@ from grimoire.flows.engine import FlowEngine, check_output_against_contract
 from grimoire.flows.schemas import NodeContract, NodeExecutionResult, ResumeOutcome
 from grimoire.missions.check_gate import UNAPPROVED, CheckGate, CheckSpec
 from grimoire.missions.dispatch import DEFAULT_CALL_TIMEOUT_S, DispatchReport, run_dispatch
+from grimoire.missions.launch_gate import LaunchHeldError, launch_refusal
 from grimoire.missions.schemas import MissionTask, TaskCheck, TaskState
 from grimoire.missions.service import TaskRefusedError, TaskService
 from grimoire.missions.verifiability import Verifiability, classify
+from grimoire.providers.registry import SUPPORTED_MODEL_TIERS
 
 #: Une acceptance ``{"test": "..."}`` (issue #428) se traduit en une seule
 #: invocation ``pytest`` de l'identifiant déclaré — même interpréteur que
@@ -158,13 +160,64 @@ def _acceptance_checks(
     return tuple(cmds), tuple(expect_exits), tuple(expect_stdout), tuple(timeouts)
 
 
+#: Une cascade retenue après avoir payé : ce que sa reprise doit savoir (:class:`_HeldCascade`). Vide : soldée.
+_HELD_EVENT = "task.dispatch_held"
+
+
+@dataclass(frozen=True, slots=True)
+class _HeldCascade:
+    """Ce qu'une cascade retenue laisse à sa reprise : les paliers déjà payés, leur coût, et celui où repartir."""
+
+    tiers: tuple[str, ...] = ()
+    next_tier: str | None = None
+    cost: Cost = field(default_factory=Cost.none)
+
+    @classmethod
+    def read(cls, service: TaskService, task_id: str) -> _HeldCascade:
+        """La dernière note, et ce qui a été payé depuis (une reprise tuée en route) ; vide sans retenue, ou soldée."""
+        noted: Mapping[str, Any] = {}
+        since: list[Mapping[str, Any]] = []
+        for event in service.ledger.events_for(task_id):
+            if event.event_type == _HELD_EVENT:
+                noted, since = event.payload, []
+            elif event.event_type == "task.dispatched":
+                since.append(event.payload)
+        tiers, tier = tuple(str(t) for t in noted.get("tiers") or ()), noted.get("next_tier")
+        if not tiers:
+            return cls()
+        cost = Cost.from_parts(noted.get("cost_usd"), int(noted.get("unpriced_calls") or 0))
+        return cls(tiers, tier if tier in SUPPORTED_MODEL_TIERS else None, cost).then(since)
+
+    def then(self, paid: Sequence[Mapping[str, Any]]) -> _HeldCascade:
+        """La même note, augmentée des tentatives *paid* : la reprise repart au-dessus du dernier palier refusé."""
+        tiers = [str(a.get("tier")) for a in paid]
+        red = [SUPPORTED_MODEL_TIERS.index(t) + 1 for t, a in zip(tiers, paid, strict=True)
+               if a.get("verdict") == "red" and t in SUPPORTED_MODEL_TIERS]
+        above = SUPPORTED_MODEL_TIERS[max(red) :][:1] if red else ()
+        # Un appel sans prix qui n'a rien produit (forfait épuisé) n'est pas un coût inconnu : il n'a rien coûté.
+        priced = [a.get("cost_usd") for a in paid if a.get("cost_usd") is not None or a.get("tokens") != 0]
+        return _HeldCascade(
+            (*self.tiers, *tiers), above[0] if above else self.next_tier, self.cost + Cost.total(map(Cost.coerce, priced))
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"next_tier": self.next_tier, "tiers": list(self.tiers), "cost_usd": self.cost.usd,
+                "unpriced_calls": self.cost.unpriced_calls}
+
+
 def _ensure_running(service: TaskService, task: MissionTask, *, actor: str) -> MissionTask:
     """Amène *task* jusqu'à ``running``, seul état d'où la cascade peut fermer un V1.
 
     Chemin vide (``CLOSED``/``CANCELLED``) : la tâche est terminale, rendue
     telle quelle — l'appelant traite ce cas comme un node qui revient à
-    l'hôte, il ne sait rien retenter dessus.
+    l'hôte, il ne sait rien retenter dessus. Une tâche que quelqu'un d'autre
+    a prise entre-temps lui reste : la rejouer paierait un second agent dessus.
     """
+    holder = task.claim.actor_id if task.claim is not None else actor
+    if holder != actor and task.status in (TaskState.CLAIMED, TaskState.RUNNING, TaskState.NEEDS_VERIFICATION):
+        raise GrimoireMissionError(
+            f"{holder} l'a prise entre-temps. Pour la rendre au flow : `grimoire task move {task.id} --to blocked`"
+        )
     path = _TO_RUNNING_PATH.get(task.status, ())
     current = task
     for target in path:
@@ -247,8 +300,7 @@ class NodeDispatchOutcome:
         }
 
 
-def _escalations(report: DispatchReport) -> int:
-    tiers = [a.tier for a in report.attempts]
+def _escalations(tiers: Sequence[str]) -> int:
     return sum(1 for i in range(1, len(tiers)) if tiers[i] != tiers[i - 1])
 
 
@@ -300,7 +352,7 @@ def _node_outcome_from_report(
         needs_review=report.succeeded and verifiability is Verifiability.V1,
         provider=last.provider if last else None,
         attempts=len(report.attempts),
-        escalations=_escalations(report),
+        escalations=_escalations([a.tier for a in report.attempts]),
         cost_usd=cost.usd,
         unpriced_calls=cost.unpriced_calls,
         cost_cap_reason=report.cost_cap_reason,
@@ -446,6 +498,9 @@ class DispatchExecutor:
             self.last_result = result
             return result
 
+        if held := launch_refusal(self._project_root, task_id=task_id):  # avant la réclamation : la tâche reste libre
+            return self._held(node_id, task_id, held)
+
         try:
             task = _ensure_running(self._service, task, actor=self._actor)
         except (TaskRefusedError, GrimoireMissionError) as exc:
@@ -503,33 +558,39 @@ class DispatchExecutor:
         # sait mieux que la politique par défaut du projet.
         pilot_decision = pilot.decide(verifiability, policy=self._pilot_policy)
         effective_max_tier = self._max_tier if self._max_tier is not None else pilot_decision.max_tier
-        report = run_dispatch(
-            self._service,
-            task_id,
-            checks=checks,
-            check_expect_exits=(0, *acceptance_expects),
-            check_expect_stdout_contains=(None, *acceptance_stdout),
-            check_timeouts=(None, *acceptance_timeouts),
-            acceptance_declared=contract.has_structured_acceptance,
-            verifiability_override=verifiability,
-            verifiability_warning=contract.verifiability_warning,
-            start_tier=pilot_decision.start_tier,
-            max_tier=effective_max_tier,
-            max_cost_usd=pilot_decision.max_cost_usd,
-            cost_unknown_policy=pilot_decision.cost_unknown_policy,
-            call_timeout=self._call_timeout,
-            actor=self._actor,
-            agent=self._agent,
-            project_root=self._project_root,
-            # Clé de série pour le pass^k (issue #442) : le node de blueprint,
-            # pas `task_id` — `_task_id_for` l'encode avec `run_id`, qui change
-            # à chaque rejeu du même blueprint. Sans ceci, deux runs du même
-            # node compteraient comme deux séries à une seule observation
-            # chacune, jamais comme une série rejouée.
-            replay_key=f"{blueprint_id}:{node_id}",
-            check_runner=gate.run,
-        )
-        self.node_outcomes[node_id] = _node_outcome_from_report(
+        earlier = _HeldCascade.read(self._service, task_id)
+        try:
+            report = run_dispatch(
+                self._service,
+                task_id,
+                checks=checks,
+                check_expect_exits=(0, *acceptance_expects),
+                check_expect_stdout_contains=(None, *acceptance_stdout),
+                check_timeouts=(None, *acceptance_timeouts),
+                acceptance_declared=contract.has_structured_acceptance,
+                verifiability_override=verifiability,
+                verifiability_warning=contract.verifiability_warning,
+                start_tier=earlier.next_tier or pilot_decision.start_tier,
+                max_tier=effective_max_tier,
+                max_cost_usd=pilot_decision.max_cost_usd,
+                cost_unknown_policy=pilot_decision.cost_unknown_policy,
+                call_timeout=self._call_timeout,
+                actor=self._actor,
+                agent=self._agent,
+                project_root=self._project_root,
+                # Clé de série pour le pass^k (issue #442) : le node de blueprint,
+                # pas `task_id` — `_task_id_for` l'encode avec `run_id`, qui change
+                # à chaque rejeu du même blueprint. Sans ceci, deux runs du même
+                # node compteraient comme deux séries à une seule observation
+                # chacune, jamais comme une série rejouée.
+                replay_key=f"{blueprint_id}:{node_id}",
+                check_runner=gate.run,
+                paid_before=earlier.cost,
+            )
+        except LaunchHeldError as exc:  # retenu en cours de cascade : le node attend, la tâche est rendue
+            self._give_back(task_id, exc, earlier)
+            return self._held(node_id, task_id, str(exc))
+        outcome = _node_outcome_from_report(
             node_id,
             task_id,
             verifiability,
@@ -537,6 +598,14 @@ class DispatchExecutor:
             has_structured_acceptance=contract.has_structured_acceptance,
             verifiability_warning=contract.verifiability_warning,
         )
+        if earlier.tiers:  # le bilan d'un node repris compte aussi ce qu'il avait payé avant d'être retenu
+            if any(a.verdict in ("green", "red") for a in report.attempts):  # sans verdict, la prochaine reprise repart d'ici
+                self._service.ledger.append_event(_HELD_EVENT, task_id, "task", self._actor, _HeldCascade().to_dict())
+            cost = earlier.cost + report.cost
+            tiers = (*earlier.tiers, *(a.tier for a in report.attempts))
+            outcome = replace(outcome, attempts=len(tiers), escalations=_escalations(tiers), cost_usd=cost.usd,
+                              unpriced_calls=cost.unpriced_calls)
+        self.node_outcomes[node_id] = outcome
 
         if not report.succeeded:
             self.blocked_node = node_id
@@ -554,6 +623,27 @@ class DispatchExecutor:
         result = NodeExecutionResult(pending=False, output=output, extra={"dispatch_report": report.to_dict()})
         self.last_result = result
         return result
+
+    def _give_back(self, task_id: str, held: LaunchHeldError, earlier: _HeldCascade) -> None:
+        """La cascade retenue note où reprendre, et rend la tâche (sinon son bail perdu devient une question).
+
+        Une tâche qu'une personne a annulée ou reprise pendant l'appel reste comme elle l'a mise.
+        """
+        ledger = self._service.ledger
+        if held.paid:
+            note = earlier.then([a.to_dict() for a in held.paid])
+            ledger.append_event(_HELD_EVENT, task_id, "task", self._actor, note.to_dict())
+        task = self._service.require(task_id)
+        if task.status is TaskState.RUNNING and task.claim is not None and task.claim.actor_id == self._actor:
+            ledger.transition_task(task_id, TaskState.BLOCKED, actor_id=self._actor, reason=f"cascade retenue : {held}")
+
+    def _held(self, node_id: str, task_id: str, reason: str) -> NodeExecutionResult:
+        """Node retenu (pause, limite) : il revient à l'hôte avec la raison, et ``flow resume`` le rejoue."""
+        self.host_node, self.host_reason = node_id, reason
+        self.last_result = NodeExecutionResult(
+            pending=True, extra={"dispatch_refused": "held", "reason": reason, "node_id": node_id, "task_id": task_id}
+        )
+        return self.last_result
 
     def _find_or_create_task(
         self, *, mission_id: str, task_id: str, contract: NodeContract, result_path: Path

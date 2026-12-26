@@ -9,8 +9,8 @@ compte. Trois sources, par identifiant de session (un sous-agent compte avec la 
   Le kit ne garde que celle-là : une conversation effacée plus tôt dans la journée retombe dans la source suivante ;
 - ``conversations`` : tout le reste.
 
-``cap.used`` n'est pas le total de la page : c'est ce que l'admission compte vraiment (la consommation inscrite au
-ledger), lue par la même fonction qu'elle.
+``cap.used`` n'est pas le total de la page : c'est ce que le contrôle avant lancement compte (les sessions lancées par
+Grimoire), par la même fonction que lui (:func:`grimoire.missions.launch_gate.day_use`).
 
 ``POST /api/workspace/depenses/limite`` écrit ``quota.tokens_per_day`` dans ``capacity.yaml``, avec les refus des
 autres gestes d'humain. Bloquer, autoriser et tout arrêter passent par les routes ``pilotage/machine/…``.
@@ -19,7 +19,6 @@ autres gestes d'humain. Bloquer, autoriser et tout arrêter passent par les rout
 from __future__ import annotations
 
 import contextlib
-import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -33,12 +32,12 @@ from ruamel.yaml.util import load_yaml_guess_indent
 
 from grimoire.core.exceptions import GrimoireMissionError
 from grimoire.core.fsio import atomic_write
-from grimoire.missions import admission
+from grimoire.missions import admission, launch_gate
 from grimoire.missions.breaker import read_breaker
+from grimoire.missions.launch_gate import find_journals
 from grimoire.missions.ledger_files import ledger_file_lock
 from grimoire.missions.liveness import DEFAULT_ACTIVE_WINDOW, liveness
 from grimoire.missions.pause import HOLD, SCOPE_GLOBAL, home_root, read_flag, read_pause
-from grimoire.missions.service import TaskService
 from grimoire.tools import workspace_fleet_live as fleet
 from grimoire.tools import workspace_pilotage
 from grimoire.tools.chat_journal import ChatJournal
@@ -65,7 +64,7 @@ _SUBFOLDER_NOTE = "Des conversations ouvertes dans un sous-dossier ne sont pas c
 _SAVE_ERROR = "La limite n'a pas pu être enregistrée (disque plein ou dossier protégé). Rien n'a changé."
 _CAP_ERROR = (
     "Le réglage de la limite est illisible (_grimoire/standard/capacity.yaml) : "
-    "Grimoire ne commence aucune nouvelle tâche tout seul tant qu'il n'est pas réparé."
+    "Grimoire ne lance rien tant qu'il n'est pas réparé."
 )
 
 
@@ -134,58 +133,6 @@ def _cost(model: str, long_prompt: bool, used: fleet.DayUsage, pricing: dict[str
     return None if rates is None else rates_cost_usd(rates, **counters)
 
 
-@dataclass(slots=True)
-class _Found:
-    """Les journaux d'un projet : ``(session d'origine, chemin)``, et ce qui n'a pas pu être parcouru."""
-
-    journals: list[tuple[str, Path]] = field(default_factory=list)
-    refused: set[str] = field(default_factory=set)
-
-
-def _entries(folder: Path, found: _Found) -> list[os.DirEntry[str]]:
-    try:
-        with os.scandir(folder) as scan:
-            return sorted(scan, key=lambda entry: entry.name)
-    except FileNotFoundError:
-        return []
-    except OSError:
-        found.refused.add(str(folder))
-        return []
-
-
-def _recent(entry: os.DirEntry[str], cutoff: float) -> bool:
-    try:
-        return entry.stat(follow_symlinks=False).st_mtime >= cutoff
-    except OSError:
-        return True  # illisible : le lecteur le dira
-
-
-def _find(directories: list[Path], cutoff: float) -> _Found:
-    """Les journaux modifiés depuis *cutoff*. Les dossiers de sous-agents sont tous regardés : un parent peut être
-    immobile depuis la veille pendant que ses sous-agents travaillent."""
-    found = _Found()
-    for directory in directories:
-        for entry in _entries(directory, found):
-            if entry.name.endswith(".jsonl"):
-                if _recent(entry, cutoff):
-                    found.journals.append((entry.name.removesuffix(".jsonl"), Path(entry.path)))
-                continue
-            if entry.is_symlink():
-                if (Path(entry.path) / "subagents").is_dir():
-                    found.refused.add(entry.name)  # un lien n'est jamais parcouru
-                continue
-            if not entry.is_dir():
-                continue
-            subagents = Path(entry.path) / "subagents"
-            if subagents.is_symlink():
-                found.refused.add(entry.name)
-                continue
-            for child in _entries(subagents, found):
-                if child.name.startswith("agent-") and child.name.endswith(".jsonl") and _recent(child, cutoff):
-                    found.journals.append((entry.name, Path(child.path)))
-    return found
-
-
 def _projects_dirs(roots: list[Any], others: list[Any]) -> tuple[list[tuple[Any, list[Path]]], list[Path]]:
     """Les dossiers de journaux de chaque projet de *roots*, puis ceux qui ne sont à aucun projet connu.
 
@@ -212,7 +159,7 @@ def _uncounted(roots: list[Any], unowned: list[Path], cutoff: float, *, everythi
     def busy(path: Path) -> bool:
         slug = fleet._slug_for(path)
         matching = [d for d in unowned if d.name == slug or d.name.startswith(f"{slug}-")]
-        return bool(_find(matching, cutoff).journals)
+        return bool(find_journals(matching, cutoff).journals)
 
     notes: list[str] = []
     if everything:
@@ -243,24 +190,21 @@ def _cap_view(root: Path, now: datetime) -> dict[str, Any]:
             "status": "unknown",
             "reached": False,
             "holds_on_unknown": False,
+            "closed": "",
             "error": _CAP_ERROR,
         }
-    used: int | None = None
-    status = "unknown"
+    counted = admission.TokenUse(None, "unknown")
     with contextlib.suppress(Exception):
-        service = TaskService(home)
-        events = service.ledger.list_events() if service.has_ledger else []
-        counted = admission._consumed_today(events, now)
-        used, status = counted.tokens, counted.status
-    finite = not capacity.unlimited
-    reached = finite and used is not None and used >= int(capacity.tokens_per_day)
-    partial = used is None or status in ("unknown", "partial")
+        counted = launch_gate.day_use(home, now)
+    used, status = counted.tokens, counted.status
+    reached, holds = launch_gate.limit_state(capacity, counted)
     return {
         "tokens_per_day": capacity.tokens_per_day,
         "used": used,
         "status": status,
         "reached": reached,
-        "holds_on_unknown": finite and not reached and partial and capacity.on_unknown == admission.ON_UNKNOWN_REFUSE,
+        "holds_on_unknown": holds,
+        "closed": counted.closed,
         "error": "",
     }
 
@@ -285,13 +229,21 @@ def _blocked(by: str, sentence: str, *, mode: str = "", author: str = "") -> dic
     return {"allowed": False, "blocked_by": by, "sentence": sentence, "mode": mode, "author": author}
 
 
-_ALLOWED: dict[str, Any] = {
-    "allowed": True,
-    "blocked_by": "",
-    "sentence": "Grimoire peut lancer des agents tout seul.",
-    "mode": "",
-    "author": "",
-}
+def _uncounted_tool(root: Path) -> str:
+    """:func:`~grimoire.missions.launch_gate.uncounted_tool` ; un projet dont les réglages ne se lisent pas ne cache pas les autres."""
+    with contextlib.suppress(Exception):
+        return launch_gate.uncounted_tool(root)
+    return ""
+
+
+def _allowed(*roots: Path) -> dict[str, Any]:
+    """Rien ne bloque : la phrase dit si quelque chose peut partir seul, comme la page Projets (minuterie posée ou non)."""
+    held = [_uncounted_tool(root) for root in roots if workspace_pilotage._timer_view(root)["installed"]]
+    if not held:
+        sentence = "Rien ne se lance tout seul pour l'instant : Grimoire attend tes demandes."
+    else:  # une minuterie dont l'outil est retenu partout ne lance rien : la page dit pourquoi
+        sentence = held[0] if all(held) else "Grimoire peut lancer des agents tout seul."
+    return {"allowed": True, "blocked_by": "", "sentence": sentence, "mode": "", "author": ""}
 
 
 def _project_launches(root: Path) -> dict[str, Any]:
@@ -310,7 +262,7 @@ def _project_launches(root: Path) -> dict[str, Any]:
         )
     if read_breaker(home).open:
         return _blocked("failures", "Bloqués pour ce projet après plusieurs échecs.")
-    return dict(_ALLOWED)
+    return _allowed(home)
 
 
 # ── La lecture ───────────────────────────────────────────────────────────────
@@ -350,8 +302,8 @@ def depenses_view(
         chat = ChatJournal(root.path).session
         mine = _Sum()
         last_at: dict[str, str] = {}
-        found = _find(directories, cutoff)
-        ignored.update((root.slug, name) for name in found.refused)
+        found = find_journals(directories, cutoff)
+        ignored.update((root.slug, name) for name in found.closed)
         for session, path in found.journals:
             journal = fleet.read_day_journal(path, day)
             if journal.unreadable:
@@ -413,7 +365,7 @@ def depenses_view(
     lines.sort(key=lambda row: (-row["tokens"], row["name"]))
 
     if everything:
-        launches = _machine_launches() or dict(_ALLOWED)
+        launches = _machine_launches() or _allowed(*(home_root(root.path) for root in roots))
         launches["blocked_projects"] = sum(1 for row in lines if row["blocked"]) if launches["allowed"] else 0
     else:
         launches = _project_launches(project_root)
@@ -421,8 +373,10 @@ def depenses_view(
     if cap and launches["allowed"]:
         if cap["error"]:
             launches["sentence"] = "Autorisés, mais retenus : le réglage de la limite est illisible."
-        elif cap["reached"] or cap["holds_on_unknown"]:
-            launches["sentence"] = "Autorisés, mais retenus par la limite du jour pour les nouvelles tâches."
+        elif cap["reached"]:
+            launches["sentence"] = launch_gate.reached_message(cap["tokens_per_day"], moment)
+        elif cap["holds_on_unknown"]:
+            launches["sentence"] = launch_gate.unknown_message(moment, cap["closed"])
     return {
         "day_start": day_start.isoformat(),
         "resets_at": (day_start + timedelta(days=1)).isoformat(),
@@ -520,7 +474,7 @@ def _store(home: Path, wanted: int | str) -> int | str:
     refusal = "capacity.yaml illisible ou inattendu : il n'est pas réécrit, répare-le puis recommence"
     path.parent.mkdir(parents=True, exist_ok=True)
     with ledger_file_lock(path):
-        if path.resolve() != home.resolve() / admission.CAPACITY_FILE or (path.exists() and not path.is_file()):
+        if path.is_symlink() or path.resolve() != home.resolve() / admission.CAPACITY_FILE or (path.exists() and not path.is_file()):
             raise CapacityConflictError("capacity.yaml passe par un lien ou n'est pas un fichier : il n'est pas réécrit")
         capacity = admission.load_capacity(home)
         if capacity.error_for("quota"):

@@ -82,7 +82,7 @@ test('ce qui compte pour la limite, et quand elle retient', () => {
   assert.equal(capAlert(cap, '19 h 00'), '');
   assert.equal(
     capAlert({ ...cap, reached: true }, '19 h 00'),
-    'Limite atteinte : Grimoire ne commence plus de nouvelle tâche tout seul jusqu’à 19 h 00.',
+    'Limite atteinte : Grimoire ne lance plus rien jusqu’à 19 h 00.',
   );
   assert.match(capAlert({ ...cap, holds_on_unknown: true }, '19 h 00'), /par prudence/);
   assert.equal(capAlert({ ...cap, error: 'illisible' }, '19 h 00'), 'illisible');
@@ -98,22 +98,7 @@ test('l’arrêt dit combien, sans promettre ce que la pause ne fait pas', () =>
 });
 
 test('la limite ne dit que ce qu’elle retient', () => {
-  assert.match(EFFECT, /ne commence plus de nouvelle tâche tout seul.*déjà commencées vont au bout/);
-});
-
-test('un compteur en retard sur les agents de Grimoire se dit', () => {
-  const cap = { tokens_per_day: 1_000_000, used: 0, status: 'lower_bound', error: '' };
-  assert.equal(
-    plain(countedLine(cap, 1_200_000)),
-    'Les agents de Grimoire ont consommé au moins 1,2 million de jetons, mais la limite n’en a rien compté : elle peut ne rien retenir.',
-  );
-  // Limite qui retient déjà : les deux nombres restent, sans dire qu'elle ne retient rien.
-  for (const holding of [{ reached: true }, { holds_on_unknown: true }]) {
-    const said = plain(countedLine({ ...cap, used: 1_100_000, ...holding }, 1_500_000));
-    assert.match(said, /1,5 million de jetons, mais la limite n’en a compté que 1,1 million de jetons\.$/);
-  }
-  assert.match(plain(countedLine({ ...cap, used: 500 }, 1_200_000)), /n’en a compté que 500 jetons/);
-  assert.equal(plain(countedLine({ ...cap, used: 500 }, 500)), 'Compté pour cette limite aujourd’hui : 500 jetons.');
+  assert.match(EFFECT, /ne lance plus rien.*déjà partis finissent leur réponse.*conversations continuent/);
 });
 
 test('rien trouvé n’est pas rien consommé', () => {

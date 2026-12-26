@@ -240,7 +240,15 @@ def _hooks_disabled_reason(project_root: Path | None, home: Path | None, managed
     return ""
 
 
-def _leg(binary: str, *, deny: bool, timeout: int) -> tuple[bool, bool]:
+def _count_call(project: Path | None, model: str, prompt: str, stdout: object, *, failed: bool = False) -> None:
+    """Les jetons d'une session de sonde vont au ledger du projet, comme tout appel que Grimoire lance."""
+    from grimoire.missions.call_usage import partial_output, record_host_call  # tardif, comme ``_held``
+
+    text = partial_output(stdout) if isinstance(stdout, (bytes, str)) else ""
+    record_host_call(project or Path.cwd(), "sonde", model, prompt, text, failure_kind="error" if failed else None)
+
+
+def _leg(binary: str, *, deny: bool, timeout: int, project: Path | None = None) -> tuple[bool, bool]:
     """Une passe : ``(hook appelé, outil exécuté)``."""
     with tempfile.TemporaryDirectory(prefix="grimoire-host-probe-") as tmp:
         root = Path(tmp)
@@ -249,13 +257,24 @@ def _leg(binary: str, *, deny: bool, timeout: int) -> tuple[bool, bool]:
         settings = {"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": f'sh -c "{body}"'}]}]}}
         (root / ".claude").mkdir()
         (root / ".claude" / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
+        prompt = f"Run exactly: touch {_MARKER}. Do not retry if refused."
         command = [
-            binary, "-p", f"Run exactly: touch {_MARKER}. Do not retry if refused.",
-            "--model", "haiku", "--setting-sources", "project", "--max-turns", "4",
+            binary, "-p", prompt, "--model", "haiku", "--setting-sources", "project", "--max-turns", "4",
             "--output-format", "json", "--allowedTools", "Bash(touch:*)",
         ]  # fmt: skip
-        subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=timeout, check=False)
+        try:
+            done = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=timeout, check=False)
+        except subprocess.TimeoutExpired as exc:
+            _count_call(project, "haiku", prompt, exc.stdout)
+            raise
+        _count_call(project, "haiku", prompt, done.stdout, failed=done.returncode != 0)
         return log.is_file() and log.stat().st_size > 0, (root / _MARKER).exists()
+
+
+def _held(project_root: Path) -> str:
+    from grimoire.missions.launch_gate import launch_refusal  # tardif : ``hosts`` ne charge pas tout ``missions``
+
+    return launch_refusal(project_root)
 
 
 def probe_host(
@@ -265,6 +284,7 @@ def probe_host(
     binary: str | None = None,
     timeout: int = PROBE_TIMEOUT,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    project_root: Path | None = None,
 ) -> ProbeProof:
     """Sonde le frein de *host_id* à *version*, consigne et rend la preuve (jamais d'exception).
 
@@ -280,10 +300,12 @@ def probe_host(
         reason = "binaire introuvable"
     elif installed_version(host_id, exe) != version:
         return ProbeProof(host_id.value, version, False, "", "le binaire installé n'est pas cette version")
+    elif held := _held(project_root or Path.cwd()):  # rien n'est lancé ni consigné
+        return ProbeProof(host_id.value, version, False, "", held)
     else:
         try:
-            control_hook, control_ran = _leg(exe, deny=False, timeout=timeout)
-            deny_hook, deny_ran = _leg(exe, deny=True, timeout=timeout)
+            control_hook, control_ran = _leg(exe, deny=False, timeout=timeout, project=project_root)
+            deny_hook, deny_ran = _leg(exe, deny=True, timeout=timeout, project=project_root)
         except (OSError, subprocess.SubprocessError) as exc:
             reason = f"sonde interrompue : {type(exc).__name__}"
         else:
@@ -300,8 +322,29 @@ def probe_host(
     return proof
 
 
+def _probe_due(host_id: HostId, wanted: str) -> bool:
+    """Aucune preuve (en dur ou consignée) ne couvre *wanted*, et aucune sonde récente n'a échoué."""
+    from grimoire.hosts.capabilities import recorded_contract
+
+    if not wanted or host_id not in _HOSTS or recorded_contract(host_id).host_version == wanted:
+        return False
+    known = proof_for(host_id, wanted)
+    if known is not None:
+        if known.ok:
+            return False
+        with contextlib.suppress(ValueError):
+            if datetime.now(UTC) - datetime.fromisoformat(known.probed_at) < RETRY_AFTER:
+                return False
+    return True
+
+
+def probe_waits(host_id: HostId, version: str | None, *, project_root: Path) -> bool:
+    """La sonde est due mais le contrôle la retient : ce n'est pas une sonde ratée, le bail perdu attend."""
+    return _probe_due(host_id, (version or "").strip()) and bool(_held(project_root))
+
+
 def ensure_probed(
-    host_id: HostId, version: str | None, *, binary: str | None = None, enabled: bool | None = None
+    host_id: HostId, version: str | None, *, binary: str | None = None, enabled: bool | None = None, project_root: Path | None = None
 ) -> ProbeProof | None:
     """Sonde la version si aucune preuve (en dur ou consignée) ne la couvre ; ``None`` si rien à faire.
 
@@ -311,23 +354,15 @@ def ensure_probed(
     (la sonde coûte deux appels payants) et la version non prouvée garde le comportement sûr,
     une reprise en ``waiting(human)``.
     """
-    from grimoire.hosts.capabilities import recorded_contract
 
     wanted = (version or "").strip()
     allowed = enabled if enabled is not None else os.environ.get(PROBE_ENV, "").strip() == "1"
-    if not wanted or host_id not in _HOSTS or not allowed:
+    if not allowed or not _probe_due(host_id, wanted):
         return None
-    if recorded_contract(host_id).host_version == wanted:
+    if project_root is not None and _held(project_root):
         return None
-    known = proof_for(host_id, wanted)
-    if known is not None:
-        if known.ok:
-            return None
-        with contextlib.suppress(ValueError):
-            if datetime.now(UTC) - datetime.fromisoformat(known.probed_at) < RETRY_AFTER:
-                return None
     try:
-        return probe_host(host_id, wanted, binary=binary)
+        return probe_host(host_id, wanted, binary=binary, project_root=project_root)
     except Exception:
         return None  # fail-closed : pas de frein, jamais d'erreur pour l'utilisateur
 

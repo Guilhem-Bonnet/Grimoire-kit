@@ -263,6 +263,7 @@ def _one_pass(
         renew_live_workers(service, exec_ or default_exec, now=now)
     except Exception as exc:
         heartbeat = f"battement des workers : en erreur, aucun bail renouvelé à ce tick ({type(exc).__name__}: {exc})"
+    waiting: set[str] = set()  # reprises retenues (pause, limite) : ces tâches restent tenues
     if mode == "apply":
         # #1158 : un tour fini sur une erreur transitoire du fournisseur (5xx, 429, overloaded) ne se paie pas
         # d'un bail perdu. Avant ``release_ended`` et la récolte, la session est reprise sur place ; au-delà du
@@ -275,7 +276,10 @@ def _one_pass(
             for resumed in resume_provider_failed_workers(
                 service, exec_ or default_exec, now=now, permission_mode=permission_mode
             ):
-                if resumed.action == "parked":
+                if resumed.action == "held":
+                    waiting.add(resumed.task_id)
+                    provider_notes.append(f"worker : {resumed.task_id} attend pour reprendre ({resumed.detail})")
+                elif resumed.action == "parked":
                     provider_notes.append(
                         f"worker : {resumed.task_id} garée après épuisement des reprises sur une erreur du "
                         f"fournisseur ({resumed.detail[:160]})"
@@ -291,7 +295,7 @@ def _one_pass(
             )
     if mode == "apply":  # P90 : une session terminée rend sa tâche au tick suivant, sans attendre la fin du bail
         try:
-            release_ended_workers(service, exec_ or default_exec, now=now)
+            release_ended_workers(service, exec_ or default_exec, now=now, keep=frozenset(waiting))
         except Exception as exc:
             heartbeat = heartbeat or f"sessions terminées : en erreur, retenté au tick suivant ({type(exc).__name__}: {exc})"
     report = service.reap(apply=True, now=now, probe_hosts=mode == "apply")
@@ -313,6 +317,11 @@ def _one_pass(
     _consumption_stage(service, mode, attention)
     plan = service.queue_plan(now=now, pause=state)
     _usage_rules_stage(service, plan, mode, now, attention)
+    from grimoire.missions.launch_gate import uncounted_tool
+
+    uncounted = uncounted_tool(service.home_root)  # écartées de la file : sans ce mot, rien ne le dirait
+    if held := sum(1 for _tid, why in plan.excluded if uncounted and why == uncounted):
+        attention.append(f"{held} tâche{'s' if held > 1 else ''} en attente : {uncounted}")
     try:
         from grimoire.missions.quota_usage import note_deferral
 

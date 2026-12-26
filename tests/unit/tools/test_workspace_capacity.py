@@ -205,8 +205,8 @@ def test_une_consommation_inconnue_sous_quota_fini_s_affiche_inconnue(
 ) -> None:
     _capacity(projet, "quota:\n  tokens_per_day: 1000\n")
     _pret(service, mission, "consommation invisible")
-    # Un dispatch du jour sans aucun chiffre de tokens : on ne sait pas.
-    service.ledger.append_event("task.dispatched", "x", "task", "test", {})
+    # Une session du jour sans aucun chiffre de tokens : on ne sait pas.
+    service.ledger.append_event("quota.consumed", "x", "task", "test", {"session": "muette", "status": "unknown"})
     view = capacity_view(projet, probe=lambda: READING)
     assert view["quota"]["consomme"] is None
     assert view["quota"]["statut"] == "unknown"
