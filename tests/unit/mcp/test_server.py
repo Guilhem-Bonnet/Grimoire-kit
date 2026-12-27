@@ -734,9 +734,11 @@ class TestReadOnlyToolsWriteNothing:
         return out
 
     @pytest.fixture()
-    def gouverne(self, tmp_path: Path) -> Path:
+    def gouverne(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         from grimoire.core.agentic_standard import setup_standard_profile
 
+        # Une lecture lente écrit le cache du registre : l'essai ne doit pas dépendre de la vitesse de la machine.
+        monkeypatch.setattr("grimoire.missions.ledger_snapshot.SNAPSHOT_AFTER_MS", float("inf"))
         root = tmp_path / "projet"
         root.mkdir()
         (root / "project-context.yaml").write_text(
