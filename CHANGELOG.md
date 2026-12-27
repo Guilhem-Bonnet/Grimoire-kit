@@ -7,6 +7,12 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [3.145.0] - 2026-12-27
+
+- fix(cockpit): dans « À traiter », une mise à jour de Grimoire relancée ne laisse plus derrière elle ses anciens arrêts : seule la dernière attend une réponse, et plus aucune une fois le projet à jour (#1587)
+- fix(cockpit): le panneau « Preuves » montre le nom de chaque tâche ; son code prenait toute la place (#1587)
+- fix(cockpit): le bouton de la mascotte ne cache plus la dernière ligne d'un panneau, ni un bouton en bas d'un petit écran (#1587)
+
 ## [3.144.0] - 2026-12-27
 
 - fix(cli): `grimoire init`, `grimoire up` et la page « Nouveau projet » refusent le dossier personnel et disent quoi faire. Un terminal s'y ouvre : Grimoire s'y installait en répondant « est prêt », et ses protections s'appliquaient à tous les projets. (#1580)
