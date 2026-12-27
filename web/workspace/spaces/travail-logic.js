@@ -29,6 +29,7 @@ function clockWords(iso) {
 const MISSING = {
   'review.receipt_missing': 'Il manque une relecture',
   'review.receipt_stale': 'La relecture est à refaire : le travail a changé depuis',
+  'review.receipt_unchecked': 'Relue. Ce projet est trop gros pour vérifier ici que rien n’a changé depuis',
   'review.not_ready': 'La relecture demande des corrections',
   review_gate: 'Il manque une relecture',
   evidence_pack: 'Il manque les preuves du travail',

@@ -531,10 +531,56 @@ def _recette_item(read: _ProjectRead, service: Any, tasks: list[Any]) -> None:
     )
 
 
+def _review_item(read: _ProjectRead, service: Any, task: Any, since: str) -> None:
+    """La tâche finie que le contrôle de clôture retient, avec ce qui manque ; rien si elle peut être fermée."""
+    from grimoire.core.standard_checks.tree_fingerprint import TreeTooLargeForViewError
+    from grimoire.missions.gates import GateVerdict
+    from grimoire.missions.schemas import TaskState
+    from grimoire.tools.workspace_task_gates import unchecked_review
+
+    try:
+        verdict = service.gate(task, TaskState.CLOSED)
+    except TreeTooLargeForViewError:  # relue, mais comparer tout le dossier ferait attendre la page : on le dit
+        verdict = GateVerdict("review_receipt", "hard_fail", (unchecked_review(),))
+    except Exception as exc:  # un gate illisible ne laisse pas passer la revue en silence
+        _item(read, REVIEW_BLOCKED, task.id, task.title, f"verdict du contrôle illisible : {exc}",
+              since=since, task_id=task.id)
+        return
+    if verdict.blocked:
+        _item(read, REVIEW_BLOCKED, task.id, task.title,
+              "; ".join(f"{r.evidence} — {r.reason}" for r in verdict.refusals),
+              since=since, task_id=task.id, transition=verdict.transition_id,
+              refusals=[{"evidence": r.evidence, "reason": r.reason, "remedy": r.remedy} for r in verdict.refusals])
+
+
+def _task_items(read: _ProjectRead, service: Any, task: Any, card: dict[str, Any], *, since: str, now: datetime) -> None:
+    """Ce qu'une tâche demande à une personne : la reprendre, la vérifier, la débloquer, ou savoir son message non lu."""
+    from grimoire.missions.schemas import TaskState
+
+    session = card.get("session")
+    if session and session["liveness"]["state"] == VIVANT:
+        read.activity = read.activity or "session vivante"
+    if task.status in (TaskState.CLAIMED, TaskState.RUNNING):
+        read.activity = read.activity or "tâche en cours"
+        orphan = _orphan_reason(task, card, now)
+        if orphan:
+            _item(read, CLAIM_ORPHANED, task.id, task.title, orphan, since=since, task_id=task.id)
+    if task.status is TaskState.NEEDS_VERIFICATION:
+        _review_item(read, service, task, since)
+    if card.get("board") == "blocked" and task.status is not TaskState.WAITING:
+        _item(read, TASK_BLOCKED, task.id, task.title, str(card.get("blocked_reason") or "bloquée"),
+              since=since, task_id=task.id)
+    unread = unread_directives(card)
+    # Une ligne par tâche : celle qui attend déjà un geste n'en reçoit pas une seconde pour son message non lu.
+    if unread and task.status.value not in _NOBODY_READS and all(i["ref"].get("task_id") != task.id for i in read.items):
+        _item(read, DIRECTIVE_UNACKED, task.id, task.title,
+              f"L'assistant n'a pas encore lu {f'tes {unread} messages' if unread > 1 else 'ton message'}.",
+              since=since, task_id=task.id, unread=unread)
+
+
 def _collect_ledger(read: _ProjectRead, now: datetime, host_probe: SessionProbe | None) -> None:
     from grimoire.missions.autopilot_view import partition
     from grimoire.missions.decisions import pending_decisions
-    from grimoire.missions.schemas import TaskState
     from grimoire.missions.service import TaskService
     from grimoire.tools.workspace_api import _task_json
 
@@ -573,39 +619,9 @@ def _collect_ledger(read: _ProjectRead, now: datetime, host_probe: SessionProbe 
         if pilot is not None:
             read.items[-1]['pilot'] = pilot.to_dict()
     _requirement_item(read, service, tasks)
-    for task, card in zip(tasks, cards, strict=True):
-        since = last.get(task.id) or str(task.created_at)
-        session = card.get("session")
-        if session and session["liveness"]["state"] == VIVANT:
-            read.activity = read.activity or "session vivante"
-        if task.status in (TaskState.CLAIMED, TaskState.RUNNING):
-            read.activity = read.activity or "tâche en cours"
-            orphan = _orphan_reason(task, card, now)
-            if orphan:
-                _item(read, CLAIM_ORPHANED, task.id, task.title, orphan, since=since, task_id=task.id)
-        if task.status is TaskState.NEEDS_VERIFICATION:
-            try:
-                with file_memo.view_scope():  # affichage seul : preuves et verdicts relus une fois par fichier immobile
-                    verdict = service.gate(task, TaskState.CLOSED)
-            except Exception as exc:  # un gate illisible ne laisse pas passer la revue en silence
-                _item(read, REVIEW_BLOCKED, task.id, task.title, f"verdict du contrôle illisible : {exc}",
-                      since=since, task_id=task.id)
-            else:
-                if verdict.blocked:
-                    _item(read, REVIEW_BLOCKED, task.id, task.title,
-                          "; ".join(f"{r.evidence} — {r.reason}" for r in verdict.refusals),
-                          since=since, task_id=task.id, transition=verdict.transition_id,
-                          refusals=[{"evidence": r.evidence, "reason": r.reason, "remedy": r.remedy}
-                                    for r in verdict.refusals])
-        if card.get("board") == "blocked" and task.status is not TaskState.WAITING:
-            _item(read, TASK_BLOCKED, task.id, task.title, str(card.get("blocked_reason") or "bloquée"),
-                  since=since, task_id=task.id)
-        unread = unread_directives(card)
-        # Une ligne par tâche : celle qui attend déjà un geste n'en reçoit pas une seconde pour son message non lu.
-        if unread and task.status.value not in _NOBODY_READS and all(i["ref"].get("task_id") != task.id for i in read.items):
-            _item(read, DIRECTIVE_UNACKED, task.id, task.title,
-                  f"L'assistant n'a pas encore lu {f'tes {unread} messages' if unread > 1 else 'ton message'}.",
-                  since=since, task_id=task.id, unread=unread)
+    with file_memo.view_scope():  # affichage seul : preuves et dossier du projet relus une fois pour toutes les tâches
+        for task, card in zip(tasks, cards, strict=True):
+            _task_items(read, service, task, card, since=last.get(task.id) or str(task.created_at), now=now)
 
 
 def _collect_breaker(read: _ProjectRead) -> None:

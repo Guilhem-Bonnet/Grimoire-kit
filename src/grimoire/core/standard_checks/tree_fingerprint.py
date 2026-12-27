@@ -33,18 +33,28 @@ seconds parce qu'une commande de test les régénère à chaque run, avec un
 contenu qui change sans que le code change (revue de la PR #585, point 1) :
 sur un projet sans ``.gitignore`` adapté, les compter aurait périmé le run
 dès son propre enregistrement.
+
+Un affichage n'attend pas un gros dossier : dans un
+:func:`~grimoire.core.file_memo.view_scope`, l'empreinte n'est calculée qu'une
+fois, et au-delà de :data:`VIEW_MAX_FILES` ou :data:`VIEW_MAX_BYTES` elle
+renonce (:class:`TreeTooLargeForViewError`) avant d'ouvrir un fichier. Tout
+ce qui décide (enregistrer un run, fermer une tâche) relit toujours tout.
 """
 
 from __future__ import annotations
 
 import hashlib
+import os
 import shlex
 import shutil
+import stat
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 
-__all__ = ["compute_tree_fingerprint"]
+from grimoire.core import file_memo
+
+__all__ = ["VIEW_MAX_BYTES", "VIEW_MAX_FILES", "TreeTooLargeForViewError", "compute_tree_fingerprint"]
 
 #: Dossiers jamais comptés dans l'empreinte, quel que soit le mode de calcul —
 #: `_grimoire-output` parce que le mécanisme lui-même y écrit (auto-
@@ -67,6 +77,16 @@ _EXCLUDED_DIRS = frozenset({
     ".coverage",
 })
 
+#: Sans git, rien ne dit au kit ce qui n'est pas le projet : ces dossiers en plus, que leur outil télécharge ou
+#: reconstruit (sur un vrai projet Terraform, 16 Go d'extensions relus à chaque contrôle). Dans un dépôt, c'est
+#: ``.gitignore`` qui le dit, et un fichier suivi sous l'un de ces noms compte toujours.
+_FS_EXCLUDED_DIRS = _EXCLUDED_DIRS | {".cache", ".gradle", ".next", ".nox", ".terraform", ".terragrunt-cache", ".tox"}
+
+#: Le plus gros dossier qu'une page relit avant de s'ouvrir : quelques dixièmes de seconde. Le dépôt du kit en est loin.
+VIEW_MAX_FILES = 10_000
+VIEW_MAX_BYTES = 100_000_000
+_TOO_LARGE = "dossier trop gros pour être relu à chaque affichage"
+
 #: Magie de pathspec git : chaque nom exclu de la commande elle-même, jamais
 #: un filtrage a posteriori de la sortie. La magie ``glob`` est nécessaire —
 #: sans elle, ``**`` n'a pas le sens « n'importe quelle profondeur » que ce
@@ -86,6 +106,10 @@ _EXCLUDE_PATHSPECS: tuple[str, ...] = tuple(
 #: Court : une empreinte doit être quasi instantanée, jamais un budget de
 #: temps notable dans un `gate check` par ailleurs volontairement sûr.
 _GIT_TIMEOUT_S = 15.0
+
+
+class TreeTooLargeForViewError(Exception):
+    """Dans un affichage seulement : relire ce dossier ferait attendre la page. L'appelant dit qu'il n'a pas comparé."""
 
 
 def _is_git_repo(root: Path) -> bool:
@@ -131,9 +155,9 @@ def _content_digest(path: Path) -> str | None:
     return digest.hexdigest()
 
 
-def _excluded(rel_posix: str, parts: tuple[str, ...], extra: Sequence[str]) -> bool:
+def _excluded(rel_posix: str, parts: tuple[str, ...], extra: Sequence[str], names: frozenset[str] = _EXCLUDED_DIRS) -> bool:
     """*rel_posix* est-il hors empreinte : sous un dossier exclu par nom, ou sous un chemin de *extra* ?"""
-    if any(part in _EXCLUDED_DIRS for part in parts):
+    if any(part in names for part in parts):
         return True
     return any(rel_posix == prefix or rel_posix.startswith(f"{prefix}/") for prefix in extra)
 
@@ -141,6 +165,67 @@ def _excluded(rel_posix: str, parts: tuple[str, ...], extra: Sequence[str]) -> b
 def _extra_pathspecs(extra: Sequence[str]) -> tuple[str, ...]:
     """Les exclusions d'un appelant, chemins relatifs à la racine : le chemin lui-même et tout ce qu'il contient."""
     return tuple(spec for prefix in extra for spec in (f":(exclude,glob){prefix}", f":(exclude,glob){prefix}/**"))
+
+
+def _is_worktree(folder: Path) -> bool:
+    """*folder* est-il une copie de travail que git connaît (``git worktree add``) ? Un fichier ``.git`` seul ne suffit pas."""
+    try:
+        with (folder / ".git").open("rb") as handle:
+            pointer = handle.read(4096).decode("utf-8", errors="replace")
+    except OSError:  # silent-ok — pas de fichier `.git` lisible : un dossier comme un autre, compté
+        return False
+    key, _, target = pointer.strip().partition(": ")
+    return key == "gitdir" and Path(target).parent.name == "worktrees" and (folder / target).is_dir()
+
+
+def _walk(root: Path, start: Path, extra: Sequence[str], *, git: bool) -> Iterator[Path]:
+    """Les fichiers sous *start*, hors exclusions. Un dossier exclu n'est jamais ouvert : il pèse souvent plus que le reste.
+
+    *git* : *start* est un dossier non suivi d'un dépôt. Une copie de travail (``git worktree``) qui s'y trouve est
+    sautée : c'est là que Claude Code range celles de ses agents (``.claude/worktrees/``). Les compter relisait autant de
+    fois le projet, et le travail d'un autre agent périmait les tests de celui-ci.
+    """
+    names = _EXCLUDED_DIRS if git else _FS_EXCLUDED_DIRS
+    for base, dirs, files in os.walk(start):
+        here = Path(base)
+        if git and ".git" in files and _is_worktree(here):
+            dirs.clear()
+            continue
+        parent = here.relative_to(root).as_posix()
+        prefix = "" if parent == "." else f"{parent}/"
+        dirs[:] = [name for name in dirs if not _excluded(prefix + name, (name,), extra, names)]
+        yield from (here / name for name in files if not _excluded(prefix + name, (name,), extra, names))
+
+
+def _regular_size(path: Path) -> int | None:
+    """La taille d'un fichier ordinaire, lien suivi ; ``None`` pour tout le reste, ou s'il vient de disparaître."""
+    try:
+        info = path.stat()
+    except OSError:  # silent-ok — disparu, illisible ou lien cassé : hors empreinte
+        return None
+    return info.st_size if stat.S_ISREG(info.st_mode) else None
+
+
+def _readable(files: Iterable[Path]) -> list[Path]:
+    """Les fichiers ordinaires de *files* ; dans un affichage, renonce dès que les relire ferait attendre la page."""
+    limited = file_memo.in_view()
+    kept: list[Path] = []
+    weight = 0
+    for path in files:
+        size = _regular_size(path)
+        if size is None:
+            continue
+        kept.append(path)
+        weight += size
+        if limited and (len(kept) > VIEW_MAX_FILES or weight > VIEW_MAX_BYTES):
+            raise TreeTooLargeForViewError(_TOO_LARGE)
+    return kept
+
+
+def _digest_lines(root: Path, files: Iterable[Path]) -> list[str]:
+    """``(chemin, sha256 du contenu)`` de chaque fichier, dans l'ordre de *files*."""
+    digests = ((path, _content_digest(path)) for path in files)
+    return [f"{path.relative_to(root).as_posix()}\t{digest}" for path, digest in digests if digest is not None]
 
 
 def _content_entries(root: Path, rel_path: str, extra: Sequence[str] = ()) -> list[str]:
@@ -152,18 +237,10 @@ def _content_entries(root: Path, rel_path: str, extra: Sequence[str] = ()) -> li
     filtre que le mode filesystem, pour ne jamais diverger.
     """
     target = root / rel_path
-    candidates = sorted(target.rglob("*")) if target.is_dir() else [target]
-    entries: list[str] = []
-    for path in candidates:
-        if not path.is_file():
-            continue
-        rel = path.relative_to(root)
-        if _excluded(rel.as_posix(), rel.parts, extra):
-            continue
-        digest = _content_digest(path)
-        if digest is not None:
-            entries.append(f"{rel.as_posix()}\t{digest}")
-    return entries
+    if target.is_dir():
+        return _digest_lines(root, sorted(_readable(_walk(root, target, extra, git=True))))
+    rel = target.relative_to(root)
+    return [] if _excluded(rel.as_posix(), rel.parts, extra) else _digest_lines(root, _readable([target]))
 
 
 def _toolchain_identity(root: Path) -> str:
@@ -224,34 +301,31 @@ def _git_content_fingerprint(root: Path, extra: Sequence[str] = ()) -> str | Non
     listing = _run_git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ".", *specs)
     if listing is None:
         return None
-    entries: list[str] = []
-    for rel_path in sorted({name for name in listing.split("\0") if name}):
-        path = root / rel_path
-        rel_parts = Path(rel_path).parts
-        if not path.is_file() or _excluded(rel_path, rel_parts, extra):
-            continue  # supprimé de l'arbre (encore dans l'index), dossier ou sous-module
-        digest = _content_digest(path)
-        if digest is not None:
-            entries.append(f"{rel_path}\t{digest}")
-    return hashlib.sha256("\n".join(entries).encode("utf-8")).hexdigest()
+    # Un nom encore dans l'index mais supprimé de l'arbre, un dossier ou un sous-module : `_readable` les écarte.
+    names = sorted({name for name in listing.split("\0") if name})
+    files = _readable(root / name for name in names if not _excluded(name, Path(name).parts, extra))
+    return hashlib.sha256("\n".join(_digest_lines(root, files)).encode("utf-8")).hexdigest()
 
 
 def _fs_fingerprint(root: Path, extra: Sequence[str] = (), *, include_toolchain: bool = True) -> str:
-    entries: list[str] = []
-    for path in sorted(root.rglob("*")):
-        if not path.is_file():
-            continue
-        rel = path.relative_to(root)
-        if _excluded(rel.as_posix(), rel.parts, extra):
-            continue
-        digest = _content_digest(path)
-        if digest is not None:
-            entries.append(f"{rel.as_posix()}\t{digest}")
+    entries = _digest_lines(root, sorted(_readable(_walk(root, root, extra, git=False))))
     fingerprint = hashlib.sha256()
     fingerprint.update("\n".join(entries).encode("utf-8"))
     if include_toolchain:
         fingerprint.update(_toolchain_identity(root).encode("utf-8"))
     return fingerprint.hexdigest()
+
+
+def _fingerprint(root: Path, extra: Sequence[str], *, include_toolchain: bool, content_only: bool) -> str:
+    if _is_git_repo(root):
+        fingerprint = (
+            _git_content_fingerprint(root, extra)
+            if content_only
+            else _git_fingerprint(root, extra, include_toolchain=include_toolchain)
+        )
+        if fingerprint is not None:
+            return fingerprint
+    return _fs_fingerprint(root, extra, include_toolchain=include_toolchain)
 
 
 def compute_tree_fingerprint(
@@ -261,7 +335,10 @@ def compute_tree_fingerprint(
     include_toolchain: bool = True,
     content_only: bool = False,
 ) -> str:
-    """L'empreinte de l'arbre de travail, calculée maintenant — jamais mise en cache.
+    """L'empreinte de l'arbre de travail, calculée maintenant — jamais gardée d'un appel à l'autre.
+
+    Seule exception, un affichage (:func:`~grimoire.core.file_memo.view_scope`) : une fois pour toutes ses tâches, et
+    :class:`TreeTooLargeForViewError` au-delà de ce qu'une page peut attendre.
 
     *extra_excludes* : chemins relatifs à *root* (POSIX, fichier ou dossier)
     ignorés en plus des exclusions communes, dans les deux modes. Le reçu de
@@ -286,7 +363,7 @@ def compute_tree_fingerprint(
     Git-aware (voir le docstring du module) ; retombe sur le parcours du
     système de fichiers quand *root* n'est pas un dépôt git, ou quand git
     échoue lui-même (dépôt cloné en profondeur 1 sans historique exploitable,
-    par exemple) — cette fonction ne lève jamais, un dépôt git cassé ou
+    par exemple) — hors d'un affichage, cette fonction ne lève jamais, un dépôt git cassé ou
     incomplet retombe sur l'empreinte filesystem plutôt que de bloquer
     l'appelant.
 
@@ -300,14 +377,17 @@ def compute_tree_fingerprint(
     commités par la suite, par exemple).
     """
     extra = tuple(prefix.strip("/") for prefix in extra_excludes if prefix.strip("/"))
-    if content_only:
-        include_toolchain = False
-    if _is_git_repo(root):
-        fingerprint = (
-            _git_content_fingerprint(root, extra)
-            if content_only
-            else _git_fingerprint(root, extra, include_toolchain=include_toolchain)
-        )
-        if fingerprint is not None:
-            return fingerprint
-    return _fs_fingerprint(root, extra, include_toolchain=include_toolchain)
+    toolchain = include_toolchain and not content_only
+    if not file_memo.in_view():
+        return _fingerprint(root, extra, include_toolchain=toolchain, content_only=content_only)
+
+    def once() -> str | None:
+        try:
+            return _fingerprint(root, extra, include_toolchain=toolchain, content_only=content_only)
+        except TreeTooLargeForViewError:  # retenu aussi : cent tâches relues ne listent pas cent fois le dossier
+            return None
+
+    known = file_memo.view_once(("tree", root, extra, toolchain, content_only), once)
+    if known is None:
+        raise TreeTooLargeForViewError(_TOO_LARGE)
+    return known
