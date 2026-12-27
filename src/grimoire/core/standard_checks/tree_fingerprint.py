@@ -384,7 +384,7 @@ def compute_tree_fingerprint(
     def once() -> str | None:
         try:
             return _fingerprint(root, extra, include_toolchain=toolchain, content_only=content_only)
-        except TreeTooLargeForViewError:  # retenu aussi : cent tâches relues ne listent pas cent fois le dossier
+        except TreeTooLargeForViewError:  # silent-ok — relevée plus bas, une fois retenue : le dossier n'est listé qu'une fois
             return None
 
     known = file_memo.view_once(("tree", root, extra, toolchain, content_only), once)
