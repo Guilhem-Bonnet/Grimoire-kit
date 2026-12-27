@@ -63,7 +63,10 @@ test('le souvenir d’une tâche commence par son nom, pas par son identifiant',
   const said = (title) => souvenirTitle({ title });
   assert.equal(said('Tâche GAO-photo-001 (Photo du pain) bloquée : Il manque la photo'), '« Photo du pain » bloquée : Il manque la photo');
   assert.equal(said('Leçon de GAO-soupe-002 (Ajouter une soupe (froide)) : la servir à la fin'), '« Ajouter une soupe (froide) » : la servir à la fin');
+  assert.equal(said('Tâche GAO-photo-001 (Refaire toutes les photos du menu (pain et…'), '« Refaire toutes les photos du menu (pain et… »');
+  assert.equal(said('Tâche GAO-photo-001 (Refaire les photos (PR #7))…'), '« Refaire les photos (PR #7… »');
   assert.equal(said('Tâche ménagère : ranger la cuisine'), 'Tâche ménagère : ranger la cuisine');
+  assert.equal(said('Tâche ménagère : ranger (la cuisine…'), 'Tâche ménagère : ranger (la cuisine…');
   assert.equal(souvenirTitle({ text: 'On sale à la fin.' }), 'On sale à la fin.');
   assert.equal(souvenirTitle({}), '(entrée vide)');
 });

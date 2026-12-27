@@ -69,7 +69,8 @@ const TYPES = [
   { id: 'convention', filter: 'Convention', label: 'Convention', tone: '', always: true },
   { id: 'learning', filter: 'Apprentissage', label: 'Apprentissage', tone: '' },
   { id: 'story', filter: 'Récit', label: 'Récit', tone: '' },
-  { id: 'untyped', filter: 'Fait non typé', label: 'Fait', tone: '', always: true, off: true },
+  // Ce que l'assistant retient à la demande n'a pas d'autre type : le cacher, c'était dire que rien n'était retenu.
+  { id: 'untyped', filter: 'Note', label: 'Note', tone: '', always: true },
   { id: 'code', filter: 'Code (projection)', label: 'Code', tone: '', off: true },
   { id: 'docs', filter: 'Documentation (projection)', label: 'Doc', tone: '' },
   { id: 'task', filter: 'Tâche (projection)', label: 'Tâche', tone: '', off: true },
@@ -275,6 +276,12 @@ export async function mount(root, ctx) {
     return nodes;
   };
 
+  /** Combien de groupes de filtres la personne a changés. */
+  const chosenFilters = () => activeFilters({
+    types: state.types, defaultTypes: DEFAULT_TYPES, kinds: state.kinds.size, allKinds: KINDS.length,
+    projects: state.selected.size, allProjects: state.projects.length, period: state.period, superseded: state.includeSuperseded,
+  });
+
   const drawFilters = () => {
     filters.replaceChildren();
 
@@ -332,10 +339,7 @@ export async function mount(root, ctx) {
     });
 
     filters.append(typeSet, kindSet, projectSet, periodSet, ...superseded);
-    const active = activeFilters({
-      types: state.types, defaultTypes: DEFAULT_TYPES, kinds: state.kinds.size, allKinds: KINDS.length,
-      projects: state.selected.size, allProjects: state.projects.length, period: state.period, superseded: state.includeSuperseded,
-    });
+    const active = chosenFilters();
     filterToggle.textContent = active ? `Filtrer (${active})` : 'Filtrer';
   };
 
@@ -520,9 +524,14 @@ export async function mount(root, ctx) {
       ? (allScope && visibleProjects().length > 1 ? ' · triés par rang fusionné entre projets' : ' · triés par pertinence')
       : '';
     const noun = state.q ? plural(n, 'résultat', 'résultats') : memoryCount(n);
+    // Sans filtre choisi, ce qui est rangé à part (les copies de code et de tâches) n'est pas un souvenir perdu : détail technique.
+    const chosen = chosenFilters() > 0;
     const masked = state.filteredOut ? ` · ${plural(state.filteredOut, 'masqué par les filtres', 'masqués par les filtres')}` : '';
-    summary.replaceChildren(...(n || masked ? [noun, el('span', 'tech-only', ` sur ${scopeLabel()}${sort}`), masked]
-      : [el('span', 'sr-only', 'Aucun souvenir')])); // rien à l'écran, mais la fin de la lecture s'annonce
+    const where = ` sur ${scopeLabel()}${sort}`;
+    summary.replaceChildren(...(n || (masked && chosen)
+      ? [noun, el('span', 'tech-only', chosen ? where : where + masked), chosen ? masked : '']
+      // Rien à l'écran, mais la fin de la lecture s'annonce.
+      : [el('span', 'sr-only', 'Aucun souvenir'), ...(masked ? [el('span', 'tech-only', noun + where + masked)] : [])]));
     const unseen = HIDDEN_PROJECTIONS.filter((t) => !state.types.has(t))
       .reduce((sum, t) => sum + (state.counts.type[t] || 0), 0);
     projMore.hidden = !unseen;
@@ -536,7 +545,7 @@ export async function mount(root, ctx) {
     } else if (!n) {
       results.replaceChildren(state.q
         ? ctx.empty('Recherche', `Aucun résultat pour « ${state.q} ».`, command(), undefined, { compact: true, art: 'i-empty-search' })
-        : state.filteredOut || unseen
+        : chosen && (state.filteredOut || unseen)
           ? ctx.empty('Rien à montrer', 'Rien ne passe ces filtres. Le bouton « Filtrer » permet de les changer.', command(), undefined, { compact: true, art: 'i-empty-memory' })
           : ctx.empty('Rien encore', 'Grimoire n’a encore rien retenu ici. Raconte une décision à l’assistant et demande-lui de la retenir.',
             command(), { label: 'Parler à l’assistant', run: () => ctx.goto('assistant') }, { compact: true, art: 'i-empty-memory' }));

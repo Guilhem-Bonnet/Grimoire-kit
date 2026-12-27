@@ -183,13 +183,13 @@ def test_la_carte_par_hall_rend_la_mesure_et_ouvre_la_recherche_filtree(sante: t
     page, srv = sante
     _open_sante(page, srv)
 
-    # 25 « python is the best language » (faits non typés) + 1 décision = un seul hall.
+    # 25 « python is the best language » (notes sans type) + 1 décision = un seul hall.
     tiles = page.locator(".sm-tmap .sm-tile")
     assert tiles.count() == 1
     tile = tiles.first
     assert tile.get_attribute("data-hall") == "faits"
     assert tile.locator(".sm-tile-n").inner_text() == "26"
-    assert "25 faits non typés" in tile.locator(".sm-tile-sub").inner_text()
+    assert "25 notes" in tile.locator(".sm-tile-sub").inner_text()
     assert "1 décision" in tile.locator(".sm-tile-sub").inner_text()
     assert page.locator(".sm-map .sm-slot").count() == 0, "la carte est servie : plus de place vide"
 
@@ -209,7 +209,7 @@ def test_la_carte_par_hall_rend_la_mesure_et_ouvre_la_recherche_filtree(sante: t
         boxes.nth(i).locator(".kn-lbl").inner_text().strip(): boxes.nth(i).locator("input").is_checked()
         for i in range(boxes.count())
     }
-    assert states.get("Décision") is True and states.get("Fait non typé") is True
+    assert states.get("Décision") is True and states.get("Note") is True
     assert states.get("Incident, piège") is False, "le hall cliqué filtre la Recherche sur ses seuls types"
 
 
