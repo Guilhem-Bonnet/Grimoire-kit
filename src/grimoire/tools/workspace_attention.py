@@ -132,8 +132,8 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 #: Un type que :data:`SECTIONS` ne connaît pas tombe ici : jamais perdu.
 OTHER_SECTION = ("other", "Autre")
 
-#: Aucune session ne tient la tâche : sa consigne sera lue au départ, ou n'a plus à l'être.
-_NOBODY_READS = frozenset({"proposed", "ready", "closed", "cancelled"})
+#: Aucune session ne tient la tâche : son message sera lu au départ, ou n'a plus à l'être.
+_NOBODY_READS = frozenset({"proposed", "ready", "needs_verification", "closed", "cancelled"})
 
 KINDS: tuple[str, ...] = tuple(kind for _, _, kinds in SECTIONS for kind in kinds)
 _SECTION_OF: dict[str, tuple[str, int]] = {
@@ -601,9 +601,10 @@ def _collect_ledger(read: _ProjectRead, now: datetime, host_probe: SessionProbe 
             _item(read, TASK_BLOCKED, task.id, task.title, str(card.get("blocked_reason") or "bloquée"),
                   since=since, task_id=task.id)
         unread = unread_directives(card)
-        if unread and task.status.value not in _NOBODY_READS:
+        # Une ligne par tâche : celle qui attend déjà un geste n'en reçoit pas une seconde pour son message non lu.
+        if unread and task.status.value not in _NOBODY_READS and all(i["ref"].get("task_id") != task.id for i in read.items):
             _item(read, DIRECTIVE_UNACKED, task.id, task.title,
-                  f"{unread} consigne{'s' if unread > 1 else ''} en attente de lecture par la session",
+                  f"L'assistant n'a pas encore lu {f'tes {unread} messages' if unread > 1 else 'ton message'}.",
                   since=since, task_id=task.id, unread=unread)
 
 

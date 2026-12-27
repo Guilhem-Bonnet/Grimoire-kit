@@ -282,7 +282,7 @@ def test_une_carte_dit_son_identifiant_sa_route_sa_preuve_sa_session_et_son_bloc
     assert review.locator("[data-role='proof']").inner_text() == "1/3"
     assert review.locator(".ex-ring circle.ok").count() == 1
     assert review.locator(".ex-ring circle.bad").count() == 2
-    assert "Il manque un avis de relecture" in review.locator("[data-role='missing-condition']").inner_text()
+    assert "Il manque une relecture" in review.locator("[data-role='missing-condition']").inner_text()
 
     ready = _card(page, READY_TITLE)
     assert ready.locator("[data-role='proof']").inner_text() == "2/2"

@@ -1,0 +1,3 @@
+- fix(cockpit): dans « À traiter », une tâche n'a plus qu'une ligne : son message non lu ne la fait plus apparaître deux fois
+- fix(cockpit): une tâche finie ne dit plus « Ton message attend d'être lu », et une tâche pas encore commencée dit qu'il sera lu au départ
+- fix(cockpit): « Il manque une relecture » ne s'écrit plus deux fois de suite, et les longs titres des tâches bloquées sont raccourcis

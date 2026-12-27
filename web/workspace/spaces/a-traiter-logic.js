@@ -4,7 +4,7 @@
 import { awaitsReview, missingWords } from './travail-logic.js';
 
 /** Ces motifs répètent leur section ou leur titre : leur pastille ne dit rien de plus. */
-export const ALREADY_SAID = ['à vérifier', 'tâche bloquée', 'projet illisible'];
+export const ALREADY_SAID = ['à vérifier', 'tâche bloquée', 'projet illisible', 'message non lu'];
 
 /** Chaque type d'élément (`workspace_attention.KINDS`) : son icône, son mot,
  *  le verbe de son action en ligne. Un type inconnu prend `FALLBACK`. */
@@ -16,7 +16,7 @@ export const KINDS = {
   pr_review: { word: 'PR à revoir', icon: 'pr', tone: '', action: 'Revoir' },
   review_blocked: { word: 'à vérifier', icon: 'scale', tone: 'warn', action: 'Vérifier' },
   task_blocked: { word: 'tâche bloquée', icon: 'stop', tone: 'bad', action: 'Débloquer' },
-  directive_unacked: { word: 'consigne à lire', icon: 'bell', tone: 'warn', action: 'Voir les consignes' },
+  directive_unacked: { word: 'message non lu', icon: 'bell', tone: 'warn', action: 'Voir le message' },
   claim_orphaned: { word: 'travail interrompu', icon: 'terminal', tone: '', action: 'Reprendre' },
   service: { word: 'service', icon: 'server', tone: 'bad', action: 'Voir le service' },
   unreadable: { word: 'projet illisible', icon: 'alert', tone: 'bad', action: 'Voir les projets' },
@@ -65,7 +65,7 @@ export function reasonWords(item) {
   const ref = item.ref || {};
   if (item.kind === 'review_blocked' && ref.refusals && ref.refusals.length) {
     if (ref.refusals.every((refusal) => awaitsReview(refusal.evidence))) return 'Le travail est fini, il reste à vérifier.';
-    return ref.refusals.map((refusal) => missingWords(refusal.evidence, refusal.reason)).join('. ');
+    return [...new Set(ref.refusals.map((refusal) => missingWords(refusal.evidence, refusal.reason)))].join('. ');
   }
   if (item.kind === 'claim_orphaned') return 'Plus personne n’y travaille : la session s’est arrêtée en route.';
   if (item.kind === 'checkpoint') return 'Arrêtée à une étape qui demande ton accord.';

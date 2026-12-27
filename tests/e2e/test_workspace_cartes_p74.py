@@ -126,6 +126,8 @@ def p74_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
     service.attach_session(done, DONE_SESSION, session_host="claude-code-cli", actor="kit-dev")
     journal(DONE_SESSION, done, 1)
     service.ledger.transition_task(done, TaskState.CLOSED, actor_id="kit-dev")
+    # Posé après la clôture, comme dans les vieux registres : personne ne le lira plus.
+    service.comment(done, "Pense au pied de page.", "guilhem", kind="directive", origin=ORIGIN_HUMAN)
     return root
 
 
@@ -199,7 +201,9 @@ def test_le_badge_de_consigne_parle_francais_et_s_explique(page: Page) -> None:
     badge = card.locator("[data-role='directive-badge']")
     expect(badge).to_have_text("Ton message attend d’être lu (1)")
     assert "consigne non lue" not in card.inner_text()
-    assert "pas encore livrée à la session" in (badge.get_attribute("title") or "")
+    assert "l’assistant ne l’a pas encore reçu" in (badge.get_attribute("title") or "")
+    # Une tâche finie n'attend plus rien : son message ne se signale pas.
+    expect(_card(page, "Décisions lisibles").locator("[data-role='directive-badge']")).to_have_count(0)
     # L'inspecteur reformule aussi le statut de la consigne.
     card.dispatch_event("click")
     inspector = page.locator("#inspector-body")

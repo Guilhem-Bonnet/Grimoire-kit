@@ -586,6 +586,18 @@ class TestConsignesDesTachesFinies:
         assert self._unacked(tmp_path) == []
         assert len(service.require(tid).unacknowledged_directives) == 1  # il sera lu au départ
 
+    def test_une_tache_qui_attend_deja_un_geste_n_a_qu_une_ligne(self, tmp_path: Path) -> None:
+        service, blocked = self._with_directives(tmp_path)
+        service.transition(blocked, TaskState.BLOCKED, "agent-a", reason="il manque la photo")
+        review = _task(service, "Tâche à vérifier")
+        service.comment(review, "Regarde aussi le pied de page.", "guilhem", kind="directive", origin=ORIGIN_HUMAN)
+        service.transition(review, TaskState.NEEDS_VERIFICATION, "agent-a")
+
+        view = wa.attention_view(tmp_path, now=datetime.now(UTC), service_probe=_never_probe, watch=wa.ServiceWatch())
+
+        lines = [(i["ref"].get("task_id"), i["kind"]) for s in view["sections"] for i in s["items"]]
+        assert sorted(lines) == sorted([(blocked, wa.TASK_BLOCKED), (review, wa.REVIEW_BLOCKED)])
+
     @pytest.mark.parametrize("target", [TaskState.CLOSED, TaskState.CANCELLED])
     def test_une_tache_finie_ne_produit_aucune_consigne(self, tmp_path: Path, target: TaskState) -> None:
         service = TaskService(tmp_path)
@@ -641,7 +653,7 @@ def test_les_phrases_d_une_tache_se_disent_en_mots_courants(tmp_path: Path, monk
     reasons = " | ".join(f"{item['title']} : {item['reason']}" for item in _items(wa.attention_view(root)))
 
     assert "verdict du contrôle illisible : grille absente" in reasons
-    assert "1 consigne en attente de lecture par la session" in reasons
+    assert "L'assistant n'a pas encore lu ton message." in reasons
     assert "sans exigence validée côté métier" in reasons
     assert "lancements bloqués après trop d'échecs" in reasons
 

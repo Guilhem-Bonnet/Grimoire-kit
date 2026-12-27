@@ -18,6 +18,12 @@ test('ce qui manque avant de clore se dit comme sur la page Travail, sans code n
   assert.equal(titleWords(item), 'Relire le menu');
 });
 
+test('deux contrôles qui demandent la même chose ne le disent qu’une fois', () => {
+  const refusals = ['review.receipt_missing', 'review_gate', 'evidence_gate'].map((evidence) => ({ evidence, reason: '' }));
+  assert.equal(reasonWords({ kind: 'review_blocked', ref: { refusals } }),
+    'Il manque une relecture. Les preuves ne couvrent pas tout ce qui est attendu');
+});
+
 test('un refus sans liste garde la raison du serveur', () => {
   assert.equal(reasonWords({ kind: 'review_blocked', reason: 'verdict illisible', ref: {} }), 'verdict illisible');
   assert.equal(reasonWords({ kind: 'task_blocked', reason: 'Il manque la photo' }), 'Il manque la photo');
