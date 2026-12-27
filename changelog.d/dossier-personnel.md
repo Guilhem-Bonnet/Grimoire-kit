@@ -1,0 +1,3 @@
+- fix(cli): `grimoire init`, `grimoire up` et la page « Nouveau projet » refusent le dossier personnel et disent quoi faire. Un terminal s'y ouvre : Grimoire s'y installait en répondant « est prêt », et ses protections s'appliquaient à tous les projets.
+- fix(cli): `grimoire uninstall` peut retirer Grimoire du dossier personnel, et `grimoire doctor` prévient quand il y est.
+- fix(cli): `grimoire uninstall` donne le nombre de règles qui restent, au lieu de les réciter toutes.

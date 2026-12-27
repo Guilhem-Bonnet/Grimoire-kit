@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 from ruamel.yaml import YAML
 
 from grimoire.cli.install_choices import check_choices
+from grimoire.core.layout import NOT_A_PROJECT, holds_every_project
 from grimoire.tools.ext_manager import ExtensionError, InstallResult
 from grimoire.tools.memory_setup import probe_services, without_docker
 
@@ -245,6 +246,8 @@ def execute_setup_plan(
     from grimoire.core.agentic_standard import load_needs_catalog
 
     # Refus fail-closed : rien n'est écrit avant ce point.
+    if holds_every_project(project_root.expanduser().resolve()):
+        raise ValueError(NOT_A_PROJECT)
     validate_up_inputs([archetype] if archetype else [], backend)
     _refuse_a_silent_server(backend)
     if needs:

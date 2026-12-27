@@ -424,7 +424,7 @@ def test_protections_stay_and_are_named(project: Path) -> None:
     output = _uninstall(project)
 
     assert json.loads(settings.read_text(encoding="utf-8"))["permissions"]["deny"] == guards
-    assert guards[-1] in output
+    assert "règles restent" in output and guards[-1] not in output, "leur nombre, pas leur liste"
 
 
 @pytest.mark.parametrize("backend", ["qdrant-server", "weaviate-server"])

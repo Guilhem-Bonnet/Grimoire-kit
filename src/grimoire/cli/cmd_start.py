@@ -27,7 +27,7 @@ from grimoire.cli.install_files import look, placed_since
 from grimoire.cli.install_report import counted
 from grimoire.core.command_line import join_command
 from grimoire.core.fsio import locked
-from grimoire.core.layout import INSTALLING
+from grimoire.core.layout import INSTALLING, NOT_A_PROJECT, holds_every_project
 from grimoire.tools import memory_setup
 from grimoire.tools.project_registry import load_registry, slug_for_path, state_file
 
@@ -51,12 +51,6 @@ def _quiet() -> Iterator[None]:
         raise
 
 
-def _too_wide(folder: Path) -> bool:
-    """Le dossier personnel, un de ses parents ou la racine du disque : jamais un projet."""
-    home = Path.home().resolve()
-    return folder == home or folder in home.parents or folder.parent == folder
-
-
 def _installed(place: Path) -> bool:
     """Installé, même à moitié : un ``project-context.yaml`` seul peut être celui d'un autre outil."""
     return (place / "project-context.yaml").is_file() and (place / "_grimoire").is_dir()
@@ -65,7 +59,7 @@ def _installed(place: Path) -> bool:
 def _project_root(folder: Path) -> tuple[Path, bool]:
     """La racine du projet, et s'il est déjà installé."""
     # Le dossier personnel, même installé ou suivi par git, n'est pas la racine des projets qu'il contient.
-    inside = [p for p in (folder, *folder.parents) if not _too_wide(p)]
+    inside = [p for p in (folder, *folder.parents) if not holds_every_project(p)]
     for place in inside:
         if _installed(place):
             return place, not (place / INSTALLING).exists()
@@ -78,8 +72,8 @@ def _place(folder: Path) -> str:
 
 
 def _agreed(root: Path, folder: Path, yes: bool) -> bool:
-    if _too_wide(root):
-        typer.echo("Place-toi dans le dossier de ton projet, puis relance.")
+    if holds_every_project(root):
+        typer.echo(NOT_A_PROJECT)
         raise typer.Exit(1)
     if _installed(root):
         typer.echo(f"L'installation de {root} s'était arrêtée avant la fin : je la termine.")

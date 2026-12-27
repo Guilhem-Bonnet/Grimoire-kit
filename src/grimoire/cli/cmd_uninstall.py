@@ -17,6 +17,7 @@ from grimoire.cli.install_report import counted
 from grimoire.cli.uninstall_plan import UninstallPlan, plan_uninstall
 from grimoire.cli.updater import uninstall_hint
 from grimoire.core.fsio import atomic_write
+from grimoire.core.layout import holds_every_project
 from grimoire.missions.schemas import ORIGIN_AGENT, ORIGIN_HUMAN
 from grimoire.tools.project_registry import forget_selection_if_gone, load_registry, save_registry, slug_for_path
 from grimoire.tools.project_upgrade import archive_root, backup_project
@@ -183,7 +184,7 @@ def uninstall_command(
     [cyan]grimoire uninstall --yes[/cyan]        Retirer sans demander
     """
     root = path.expanduser().resolve()
-    if not root.is_dir() or root in (Path.home().resolve(), Path(root.anchor)):
+    if not root.is_dir() or (holds_every_project(root) and not (root / "project-context.yaml").is_file()):
         console.print("[red]Donne le dossier d'un projet (ni ton dossier personnel, ni la racine du disque).[/red]")
         raise typer.Exit(1)
     plan = plan_uninstall(root, with_data=with_data)

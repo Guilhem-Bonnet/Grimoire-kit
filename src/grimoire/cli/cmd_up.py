@@ -1257,6 +1257,8 @@ def up(
 
     archetypes = split_names(archetype or [])
     try:
+        if layout.holds_every_project(target) and not (target / "project-context.yaml").is_file():
+            raise ValueError(layout.NOT_A_PROJECT)
         validate_up_inputs(archetypes, backend)
     except ValueError as exc:
         say(console, f"[red]{escape(str(exc))}[/red]")
