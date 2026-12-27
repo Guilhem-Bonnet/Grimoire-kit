@@ -1,0 +1,2 @@
+- feat(install): l'installation dit combien de fichiers elle a posés et où, ce qu'elle a modifié, et ce qu'il faut enregistrer dans git. `grimoire start` donne la commande qui montre la liste avant de demander l'accord.
+- fix(install): `grimoire init --dry-run` annonce exactement les fichiers qui seront écrits. Il oubliait ceux des assistants (`.claude/`, `.cursor/`…) et ne disait pas quels fichiers déjà là seraient modifiés.
