@@ -1,5 +1,0 @@
-- fix(tasks): dans un projet partagé par git, ajouter ou faire avancer une tâche n'efface plus du tableau ce qu'un autre poste y a fait. Avant, la première tâche ajoutée dans un clone faisait disparaître toutes les autres, sans rien dire. Une tâche qui change d'état date maintenant sa carte, et la plus récente gagne.
-- fix(tasks): deux tâches ajoutées au même moment ne reçoivent plus le même identifiant, qui en faisait disparaître une. Dans un projet qui a un dépôt distant, le numéro est tiré au sort : deux postes ne donnent plus le même.
-- fix(tasks): un conflit git dans le tableau des tâches se règle au geste suivant, en gardant les tâches des deux côtés.
-- fix(tasks): quand le tableau partagé ne peut pas être mis à jour, la ligne de commande le dit au lieu de se taire.
-- fix(tasks): une date écrite sans guillemets dans le tableau n'empêche plus `grimoire up` d'en reprendre les tâches.
