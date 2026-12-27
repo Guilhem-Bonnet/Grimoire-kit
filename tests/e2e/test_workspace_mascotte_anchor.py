@@ -298,3 +298,29 @@ def test_captures_1024(browser: Browser, cockpit: tuple[str, str, str]) -> None:
             _capture(page, f"accueil-projet-{'sombre' if scheme == 'dark' else 'clair'}-1024x768")
         finally:
             context.close()
+
+
+def test_the_launcher_hides_nothing(browser: Browser, cockpit: tuple[str, str, str]) -> None:
+    """Un panneau défile jusqu'au-dessus de lui ; sur un petit écran, au repos, il s'efface devant les boutons."""
+    url, slug, _ = cockpit
+    row = {"title": "Une tâche", "status": "review", "pack_path": "p.md", "pack_exists": True}
+    gates = {"ok": True, "missing": [], "checks": []}
+    tasks = [{**row, "task_id": f"T-{i}", "gates": gates} for i in range(60)]
+    context = _context(browser)
+    context.route("**/api/workspace/evidence*", lambda route: route.fulfill(
+        json={"enrolled": True, "tasks": tasks, "terminal": {"archived": 3}, "truncated": False}))
+    try:
+        page, _requests, _errors = _open(context, url, f"?project={slug}")
+        _anchor_ready(page)
+        page.keyboard.press("Control+Shift+L")
+        page.keyboard.press("3")
+        last = page.locator("#evidence-body .ev-terminal")
+        last.wait_for(timeout=READY_MS)
+        page.evaluate("() => { const b = document.getElementById('evidence-body'); b.scrollTop = b.scrollHeight; }")
+        bottom, top = last.bounding_box(), page.locator(ANCHOR).bounding_box()
+        assert bottom and top and bottom["y"] + bottom["height"] <= top["y"], "la dernière ligne se lit au-dessus du lanceur"
+
+        page.set_viewport_size({"width": 390, "height": 844})
+        expect(page.locator(ANCHOR)).to_be_hidden()
+    finally:
+        context.close()

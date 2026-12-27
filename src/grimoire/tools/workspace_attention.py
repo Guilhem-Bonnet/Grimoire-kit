@@ -651,13 +651,18 @@ def _collect_checkpoints(read: _ProjectRead) -> None:
     from grimoire.tools.flow_runs import flow_runs_view
 
     assert read.root is not None
-    for run in flow_runs_view(read.root)["runs"]:
+    relaunched = False
+    for run in flow_runs_view(read.root)["runs"]:  # les plus récents d'abord
+        update = run["blueprintId"] == "project-upgrade"
+        if update and relaunched:
+            continue  # une autre mise à jour l'a remplacée depuis : lui répondre ne ferait plus rien
+        relaunched = relaunched or update
         if run.get("status") != "checkpointed":
             continue
         node = run.get("currentNode") or "?"
         what = (
             ("La mise à jour de Grimoire attend ta réponse", "Rien n'est supprimé sans elle.")
-            if run["blueprintId"] == "project-upgrade"
+            if update
             else (f"« {run['blueprintId']} » attend ta décision", f"Arrêté à l'étape « {node} », jamais décidé à ta place.")
         )
         _item(read, CHECKPOINT, str(run["runId"]), *what, since=run.get("createdAt"),

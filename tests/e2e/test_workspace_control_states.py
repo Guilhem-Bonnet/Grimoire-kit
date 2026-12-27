@@ -87,7 +87,7 @@ CONTROLS: tuple[Control, ...] = (
     Control("seg-s", '<div class="seg seg-s"><button aria-pressed="false">100 %</button></div>', "#statusbar", (NORMAL, FOCUS, PRESSED, DISABLED), probe="button"),
     Control("rail-btn", f'<button class="rail-btn" aria-pressed="false" aria-label="Explorateur">{_ICON}</button>', "#rail", (NORMAL, HOVER, FOCUS, PRESSED), text=False),
     Control("tree", '<div class="tree"><button>fichier.md</button></div>', ".panel-body", (NORMAL, HOVER, FOCUS, State("actif", attrs={"aria-current": "true"})), probe="button"),
-    Control("ev-row", '<button class="ev-row"><span class="ev-id">T-01</span><span class="ev-title">Titre</span></button>', ".panel-body", (NORMAL, HOVER, FOCUS)),
+    Control("ev-row", '<button class="ev-row"><span class="ev-name"><span class="ev-title">Titre</span><span class="ev-id">T-01</span></span></button>', ".panel-body", (NORMAL, HOVER, FOCUS)),
     Control("kbd", '<span class="kbd">K</span>', ".panel-head", (NORMAL,), target=False),
     Control("lbl", '<span class="lbl">libellé discret</span>', ".panel-body", (NORMAL,), target=False),
     Control("empty", '<div class="empty"><h2>Rien ici</h2>Lance <code>grimoire init</code>.</div>', "#canvas", (NORMAL,), target=False),

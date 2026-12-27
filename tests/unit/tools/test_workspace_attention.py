@@ -199,7 +199,7 @@ def _alpha(root: Path, now: datetime) -> dict[str, str]:
     create_manual_proposal(root, slug="relecteur-migrations", specialty="relecture des migrations",
                            artifact_type="agent")
     (root / FLOWS).mkdir(parents=True)
-    for run_id, created in (("run-attend", "2026-10-21T09:00:00+00:00"), ("run-fini", "2026-10-22T09:00:00+00:00")):
+    for run_id, created in (("run-fini", "2026-10-20T09:00:00+00:00"), ("run-attend", "2026-10-21T09:00:00+00:00")):
         (root / FLOWS / f"{run_id}.json").write_text(json.dumps({
             "run_id": run_id, "blueprint_id": "project-upgrade", "created_at": created,
         }), encoding="utf-8")
@@ -620,6 +620,32 @@ class TestConsignesDesTachesFinies:
         acks = [e for e in service.ledger.list_events(tid) if e.event_type == "task.directive_acknowledged"]
         assert len(acks) == 3
         assert {e.payload["reason"] for e in acks} == {"tâche close"}
+
+
+# ── Une mise à jour relancée ────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(("latest", "expected"), [("completed", ["autre"]), ("checkpointed", ["autre", "maj-3"])])
+def test_une_mise_a_jour_relancee_ne_laisse_pas_ses_arrets_derriere_elle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, latest: str, expected: list[str],
+) -> None:
+    """Vu sur un vrai poste : vingt fois « La mise à jour attend ta réponse », pour des mises à jour refaites depuis."""
+    (tmp_path / FLOWS).mkdir(parents=True)
+    runs = {"maj-1": "checkpointed", "autre": "checkpointed", "maj-2": "checkpointed", "maj-3": latest}
+    for day, run_id in enumerate(runs, start=1):
+        blueprint = "revue" if run_id == "autre" else "project-upgrade"
+        (tmp_path / FLOWS / f"{run_id}.json").write_text(json.dumps({
+            "run_id": run_id, "blueprint_id": blueprint, "created_at": f"2026-10-0{day}T09:00:00+00:00",
+        }), encoding="utf-8")
+
+    def _status(_root: Path, seen: list[dict[str, Any]]) -> None:
+        for run in seen:
+            run["status"], run["currentNode"] = runs[run["runId"]], "destructive"
+
+    monkeypatch.setattr(flow_runs, "_attach_live_status", _status)
+
+    items = [i for i in _items(wa.attention_view(tmp_path)) if i["kind"] == "checkpoint"]
+    assert sorted(i["ref"]["run_id"] for i in items) == expected
 
 
 # ── Les phrases de la file, en mots courants ────────────────────────────────

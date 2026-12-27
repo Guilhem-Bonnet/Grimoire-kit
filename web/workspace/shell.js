@@ -1185,12 +1185,12 @@ function renderEvidencePanel(body, payload, all = false) {
       'button',
       { type: 'button', class: 'ev-row' },
       mk('span', { class: `dot ${cls}` }),
-      mk('span', { class: 'ev-id mono', text: task.task_id }),
-      mk('span', { class: 'ev-title', text: task.title || task.status || '' }),
-      mk('span', { class: 'grow' }),
+      mk('span', { class: 'ev-name' },
+        mk('span', { class: 'ev-title', text: task.title || task.task_id }),
+        mk('span', { class: 'ev-id mono tech-only', text: task.task_id })),
       mk('span', { class: `chip pill ${cls}` }, icon(STATE_ICON[cls] ?? 'info'), text),
     );
-    row.title = [why, task.pack_exists ? task.pack_path : `${task.pack_path} (pas encore écrit)`].filter(Boolean).join('\n');
+    row.title = [task.title, why, task.pack_exists ? task.pack_path : `${task.pack_path} (pas encore écrit)`].filter(Boolean).join('\n');
     row.addEventListener('click', () => goto('source', { file: task.pack_path }));
     body.append(row);
   }
