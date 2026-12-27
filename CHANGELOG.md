@@ -7,6 +7,35 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [3.143.0] - 2026-12-26
+
+- refactor(core): le module Rust qui doublait la lecture des réglages est retiré. Il n'était livré à personne et allait moins vite que le Python qu'il copiait (#1228). (#1570)
+- feat(assistant): quand l'assistant demande un accord, il dit en mots simples ce que l'action a de risqué : effacer des fichiers, télécharger un programme et le lancer, envoyer des données hors de l'ordinateur, agir avec les droits d'administrateur. Ces phrases viennent de règles fixes : elles ne coûtent aucun jeton. (#1575)
+- feat(assistant): « Explique-moi d'abord » : l'assistant ne fait rien, explique sans jargon, puis redemande. (#1575)
+- fix(assistant): « Toujours autoriser » se lit en français (« lancer toute commande qui commence par « npm run test » ») et se tient à part des autres réponses, pour ne pas partir par erreur. (#1575)
+- fix(assistant): un projet que Grimoire vient de créer dans un dossier vide ne demande plus « Fais-tu confiance à ce dossier ? » au premier message. Un dossier qui contenait déjà quelque chose le demande toujours. (#1575)
+- fix(assistant): une réponse longue le dit, avec un bouton « Lire la suite ». Les actions ratées ou refusées sont comptées à part, et la mascotte ne fête plus un travail où quelque chose a raté. (#1575)
+- fix(travail): la colonne « En cours » compte les tâches qu'elle montre ; les bloquées ont leur propre compteur, qui s'ouvre d'un clic. (#1575)
+- fix(uninstall): l'aperçu de `grimoire uninstall` dit exactement ce qui part et ce qui reste : combien de fichiers dans chaque dossier, et tes données par leur nom (la mémoire, les tâches, les preuves…). Un dossier n'est plus annoncé des deux côtés sans explication. (#1572)
+- fix(uninstall): les modèles que personne n'a remplis partent avec le reste, et la copie de secours ne paraît plus dans `git status`. (#1572)
+- fix(up): une mise à jour garde le type et les technologies de ton projet dans les fichiers qu'elle réécrit, au lieu de « generic » et « stack non détectée ». Un projet qui n'écrit pas son type n'est plus tenu pour une application web. (#1572)
+- feat(install): l'installation dit combien de fichiers elle a posés et où, ce qu'elle a modifié, et ce qu'il faut enregistrer dans git. `grimoire start` donne la commande qui montre la liste avant de demander l'accord. (#1573)
+- fix(install): `grimoire init --dry-run` annonce exactement les fichiers qui seront écrits. Il oubliait ceux des assistants (`.claude/`, `.cursor/`…) et ne disait pas quels fichiers déjà là seraient modifiés. (#1573)
+- fix(config): `grimoire validate` ne refuse plus des réglages valables : plusieurs équipes d'agents, que Grimoire écrit lui-même, `voice`, `interaction`, `phase`, `hosts.inline_persona`, `memory.shared_collection` et les trois réglages du modèle hors ligne. (#1574)
+- feat(config): tes propres champs sont permis dans `project` et `user`, tes propres sections à la racine du fichier, et ton propre mot pour `project.type`. Une faute de frappe est toujours signalée. (#1574)
+- feat(config): la réponse est en français et dit quoi écrire à la place. `grimoire lint` et `grimoire config validate` répondent maintenant la même chose que `grimoire validate`. (#1574)
+- docs(config): une seule page pour tous les réglages, tirée du même schéma que la vérification et que l'aide de l'éditeur. (#1574)
+- fix(cockpit): un projet installé avec une ancienne version n'est plus dit « en retard » pour toujours. Le cockpit comptait des fichiers que Grimoire ne livre plus, et qu'aucune mise à jour ne pouvait rattraper. (#1569)
+- fix(update): `grimoire update` range les documents et les scripts de mémoire que Grimoire ne livre plus, comme il le faisait pour les agents. Ceux que tu as modifiés, ou qu'un fichier de ton projet cite, restent en place. (#1569)
+- fix(update): `grimoire update` met aussi à jour les scripts de crochets git gardés dans `_grimoire/kit/hooks/`, qui restaient à leur première version. Ceux que tu as modifiés ne changent pas. Les copies que git lance se mettent à jour avec `grimoire hooks install`. (#1569)
+- fix(update): `grimoire update` n'écrit plus à travers un lien. Un fichier du kit que tu as remplacé par un lien vers un fichier à toi reste tel quel ; jusqu'ici, ton fichier était remplacé. (#1569)
+- feat(assistant): parler à l'assistant s'active d'un clic sur « Parler », sans modifier de fichier. Le choix te suit dans tous tes projets, sur cet ordinateur. S'il manque quelque chose, la page dit quoi, et combien il y a à télécharger. (#1571)
+- feat(voix): un extra plus léger, `grimoire-kit[ecoute]`, suffit pour parler à l'assistant : environ 120 Mo à télécharger au lieu de 1 Go. (#1571)
+- fix(doctor): `grimoire doctor` dit en mots simples ce qui empêche de se parler, et la commande qui le règle. (#1571)
+- fix(cockpit): tes choix (la voix, la mascotte, le projet affiché) ne s'effacent plus quand le cockpit s'arrête ou redémarre. (#1571)
+- fix(voix): le modèle qui t'écoute ne se télécharge que d'un clic de ta part, quoi que demande le projet. Pour une voix qui lit, il faut toujours `voice.allow_download: true` dans le projet : sans lui, une voix ou une langue donnée par une adresse ou un chemin est refusée avant tout chargement. (#1571)
+- fix(voix): un modèle d'écoute mal nommé dans le projet se dit dans la page et dans `grimoire doctor`, au lieu d'une voix annoncée prête qui échoue quand tu parles. (#1571)
+
 ## [3.142.0] - 2026-12-26
 
 - fix(cockpit): une demande illisible reçoit un refus, au lieu d'une connexion coupée sans explication (#1566)
