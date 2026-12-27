@@ -1,2 +1,2 @@
 - fix(cockpit): le panneau « Preuves » montre toutes les tâches et s'ouvre en une à deux secondes, même dans un très gros projet ; il s'arrêtait au bout de cinq secondes, liste incomplète, parce qu'il relisait tout le tableau des tâches pour chacune.
-- perf(standard): vérifier les preuves d'une tâche dont les essais sont verts ne relit plus tous les fichiers du projet ; la réponse était la même dans les deux cas.
+- perf(standard): quand les essais d'une tâche sont verts, son contrôle (`gate check`) relit tous les fichiers du projet une fois de moins ; la réponse n'en dépendait pas.
