@@ -30,7 +30,7 @@ const MISSING = {
   'review.receipt_missing': 'Il manque une relecture',
   'review.receipt_stale': 'La relecture est à refaire : le travail a changé depuis',
   'review.not_ready': 'La relecture demande des corrections',
-  review_gate: 'Il manque un avis de relecture',
+  review_gate: 'Il manque une relecture',
   evidence_pack: 'Il manque les preuves du travail',
   evidence_gate: 'Les preuves ne couvrent pas tout ce qui est attendu',
   acceptance_criteria: 'Il manque la liste de ce qui est attendu',
@@ -43,11 +43,14 @@ export function missingWords(gate, reason) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** Un long titre ne garde ici que ses premiers mots : la liste dépliée le donne en entier. */
+const firstWords = (title) => (title.length <= 32 ? title : `${title.slice(0, 32).replace(/[\s,;:]+\S*$/, '')}…`);
+
 /** « Bloquée : Photo du pain » : une seule se nomme, plusieurs se comptent d'abord. */
 export function blockedWords(titles) {
   if (titles.length === 1) return `Bloquée : ${titles[0]}`;
-  const more = titles.length - 3; // trois noms en toutes lettres, le compte pour le reste
-  return `${titles.length} bloquées : ${titles.slice(0, 3).join(', ')}${more > 0 ? `, et ${more} autre${more > 1 ? 's' : ''}` : ''}`;
+  const more = titles.length - 3; // trois noms, le compte pour le reste
+  return `${titles.length} bloquées : ${titles.slice(0, 3).map(firstWords).join(', ')}${more > 0 ? `, et ${more} autre${more > 1 ? 's' : ''}` : ''}`;
 }
 
 /**
@@ -141,6 +144,24 @@ export const COLUMN_LABEL = {
   review: 'À vérifier', accepted: 'Acceptée', released: 'Publiée', archived: 'Annulée',
 };
 const BOARD_WORD = { proposed: 'À faire', ready: 'À faire', accepted: 'Fait', released: 'Fait' };
+/** Acceptée, publiée ou annulée : plus personne n'y travaille. */
+export const isOver = (board) => BOARD_WORD[board] === 'Fait' || board === 'archived';
+
+/** Ce que la carte dit d'un message laissé sur la tâche, et le détail au survol. `null` : il n'y a rien à en attendre. */
+export function messageWords({ board, directives_pending: unread = 0, directives_unacknowledged: unanswered = 0 }) {
+  if (isOver(board)) return null;
+  if (unread > 0 && BOARD_WORD[board] === 'À faire') {
+    return {
+      text: unread > 1 ? `Tes ${unread} messages seront lus au départ` : 'Ton message sera lu au départ',
+      title: 'Personne n’a encore pris cette tâche : qui la prendra le lira d’abord.',
+    };
+  }
+  if (unread > 0) {
+    return { text: `Ton message attend d’être lu (${unread})`, title: 'Il est enregistré, mais l’assistant ne l’a pas encore reçu.' };
+  }
+  if (!(unanswered > 0)) return null;
+  return { text: `Ton message est arrivé, sans réponse (${unanswered})`, title: 'L’assistant l’a reçu, il n’y a pas encore répondu.' };
+}
 
 /** [le mot du tableau, la colonne fine qu'ajoutent les détails techniques ('' si elle ne précise rien)]. */
 export function stateWords(board) {

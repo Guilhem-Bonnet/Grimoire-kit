@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { assistantStep, blockedWords, isTechnicalView, missingWords, requester, sinceWords, situation, stateWords, urgentPriority } from '../../web/workspace/spaces/travail-logic.js';
+import { assistantStep, blockedWords, isTechnicalView, messageWords, missingWords, requester, sinceWords, situation, stateWords, urgentPriority } from '../../web/workspace/spaces/travail-logic.js';
 
 const NOW = Date.parse('2026-12-25T12:00:00');
 const ago = (minutes) => new Date(NOW - minutes * 60000).toISOString();
@@ -83,6 +83,23 @@ test('une seule tâche bloquée se nomme, plusieurs se comptent d’abord', () =
   assert.equal(blockedWords(['Photo du pain', 'Ranger']), '2 bloquées : Photo du pain, Ranger');
   assert.equal(blockedWords(['A', 'B', 'C', 'D']), '4 bloquées : A, B, C, et 1 autre');
   assert.equal(blockedWords(['A', 'B', 'C', 'D', 'E']), '5 bloquées : A, B, C, et 2 autres');
+});
+
+test('plusieurs longs titres bloqués ne gardent que leurs premiers mots', () => {
+  const long = 'Pilotage de la refonte du site : trois pages à relire';
+  assert.equal(blockedWords([long]), `Bloquée : ${long}`);
+  assert.equal(blockedWords([long, 'Ranger']), '2 bloquées : Pilotage de la refonte du site…, Ranger');
+  assert.equal(blockedWords(['x'.repeat(40), 'Ranger']), `2 bloquées : ${'x'.repeat(32)}…, Ranger`);
+});
+
+test('la carte dit où en est un message, et se tait quand la tâche est finie', () => {
+  const words = (board, counts) => messageWords({ board, ...counts })?.text ?? null;
+  assert.equal(words('in_progress', { directives_pending: 2 }), 'Ton message attend d’être lu (2)');
+  assert.equal(words('blocked', { directives_unacknowledged: 1 }), 'Ton message est arrivé, sans réponse (1)');
+  assert.equal(words('ready', { directives_pending: 1 }), 'Ton message sera lu au départ');
+  assert.equal(words('proposed', { directives_pending: 3 }), 'Tes 3 messages seront lus au départ');
+  for (const board of ['accepted', 'released', 'archived']) assert.equal(words(board, { directives_pending: 3 }), null);
+  assert.equal(words('in_progress', {}), null);
 });
 
 test('chaque tâche ouverte a une suite avec l’assistant, et le message la nomme', () => {

@@ -96,7 +96,7 @@ import { agoText, costText, durationText } from '../live.js';
 import { released } from '../press.js';
 import { activityBlockAsync } from '../activity.js';
 import { DONE_RECENT_LIMIT, splitRecent } from './board-split.js';
-import { assistantStep, awaitsReview, blockedWords, isTechnicalView, missingWords, requester, requesterName, sinceWords, situation, stateWords, urgentPriority, COLUMN_LABEL, PRESENCE_ORDER, PRESENCE_UI, UNBLOCK_TO } from './travail-logic.js';
+import { assistantStep, awaitsReview, blockedWords, isOver, isTechnicalView, messageWords, missingWords, requester, requesterName, sinceWords, situation, stateWords, urgentPriority, COLUMN_LABEL, PRESENCE_ORDER, PRESENCE_UI, UNBLOCK_TO } from './travail-logic.js';
 import { renderSessionInspector, renderSessions } from './sessions.js';
 import { newTaskBlock, newTaskButton } from './task-create.js';
 import { appendQuestionV2, isV2 } from './decision-card.js';
@@ -134,8 +134,7 @@ let activeGroup = '';
 // P74 : une tâche close (acceptée, publiée, annulée) n'a plus de vivacité à
 // montrer sur sa carte — le travail est fini. Si la session existe encore,
 // c'est l'inspecteur qui le dit (bloc « Session »), jamais la carte.
-const CLOSED_BOARDS = new Set(['accepted', 'released', 'archived']);
-const isClosed = (t) => CLOSED_BOARDS.has(t.board);
+const isClosed = (t) => isOver(t.board);
 // Board → état ledger, pour appeler `move` (grimoire.missions.board._FROM_BOARD).
 const BOARD_TO_STATE = {
   proposed: 'proposed', ready: 'ready', in_progress: 'running', blocked: 'blocked',
@@ -719,24 +718,15 @@ if (task.presence && !isClosed(task)) card.dataset.presence = task.presence.stat
   card.append(who, situationLine(task));
   appendIf(card, presenceDetail(task));
   appendIf(card, cardMeta(task));
-  // Le badge « message en attente de la session » tant qu'une consigne de
-  // l'orchestrateur n'a pas été livrée à la session — sur sa propre ligne.
-  const flags = document.createElement('div');
-  flags.className = 'ex-card-flags';
-  if (task.directives_pending > 0) {
-    const unread = badge(
-      `Ton message attend d’être lu (${task.directives_pending})`, 'acc',
-      'Consigne inscrite au journal, pas encore livrée à la session qui tient la tâche.',
-    );
-    unread.dataset.role = 'directive-badge';
-    flags.append(unread);
-  } else if (task.directives_unacknowledged > 0) {
-    flags.append(badge(
-      `Ton message est arrivé, sans réponse (${task.directives_unacknowledged})`, 'acc',
-      'Consigne livrée à la session, dont aucun agent n’a encore accusé réception.',
-    ));
+  // Où en est le message laissé sur la tâche, sur sa propre ligne.
+  const message = messageWords(task);
+  if (message) {
+    const flags = text('div', 'ex-card-flags', '');
+    const flag = badge(message.text, 'acc', message.title);
+    flag.dataset.role = 'directive-badge';
+    flags.append(flag);
+    card.append(flags);
   }
-  if (flags.childElementCount) card.append(flags);
   // Une carte en revue dit ce qui lui manque : la première condition rouge du
   // passage à « Acceptée », en clair, avec son gate au survol.
   if (task.board === 'review' && task.next_gate) {
