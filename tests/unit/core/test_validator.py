@@ -168,14 +168,19 @@ def test_la_reponse_dit_quoi_ecrire(section: dict[str, Any], message: str, sugge
     ({"user": {"langauge": "fr"}}, "user.langauge", "language"),
     ({"memory": {"retreival_mode": "vector"}}, "memory.retreival_mode", "retrieval_mode"),
     ({"source": {"assist": {"modle": "x"}}}, "source.assist.modle", "model"),
-    ({"hosts": {"zzzzz": 1}}, "hosts.zzzzz", ""),
-    ({"hosts": {3: 1}}, "hosts.3", ""),
 ])
 def test_un_reglage_mal_nomme_est_dit_avec_le_bon_nom_quand_il_se_devine(section: dict[str, Any], path: str, meant: str) -> None:
     error = _only(_with(section))
 
     assert error.path == path and error.message.endswith("n'existe pas.")
-    assert error.suggestion == (f"Peut-être « {meant} » ?" if meant else "")
+    assert error.suggestion == f"Peut-être « {meant} » ?"
+
+
+@pytest.mark.parametrize("name", ["zzzzz", 3])
+def test_un_reglage_inconnu_qui_ne_ressemble_a_rien_dit_ceux_qui_existent(name: object) -> None:
+    error = _only(_with({"needs": {name: 1}}))
+
+    assert (error.path, error.suggestion) == (f"needs.{name}", "Ici, tu peux écrire : commands.")
 
 
 def test_les_champs_que_grimoire_ne_lit_pas_sont_nommes() -> None:

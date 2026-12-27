@@ -132,7 +132,7 @@ def _gaps_in_group(group: dict[Any, Any], node: Node, path: str) -> Iterator[Val
         free = node["additionalProperties"]
         close = _closest(key, known, _TYPO if free else 0.6)
         if close or not free:
-            yield ValidationError(_join(path, key), f"Le réglage « {key} » n'existe pas.", close)
+            yield ValidationError(_join(path, key), f"Le réglage « {key} » n'existe pas.", close or f"Ici, tu peux écrire : {', '.join(known)}.")
 
 
 def _gaps_in_list(items: list[Any] | tuple[Any, ...], node: Node, path: str) -> Iterator[ValidationError]:
