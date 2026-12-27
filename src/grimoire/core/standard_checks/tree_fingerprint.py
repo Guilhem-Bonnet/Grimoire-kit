@@ -55,6 +55,7 @@ from pathlib import Path
 
 from grimoire.core import file_memo
 from grimoire.core.regular_file import open_regular
+from grimoire.core.safe_git import git_env
 
 __all__ = ["VIEW_MAX_BYTES", "VIEW_MAX_FILES", "TreeTooLargeForViewError", "compute_tree_fingerprint", "same_tree"]
 
@@ -123,7 +124,10 @@ def _is_git_repo(root: Path) -> bool:
 
 
 def _run_git(root: Path, *args: str) -> str | None:
-    """Une commande git, sortie texte UTF-8 ; ``None`` sur tout échec — jamais une exception."""
+    """Une commande git, sortie texte UTF-8 ; ``None`` sur tout échec — jamais une exception.
+
+    C'est le dépôt de *root* qui répond : lancé depuis le crochet git d'un autre dépôt, ``GIT_DIR`` désignerait celui-là.
+    """
     try:
         completed = subprocess.run(
             ["git", *args],
@@ -133,6 +137,7 @@ def _run_git(root: Path, *args: str) -> str | None:
             errors="replace",
             timeout=_GIT_TIMEOUT_S,
             check=False,
+            env=git_env(),
         )
     except (OSError, subprocess.TimeoutExpired):  # silent-ok — git indisponible : None, repli filesystem
         return None

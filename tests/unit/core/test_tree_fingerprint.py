@@ -218,6 +218,25 @@ def test_le_dossier_repris_d_une_copie_effacee_compte(tmp_path: Path, taken_by: 
     assert compute_tree_fingerprint(root) != before
 
 
+def test_lancee_depuis_le_crochet_git_d_une_bibliotheque_l_empreinte_reste_celle_du_projet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Un crochet git exporte ``GIT_DIR`` : l'autre dépôt répondait à la place du projet, et cachait sa propre copie."""
+    root = tmp_path / "projet"
+    root.mkdir()
+    (root / "app.py").write_text("import regle\n", encoding="utf-8")
+    _git_repo(root)
+    _commit(root, "init")
+    library = root / "vendor" / "lib"
+    library.parent.mkdir()
+    _project_with_a_copy(tmp_path / "bibliotheque", library)
+    expected = compute_tree_fingerprint(root)
+    monkeypatch.setenv("GIT_DIR", (library / ".git").read_text(encoding="utf-8").removeprefix("gitdir: ").strip())
+    assert compute_tree_fingerprint(root) == expected
+    (library / "app.py").write_text("print('cassé')\n", encoding="utf-8")
+    assert compute_tree_fingerprint(root) != expected
+
+
 def test_un_lien_vers_une_copie_de_travail_compte(tmp_path: Path) -> None:
     root = tmp_path / "projet"
     _project_with_a_copy(root, tmp_path / "copie")

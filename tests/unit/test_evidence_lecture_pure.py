@@ -197,6 +197,16 @@ def test_rien_a_tester_la_page_n_est_pas_plus_severe_que_le_controle(
     assert len(shown) == (0 if justified else 1)
 
 
+def test_un_run_perime_ne_fait_pas_lire_le_dossier_de_la_tache(tmp_path: Path) -> None:
+    """Un dossier illisible (ici, pas en UTF-8) n'arrête un contrôle que s'il compte pour sa réponse."""
+    root = _project(tmp_path, ["in_progress"])
+    _run_recorded(root, ok=None)
+    (root / "_grimoire-output/evidence/T-000/acceptance-record.md").write_bytes("accepté\n".encode("latin-1"))
+    (root / "neuf.py").write_text("x = 1\n", encoding="utf-8")
+    checks = check_evidence_gates(root, task_id="T-000", record=False).checks
+    assert not [c.id for c in checks if c.id.startswith("acceptance.")]
+
+
 def test_un_critere_passe_dans_un_projet_trop_gros_le_dit_sans_casser_la_page(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

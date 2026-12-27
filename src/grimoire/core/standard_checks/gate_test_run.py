@@ -278,17 +278,19 @@ def verify_recorded_test_run_is_green(
     run = _load_recorded_test_run(root, task_id)
     if run is None or run.get("ok") is True:
         return  # vert, il n'y a rien à dire qu'il soit frais ou périmé : l'arbre n'est pas relu pour rien
+    from grimoire.core.standard_checks.tree_fingerprint import same_tree
+
+    same = same_tree(root, run.get("tree_fingerprint"))
+    if same is False:
+        return
     nothing_collected = run.get("ok") is None
     if nothing_collected and has_no_test_justification(_text_file(root, EVIDENCE_DIR / task_id / "acceptance-record.md")):
-        return  # justifié : rien à dire non plus
+        return
     strict = result.profile in _STRICT_PROFILES and state in _STRICT_NO_TEST_STATES
     severity = "error" if strict or not nothing_collected else "warning"
     command = str(run.get("command") or "")
     exit_code = run.get("exit_code")
     path = acceptance_test_run_relpath(task_id)
-    from grimoire.core.standard_checks.tree_fingerprint import same_tree
-
-    same = same_tree(root, run.get("tree_fingerprint"))
     if same is None:  # à l'écran seulement : le contrôle qui décide relit tout
         _add_check(
             result,
@@ -298,8 +300,6 @@ def verify_recorded_test_run_is_green(
             f"fichiers ont changé depuis : `grimoire standard gate check --task-id {task_id}` le fait.",
             path=path,
         )
-        return
-    if not same:
         return
     if nothing_collected:
         _add_check(
