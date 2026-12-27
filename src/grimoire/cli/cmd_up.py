@@ -49,9 +49,9 @@ from grimoire.cli.doctor_mcp import (
     check_grimoire_boot,
     check_mcp_processes,
     check_mcp_skills,
-    check_session_weight,
     check_mcp_spec_http,
     check_project_sources,
+    check_session_weight,
     launcher_name,
 )
 from grimoire.cli.doctor_services import check_neo4j, check_ollama, check_qdrant, check_redis, check_weaviate
