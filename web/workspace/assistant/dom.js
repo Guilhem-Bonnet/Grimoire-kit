@@ -49,7 +49,7 @@ export function listenButton(call) {
       message = call.sayable(next);
       button.hidden = !message;
       if (!message || message.id !== call.asked()) button.textContent = 'Écouter';
-      else button.textContent = call.reading() ? 'Couper' : 'Un instant…';
+      else button.textContent = call.reading() ? 'Couper le son' : 'Un instant…';
     },
   };
 }

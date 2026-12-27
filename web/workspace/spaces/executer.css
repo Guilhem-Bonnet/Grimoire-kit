@@ -47,6 +47,9 @@ button.ex-more:hover { background: var(--hover); }
 .ex-accept-say { margin: 0 0 var(--sp-2); font-size: var(--t-s); color: var(--ink2); }
 .ex-blocked-body { display: flex; flex-direction: column; gap: 6px; }
 .ex-blocked-body[hidden] { display: none; }
+.ex-blocked-toggle .chevron { flex: none; width: 5px; height: 5px; margin: -3px 2px 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.ex-blocked-toggle[aria-expanded="true"] .chevron { margin-top: 3px; transform: rotate(-135deg); }
+.ex-blocked-body .ex-card { border-left-color: var(--warn); }
 .ex-blocked-title { font-size: var(--t-min); font-weight: 600; color: var(--ink2); }
 .ex-card { border: 1px solid var(--line); border-radius: var(--r); background: var(--e2); box-shadow: var(--shadow); padding: var(--sp-3); cursor: pointer; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 /* P74 : liseré gauche stable par « ouverte par » (hash → --owner-N de tokens.css).

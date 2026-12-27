@@ -62,8 +62,8 @@ export function createWho({ session, onChange, voice, onVoice }) {
     const later = host.alias === LATER;
     return option({
       key: `host ${host.alias}`,
-      name: later ? 'Plus tard' : host.display_name,
-      note: later ? 'Je laisse ton message aux agents qui travaillent déjà sur le projet ; leur réponse s’affiche ici.' : '',
+      name: later ? 'Laisser un message' : host.display_name,
+      note: later ? 'Personne ne te répond tout de suite : les agents qui travaillent déjà sur le projet le liront, et leur réponse s’affichera ici.' : '',
       title: later ? null : host.note || null, // des détails d'installation : au survol
       selected: host.selected,
       disabled: session.state.thread.busy,
@@ -140,6 +140,8 @@ export function createWho({ session, onChange, voice, onVoice }) {
     /** Ce qu'on sait sans rien lancer. */
     glance: () => settle(chat.chatHosts({ quick: true })),
     absent,
+    /** Le nom des assistants trouvés sur la machine, à défaut de ceux du projet. */
+    found: () => (state ? state.offers.map((offer) => offer.display_name) : []),
     /** De quoi `absent()` dépend. */
     absence: () => (state ? [state.offers, checking] : null),
     /** Personne ne peut répondre : aucun assistant du projet ne marche, et la personne n'a rien choisi. */

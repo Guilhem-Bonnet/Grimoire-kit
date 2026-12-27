@@ -23,8 +23,9 @@ export function factsOf(call, said = call.title || '') {
   for (const key of ['old_string', 'new_string', 'content']) if (visible.has(given[key])) delete given[key];
   if (diffs.some((diff) => diff.path && String(given.file_path).endsWith(diff.path))) delete given.file_path;
   if (given.description === call.title) delete given.description;
-  let command = typeof given.command === 'string' ? given.command : '';
-  if (command) delete given.command;
+  const key = ['command', 'cmd'].find((name) => typed(given[name]));
+  let command = key ? typed(given[key]) : '';
+  if (key) delete given[key];
   let title = hides(said, call.title) || command === call.title ? '' : call.title;
   if (title && call.kind === 'execute' && !command && !given.command) [command, title] = [title, ''];
   const others = written(structured ? given : raw);
@@ -32,6 +33,13 @@ export function factsOf(call, said = call.title || '') {
   const seen = (path) => diffs.some((diff) => diff.path === path) || words.some((word) => word === path || word.endsWith(`/${path}`));
   const places = (call.locations || []).map((place) => place.path).filter((path) => path && !seen(path));
   return { title, diffs, texts, command, others, places };
+}
+
+/** Une commande telle qu'on la taperait : donnée en liste, ses mots qui portent un espace ou un signe vont entre apostrophes. */
+function typed(command) {
+  if (typeof command === 'string') return command;
+  if (!Array.isArray(command) || !command.every((word) => typeof word === 'string')) return '';
+  return command.map((word) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`)).join(' ');
 }
 
 /** Des paramètres tels qu'ils sont, en JSON ; vide s'il n'y en a pas. */
@@ -67,8 +75,10 @@ const counted = (lines) => (lines > 0 ? [{ sign: '…', text: lines > 1 ? `${lin
 
 /** Décision envoyée au serveur, par nature d'option. */
 const DECISIONS = { allow_once: 'allow_once', allow_always: 'allow_always', reject_once: 'reject', reject_always: 'reject' };
-/** Ces deux-là disent tout par leur nature : leurs mots ne dépendent pas de la langue de l'agent. */
-const NAMES = { allow_once: 'Autoriser une fois', reject: 'Refuser' };
+/** Un refus qui demande d'abord une explication : l'assistant qui sait l'entendre le propose sous ce nom. */
+const EXPLAIN = 'explain';
+/** Ceux-là disent tout par leur nature : leurs mots ne dépendent pas de la langue de l'agent. */
+const NAMES = { allow_once: 'Autoriser une fois', reject: 'Refuser', [EXPLAIN]: 'Explique-moi d’abord' };
 
 /**
  * Les réponses possibles à une demande, `{ decision, name }` : une seule par décision (le serveur retient la première de sa
@@ -76,13 +86,17 @@ const NAMES = { allow_once: 'Autoriser une fois', reject: 'Refuser' };
  * accord durable, dont lui seul sait dire l'étendue.
  */
 export function answersTo(options) {
-  const known = options.filter((option) => DECISIONS[option.kind]).map(({ kind, name }) => ({ decision: DECISIONS[kind], name }));
+  const decisionOf = ({ kind, option_id: id }) => (id === EXPLAIN && DECISIONS[kind] === 'reject' ? EXPLAIN : DECISIONS[kind]);
+  const known = options.map((option) => ({ decision: decisionOf(option), name: option.name })).filter(({ decision }) => decision);
   const answers = known.filter((answer, rank) => rank === known.findIndex((other) => other.decision === answer.decision));
   if (!answers.some((answer) => answer.decision === 'reject')) answers.push({ decision: 'reject', name: NAMES.reject });
   return answers.map(({ decision, name }) => ({ decision, name: plainName(decision, name) }));
 }
 
+/** Les mots du kit, gardés tels quels ; un « oui » qui refuserait, ou un « non » qui accorderait, n'en est pas. */
+const OURS = { allow_once: /^oui\b/i, allow_always: /^(toujours|oui)\b/i, reject: /^non\b/i };
+
 function plainName(decision, name) {
-  if (/^(toujours|oui|non)\b/i.test(name)) return name; // déjà les mots du kit
+  if (OURS[decision]?.test(name)) return name;
   return NAMES[decision] || `Toujours autoriser (« ${name} »)`;
 }

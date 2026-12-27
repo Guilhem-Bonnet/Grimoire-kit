@@ -183,7 +183,7 @@ def test_sans_aucun_assistant_la_page_le_dit_et_propose_de_laisser_le_message_po
         expect(missing).to_contain_text("introuvable")
         expect(missing).to_contain_text("npm install -g")
         _capture(page, "chat-hote-03-aucun-hote")
-        page.locator(".as-option", has_text="Plus tard").click()  # le choix explicite : le champ revient, avec le message
+        page.locator(".as-option", has_text="Laisser un message").click()  # le choix explicite : le champ revient, avec le message
         expect(page.locator(".as-input")).to_be_visible(timeout=60_000)
         expect(page.locator(".as-input")).to_have_value("bonjour")
     finally:

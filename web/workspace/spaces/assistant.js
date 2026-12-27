@@ -7,10 +7,10 @@ import { createComposer } from '../assistant/composer.js';
 import { el, fillWhenNew, remarkWithLink, sheet } from '../assistant/dom.js';
 import { createHistory } from '../assistant/history.js';
 import { createMascot, moodOf } from '../assistant/mascot.js';
-import { NOBODY, limitNotice, needsReading, pilotDecided, restLine, sayElsewhere } from '../assistant/phrases.js';
+import { limitNotice, needsReading, nobodyHere, pilotDecided, restLine, sayElsewhere } from '../assistant/phrases.js';
 import { elsewhere, sessionOf, watchSessions } from '../assistant/session.js';
 import { createStage } from '../assistant/stage.js';
-import { lastExchange, limitsOf, passages, waitedFor } from '../assistant/thread.js';
+import { lastExchange, limitsOf, passages, waitedFor, wentWell } from '../assistant/thread.js';
 import { createVoiceChoice } from '../assistant/voice_choice.js';
 import { createWho } from '../assistant/who.js';
 import { openable, projectButtons } from '../project_choice.js';
@@ -139,7 +139,8 @@ function converse(canvas, ctx, project) {
   });
   const where = el('p', { class: 'as-where' }, standing);
   const remedies = el('div', { class: 'as-starters' });
-  const nobody = el('div', { class: 'as-hello' }, el('h2', { text: NOBODY.title }), el('p', { text: NOBODY.remedy }), remedies);
+  const remedy = el('p');
+  const nobody = el('div', { class: 'as-hello' }, el('h2', { text: 'Je n’ai personne pour te répondre ici.' }), remedy, remedies);
   const news = el('div', { class: 'as-news' });
   const guide = remarkWithLink('Grimoire n’est pas installé dans ce projet.', 'Voir comment démarrer', '#a-traiter?view=demarrer');
   guide.classList.add('as-setup');
@@ -152,7 +153,7 @@ function converse(canvas, ctx, project) {
   // `aria-live` : la zone de travail du cockpit relirait toute la page à chaque mot ; ici, seul ce qui compte s'annonce.
   const root = el('section', { class: 'as', 'aria-label': 'Assistant', 'aria-live': 'off' },
     el('header', { class: 'as-top' }, who.pill, el('div', { class: 'as-top-more' }, subject || null, review, restart), guide, news),
-    stage.face, hello, nobody, stage.text, asks.element, asks.said, composer.element, starters, where, foot, stage.spoken,
+    stage.face, hello, nobody, stage.text, stage.more, asks.element, asks.said, composer.element, starters, where, foot, stage.spoken,
     who.element, voiceChoice.element, history.element, again.element);
 
   let wasAnswering = false;
@@ -224,7 +225,10 @@ function converse(canvas, ctx, project) {
     starters.hidden = hello.hidden || ctx.host.readOnly || call.line().mode !== 'off';
     where.hidden = hello.hidden || call.line().mode !== 'off';
     nobody.hidden = !missing;
-    if (missing) fillWhenNew(remedies, who.absence(), who.absent);
+    if (missing) {
+      remedy.textContent = nobodyHere(who.found());
+      fillWhenNew(remedies, who.absence(), who.absent);
+    }
     composer.element.hidden = missing || ctx.host.readOnly;
     if (composer.element.hidden) call.hangUp(); // jamais de micro ouvert sans la barre qui le dit
     review.hidden = !exchange;
@@ -243,10 +247,10 @@ function converse(canvas, ctx, project) {
     drawFoot();
 
     const reading = Boolean(call.reading()); // une lecture commencée va au bout, même sans le cockpit
-    mascot.set(lost && !reading ? 'sleep' : moodOf(thread, {
-      typing: composer.typing(), recording: composer.recording(), reading, call: call.line().mode, seconds, now: at,
-    }));
-    if (wasAnswering && !thread.busy && exchange && exchange.stop === 'end_turn') mascot.set('joy', 900);
+    if (lost && !reading) mascot.set('sleep');
+    else if (missing) mascot.set('sorry');
+    else mascot.set(moodOf(thread, { typing: composer.typing(), recording: composer.recording(), reading, call: call.line().mode, seconds, now: at }));
+    if (wasAnswering && !thread.busy && wentWell(exchange)) mascot.set('joy', 900);
     if (wasAnswering && !thread.busy) cost.read(); // une réponse vient de finir : ce qu'elle a coûté
     wasAnswering = thread.busy;
   }

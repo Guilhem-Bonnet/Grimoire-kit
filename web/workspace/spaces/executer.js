@@ -848,12 +848,12 @@ function renderBoard(root, ctx, tasks, groups, onSelect, portfolio = false, isSe
     const inColumn = group.cols.flatMap((c) => byColumn.get(c) || []).sort(byPriority);
     // Une colonne d'annulées vide n'apprend rien : elle n'apparaît qu'avec du contenu.
     if (group.folded && !inColumn.length) continue;
-    const count = inColumn.length ? String(inColumn.length) : '';
     const folded = group.folded && !unfolded.has(group.id);
     // P72v2 : sur le board compact, les bloquées sortent du flux de la colonne —
     // compteur de ton warn sous le titre, section « Bloqué » repliée par défaut.
     const heldBack = group.blockedFold ? inColumn.filter((t) => t.board === 'blocked') : [];
     const shown = heldBack.length ? inColumn.filter((t) => t.board !== 'blocked') : inColumn;
+    const count = shown.length ? String(shown.length) : ''; // les bloquées ont leur propre compteur, juste dessous
 
     const head = document.createElement('div');
     head.className = 'ex-col-head';
@@ -897,7 +897,7 @@ function renderBoard(root, ctx, tasks, groups, onSelect, portfolio = false, isSe
       toggle.setAttribute('aria-expanded', String(open));
       toggle.setAttribute('aria-controls', sectionId);
       toggle.title = open ? 'Replier les tâches bloquées' : 'Afficher les tâches bloquées et leur raison';
-      toggle.append(stateIcon('warn'), text('span', 'ex-blocked-names', blockedWords(heldBack.map((t) => t.title))));
+      toggle.append(stateIcon('warn'), text('span', 'ex-blocked-names', blockedWords(heldBack.map((t) => t.title))), text('span', 'chevron', ''));
       toggle.addEventListener('click', (e) => {
         e.stopPropagation();
         if (unfolded.has(foldKey)) unfolded.delete(foldKey); else unfolded.add(foldKey);
