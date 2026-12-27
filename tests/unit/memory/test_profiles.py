@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 from grimoire.core.config import GrimoireConfig, MemoryConfig
-from grimoire.core.validator import _KNOWN_MEMORY_KEYS
+from grimoire.core.schema import generate_schema
 from grimoire.memory import profiles
 
 
@@ -44,7 +44,7 @@ class TestEmittedBlock:
     @pytest.mark.parametrize("profile", profiles.ordered(), ids=lambda p: p.id)
     def test_no_profile_emits_a_key_the_validator_rejects(self, profile: profiles.MemoryProfile) -> None:
         """A profile that emits an unknown key would warn on every doctor run."""
-        known = set(_KNOWN_MEMORY_KEYS)
+        known = set(generate_schema()["properties"]["memory"]["properties"])
         emitted = set(_memory_section(profile, profile.resolve_backend("qdrant-server")))
 
         assert emitted <= known, f"unknown keys: {sorted(emitted - known)}"

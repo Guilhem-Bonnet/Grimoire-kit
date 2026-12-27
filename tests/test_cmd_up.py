@@ -31,7 +31,7 @@ class TestTeamCatalog:
         from grimoire.core.validator import validate_config
 
         assert KNOWN_ARCHETYPES == KNOWN_TEAMS
-        assert set(generate_schema()["properties"]["agents"]["properties"]["archetype"]["enum"]) == KNOWN_TEAMS
+        assert set(generate_schema()["properties"]["agents"]["properties"]["archetype"]["examples"]) == KNOWN_TEAMS
         for team in KNOWN_TEAMS:
             assert validate_config({"project": {"name": "p"}, "agents": {"archetype": team}}) == [], team
 

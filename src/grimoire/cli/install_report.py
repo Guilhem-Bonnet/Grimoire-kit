@@ -8,18 +8,18 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from rich.console import Console
 from rich.markup import escape
 
 from grimoire.cli.install_choices import purpose_of
+from grimoire.cli.install_files import Seen, by_place, placed_since
 from grimoire.core.onboarding_panel import next_steps
 from grimoire.memory import profiles as memory_profiles
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from grimoire.core.scanner import ScanResult
 
 __all__ = [
@@ -49,6 +49,9 @@ class InstallFacts:
     approver: str = ""
     existing_code: bool = False
     cockpit: bool = True
+    #: Le projet, et ce qu'il contenait avant (:func:`grimoire.cli.install_files.look`) : le rapport compte ce qui a été posé.
+    root: Path | None = None
+    before: Seen = field(default_factory=dict)
 
 
 def recognised_in(scan: ScanResult | None) -> tuple[str, ...]:
@@ -105,6 +108,16 @@ def _memory_lines(facts: InstallFacts) -> list[str]:
     return [*lines, *(escape(note) for note in facts.memory_notes)]
 
 
+def _file_lines(root: Path, before: Seen) -> list[str]:
+    placed = placed_since(root, before)
+    lines = [f"{counted(len(placed.added), 'ajouté', 'ajoutés')} : {escape(by_place(placed.added))}"]
+    if placed.changed:
+        lines.append(f"{counted(len(placed.changed), 'modifié', 'modifiés')} : {escape(by_place(placed.changed))}")
+    if any((folder / ".git").exists() for folder in (root, *root.parents)):
+        lines.append("à enregistrer dans git avec ton code ; les fichiers temporaires sont déjà ignorés")
+    return lines
+
+
 def render_install(
     facts: InstallFacts,
     console: Console,
@@ -124,6 +137,7 @@ def render_install(
         ("Assistant", [escape(", ".join(facts.assistants)) or "aucun trouvé ; Claude Code, Codex et d'autres conviennent"]),
         ("Équipe", _team_lines(facts)),
         ("Mémoire", _memory_lines(facts)),
+        *([("Fichiers", _file_lines(facts.root, facts.before))] if facts.root else []),
     ]
     if control:
         rows.append(("Contrôle", [

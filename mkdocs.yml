@@ -75,7 +75,8 @@ plugins:
         getting-started.en.md: tutoriels/premier-projet.md
         getting-started.md: tutoriels/premier-projet.md
         grimoire-game-runtime-guardrails.md: explications/garde-fous-runtime.md
-        grimoire-yaml-reference.md: reference/grimoire-yaml.md
+        grimoire-yaml-reference.md: reference/configuration.md
+        reference/grimoire-yaml.md: reference/configuration.md
         hosts.md: reference/hotes.md
         mcp-integration.md: guides/mcp.md
         memory-system.md: explications/memoire.md
@@ -189,8 +190,7 @@ nav:
           - Fournisseurs, routeur, file, pause et tick: reference/cli/fournisseurs.md
           - "Textes longs : résumé par le fournisseur le moins cher": reference/cli/digest.md
           - Configuration, registre et divers: reference/cli/divers.md
-      - Configuration: reference/configuration.md
-      - grimoire.yaml: reference/grimoire-yaml.md
+      - Les réglages du projet: reference/configuration.md
       - Le fichier d'un agent: reference/fichier-agent.md
       - API Python: reference/api.md
       - API de l'observatoire: reference/observatoire.md

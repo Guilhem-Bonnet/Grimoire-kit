@@ -22,6 +22,7 @@ from grimoire.cli._lazy import LazyCommandSpec, LazyGroupSpec, LazyTyperGroup
 from grimoire.cli._shared import _AUDIT_FILENAME, _log_operation, _phase_timings, _status_spinner, _timed_phase
 from grimoire.cli._shared import output_format as _get_fmt
 from grimoire.cli.cmd_self_update import register_self_update_commands, update_command
+from grimoire.cli.cmd_validate import old_name
 from grimoire.cli.install_choices import KNOWN_BACKENDS
 from grimoire.core.config import GrimoireConfig
 from grimoire.core.exceptions import GrimoireConfigError, GrimoireError
@@ -556,83 +557,6 @@ def agent_miss(
         console.print("[yellow]Journal de traces indisponible : non-choix non enregistré[/yellow]")
 
 
-# ── grimoire validate ─────────────────────────────────────────────────────────────
-
-_validate_path_arg = typer.Argument(Path(), help="Project root to validate.")
-
-
-@app.command("validate", rich_help_panel="Validation")
-def validate(
-    ctx: typer.Context,
-    path: Path = _validate_path_arg,
-) -> None:
-    """Vérifier les réglages du projet, dans project-context.yaml.
-
-    [cyan]grimoire validate[/cyan]            Le projet du dossier courant
-    [cyan]grimoire validate -o json .[/cyan]  Pour un programme
-    """
-    from grimoire.core.validator import validate_project
-
-    errors = validate_project(path.resolve())
-    if _get_fmt(ctx) == "json":
-        items = [{"path": e.path, "message": e.message} for e in errors]
-        typer.echo(json.dumps({"valid": not errors, "errors": items, "count": len(errors)}, indent=2))
-        raise typer.Exit(0 if not errors else 1)
-
-    if not errors:
-        console.print("[green]project-context.yaml est bien écrit.[/green]")
-        raise typer.Exit(0)
-
-    console.print(f"[red]{len(errors)} chose{'s' if len(errors) > 1 else ''} à corriger dans project-context.yaml :[/red]\n")
-    for err in errors:
-        console.print(f"  • {err}", markup=False)
-    raise typer.Exit(1)
-
-
-# ── grimoire lint ─────────────────────────────────────────────────────────────────
-
-_lint_path_arg = typer.Argument(Path(), help="Path to YAML config file or project directory.")
-
-
-@app.command("lint", rich_help_panel="Validation")
-def lint(
-    ctx: typer.Context,
-    path: Path = _lint_path_arg,
-    format_: str = typer.Option("", "--format", "-f", help="Output format (deprecated — use global --output)."),
-) -> None:
-    """Lint ``project-context.yaml`` — validate structure, types, and references."""
-    from grimoire.core.validator import validate_config
-    from grimoire.tools._common import load_yaml
-
-    fmt = format_ or _get_fmt(ctx)
-    target = path.resolve()
-    config_path = target if target.suffix in {".yaml", ".yml"} else target / "project-context.yaml"
-
-    if not config_path.is_file():
-        console.print(f"[red]File not found:[/red] {config_path}")
-        raise typer.Exit(1)
-
-    data = load_yaml(config_path)
-    errors = validate_config(data, project_root=config_path.parent)
-
-    if fmt == "json":
-        items = [{"path": e.path, "message": e.message, "suggestion": e.suggestion} for e in errors]
-        typer.echo(json.dumps({"file": str(config_path), "errors": items, "count": len(errors)}, indent=2))
-        raise typer.Exit(0 if not errors else 1)
-
-    if not errors:
-        console.print(f"[green][OK][/green] {config_path.name} — no issues found.")
-        raise typer.Exit(0)
-
-    console.print(f"[bold]{config_path.name}[/bold] — [red]{len(errors)} issue(s)[/red]\n")
-    for err in errors:
-        line = f"  [red][x][/red] [bold]{err.path}[/bold]: {err.message}"
-        if err.suggestion:
-            line += f"\n    [dim]→ {err.suggestion}[/dim]"
-        console.print(line)
-    raise typer.Exit(1)
-
-
 # ── grimoire update ────────────────────────────────────────────────────────────────
 
 
@@ -695,6 +619,8 @@ LazyTyperGroup.configure(
     commands={
         "start": LazyCommandSpec("grimoire.cli.cmd_start", "start", rich_help_panel="Project"),
         "doctor": LazyCommandSpec("grimoire.cli.cmd_doctor", "doctor", rich_help_panel="Project"),
+        "validate": LazyCommandSpec("grimoire.cli.cmd_validate", "validate", rich_help_panel="Validation"),
+        "lint": LazyCommandSpec("grimoire.cli.cmd_validate", "old_name", hidden=True),
         "add": LazyCommandSpec("grimoire.cli.cmd_agent_files", "add_agent", rich_help_panel="Agents"),
         "remove": LazyCommandSpec("grimoire.cli.cmd_agent_files", "remove_agent", rich_help_panel="Agents"),
         "up": LazyCommandSpec("grimoire.cli.cmd_up", "up", rich_help_panel="Project"),
@@ -1274,33 +1200,7 @@ def config_edit() -> None:
     os.execvp(editor, [editor, str(cfg_path)])  # noqa: S606
 
 
-@config_app.command("validate")
-def config_validate(ctx: typer.Context) -> None:
-    """Validate project-context.yaml against the Grimoire schema."""
-    cfg_path = _find_config(Path())
-    fmt = _get_fmt(ctx)
-
-    try:
-        cfg = GrimoireConfig.from_yaml(cfg_path)
-    except GrimoireConfigError as exc:
-        if fmt == "json":
-            typer.echo(json.dumps({"valid": False, "error": str(exc)}, indent=2))
-        else:
-            console.print(f"[red]Invalid config:[/red] {exc}")
-        raise typer.Exit(1) from None
-
-    warnings = cfg.validate()
-
-    if fmt == "json":
-        typer.echo(json.dumps({"valid": True, "warnings": warnings}, indent=2))
-        return
-
-    if warnings:
-        console.print("[yellow]Config valid with warnings:[/yellow]")
-        for w in warnings:
-            console.print(f"  [yellow][!][/yellow] {w}")
-    else:
-        console.print("[green][OK][/green] Config valid — no issues found.")
+config_app.command("validate", hidden=True)(old_name)
 
 
 # ── grimoire completion ───────────────────────────────────────────────────────────

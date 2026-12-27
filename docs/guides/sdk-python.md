@@ -87,14 +87,12 @@ for detection in result.detections:
 ## Validation
 
 ```python
-from grimoire.core.validator import validate_config
+from pathlib import Path
 
-errors = validate_config(config)
-if errors:
-    for err in errors:
-        print(f"[{err.severity}] {err.field}: {err.message}")
-else:
-    print("Configuration valide")
+from grimoire.core.validator import validate_project
+
+for error in validate_project(Path(".")):  # vide quand tout va bien
+    print(error.path, error.message, error.suggestion)
 ```
 
 ## Outils intégrés
@@ -214,6 +212,6 @@ from grimoire.core.exceptions import (
 
 ## Voir aussi
 
-- [Référence YAML](../reference/grimoire-yaml.md)
+- [Les réglages du projet](../reference/configuration.md)
 - [Intégration MCP](mcp.md)
 - [Getting Started](../tutoriels/premier-projet.md)

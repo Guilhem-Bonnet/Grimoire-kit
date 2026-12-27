@@ -106,14 +106,19 @@ La recherche descend de quatre niveaux ; `--depth` en change. Un dépôt où Gri
 
 ## Ce qui est écrit dans ton projet
 
+```bash
+grimoire init --dry-run   # la liste exacte, fichier par fichier, sans rien écrire
+```
+
 | Fichier ou dossier | Ce que c'est |
 |---|---|
 | `project-context.yaml` | tes réglages, dans un seul fichier |
 | `_grimoire/` | les agents, les tâches, la mémoire et le contrôle des preuves |
 | `CLAUDE.md`, `AGENTS.md`, `GEMINI.md` ou `.cursorrules` | ce que lit chaque assistant trouvé sur ta machine ; ils renvoient tous aux mêmes instructions |
+| `.claude/`, `.github/`, `.cursor/`… | les agents, les savoir-faire et les commandes, là où chaque assistant les cherche |
 | `.mcp.json` | les outils de Grimoire, pour les assistants qui savent s'en servir |
 
-Un fichier que tu avais déjà garde ton texte : Grimoire n'y ajoute au plus qu'un bloc délimité. Tout est du texte, à enregistrer dans git avec le reste. Pour tout retirer : `grimoire uninstall`, qui montre la liste et demande.
+Un fichier que tu avais déjà garde ton texte : Grimoire n'y ajoute au plus qu'un bloc délimité. Tout est du texte, à enregistrer dans git avec ton code ; les fichiers temporaires sont déjà ignorés. À la fin, l'installation dit combien de fichiers elle a posés, et où. Pour tout retirer : `grimoire uninstall`, qui montre la liste et demande.
 
 ## Compléter les commandes avec Tab
 
@@ -125,6 +130,6 @@ Rouvre le terminal, tape `grimoire`, un espace, puis la touche Tab.
 
 ## Voir aussi
 
-- [La configuration, clé par clé](../reference/configuration.md)
+- [Les réglages du projet, un par un](../reference/configuration.md)
 - [Toutes les commandes](../reference/cli/index.md)
 - [Mettre à jour un projet](mettre-a-jour.md)

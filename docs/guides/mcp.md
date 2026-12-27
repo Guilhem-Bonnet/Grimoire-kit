@@ -274,5 +274,5 @@ Le serveur MCP est un pont entre le protocole MCP (stdin/stdout JSON-RPC) et le 
 
 - [Skills servis par MCP](mcp-skills.md)
 - [Guide SDK](sdk-python.md)
-- [Référence YAML](../reference/grimoire-yaml.md)
+- [Les réglages du projet](../reference/configuration.md)
 - [Getting Started](../tutoriels/premier-projet.md)
