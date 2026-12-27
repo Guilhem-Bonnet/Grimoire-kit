@@ -847,14 +847,22 @@ body[data-active-space="source"] {
   color: var(--ink);
 }
 
-.ev-id {
-  flex: none;
+/* Le nom d'abord, sur toute la place : le code de la tâche passe dessous, pour qui veut les détails. */
+.ev-name {
+  flex: 1;
+  min-width: 0;
+  display: grid;
 }
 
-.ev-title {
+.ev-name > *,
+.ev-terminal .ev-title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ev-id,
+.ev-terminal .ev-title {
   color: var(--ink3);
 }
 
@@ -3292,6 +3300,18 @@ html:has(#panel-explorer[data-detail="off"]) .rail-btn[data-panel="explorer"] {
 
 .mascotte-launcher[hidden] {
   display: none;
+}
+
+/* Il ne cache rien : un panneau défile assez loin pour montrer sa dernière ligne au-dessus de lui. */
+body:has(> .mascotte-launcher:not([hidden])) .panel-body {
+  padding-bottom: calc(32px + 2 * var(--sp-3));
+}
+
+/* Sur un petit écran, au repos, il n'a rien à dire et couvrirait un bouton : l'assistant est déjà dans la barre. */
+@media (max-width: 900px) {
+  .mascotte-launcher[data-tone='idle'] {
+    display: none;
+  }
 }
 
 .mascotte-launcher:focus-visible {

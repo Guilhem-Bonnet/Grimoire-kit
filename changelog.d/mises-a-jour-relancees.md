@@ -1,0 +1,3 @@
+- fix(cockpit): dans « À traiter », une mise à jour de Grimoire relancée ne laisse plus derrière elle ses anciens arrêts : seule la dernière attend une réponse, et plus aucune une fois le projet à jour
+- fix(cockpit): le panneau « Preuves » montre le nom de chaque tâche ; son code prenait toute la place
+- fix(cockpit): le bouton de la mascotte ne cache plus la dernière ligne d'un panneau, ni un bouton en bas d'un petit écran
