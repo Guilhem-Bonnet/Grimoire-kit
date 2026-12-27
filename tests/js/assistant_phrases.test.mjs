@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  askedFor, bill, doing, hungUp, isNamed, limitNotice, modelName, needsReading, onCall, preparing, sayElsewhere, stopped, voiceStage, wants,
+  askedFor, bill, doing, hungUp, isNamed, limitNotice, modelName, needsReading, nobodyHere, onCall, preparing, sayElsewhere, stopped, voiceStage, wants, whatWasDone,
 } from '../../web/workspace/assistant/phrases.js';
 
 const at = (path) => ({ locations: [{ path }] });
@@ -13,7 +13,7 @@ test('ce qu’il fait et ce qu’il demande, par nature d’action', () => {
   assert.equal(doing({ kind: 'search', rawInput: { pattern: 'TODO' } }), 'Je cherche « TODO »');
   assert.equal(doing({ kind: 'fetch', rawInput: { url: 'https://www.exemple.fr/page' } }), 'Je consulte exemple.fr');
   assert.equal(doing({ kind: 'edit' }), 'Je modifie un fichier');
-  assert.equal(wants({ kind: 'execute', title: 'Lister les fichiers' }), 'Je voudrais lancer cette commande');
+  assert.equal(wants({ kind: 'execute', title: 'Lister les fichiers' }), 'Je voudrais lancer une commande sur ton ordinateur');
   assert.equal(wants({ kind: 'delete', ...at('a.txt') }), 'Je voudrais supprimer a.txt');
 });
 
@@ -142,4 +142,17 @@ test('une réponse longue, une liste ou du code se lisent en colonne', () => {
   assert.equal(needsReading(['Lance :\n\n```\nmake\n```']), true);
   assert.equal(needsReading(['mot '.repeat(100)]), true);
   assert.equal(needsReading(['a', 'b', 'c', 'd']), true, 'aucun passage ne se cache');
+});
+
+test('une action ratée se compte dans la ligne repliée', () => {
+  assert.equal(whatWasDone(1, 0), 'Ce que j’ai fait : 1 action');
+  assert.equal(whatWasDone(1, 1), 'Ce que j’ai fait : 1 action, ratée');
+  assert.equal(whatWasDone(3, 1), 'Ce que j’ai fait : 3 actions, dont 1 ratée');
+  assert.equal(whatWasDone(3, 2), 'Ce que j’ai fait : 3 actions, dont 2 ratées');
+});
+
+test('sans assistant, la phrase et les boutons parlent des mêmes', () => {
+  assert.match(nobodyHere([]), /Il me faut un assistant installé/);
+  assert.equal(nobodyHere(['Codex']), 'J’ai trouvé Codex sur cette machine : tu veux lui parler ?');
+  assert.equal(nobodyHere(['Codex', 'Copilot']), 'J’ai trouvé Codex et Copilot sur cette machine : avec qui veux-tu parler ?');
 });

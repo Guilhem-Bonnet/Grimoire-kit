@@ -405,14 +405,17 @@ def test_criteria_rewritten_after_the_preview_are_not_created_unseen(project: Pa
 
 
 def _worker(root: str, slug: str, digest: str, barrier: Any, queue: Any, cli: bool) -> None:
-    from grimoire.missions.cadrage_plan import apply_locked, build_plan
+    from grimoire.missions.cadrage_plan import PlanChangedError, apply_locked, build_plan
 
     barrier.wait()
     path = Path(root)
     if cli:  # le chemin de `grimoire cadrage plan --yes`
         service = TaskService(path)
         plan = build_plan(path, service, slug, "")
-        queue.put(len(apply_locked(path, service, plan, "cli").proposals))
+        try:
+            queue.put(len(apply_locked(path, service, plan, "cli").proposals))
+        except PlanChangedError:  # l'autre a écrit entre l'aperçu et le verrou : refuser est la bonne réponse
+            queue.put("refusé")
     else:
         queue.put(wa.post_http(path, f"{P}atelier/chantiers/{slug}/decoupage", {"confirm": True, "digest": digest})[0])
 

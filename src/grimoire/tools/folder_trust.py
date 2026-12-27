@@ -16,7 +16,12 @@ from typing import Any
 
 from grimoire.tools.project_registry import registry_home
 
-__all__ = ["OPTIONS", "is_trusted", "question", "trust"]
+__all__ = ["OPTIONS", "is_blank", "is_trusted", "question", "trust"]
+
+#: Ce qu'un assistant va chercher en remontant les dossiers : ceux du dessus peuvent apporter leurs réglages et leurs consignes.
+_READ_FROM_ABOVE = (
+    ".git", ".mcp.json", "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/CLAUDE.md", ".claude/AGENTS.md",
+)
 
 OPTIONS: tuple[dict[str, str], ...] = (
     {"option_id": "trust", "name": "Oui, j'ai confiance", "kind": "allow_always"},
@@ -28,14 +33,15 @@ def question(root: Path) -> dict[str, Any]:
     """La question sur *root*, sous la forme d'une demande de permission : la page n'a rien de plus à connaître."""
     folder = root.resolve()
     text = (
-        f"{folder}\n\nC'est la première conversation ici. L'assistant peut appliquer les réglages rangés dans ce dossier : "
-        "commandes lancées toutes seules, autorisations données d'avance, outils ajoutés. Dis oui si tu connais son origine."
+        "C'est notre première conversation ici. Les réglages rangés dans ce dossier peuvent me faire agir sans te demander. "
+        "Dis oui si tu sais d'où il vient."
     )
     return {
         "toolCallId": "folder-trust",
         "title": f"Fais-tu confiance au dossier « {folder.name} » ?",
         "kind": "other",
         "content": [{"type": "content", "content": {"type": "text", "text": text}}],
+        "locations": [{"path": str(folder)}],
     }
 
 
@@ -48,6 +54,21 @@ def trust(root: Path) -> None:
     marker = _marker(root)
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_bytes(os.fsencode(root.resolve()) + b"\n")
+
+
+def is_blank(root: Path) -> bool:
+    """*root* est-il vide ou absent, et hors de tout dépôt ? Ce que Grimoire y installe vient alors de lui seul."""
+    root = root.resolve()
+    own = Path.home().resolve() / ".claude"  # les consignes de la personne pour tous ses projets
+    above = (parent / name for parent in root.parents for name in _READ_FROM_ABOVE)
+    try:
+        if any(found.exists() for found in above if found.parent != own):
+            return False
+        return not any(root.iterdir())
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
 
 
 def is_trusted(root: Path) -> bool:

@@ -740,7 +740,7 @@ def _display_json(
 # ── Main entry point ─────────────────────────────────────────────────────────
 
 
-def _maybe_register_cockpit(target: Path, project_name: str, *, no_cockpit: bool = False) -> None:
+def _maybe_register_cockpit(target: Path, project_name: str, *, no_cockpit: bool = False, was_blank: bool = False) -> None:
     """Auto-enrol the freshly scaffolded project in the local cockpit registry.
 
     Best-effort and non-fatal: a registry write failure never breaks ``init``.
@@ -758,6 +758,11 @@ def _maybe_register_cockpit(target: Path, project_name: str, *, no_cockpit: bool
     scoped to this *implicit* side effect of ``init``/``up`` only — explicit
     commands (``grimoire cockpit add``/``create``) are unaffected, since there
     the caller's intent is unambiguous.
+
+    ``was_blank``: nothing was in the folder before this install. Everything an
+    assistant could apply from it comes from the kit, so the chat does not ask
+    « Fais-tu confiance à ce dossier ? » on the first message. When an agent runs
+    the install, the question stays: only a person answers it.
     """
     from grimoire.tools.project_registry import is_disposable_path
 
@@ -767,10 +772,14 @@ def _maybe_register_cockpit(target: Path, project_name: str, *, no_cockpit: bool
     if is_disposable_path(target):
         logger.debug("cockpit auto-enrolment skipped: disposable path (temp/cache/jobs/worktree)")
         return
+    from grimoire.core.standard_state import agent_marker
+    from grimoire.tools import folder_trust
     from grimoire.tools.project_registry import register_project
 
     with contextlib.suppress(OSError):
         register_project(target, project_name, implicit=True)
+        if was_blank and not agent_marker():
+            folder_trust.trust(target)
 
 
 def validate_init_flags(archetype: str, backend: str, memory_profile: str) -> None:
@@ -846,6 +855,9 @@ def run_init(
             ))
         raise typer.Exit(1)
 
+    from grimoire.tools.folder_trust import is_blank
+
+    was_blank = is_blank(target)
     target.mkdir(parents=True, exist_ok=True)
     before = look(target)
 
@@ -1045,6 +1057,7 @@ def run_init(
         return None
 
     # Phase 6: Execute
+    was_blank = was_blank and is_blank(target)  # the questions took a while: something else may have filled the folder
     installing.parent.mkdir(parents=True, exist_ok=True)
     installing.touch()
     result = scaffolder.execute(plan)
@@ -1127,7 +1140,7 @@ def run_init(
     if report and fmt != "json":
         render_install(facts, console)
 
-    _maybe_register_cockpit(target, project_name, no_cockpit=no_cockpit)
+    _maybe_register_cockpit(target, project_name, no_cockpit=no_cockpit, was_blank=was_blank)
     if is_interactive and facts.existing_code and Confirm.ask(
         "\n[bold]Décrire ton code aux agents maintenant, sans appeler d'IA ?[/bold]", default=False,
     ):

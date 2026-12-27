@@ -112,7 +112,11 @@ const HANDLERS = {
     thread.permissions.push({ id: String(event.request_id), key: event.seq, call: event.tool_call || {}, options: event.options || [] });
   },
   permission_resolved(thread, event, now) {
-    thread.permissions = thread.permissions.filter((asked) => asked.id !== String(event.request_id));
+    const asked = thread.permissions.find(({ id }) => id === String(event.request_id));
+    const answer = asked?.options.find((option) => option.option_id === event.option_id);
+    const step = asked && stepsOf(answering(thread)).find(({ id }) => id === asked.call.toolCallId);
+    if (step) step.call.declined = !answer?.kind.startsWith('allow'); // la même action peut être refusée, puis acceptée
+    thread.permissions = thread.permissions.filter((one) => one !== asked);
     thread.quietSince = now || 0;
   },
   question(thread, event) {
@@ -209,6 +213,21 @@ export function passages(exchange) {
 export const stepsOf = (exchange) => exchange.parts.filter((part) => part.kind === 'step');
 export const doneSteps = (exchange) => stepsOf(exchange).filter((step) => !RUNNING.has(step.call.status));
 export const remarksOf = (exchange) => exchange.parts.filter((part) => part.kind === 'notice' || part.kind === 'error');
+
+/** Une action a raté ; celle que la personne n'a pas autorisée n'a pas raté, elle n'a pas eu lieu. */
+export const hasFailed = ({ call }) => call.status === 'failed' && !call.declined;
+
+/** L'échange s'est arrêté sur une erreur. */
+export const isBroken = (exchange) => Boolean(exchange) && (exchange.stop === 'error' || exchange.parts.some(({ kind }) => kind === 'error'));
+
+/** Il finit mal : sur une erreur, ou sur une action ratée que rien n'a rattrapée ensuite. */
+export function endsBadly(exchange) {
+  const last = exchange && doneSteps(exchange).at(-1);
+  return isBroken(exchange) || Boolean(last && hasFailed(last));
+}
+
+/** Tout a marché : il a fini, sans erreur, et aucune action n'a raté en route. */
+export const wentWell = (exchange) => Boolean(exchange) && exchange.stop === 'end_turn' && !isBroken(exchange) && !doneSteps(exchange).some(hasFailed);
 
 /** Ce que l'assistant en place a dit de sa limite d'utilisation, ou `null`. */
 export const limitsOf = (thread) => thread.limits[thread.host] || null;

@@ -52,6 +52,15 @@ ou bien :
 
 S'il doit choisir à ta place ou faire quelque chose de sensible, il te pose la question avant. L'assistant ne démarre que quand tu lui écris : rien ne tourne dans ton dos.
 
+Quand il veut lancer une commande ou modifier un fichier, il te montre l'action exacte et ce qu'elle peut avoir de risqué. Tu réponds avec un bouton :
+
+- **Autoriser une fois** : il le fait, et te redemandera la prochaine fois.
+- **Refuser** : il ne le fait pas.
+- **Explique-moi d'abord** : il ne fait rien, il t'explique avec des mots simples, puis il te redemande.
+- **Toujours autoriser…** : il ne te redemandera plus pour ce qui est écrit sur le bouton.
+
+Dans le doute, choisis **Explique-moi d'abord**.
+
 ## 4. Suivre une tâche
 
 Pour un travail que tu veux garder et vérifier, ouvre **Travail**, puis **Nouvelle tâche**. Dis ce qu'il faut faire et à quoi tu verras que c'est fini.

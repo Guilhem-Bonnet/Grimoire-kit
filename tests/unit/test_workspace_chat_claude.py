@@ -359,6 +359,36 @@ def test_une_demande_se_montre_entiere_meme_tres_longue(root: Path, claude: Fake
     assert shown["tool_call"]["rawInput"]["command"] == command
 
 
+def _options(*kinds: tuple[str, str]) -> list[dict[str, str]]:
+    return [{"option_id": option_id, "name": option_id, "kind": kind} for option_id, kind in kinds]
+
+
+@pytest.mark.parametrize(
+    ("decision", "options", "chosen"),
+    [
+        ("reject", _options(("oui", "allow_once"), ("reject_once", "reject_once"), ("explain", "reject_once")), "reject_once"),
+        ("explain", _options(("oui", "allow_once"), ("reject_once", "reject_once"), ("explain", "reject_once")), "explain"),
+        ("reject", _options(("jamais", "reject_always"), ("non", "reject_once")), "non"),
+        ("reject", _options(("jamais", "reject_always")), "jamais"),
+        ("explain", _options(("oui", "allow_once"), ("non", "reject_once")), "non"),
+        ("explain", _options(("explain", "allow_once"), ("non", "reject_once")), "non"),
+        ("explain", _options(("explain", "allow_once")), None),
+        ("", _options(("oui", "allow_once")), None),
+    ],
+)
+def test_demander_une_explication_n_accorde_jamais_rien(decision: str, options: list[dict[str, str]], chosen: str | None) -> None:
+    """Un agent peut nommer « explain » un choix qui accorde : c'est la nature du choix qui compte, pas son nom."""
+    assert workspace_chat._option_for(decision, options) == chosen
+
+
+def test_la_personne_demande_une_explication_et_la_reponse_continue(page: Page, claude: FakeClaude) -> None:
+    workspace_chat.chat_send(page.root, {"text": "permission"})
+    asked = page.until(lambda e: e["type"] == "permission")
+    workspace_chat.chat_permission(page.root, {"request_id": asked["request_id"], "decision": "explain"})
+    assert page.until(lambda e: e["type"] == "permission_resolved")["option_id"] == "explain"
+    assert page.until(lambda e: e["type"] == "turn_ended")["stop_reason"] == "end_turn"
+
+
 # ── Un dossier inconnu ──────────────────────────────────────────────────────
 
 
@@ -380,12 +410,22 @@ def test_premier_message_dans_un_dossier_inconnu_la_confiance_se_demande_une_foi
     asked = unknown.until(lambda e: e["type"] == "permission")
     assert claude.launches() == [], "rien n'est lancé avant la réponse"
     assert asked["tool_call"]["title"] == "Fais-tu confiance au dossier « projet » ?"
-    assert str(unknown.root.resolve()) in asked["tool_call"]["content"][0]["content"]["text"]
+    assert asked["tool_call"]["locations"] == [{"path": str(unknown.root.resolve())}], "le dossier exact se lit"
     workspace_chat.chat_permission(unknown.root, {"request_id": asked["request_id"], "decision": "allow_always"})
     unknown.until(lambda e: e["type"] == "turn_ended")
     assert claude.prompts() == ["bonjour"] and _applies_folder_settings(claude)
     assert folder_trust.is_trusted(unknown.root) and not folder_trust.is_trusted(tmp_path / "autre")
     assert not [p for p in unknown.root.rglob("*") if p.is_file()], "la réponse ne se range pas dans le dépôt"
+
+
+def test_le_nom_du_dossier_ne_trompe_pas_l_oeil(tmp_path: Path, claude: FakeClaude) -> None:
+    root = tmp_path / "photo\u202egpj.exe"  # l'écran le lirait à l'envers : « photoexe.jpg »
+    root.mkdir()
+    opened = Page(root)
+    workspace_chat.chat_send(root, {"text": "bonjour"})
+    asked = opened.until(lambda e: e["type"] == "permission")
+    assert asked["tool_call"]["title"] == "Fais-tu confiance au dossier « photo\\u202egpj.exe » ?"
+    opened.close()
 
 
 def test_sans_confiance_l_assistant_repond_sans_les_reglages_du_dossier(unknown: Page, claude: FakeClaude) -> None:

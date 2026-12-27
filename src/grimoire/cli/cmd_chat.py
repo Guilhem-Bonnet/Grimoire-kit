@@ -49,6 +49,7 @@ def _asks_trust(root: Path) -> bool:
         return True
     question = folder_trust.question(root)
     console.print(f"\n{question['title']}", style="bold yellow", markup=False, highlight=False)
+    console.print(question["locations"][0]["path"], markup=False, highlight=False)
     console.print(question["content"][0]["content"]["text"], markup=False, highlight=False)
     try:
         yes = input("[o/N] : ").strip().lower() in ("o", "oui", "y", "yes")

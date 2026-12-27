@@ -16,7 +16,7 @@ const VERBS = {
   move: ['Je déplace', 'déplacer'],
   search: ['Je cherche', 'chercher'],
   fetch: ['Je consulte', 'consulter'],
-  execute: ['Je lance une commande', 'lancer cette commande'],
+  execute: ['Je lance une commande', 'lancer une commande sur ton ordinateur'],
   think: ['Je confie une partie du travail à un autre assistant', 'confier une partie du travail à un autre assistant'],
 };
 
@@ -202,11 +202,18 @@ export function modelName(id) {
   return `${family[0].toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ''}`;
 }
 
-/** Ce qui se dit quand aucun assistant n'est là, et le remède. */
-export const NOBODY = {
-  title: 'Je n’ai personne pour te répondre ici.',
-  remedy: 'Il me faut un assistant installé sur cette machine, comme Claude Code.',
-};
+/** Aucun des assistants du projet n'est là. `found` : le nom de ceux que cette machine a quand même. */
+export function nobodyHere(found) {
+  if (!found.length) return 'Il me faut un assistant installé sur cette machine, comme Claude Code.';
+  return `J’ai trouvé ${found.join(' et ')} sur cette machine : ${found.length > 1 ? 'avec qui veux-tu parler' : 'tu veux lui parler'} ?`;
+}
+
+/** « Ce que j'ai fait : 3 actions, dont 1 ratée ». */
+export function whatWasDone(count, failed) {
+  const actions = count > 1 ? `${count} actions` : '1 action';
+  const missed = failed > 1 ? 'ratées' : 'ratée';
+  return `Ce que j’ai fait : ${actions}${failed ? `, ${count > 1 ? `dont ${failed} ${missed}` : missed}` : ''}`;
+}
 
 /** La ligne du bas au repos : ce qui se passe, et ce que ça a coûté aujourd'hui (rien tant que rien n'a été consommé). */
 export function restLine({ voice = false, tokens = 0 }) {

@@ -20,7 +20,8 @@ from grimoire.cli import cmd_cockpit, cmd_init, cmd_start
 from grimoire.cli.app import app
 from grimoire.core.command_line import join_command
 from grimoire.core.fsio import locked
-from grimoire.tools import memory_setup, project_registry
+from grimoire.core.standard_state import AGENT_MARKER_ENVS
+from grimoire.tools import folder_trust, memory_setup, project_registry
 
 pytestmark = pytest.mark.covers("cli:start", level="integration")
 
@@ -114,6 +115,86 @@ def test_new_folder_with_yes_installs_starts_and_opens(machine: Machine, project
     assert f"Grimoire est installé dans {project} : {placed} fichiers ajoutés. Tout retirer : grimoire uninstall" in lines
     assert lines[-2:] == [f"Cockpit : {_url()}", "Pour l'arrêter : grimoire cockpit stop"]
     assert not docker_calls.exists(), docker_calls.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("inside", "trusted"),
+    [
+        ("", True), ("mon-projet/.claude/settings.json", False), ("mon-projet/README.md", False), (".git/HEAD", False),
+        (".mcp.json", False), ("CLAUDE.md", False), ("CLAUDE.local.md", False), ("AGENTS.md", False),
+        (".claude/CLAUDE.md", False), (".claude/AGENTS.md", False),
+    ],
+)
+def test_the_chat_trusts_only_a_folder_grimoire_filled_itself(
+    machine: Machine, project: Path, monkeypatch: pytest.MonkeyPatch, inside: str, trusted: bool
+) -> None:
+    _by_a_person(monkeypatch)
+    if inside:
+        found = project.parent / inside
+        found.parent.mkdir(parents=True, exist_ok=True)
+        found.write_text("{}", encoding="utf-8")
+
+    result = runner.invoke(app, ["-y", "init", str(project), "--backend", "local"])
+
+    assert result.exit_code == 0, result.output
+    assert folder_trust.is_trusted(project) is trusted
+
+
+def test_the_person_s_own_instructions_do_not_make_a_new_folder_suspect(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / "CLAUDE.md").write_text("Réponds court.", encoding="utf-8")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+
+    assert folder_trust.is_blank(project)
+
+
+def _by_a_person(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(project_registry, "is_disposable_path", lambda path: False)
+    for name in AGENT_MARKER_ENVS:
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_an_agent_never_answers_the_trust_question_for_the_person(
+    machine: Machine, project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _by_a_person(monkeypatch)
+    monkeypatch.setenv("CLAUDECODE", "1")
+
+    result = runner.invoke(app, ["-y", "init", str(project), "--backend", "local"])
+
+    assert result.exit_code == 0, result.output
+    assert not folder_trust.is_trusted(project)
+
+
+def test_a_folder_filled_while_the_questions_were_asked_is_not_trusted(
+    machine: Machine, project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _by_a_person(monkeypatch)
+    scan = cmd_init.StackScanner.scan
+
+    def _meanwhile(scanner: Any) -> Any:
+        (project / "arrivé-entre-temps.md").write_text("x", encoding="utf-8")
+        return scan(scanner)
+
+    monkeypatch.setattr(cmd_init.StackScanner, "scan", _meanwhile)
+
+    result = runner.invoke(app, ["-y", "init", str(project), "--backend", "local"])
+
+    assert result.exit_code == 0, result.output
+    assert not folder_trust.is_trusted(project)
+
+
+@pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="droits POSIX d'un utilisateur ordinaire")
+def test_a_folder_that_cannot_be_read_is_not_blank(tmp_path: Path) -> None:
+    closed = tmp_path / "fermé"
+    (closed / "projet").mkdir(parents=True)
+    closed.chmod(0)
+    try:
+        assert not folder_trust.is_blank(closed / "projet")
+    finally:
+        closed.chmod(0o700)
 
 
 @pytest.mark.parametrize("answer", ["\n", "o\n", "Oui\n", "y\n"])
