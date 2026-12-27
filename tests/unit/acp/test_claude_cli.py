@@ -326,7 +326,8 @@ def test_un_bouton_ne_cache_rien_non_plus(client: ClaudeCliClient, claude: FakeC
     ("suggestion", "name"),
     [
         ({"type": "setMode", "mode": "acceptEdits", "destination": "session"},
-         "Toujours autoriser : créer, modifier, déplacer et supprimer des fichiers du projet sans te le demander (pendant cette conversation)"),
+         "Toujours autoriser : créer, modifier, déplacer et supprimer des fichiers sans te le demander, "
+         "dans le projet et les dossiers ajoutés (pendant cette conversation)"),
         ({"type": "addRules", "rules": [{"toolName": "Bash"}], "behavior": "allow", "destination": "localSettings"},
          "Toujours autoriser : lancer n'importe quelle commande (dans ce projet et tout son dépôt)"),
         ({"type": "addRules", "rules": [{"toolName": "Bash"}], "behavior": "allow", "destination": "projectSettings"},
@@ -361,6 +362,7 @@ def test_toujours_n_est_offert_que_si_l_on_sait_le_dire(suggestion: Any, name: s
         ("Bash", "* *", "lancer n'importe quelle commande"),
         ("Bash", "ls » (juste cette fois). « ", "lancer la commande « ls › (juste cette fois). ‹  »"),
         ("PowerShell", "", "lancer n'importe quelle commande"),
+        ("Monitor", "tail:*", "lancer toute commande qui commence par « tail »"),
         ("PowerShell", "Get-ChildItem:*", "lancer toute commande qui commence par « Get-ChildItem »"),
         ("Read", "", "lire n'importe quel fichier"),
         ("Read", "//**", "lire n'importe quel fichier"),

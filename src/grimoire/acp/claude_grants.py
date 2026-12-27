@@ -54,7 +54,7 @@ def _spelled_out(suggestion: Mapping[str, Any]) -> str:
             folders = [str(folder) for folder in suggestion["directories"]]
             return "accéder à tout l'ordinateur" if "/" in folders else f"accéder à {', '.join(map(_quoted, folders))}"
         case "setMode" if suggestion.get("mode") == "acceptEdits":
-            return "créer, modifier, déplacer et supprimer des fichiers du projet sans te le demander"
+            return "créer, modifier, déplacer et supprimer des fichiers sans te le demander, dans le projet et les dossiers ajoutés"
     return ""
 
 
@@ -62,7 +62,7 @@ def _rule(tool: str, pattern: str, home: str) -> str:
     """Ce qu'accorde la règle ``tool(pattern)`` ; *home* nomme le dossier d'où part un chemin en ``/docs``."""
     server, _, name = tool.removeprefix("mcp__").partition("__")
     match tool:
-        case "Bash" | "PowerShell":
+        case "Bash" | "PowerShell" | "Monitor":
             return _commands(pattern)
         case "Read" | "NotebookRead":
             return f"lire {_files(pattern, home)}"

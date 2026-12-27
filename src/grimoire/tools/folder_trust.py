@@ -19,7 +19,9 @@ from grimoire.tools.project_registry import registry_home
 __all__ = ["OPTIONS", "is_blank", "is_trusted", "question", "trust"]
 
 #: Ce qu'un assistant va chercher en remontant les dossiers : ceux du dessus peuvent apporter leurs réglages et leurs consignes.
-_READ_FROM_ABOVE = (".git", ".mcp.json", "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md")
+_READ_FROM_ABOVE = (
+    ".git", ".mcp.json", "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/CLAUDE.md", ".claude/AGENTS.md",
+)
 
 OPTIONS: tuple[dict[str, str], ...] = (
     {"option_id": "trust", "name": "Oui, j'ai confiance", "kind": "allow_always"},
@@ -57,8 +59,10 @@ def trust(root: Path) -> None:
 def is_blank(root: Path) -> bool:
     """*root* est-il vide ou absent, et hors de tout dépôt ? Ce que Grimoire y installe vient alors de lui seul."""
     root = root.resolve()
+    own = Path.home().resolve() / ".claude"  # les consignes de la personne pour tous ses projets
+    above = (parent / name for parent in root.parents for name in _READ_FROM_ABOVE)
     try:
-        if any((parent / name).exists() for parent in root.parents for name in _READ_FROM_ABOVE):
+        if any(found.exists() for found in above if found.parent != own):
             return False
         return not any(root.iterdir())
     except FileNotFoundError:

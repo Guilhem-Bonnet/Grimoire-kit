@@ -120,11 +120,8 @@ def test_new_folder_with_yes_installs_starts_and_opens(machine: Machine, project
     ("inside", "trusted"),
     [
         ("", True), ("mon-projet/.claude/settings.json", False), ("mon-projet/README.md", False), (".git/HEAD", False),
-        (".mcp.json", False), ("CLAUDE.md", False), ("AGENTS.md", False),
-    ],
-    ids=[
-        "dossier vide", "réglages d'un assistant", "dépôt déjà rempli", "dossier vide dans un dépôt",
-        "outils posés au-dessus", "consignes posées au-dessus", "consignes d'un autre assistant au-dessus",
+        (".mcp.json", False), ("CLAUDE.md", False), ("CLAUDE.local.md", False), ("AGENTS.md", False),
+        (".claude/CLAUDE.md", False), (".claude/AGENTS.md", False),
     ],
 )
 def test_the_chat_trusts_only_a_folder_grimoire_filled_itself(
@@ -140,6 +137,16 @@ def test_the_chat_trusts_only_a_folder_grimoire_filled_itself(
 
     assert result.exit_code == 0, result.output
     assert folder_trust.is_trusted(project) is trusted
+
+
+def test_the_person_s_own_instructions_do_not_make_a_new_folder_suspect(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / "CLAUDE.md").write_text("Réponds court.", encoding="utf-8")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+
+    assert folder_trust.is_blank(project)
 
 
 def _by_a_person(monkeypatch: pytest.MonkeyPatch) -> None:

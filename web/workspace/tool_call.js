@@ -23,8 +23,9 @@ export function factsOf(call, said = call.title || '') {
   for (const key of ['old_string', 'new_string', 'content']) if (visible.has(given[key])) delete given[key];
   if (diffs.some((diff) => diff.path && String(given.file_path).endsWith(diff.path))) delete given.file_path;
   if (given.description === call.title) delete given.description;
-  let command = typeof given.command === 'string' ? given.command : '';
-  if (command) delete given.command;
+  const key = ['command', 'cmd'].find((name) => typed(given[name]));
+  let command = key ? typed(given[key]) : '';
+  if (key) delete given[key];
   let title = hides(said, call.title) || command === call.title ? '' : call.title;
   if (title && call.kind === 'execute' && !command && !given.command) [command, title] = [title, ''];
   const others = written(structured ? given : raw);
@@ -32,6 +33,13 @@ export function factsOf(call, said = call.title || '') {
   const seen = (path) => diffs.some((diff) => diff.path === path) || words.some((word) => word === path || word.endsWith(`/${path}`));
   const places = (call.locations || []).map((place) => place.path).filter((path) => path && !seen(path));
   return { title, diffs, texts, command, others, places };
+}
+
+/** Une commande telle qu'on la taperait : donnée en liste, ses mots qui portent un espace ou un signe vont entre apostrophes. */
+function typed(command) {
+  if (typeof command === 'string') return command;
+  if (!Array.isArray(command) || !command.every((word) => typeof word === 'string')) return '';
+  return command.map((word) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`)).join(' ');
 }
 
 /** Des paramètres tels qu'ils sont, en JSON ; vide s'il n'y en a pas. */
