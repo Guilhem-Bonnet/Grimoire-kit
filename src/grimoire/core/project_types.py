@@ -14,7 +14,7 @@ VALID_PROJECT_TYPES: tuple[str, ...] = (
     "meta",
 )
 
-#: Every archetype id ``project-context.yaml`` may name. The Rust port keeps its own copy (``KNOWN_ARCHETYPES``).
+#: The archetypes shipped with the kit. A project may also carry its own.
 KNOWN_ARCHETYPES: frozenset[str] = frozenset({
     "agentic-standard", "creative-studio", "features", "fix-loop", "infra-ops",
     "meta", "minimal", "platform-engineering", "stack", "web-app",

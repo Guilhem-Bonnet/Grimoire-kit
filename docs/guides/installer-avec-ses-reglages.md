@@ -125,6 +125,6 @@ Rouvre le terminal, tape `grimoire`, un espace, puis la touche Tab.
 
 ## Voir aussi
 
-- [La configuration, clé par clé](../reference/configuration.md)
+- [Les réglages du projet, un par un](../reference/configuration.md)
 - [Toutes les commandes](../reference/cli/index.md)
 - [Mettre à jour un projet](mettre-a-jour.md)

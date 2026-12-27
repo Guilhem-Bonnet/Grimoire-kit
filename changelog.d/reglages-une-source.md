@@ -1,0 +1,4 @@
+- fix(config): `grimoire validate` ne refuse plus des réglages valables : plusieurs équipes d'agents, que Grimoire écrit lui-même, `voice`, `interaction`, `phase`, `hosts.inline_persona`, `memory.shared_collection` et les trois réglages du modèle hors ligne.
+- feat(config): tes propres champs sont permis dans `project` et `user`, tes propres sections à la racine du fichier, et ton propre mot pour `project.type`. Une faute de frappe est toujours signalée.
+- feat(config): la réponse est en français et dit quoi écrire à la place. `grimoire lint` et `grimoire config validate` répondent maintenant la même chose que `grimoire validate`.
+- docs(config): une seule page pour tous les réglages, tirée du même schéma que la vérification et que l'aide de l'éditeur.
