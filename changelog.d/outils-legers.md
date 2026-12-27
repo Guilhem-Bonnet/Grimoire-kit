@@ -1,0 +1,1 @@
+- perf(mcp): le serveur d'outils pèse un tiers de moins dans une conversation : ses 35 outils passent d'environ 15 700 à 9 900 jetons, sans en perdre un. Cela compte pour les assistants qui les chargent en entier ; Claude Code n'en charge que les noms.
