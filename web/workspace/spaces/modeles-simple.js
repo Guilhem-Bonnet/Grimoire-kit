@@ -1,7 +1,7 @@
 // Réglages, Modèles : ce que tout le monde voit. Qui répond, puis les modèles de l'ordinateur qu'on peut autoriser.
 // Le détail (registre, niveaux, ordre, plafonds) reste dans `modeles-autorises.js`, avec les détails techniques.
 
-import { NOBODY, modelName } from '../assistant/phrases.js';
+import { modelName, nobodyHere } from '../assistant/phrases.js';
 import { FEW, autorisations, isAuthorized, localModels, searchOnly, splitLocals } from './modeles-logic.js';
 import { runGesture } from './pilotage.js';
 
@@ -40,7 +40,7 @@ export function assistantCard(ctx) {
       ? [el('p', 'ma-who', line), button('Changer d’assistant ou de modèle', () => ctx.goto('assistant', { choix: 1 })),
         el('p', 'ma-note', 'Un modèle est le cerveau de l’assistant : plus il est puissant, plus il consomme. '
           + 'Ton assistant répond avec ton propre compte, Grimoire est gratuit.')]
-      : [el('div', 'ma-who', NOBODY.title), el('p', 'ma-note', NOBODY.remedy),
+      : [el('div', 'ma-who', 'Je n’ai personne pour te répondre ici.'), el('p', 'ma-note', nobodyHere([])),
         button('Voir avec l’assistant', () => ctx.goto('assistant'), {}, 'btn pri')]));
   }).catch(() => card.replaceChildren(el('p', 'ma-note', 'Impossible de savoir quel assistant répond ici.')));
   return card;
