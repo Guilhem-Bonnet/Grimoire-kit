@@ -50,6 +50,16 @@ Si le projet a été mis à jour autrement depuis (`grimoire up`, par exemple), 
 Corrige ce qu'elle indique et relance `grimoire update` : elle reprend où elle en était. La sauvegarde est dans
 `_archive/`, dans le dossier du projet.
 
+## Si ton assistant dit que Grimoire est trop ancien
+
+Les protections qui surveillent la session viennent alors d'une version bien plus ancienne que celle du projet : un
+collègue l'a mis à jour, ou ton ordinateur a plusieurs Grimoire. Le message donne la version et le dossier de celui qui
+sert.
+
+Lance `grimoire update`, puis rouvre la session. Si le message revient, ton éditeur active un autre environnement Python.
+Dans VS Code, ouvre la palette de commandes, choisis « Python: Select Interpreter », prends l'environnement du projet et
+rouvre la session.
+
 ## Pour aller plus loin
 
 - [La mise à jour en détail](../reference/mise-a-jour-en-detail.md) : les étapes, les propositions, les fichiers écrits.

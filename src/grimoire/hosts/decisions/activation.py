@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import re
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -283,6 +285,37 @@ def _reset_temporal_session(hook: HookInput) -> None:
         return
 
 
+#: Le retard, en versions mineures, à partir duquel les protections de ce poste se disent trop vieilles.
+OUTDATED_AFTER = 5
+
+
+def _outdated_line(project_root: Path) -> str:
+    """Ce Grimoire est bien plus ancien que celui qui a préparé le projet : le dire, au lieu de garder en silence.
+
+    Un éditeur qui active un vieil environnement, un coéquipier qui n'a pas mis son outil à jour : les protections
+    tournent, sans les corrections faites depuis. Le fichier lu vient du projet : on n'en répète que le numéro.
+    """
+    from grimoire import __version__
+    from grimoire.core.layout import kit_up_version_marker
+
+    try:
+        prepared_by = kit_up_version_marker(project_root).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ""
+    mine, theirs = (re.match(r"([0-9]{1,4})\.([0-9]{1,4})\.[0-9]{1,4}", text) for text in (__version__, prepared_by))
+    if mine is None or theirs is None:
+        return ""
+    major, minor = int(theirs[1]) - int(mine[1]), int(theirs[2]) - int(mine[2])
+    if major < 0 or (major == 0 and minor < OUTDATED_AFTER):
+        return ""
+    return (
+        f"[Grimoire] Les protections de cette session viennent de Grimoire {mine[0]} ({sys.prefix}), bien plus ancien que "
+        f"celui qui a préparé ce projet ({theirs[0]}) : il leur manque les corrections faites depuis. Leurs refus restent "
+        "valables. Dis-le à la personne dans ta première réponse, avec le remède : lancer `grimoire update` dans un "
+        "terminal du projet, ou choisir dans son éditeur l'environnement Python du projet, puis rouvrir la session."
+    )
+
+
 _SHORT_ACTIVATION_CONTEXT = """[Grimoire — projet non gouverné]
 Ce projet n'a pas adopté le standard agentique Grimoire (`_grimoire/standard/`
 absent, incomplet, ou dépôt sans CI/tests) : `grimoire standard init` l'active
@@ -502,6 +535,7 @@ def decide_activation(hook: HookInput) -> Decision:
             decisions_line,
             pause_line,
             instructions_line,
+            _outdated_line(hook.project_root),
         )
         if part
     )
