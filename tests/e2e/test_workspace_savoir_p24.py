@@ -243,12 +243,12 @@ def test_les_filtres_type_projet_et_remplacees(savoir: tuple[Page, dict[str, str
     rows = page.locator(".kn-res")
     before = rows.count()
     types = page.locator(".kn-filters fieldset").first
-    assert page.locator(".kn-res[data-type='untyped']").count() == 0, "« Fait non typé » est décoché par défaut"
+    assert page.locator(".kn-res[data-type='untyped']").count() == 1, "une note sans type se voit d'office"
 
-    types.locator("label", has_text="Fait non typé").locator("input").check()
+    types.locator("label", has_text="Note").locator("input").uncheck()
     _settled(page)
-    assert page.locator(".kn-res[data-type='untyped']").count() == 1
-    assert rows.count() == before + 1
+    assert page.locator(".kn-res[data-type='untyped']").count() == 0
+    assert rows.count() == before - 1
 
     types.locator("label", has_text="Décision").locator("input").uncheck()
     _settled(page)
@@ -329,7 +329,6 @@ def test_le_detail_montre_provenance_et_chaine(savoir: tuple[Page, dict[str, str
 def test_la_suppression_se_confirme_dans_la_page(savoir: tuple[Page, dict[str, str]]) -> None:
     page, srv = savoir
     _open(page, srv["base"], f"project={srv['forge']}")
-    page.locator(".kn-filters fieldset").first.locator("label", has_text="Fait non typé").locator("input").check()
     target = page.locator(".kn-res", has_text="port 6333")
     target.wait_for()
     target.click()

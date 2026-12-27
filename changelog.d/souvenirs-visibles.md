@@ -1,0 +1,2 @@
+- fix(memory): la page Mémoire montre ce que tu as demandé à l'assistant de retenir ; ces notes restaient cachées derrière un filtre que tu n'avais pas posé
+- fix(memory): « masqués par les filtres » ne s'affiche plus tant que tu n'as pas filtré, et le souvenir d'une tâche au long nom commence par ce nom, pas par un code

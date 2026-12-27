@@ -56,6 +56,30 @@ def cockpit_taches(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
         yield url
 
 
+#: Ce que fait l'assistant à qui l'on dit « retiens que… », puis trois copies de tâches comme la mémoire en garde.
+RETENIR = """
+from pathlib import Path
+from grimoire.core.config import GrimoireConfig
+from grimoire.mcp.server import grimoire_memory_store
+from grimoire.memory.manager import MemoryManager
+root = Path.cwd()
+grimoire_memory_store("Le client préfère le bleu.", project_path=str(root))
+memory = MemoryManager.from_config(GrimoireConfig.from_yaml(root / "project-context.yaml"), project_root=root)
+for n in range(3):
+    memory.store(f"Tâche copiée {n}", metadata={"projection_group": "task_memory", "source_kind": "projection"})
+"""
+
+
+@pytest.fixture(scope="module")
+def cockpit_retenu(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    """Un projet où l'on a demandé à l'assistant de retenir quelque chose."""
+    for url in _serve(tmp_path_factory, "pages-b-retenu", atelier=False):
+        root = _served_root(tmp_path_factory, "pages-b-retenu")
+        env = dict(os.environ, GRIMOIRE_NO_COCKPIT="1", NO_COLOR="1")
+        subprocess.run([sys.executable, "-c", RETENIR], cwd=str(root), env=env, check=True, capture_output=True, timeout=120)
+        yield url
+
+
 @pytest.fixture(scope="module")
 def cockpit_captures(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     """Pour les captures : des tâches à faire, en cours, à vérifier et bloquée, et un souvenir."""
@@ -182,11 +206,25 @@ def test_memoire_compte_des_souvenirs(page: Page, cockpit_taches: str, tmp_path_
     _cli(root, "memory", "remember", "On sale la soupe à la fin, jamais au début.", "--type", "decisions", "--agent", "assistant")
     _open(page, cockpit_taches, "#savoir")
     expect(page.locator(".kn-summary")).to_contain_text("1 souvenir")
-    expect(page.locator(".kn-summary .tech-only")).to_be_hidden()
+    for detail in page.locator(".kn-summary .tech-only").all():
+        expect(detail).to_be_hidden()
     expect(page.locator(".kn-path").first).to_be_hidden()
     page.locator(".kn-res").first.click()
     for label in ("Fraîcheur", "Nature", "Par", "Source", "Projet"):
         expect(page.locator("#inspector-body dt", has_text=label)).to_be_hidden()
+
+
+def test_memoire_montre_ce_qu_on_a_demande_de_retenir(page: Page, cockpit_retenu: str) -> None:
+    """L'outil de l'assistant écrit sans type : la page cachait ce souvenir derrière un filtre que personne n'avait posé."""
+    _open(page, cockpit_retenu, "#savoir")
+    expect(page.locator(".kn-res")).to_have_count(1)
+    expect(page.locator(".kn-res")).to_contain_text("Le client préfère le bleu.")
+    expect(page.locator(".kn-res .badge")).to_have_text("Note")
+    shown = page.locator(".kn-main").inner_text()
+    assert "masqué" not in shown, shown  # les copies de tâches sont rangées à part, sans le dire comme une perte
+    page.get_by_role("button", name="Filtrer").click()
+    page.locator(".kn-filters fieldset").first.locator("label", has_text="Note").locator("input").uncheck()
+    expect(page.locator(".kn-summary")).to_contain_text("masqués par les filtres")
 
 
 # ── Modèles ──────────────────────────────────────────────────────────────────
