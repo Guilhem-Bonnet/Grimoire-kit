@@ -2132,6 +2132,7 @@ const GATE_LABEL = {
   // Reçu de revue (W3-01) : exigé par la clôture d'une tâche relue, comme `TaskService.gate`.
   'review.receipt_missing': 'Reçu de revue présent',
   'review.receipt_stale': 'Reçu de revue à jour',
+  'review.receipt_unchecked': 'Reçu de revue comparé aux fichiers',
   'review.receipt_invalid': 'Reçu de revue lisible',
   'review.finding_ungrounded': 'Constats de revue étayés',
   'review.not_ready': 'Relecture rendue READY',

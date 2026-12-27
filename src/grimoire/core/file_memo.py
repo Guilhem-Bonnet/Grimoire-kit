@@ -24,7 +24,9 @@ import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
-__all__ = ["COARSE_CLOCK_NS", "MAX_ENTRIES", "clear", "derived", "view_copy", "view_derived", "view_scope"]
+__all__ = [
+    "COARSE_CLOCK_NS", "MAX_ENTRIES", "clear", "derived", "in_view", "view_copy", "view_derived", "view_once", "view_scope",
+]
 
 #: Délai au-delà duquel une réécriture change forcément la date d'un fichier.
 COARSE_CLOCK_NS = 2_000_000_000
@@ -80,6 +82,10 @@ def derived[T](
 
 _VIEW_MAX_ENTRIES = 64
 _view_active: contextvars.ContextVar[bool] = contextvars.ContextVar("grimoire_file_memo_view", default=False)
+#: Ce que l'affichage en cours a déjà calculé (:func:`view_once`) ; oublié avec le scope qui l'a ouvert.
+_view_seen: contextvars.ContextVar[dict[tuple[object, ...], object] | None] = contextvars.ContextVar(
+    "grimoire_file_memo_seen", default=None
+)
 _view_entries: dict[tuple[str, str], tuple[tuple[int, int, int, int], object]] = {}
 #: Sous Windows ``st_ctime_ns`` est la date de création : la signature ne verrait pas une réécriture en place.
 _WINDOWS = os.name == "nt"
@@ -95,10 +101,31 @@ def view_scope() -> Iterator[None]:
     mémoire.
     """
     token = _view_active.set(True)
+    known = _view_seen.get()
+    seen = _view_seen.set({} if known is None else known)
     try:
         yield
     finally:
+        _view_seen.reset(seen)
         _view_active.reset(token)
+
+
+def in_view() -> bool:
+    """Vrai dans un :func:`view_scope` : l'appelant affiche, il ne décide de rien."""
+    return _view_active.get()
+
+
+def view_once[T](key: tuple[object, ...], compute: Callable[[], T]) -> T:
+    """``compute()``, une seule fois par affichage pour une même *key* ; hors d'un :func:`view_scope`, à chaque appel.
+
+    Pour ce qu'aucune date de fichier ne résume (un dossier entier) : rien ne survit au scope, l'affichage suivant recalcule.
+    """
+    seen = _view_seen.get()
+    if seen is None:
+        return compute()
+    if key not in seen:
+        seen[key] = compute()
+    return seen[key]  # type: ignore[return-value]
 
 
 def view_derived[T](path: Path, kind: str, compute: Callable[[bytes], T]) -> T:

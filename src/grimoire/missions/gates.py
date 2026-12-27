@@ -167,8 +167,9 @@ def _strictness(root: Path) -> str:
         return _UNKNOWN_PROFILE_STRICTNESS
     # Le profil actif, plancher compris (W2-07) : le profil brut laissait un
     # `starter` déclaré sous un plancher `governed` rendre le gate consultatif.
-    # Sans écriture de cache : check_transition est aussi appelé en lecture seule.
-    profile = active_profile_id(root, write_cache=False)
+    # Sans écriture de cache : check_transition est aussi appelé en lecture seule. Un affichage ne relit le profil
+    # qu'une fois : sans cache écrit par un hook, le même YAML était analysé pour chaque tâche à vérifier.
+    profile = file_memo.view_once(("active-profile", root), lambda: active_profile_id(root, write_cache=False))
     value = table.get(profile)
     return value if isinstance(value, str) else _UNKNOWN_PROFILE_STRICTNESS
 

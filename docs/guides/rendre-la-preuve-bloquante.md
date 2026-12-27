@@ -493,20 +493,39 @@ compute_tree_fingerprint`) — après, pas avant : l'état de référence d'un r
 est celui que les tests laissent derrière eux — et l'enregistre dans
 `test-run.json` (`tree_fingerprint`). Dans un dépôt git : sha256 de
 `git rev-parse HEAD` + `git status --porcelain=v1 -z` + `git diff HEAD` +
-`(chemin, taille, mtime_ns)` de chaque fichier derrière une entrée non suivie
+`(chemin, sha256 du contenu)` de chaque fichier derrière une entrée non suivie
 (`??`) du status (un fichier non suivi n'est représenté par git que par son
 chemin ; sans ce complément, le retoucher après le run ne changerait jamais
 l'empreinte). Hors dépôt git (ou si git échoue) : sha256 de la liste triée
-`(chemin, taille, mtime_ns)` de tout fichier hors les mêmes exclusions.
+`(chemin, sha256 du contenu)` de tout fichier hors les mêmes exclusions.
 Exclus des deux modes : `_grimoire-output/` (ce dossier est écrit par le
 mécanisme lui-même — l'inclure invaliderait chaque run dès son écriture),
 `.venv/`, `node_modules/`, `target/`, `.git/`, et les caches d'outillage non
 déterministes qu'une commande de test régénère à chaque run sans que le code
 change (`.pytest_cache/`, `__pycache__/`, `.ruff_cache/`, `.mypy_cache/`,
 `.hypothesis/`, `.coverage`) — sans quoi, sur un projet sans `.gitignore`
-adapté, un run se périmerait dès son propre enregistrement. Une empreinte
+adapté, un run se périmerait dès son propre enregistrement. Hors de tout dépôt
+git, rien ne dit au kit ce qui n'est pas votre projet : il ignore en plus les
+dossiers que leur outil télécharge ou reconstruit (`.terraform/`,
+`.terragrunt-cache/`, `.tox/`, `.nox/`, `.next/`, `.gradle/`, `.cache/`). Dans un
+dépôt, c'est votre `.gitignore` qui le dit, et les copies de travail de ce même
+dépôt rangées dans le projet (`git worktree list`, comme celles des agents de
+Claude Code) ne comptent pas : elles ont leur propre contrôle. Une empreinte
 absente (ancien format, fichier altéré à la main) compte comme périmée —
 garde fermée, jamais l'inverse.
+
+Le reçu de relecture est lié au projet par la même empreinte, sans la partie
+git. Le contrôle qui ferme une tâche la recalcule toujours sur tout le projet.
+Les pages du cockpit, elles, ne relisent pas un projet de plus de
+10 000 fichiers ou de 100 Mo : elles s'ouvrent, le tableau et la fiche de la
+tâche disent « Relue. Ce projet est trop gros pour vérifier ici que rien n'a
+changé depuis », et ce qui manque par ailleurs s'affiche comme d'habitude.
+« À traiter » n'en fait pas une ligne : si la relecture est périmée, c'est la
+fermeture qui la refuse. Le panneau « Preuves » marque « tests non datés » au
+lieu de « validé » (`acceptance.test_run_unchecked`), et des tests rouges y
+restent un avertissement. Dans un projet de taille courante, il marque « tests à
+relancer » quand le code a changé depuis des tests verts
+(`acceptance.test_run_stale`).
 
 **Transition WARN → FAIL.** Cette release (celle qui introduit ce mécanisme)
 répond aux trois cas ci-dessus par un avertissement, quel que soit le profil —

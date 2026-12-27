@@ -308,6 +308,7 @@ def annotate_gates(project_root: Path, tasks: list[Any], cards: list[dict[str, A
     alors `conditions: []` et la vue n'invente rien. Une carte en colonne
     terminale, ou dont le verdict ne se lit pas, n'a pas de `next_gate`.
     """
+    from grimoire.core import file_memo
     from grimoire.core.exceptions import GrimoireError
     from grimoire.missions.board import board_status_of
     from grimoire.missions.gates import declared_transitions
@@ -318,14 +319,15 @@ def annotate_gates(project_root: Path, tasks: list[Any], cards: list[dict[str, A
         declared = declared_transitions(project_root)
     except GrimoireError:
         return
-    for task, card in zip(tasks, cards, strict=True):
-        here = board_status_of(task.status)
-        target = "in_progress" if task.status is TaskState.WAITING else _FORWARD_BOARD.get(here)
-        if target is None:
-            continue
-        entry = gate_entry(project_root, task, here, target, declared)
-        if entry is not None:
-            card["next_gate"] = entry
+    with file_memo.view_scope():  # affichage seul : preuves et dossier du projet lus une fois pour toutes les cartes
+        for task, card in zip(tasks, cards, strict=True):
+            here = board_status_of(task.status)
+            target = "in_progress" if task.status is TaskState.WAITING else _FORWARD_BOARD.get(here)
+            if target is None:
+                continue
+            entry = gate_entry(project_root, task, here, target, declared)
+            if entry is not None:
+                card["next_gate"] = entry
 
 
 # P94 : ce que la liste des cartes ne montre pas — le détail (consignes, texte
@@ -499,6 +501,7 @@ def evidence_view(
     """
     import time
 
+    from grimoire.core import file_memo
     from grimoire.core.agentic_standard import check_evidence_gates, list_board_tasks
     from grimoire.core.request_memo import request_memo as yaml_read_memo
     from grimoire.core.standard_generation import EVIDENCE_DIR, normalize_task_id
@@ -516,7 +519,7 @@ def evidence_view(
     terminal: dict[str, int] = {}
     deadline = time.monotonic() + budget
     truncated = False
-    with yaml_read_memo():
+    with yaml_read_memo(), file_memo.view_scope():  # affichage seul : tableau et dossier du projet lus une fois pour toutes
         board = list_board_tasks(root)
         for task in board:
             task_id = str(task.get("task_id") or "").strip()
@@ -570,14 +573,15 @@ def task_view(project_root: Path, task_id: str) -> dict[str, Any]:
     Même forme que l'outil MCP ``task_show`` : les deux surfaces montrent la
     même chose, donc un agent et un humain lisent la même porte.
     """
+    from grimoire.core import file_memo
     from grimoire.missions.board import board_status_of
     from grimoire.missions.gates import declared_transitions
+    from grimoire.tools.workspace_task_gates import gate_checks, last_gate_refusal
 
     service = _service(project_root)
     task = service.require(task_id)
     here = board_status_of(task.status)
     payload = _task_json(task)
-    annotate_gates(service.project_root, [task], [payload])
     payload["next_moves_require"] = {
         to: list(entry.get("required_evidence", []) or [])
         for (src, to), entry in declared_transitions(service.project_root).items()
@@ -585,13 +589,13 @@ def task_view(project_root: Path, task_id: str) -> dict[str, Any]:
     }
     # P11 : chaque passage déclaré avec ses conditions (raison, remède) et le
     # dernier `task.gate.refused` — l'inspecteur les montre avant le bouton.
-    from grimoire.tools.workspace_task_gates import gate_checks, last_gate_refusal
-
     refusal = last_gate_refusal(service.project_root, task.id)
     payload["last_gate_refusal"] = refusal
-    payload["gate_checks"] = gate_checks(
-        service.project_root, task, here, list(payload["next_moves_require"]), refusal,
-    )
+    with file_memo.view_scope():  # affichage seul : un même dossier n'est lu qu'une fois pour toute la fiche
+        annotate_gates(service.project_root, [task], [payload])
+        payload["gate_checks"] = gate_checks(
+            service.project_root, task, here, list(payload["next_moves_require"]), refusal,
+        )
     return payload
 
 

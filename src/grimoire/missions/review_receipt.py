@@ -44,7 +44,7 @@ from typing import Any
 
 from grimoire.core.exceptions import GrimoireMissionError
 from grimoire.core.fsio import atomic_write, lock_files
-from grimoire.core.standard_checks.tree_fingerprint import compute_tree_fingerprint
+from grimoire.core.standard_checks.tree_fingerprint import TreeTooLargeForViewError, compute_tree_fingerprint
 from grimoire.core.standard_generation import STANDARD_DIR, normalize_task_id
 from grimoire.core.standard_profile_manifest import read_profile
 from grimoire.missions.gates import GateRefusal
@@ -57,6 +57,7 @@ __all__ = [
     "INCONCLUSIVE",
     "PANEL_CLASSES",
     "RECEIPT_FINGERPRINT_EXCLUDES",
+    "UNCHECKED",
     "VERDICTS",
     "CriterionVerdict",
     "PanelTally",
@@ -88,6 +89,8 @@ UNGROUNDED = "review.finding_ungrounded"
 INVALID = "review.receipt_invalid"
 REFUSED = "review.not_ready"
 CRITERIA_CHANGED = "review.criteria_changed"
+#: Une page n'a pas comparé un très gros dossier à la relecture. Jamais rendu à ce qui décide : le gate relit tout.
+UNCHECKED = "review.receipt_unchecked"
 
 #: Statut d'un critère dans le verdict du relecteur (verrou 8).
 CRITERION_MET = "met"
@@ -427,7 +430,9 @@ def receipt_required(root: Path, task: Any) -> bool:
 def check_receipt(root: Path, task: Any) -> GateRefusal | None:
     """Le refus du gate de clôture pour *task*, ou ``None`` : rien n'est exigé, ou le reçu tient.
 
-    L'empreinte est recalculée ici, à chaque appel — jamais lue d'un cache.
+    L'empreinte est recalculée ici, à chaque appel — jamais lue d'un cache. Une page
+    n'attend pas un très gros dossier : le reste du reçu y est jugé, et s'il tient,
+    le refus est :data:`UNCHECKED`.
     """
     root = root.resolve()
     task_id = str(getattr(task, "id", "") or "")
@@ -446,8 +451,11 @@ def check_receipt(root: Path, task: Any) -> GateRefusal | None:
     if receipt.task_id and receipt.task_id != task_id:
         return GateRefusal(INVALID, f"le reçu porte la tâche {receipt.task_id!r}, pas {task_id!r}",
                            f"réécrire {rel}")
-    current = receipt_fingerprint(root)
-    if current != receipt.tree_fingerprint:
+    try:
+        current: str | None = receipt_fingerprint(root)
+    except TreeTooLargeForViewError:  # dans un affichage seulement : dit à la fin, si rien d'autre ne refuse
+        current = None
+    if current not in (None, receipt.tree_fingerprint):
         return GateRefusal(STALE, "l'arbre a changé depuis le reçu : la revue porte sur un autre code",
                            f"refaire relire l'état présent, puis : grimoire task review {task_id}")
     if receipt.evidence_pack_sha256 != evidence_pack_digest(root, task_id):
@@ -467,6 +475,9 @@ def check_receipt(root: Path, task: Any) -> GateRefusal | None:
             f"critère {unmet[0].index} non tenu : {unmet[0].criterion}", unmet[0].evidence_cmd)
         return GateRefusal(REFUSED, f"relecture NOT-READY ({len(grounded) + len(unmet)} constat(s)) : {summary}",
                            f"corriger, vérifier par `{cmd}`, puis faire relire")
+    if current is None:
+        return GateRefusal(UNCHECKED, "relue ; ce projet est trop gros pour vérifier à chaque affichage que rien n'a changé depuis",
+                           "rien à faire : le contrôle relit tout au moment de fermer la tâche")
     return None
 
 

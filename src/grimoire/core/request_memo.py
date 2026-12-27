@@ -32,7 +32,7 @@ def memoized[F: Callable[..., Any]](fn: F) -> F:
         memo = _MEMO.get()
         if memo is None:
             return fn(*args, **kwargs)
-        key = (fn.__qualname__, args, tuple(sorted(kwargs.items())))
+        key = (fn, args, tuple(sorted(kwargs.items())))  # la fonction, pas son nom : deux modules peuvent le partager
         if key not in memo:
             memo[key] = fn(*args, **kwargs)
         return memo[key]

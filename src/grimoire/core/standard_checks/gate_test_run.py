@@ -173,12 +173,9 @@ def _recorded_run_matching_tree(root: Path, task_id: str) -> dict[str, Any] | No
     run = _load_recorded_test_run(root, task_id)
     if run is None:
         return None
-    stored = run.get("tree_fingerprint")
-    if not stored:
-        return None
-    from grimoire.core.standard_checks.tree_fingerprint import compute_tree_fingerprint
+    from grimoire.core.standard_checks.tree_fingerprint import same_tree
 
-    return run if stored == compute_tree_fingerprint(root) else None
+    return run if same_tree(root, run.get("tree_fingerprint")) else None
 
 
 def _recorded_run_is_fresh_and_green(root: Path, task_id: str) -> bool:
@@ -278,21 +275,37 @@ def verify_recorded_test_run_is_green(
       cours de travail (``in_progress``), où rien n'interdit encore d'écrire
       le test ou la justification avant de conclure.
     """
-    run = _recorded_run_matching_tree(root, task_id)
+    run = _load_recorded_test_run(root, task_id)
     if run is None or run.get("ok") is True:
+        return  # vert, il n'y a rien à dire qu'il soit frais ou périmé : l'arbre n'est pas relu pour rien
+    from grimoire.core.standard_checks.tree_fingerprint import same_tree
+
+    same = same_tree(root, run.get("tree_fingerprint"))
+    if same is False:
         return
+    nothing_collected = run.get("ok") is None
+    if nothing_collected and has_no_test_justification(_text_file(root, EVIDENCE_DIR / task_id / "acceptance-record.md")):
+        return
+    strict = result.profile in _STRICT_PROFILES and state in _STRICT_NO_TEST_STATES
+    severity = "error" if strict or not nothing_collected else "warning"
     command = str(run.get("command") or "")
     exit_code = run.get("exit_code")
     path = acceptance_test_run_relpath(task_id)
-    if run.get("ok") is None:
-        record_path = EVIDENCE_DIR / task_id / "acceptance-record.md"
-        if has_no_test_justification(_text_file(root, record_path)):
-            return
-        strict = result.profile in _STRICT_PROFILES and state in _STRICT_NO_TEST_STATES
+    if same is None:  # à l'écran seulement : le contrôle qui décide relit tout
+        _add_check(
+            result,
+            "acceptance.test_run_unchecked",
+            severity,
+            "Le dernier run de test enregistré n'est pas vert, et ce projet est trop gros pour vérifier ici si les "
+            f"fichiers ont changé depuis : `grimoire standard gate check --task-id {task_id}` le fait.",
+            path=path,
+        )
+        return
+    if nothing_collected:
         _add_check(
             result,
             "acceptance.no_tests_collected",
-            "error" if strict else "warning",
+            severity,
             f"{command!r} n'a collecté aucun test (code de sortie {exit_code}). Ce n'est pas un échec de la "
             f"tâche. Si la suite existe sous une autre commande, déclare-la dans `needs.commands.test-runner` "
             f"(project-context.yaml).",
@@ -302,7 +315,7 @@ def verify_recorded_test_run_is_green(
     _add_check(
         result,
         "acceptance.test_run_failed",
-        "error",
+        severity,
         f"Le dernier run de test enregistré est rouge ({command!r}, code de sortie {exit_code}) "
         f"sur l'arbre courant : corrige les tests puis relance "
         f"`grimoire standard gate run-tests --task-id {task_id}` (ou `gate check --strict`, qui le relance).",

@@ -61,6 +61,7 @@ test('les vues de spécialiste sont techniques sauf celle qui est ouverte', () =
 
 test('ce qui manque à une tâche à vérifier se dit sans jargon', () => {
   assert.equal(missingWords('review.receipt_missing', 'aucun reçu de revue'), 'Il manque une relecture');
+  assert.equal(missingWords('review.receipt_unchecked', 'relue ; trop gros'), 'Relue. Ce projet est trop gros pour vérifier ici que rien n’a changé depuis');
   assert.equal(missingWords('autre', 'clé absente'), 'Clé absente');
 });
 

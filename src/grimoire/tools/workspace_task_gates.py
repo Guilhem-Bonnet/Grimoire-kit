@@ -22,6 +22,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from grimoire.core import file_memo
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -60,13 +62,14 @@ def gate_entry(
     from grimoire.missions.gates import GateVerdict, check_transition
 
     try:
-        verdict = check_transition(project_root, task, here, target)
-        if (here, target) == ("review", "accepted"):
-            from grimoire.missions.review_receipt import check_receipt
+        with file_memo.view_scope():  # affichage seul : aucune décision ne passe par ici
+            verdict = check_transition(project_root, task, here, target)
+            if (here, target) == ("review", "accepted"):
+                from grimoire.missions.review_receipt import check_receipt
 
-            receipt = check_receipt(project_root, task)
-            if receipt is not None:
-                verdict = GateVerdict("review_receipt", "hard_fail", (receipt, *verdict.refusals))
+                receipt = check_receipt(project_root, task)
+                if receipt is not None:
+                    verdict = GateVerdict("review_receipt", "hard_fail", (receipt, *verdict.refusals))
     except (GrimoireError, OSError, ValueError):
         return None
     entry = declared.get((here, target)) or {}

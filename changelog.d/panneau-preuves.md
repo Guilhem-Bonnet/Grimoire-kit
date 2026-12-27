@@ -1,0 +1,2 @@
+- fix(cockpit): le panneau « Preuves » montre toutes les tâches et s'ouvre en une à deux secondes, même dans un très gros projet ; il s'arrêtait au bout de cinq secondes, liste incomplète, parce qu'il relisait tout le tableau des tâches pour chacune. Il marque « tests à relancer » au lieu de « validé » quand le code a changé depuis des tests verts.
+- perf(standard): quand les essais d'une tâche sont verts, son contrôle (`gate check`) relit tous les fichiers du projet une fois de moins ; la réponse n'en dépendait pas.
