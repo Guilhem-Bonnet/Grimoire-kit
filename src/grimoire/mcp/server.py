@@ -32,6 +32,7 @@ from grimoire.__version__ import __version__
 from grimoire.core.config import GrimoireConfig
 from grimoire.core.exceptions import GrimoireConfigError, GrimoireError
 from grimoire.core.grounding import GROUNDING_RULE_EN
+from grimoire.mcp.lean import lean_tools
 from grimoire.mcp.project import project_scoped
 from grimoire.mcp.skills_serving import serve as serve_skills
 from grimoire.mcp.skills_serving import skill_tool_result
@@ -373,20 +374,16 @@ def grimoire_config(project_path: str = ".") -> str:
 
 @_tool(_writes(destructive=True, idempotent=False, open_world=True))
 def grimoire_memory_store(text: str, user_id: str = "", project_path: str = ".", source: str = "") -> str:
-    """Store a memory entry in the project's configured memory backend.
+    """Store a memory. A refusal (size, instruction-shaped text, project policy) says why, never a silent success.
 
-    The write crosses the memory trust boundary first: content schema, size
-    ceiling, refusal of instruction-shaped text, and redaction when the project
-    policy requires it. A refusal comes back named, never as a silent success.
-    ``similar`` in the reply names close memories: supersede one if replaced.
+    `similar` in the reply names close memories: supersede the one this replaces.
 
     Args:
         text: The text to remember.
-        user_id: Optional user ID to scope the memory.
+        user_id: Keep the memory for this user.
         project_path: Path to project root (default: current directory).
-        source: Where the fact comes from: a file path (``path`` or ``path:line``),
-            ``task:<id>``, ``session:<id>`` or ``commit:<sha>``. Omitted, the
-            entry is free text and is never reported up to date.
+        source: Where the fact comes from: `path`, `path:line`, `task:<id>`, `session:<id>` or `commit:<sha>`. Without it,
+            the memory is never reported up to date.
     """
     from grimoire.memory.manager import MemoryManager
     from grimoire.memory.supersession import similar_payload
@@ -417,27 +414,19 @@ def grimoire_memory_search(
     query: str, user_id: str = "", limit: int = 5, project_path: str = ".",
     include_superseded: bool = False, include_stale: bool = False, include_retracted: bool = False,
 ) -> str:
-    """Search project memories; every result carries its source and freshness.
+    """Search project memories. Returns sourced excerpts, never an answer: you write it.
 
-    The kit never writes an answer: it returns sourced excerpts and the host
-    model drafts. Each result has ``source`` (a path, ``task:<id>``, ``saisie
-    libre`` or ``inconnue``), ``freshness`` (``a_jour``, ``perime``,
-    ``non_verifie``, ``hypothese``, ``source_disparue``) recomputed at read
-    time, and ``provenance`` (the ``grimoire.knowledge.fact/v1`` card: source
-    fingerprint, source/indexing/confirmation dates, cycle). A free-text memory
-    is never ``a_jour``.
+    Each result has a `source` and a `freshness` recomputed now: `a_jour`, `perime`, `non_verifie`, `hypothese` or
+    `source_disparue`; `provenance` gives the details. A free-text memory is never `a_jour`.
 
     Args:
-        query: Search query text.
-        user_id: Optional user ID to filter results.
-        limit: Maximum number of results (default: 5).
+        query: What to look for.
+        user_id: Only this user's memories.
+        limit: Maximum number of results.
         project_path: Path to project root (default: current directory).
-        include_superseded: Also return memories replaced by a newer one
-            (metadata ``superseded_by``); hidden by default.
-        include_stale: Also return memories whose source file is gone; hidden
-            by default, the count is reported in ``hidden_source_disparue``.
-        include_retracted: Also return memories retracted with
-            ``grimoire_memory_retract``; hidden by default.
+        include_superseded: Also memories replaced by a newer one.
+        include_stale: Also memories whose source file is gone.
+        include_retracted: Also retracted memories.
     """
     from grimoire.memory.manager import MemoryManager
     from grimoire.memory.profiles import retrieval_in_service
@@ -469,17 +458,15 @@ def grimoire_memory_search(
 
 @_tool(_writes(destructive=False, idempotent=True))
 def grimoire_memory_supersede(old_id: str, new_id: str, project_path: str = ".", reason: str = "") -> str:
-    """Replace a decision: ``old_id`` is no longer served, but stays readable.
+    """Replace a memory: `old_id` is no longer returned by `grimoire_memory_search`, but stays readable.
 
-    The replaced memory is hidden from ``grimoire_memory_search`` unless
-    ``include_superseded`` is set. Refused when the replacement is unknown,
-    already replaced itself (point at the latest link) or closes a cycle.
+    Refused when the replacement is unknown, already replaced (use the latest one) or closes a cycle.
 
     Args:
-        old_id: ID of the memory being replaced.
-        new_id: ID of the memory that replaces it.
+        old_id: The memory being replaced.
+        new_id: The memory that replaces it.
         project_path: Path to project root (default: current directory).
-        reason: Why (traced in the write journal).
+        reason: Why.
     """
     from grimoire.memory.manager import MemoryManager
 
@@ -506,13 +493,12 @@ _memory_gestures.register(_tool, _writes)
 def grimoire_add_agent(
     agent_id: str, description: str, instructions: str = "", tools: str = "", project_path: str = "."
 ) -> str:
-    """Create an agent of the user's own and make it known to every assistant of the project.
+    """Create an agent of the user's own, ready to use, and make it known to every assistant of the project.
 
-    Writes ``_grimoire/overrides/agents/<agent_id>.md``, ready to use, then refreshes the assistants' files. Refuses a
-    name that is already taken; never writes over an existing file. ``to_do``, when present: tell the user.
+    Refuses a name already taken. `to_do`, when present in the reply: tell the user.
 
     Args:
-        agent_id: Short name with dashes, e.g. "relecteur-seo". Capitals, accents and spaces are simplified.
+        agent_id: Short name with dashes, e.g. "relecteur-seo".
         description: One sentence, in the user's language: what the agent does and when to call it.
         instructions: The agent's instructions, in Markdown. Empty: three general rules the user can complete.
         tools: What it may do, among read, search, edit, execute, web (comma-separated). Empty: all of them.
@@ -659,13 +645,13 @@ def grimoire_standard_gate(
     target_state: str = "",
     profile: str = "",
 ) -> str:
-    """Check standard evidence gates for a task (blocks transitions without proof).
+    """Check a task's evidence gates, which block a transition without proof.
 
     Args:
         project_path: Path to project root (default: current directory).
-        task_id: Task id to evaluate (default: "bootstrap").
-        target_state: Optional target lifecycle state. Empty string uses the board state.
-        profile: Expected profile. Empty string uses the generated manifest.
+        task_id: Task to check.
+        target_state: Lifecycle state to reach. Empty: the board's.
+        profile: Expected profile. Empty: the project's.
     """
     from grimoire.core.agentic_standard import check_evidence_gates
 
@@ -807,25 +793,25 @@ def task_add(
     project_path: str = ".",
     ledger_root: str = "_grimoire-runtime-output/ledger",
 ) -> str:
-    """Open a task in the Mission Ledger — the same service and validation as `grimoire task add`.
+    """Open a task in the Mission Ledger, with the same checks as `grimoire task add`.
 
-    At least one non-blank acceptance criterion is required (the ledger refuses
-    otherwise, exactly as the CLI does). In a governed project, a session that
-    writes files without an active task is refused at Stop: open one here, then `task_claim` it (issue #638).
+    In a governed project, a session that writes files needs an active task: open one here, then `task_claim` it.
 
     Args:
         title: What the task accomplishes.
-        acceptance: Acceptance criteria — at least one, none blank.
-        owner: Who answers for it. Required by the `proposed_to_ready` gate in governed profiles.
-        mission: Mission id. Empty string uses the ledger's first mission, or opens "Travaux courants".
-        expected_evidence: Evidence the task is expected to produce (optional).
-        actor: Who acts (default: "mcp-agent").
-        ready: Also move it `proposed → ready` so it can be claimed right away (through the gate).
-        description: Context, rationale and leads for whoever claims the task — plain text, at most 4000 characters (#714). Shown by `task_show`, `task_context` and the cockpit card.
-        finition: `maquette` or `peaufine`. Empty string inherits the project phase declared in project-context.yaml (exploration → maquette, construction/exploitation → peaufine), or stays undeclared.
-        data_class: Class of the data the task reads. Empty string uses `routing.default_data_class` of the provider registry; with neither, no external provider receives the task (#1133).
-        requirement: The requirement the task serves (`REQ-001`, or `<chantier>/REQ-001`). A project whose requirement gate is `block` refuses `ready` until the MOA (a human, from their terminal) has validated it (#1342).
-        nature: Nature of the request (`anomalie`, `incident`, `question`…); `question` and `incident` are exempt from the requirement gate.
+        acceptance: Acceptance criteria, at least one, none blank.
+        owner: Who answers for it. Governed profiles require it to make the task ready.
+        mission: Mission id. Empty: the first mission, or a new one.
+        expected_evidence: Evidence the task should produce.
+        actor: Who acts.
+        ready: Also make it ready to be claimed, through the gate.
+        description: Context and leads for whoever claims the task, 4000 characters at most.
+        finition: `maquette` or `peaufine`. Empty: from the project's phase.
+        data_class: Class of the data the task reads. Empty: the project's default; without one, no external provider
+            gets the task.
+        requirement: The requirement it serves, `REQ-001` or `<chantier>/REQ-001`. The project may refuse `ready` until a
+            human has validated it.
+        nature: `anomalie`, `incident`, `question`… The last two skip the requirement check.
         project_path: Path to project root (default: current directory).
         ledger_root: Mission Ledger directory, relative to the project root.
     """
@@ -849,17 +835,13 @@ def task_add(
 
 @_tool(_reads())
 def task_intake(text: str, project_path: str = ".") -> str:
-    """Propose type, risk and tasks for a request — without writing anything (R07).
+    """Propose a type, a risk and tasks for a request, without a model and without writing anything.
 
-    The same proposal as `grimoire task add --intake "<text>"` (one shared
-    function, `missions.intake.intake_proposal`): mission type, risk profile,
-    scope, expected policy checks and proposed tasks, classified
-    deterministically without a model. Nothing is created: review it, then open
-    each retained task with `task_add`.
+    Review the proposal, then open each task you keep with `task_add`.
 
     Args:
         text: The request to classify.
-        project_path: Path to project root (accepted like every task tool; the classification does not depend on it).
+        project_path: Path to project root (default: current directory).
     """
     from grimoire.missions.intake import intake_proposal
 
@@ -897,13 +879,12 @@ def task_list_ready(
 def task_waves(
     mission: str = "", project_path: str = ".", ledger_root: str = "_grimoire-runtime-output/ledger"
 ) -> str:
-    """Show the plan's waves, and for one mission the human checkpoint of each wave.
+    """Show the plan's waves and, for one mission, the human checkpoint of each wave.
 
-    A wave checkpoint is tied to the fingerprint of the merged diff and goes stale when the
-    content changes. `claim_blocked` names, per task, the checkpoint that currently refuses its claim.
+    A checkpoint goes stale when the merged diff changes. `claim_blocked` names, per task, the one that refuses its claim.
 
     Args:
-        mission: Mission id. Empty string lists the waves of every mission (no checkpoints then).
+        mission: Mission id. Empty: the waves of every mission, without checkpoints.
         project_path: Path to project root (default: current directory).
         ledger_root: Mission Ledger directory, relative to the project root.
     """
@@ -959,13 +940,12 @@ def task_claim(
     project_path: str = ".",
     ledger_root: str = "_grimoire-runtime-output/ledger",
 ) -> str:
-    """Claim a ready task (ready → claimed). Refused, with the missing proof named, when the gate is red.
+    """Claim a ready task. Refused, with the missing proof named, when the gate is red.
 
     Args:
-        task_id: Ledger task id to claim.
-        actor: Who claims — the agent's name. Set GRIMOIRE_ACTOR to the same value so
-            the session's activation hook resolves this claim as the current task.
-        host: Runtime taking the task (default: "mcp").
+        task_id: Ledger task id.
+        actor: The agent's name, same as GRIMOIRE_ACTOR, so that the session's hooks find this claim.
+        host: Runtime taking the task.
         project_path: Path to project root (default: current directory).
         ledger_root: Mission Ledger directory, relative to the project root.
     """
@@ -1002,38 +982,30 @@ def task_update(
     question_id: str = "",
     source: str = "",
 ) -> str:
-    """Move, block, close, prioritize, comment on, cancel or acknowledge a task. Every transition passes the evidence gate: no proof, no move.
+    """Move, block, close, prioritize, comment on, cancel or acknowledge a task. Every move passes the evidence gate: no proof, no move.
 
     Args:
         task_id: Ledger task id.
-        action: "move" (needs `to`), "block" (needs `reason`), "close", "prioritize" (needs `to`
-            = low|medium|high|critical), "comment" (needs `text`, optional `kind`), "cancel"
-            (needs `reason`; `force` to cancel a task another session holds), or "ack"
-            (needs `directive_id` — acknowledges a directive the orchestrator posted),
-            "ask" (needs `text`, optional `kind`: parks the task as waiting(human) with a question —
-            only a human answers it, from the cockpit or the CLI, never through this tool; or `questions`,
-            a JSON list of {text, kind, options, blocking, why, key, answer, source} asked as ONE batch,
-            one interruption; a question already answered (same key) is not asked again; a non-blocking
-            question with `answer` + `source` is recorded as deduced, never asked; `blocking=false` or
-            `why` on a single `text` use the same batch path),
-            "resolve" (needs `question_id`, `text` = the deduced answer and `source`: answers a
-            NON-blocking open question, citing where the answer comes from — a blocking one is refused),
-            "wait" (needs `to` = ci|quota|paused, optional `reason` as note), or "resume"
-            (waiting → running, same session and epoch).
-        to: Target ledger state for "move", the priority for "prioritize", the wait reason for "wait".
-        reason: Why — required for "block" and "cancel", optional otherwise.
-        actor: Who acts (default: "mcp-agent").
+        action: One of
+            "move": to the state in `to`. "close". "block": needs `reason`.
+            "cancel": needs `reason`; `force` when another session holds the task.
+            "prioritize": `to` = low|medium|high|critical.
+            "comment": needs `text`; `kind` = comment (informs) or directive (steers).
+            "ack": `directive_id`, a directive listed by task_show or task_recall.
+            "ask": needs `text`, or `questions` to ask several at once. Parks the task until a human answers, from the
+                cockpit or the CLI, never through this tool; `blocking=false` does not park it.
+            "resolve": `question_id`, `text` = the answer you deduced, and `source`. Refused for a blocking question.
+            "wait": `to` = ci|quota|paused, `reason` as a note. "resume": back to running, same session.
+        to: See `action`.
+        reason: See `action`.
+        actor: Who acts.
         project_path: Path to project root (default: current directory).
         ledger_root: Mission Ledger directory, relative to the project root.
-        text: The comment/directive for "comment"; for "close"/"block"/"move", the lesson kept in memory.
-        kind: "comment" (informs) or "directive" (steers) for "comment".
-        directive_id: The directive to acknowledge for "ack" (as listed by task_show / task_recall).
-        force: For "cancel": cancel even if another session holds the task.
-        questions: For "ask": a JSON list of questions asked as one batch (see "ask").
-        blocking: For "ask" with `text`: false records a non-blocking question that does not park the task.
-        why: For "ask" with `text`: why the question is asked (shown in the task's question receipt).
-        question_id: For "resolve": the non-blocking question (q-…) to answer.
-        source: For "resolve": where the deduced answer comes from (file, memory, command).
+        text: See `action`; with close, block or move, the lesson to keep in memory.
+        questions: JSON list of {text, kind, options, blocking, why, key, answer, source}. One already answered (same
+            key) is not asked again; a non-blocking one with `answer` and `source` is recorded as deduced.
+        why: With ask: why you ask, shown to the human.
+        source: With resolve: where the answer comes from, a file, a memory or a command.
     """
     from grimoire.missions.schemas import TARGETABLE_TASK_STATES, TaskState
 
@@ -1154,8 +1126,7 @@ def task_context(
     """Which task this session is on, and its context bundle.
 
     Args:
-        task_id: Ledger task id. Empty string resolves the session's active task
-            (GRIMOIRE_TASK_ID, then the ledger's active claim, then the board, then bootstrap).
+        task_id: Ledger task id. Empty: the session's active task.
         project_path: Path to project root (default: current directory).
         ledger_root: Mission Ledger directory, relative to the project root.
     """
@@ -1193,16 +1164,10 @@ def task_context(
 def task_recall(
     task_id: str = "", project_path: str = ".", ledger_root: str = "_grimoire-runtime-output/ledger"
 ) -> str:
-    """What the project's memory knows about this task and its neighbours — the recall a claim surfaces.
-
-    Own history of the task (past failed/blocked attempts), neighbouring tasks
-    (explicit links, same mission, or close titles) with what stopped them, and
-    anything the project's memory has consolidated on nearby subjects. Bounded
-    in tokens. Same recall as `grimoire task recall` and the SessionStart hook.
+    """What the project's memory knows about a task: its past attempts, neighbouring tasks and what stopped them, related lessons. Bounded in tokens.
 
     Args:
-        task_id: Ledger task id. Empty string resolves the session's active task
-            (GRIMOIRE_TASK_ID, then the ledger's active claim, then the board, then bootstrap).
+        task_id: Ledger task id. Empty: the session's active task.
         project_path: Path to project root (default: current directory).
         ledger_root: Mission Ledger directory, relative to the project root.
     """
@@ -1274,17 +1239,7 @@ def grimoire_host_status(project_path: str = ".") -> str:
 
 @_tool(_reads(open_world=True))
 def grimoire_providers_status(project_path: str = ".") -> str:
-    """Report LLM provider availability per cost tier (issue #310, lot 2).
-
-    Croisement du registre déclaratif (`llm-provider-registry.yaml`) et de
-    l'état runtime (`_grimoire-output/providers-state.json`, refroidissement
-    et dernier `grimoire providers audit`, issue #330) : quels fournisseurs
-    sont activés, avec quels modèles par palier (cheap/mid/strong), lequel
-    `choose()` retiendrait maintenant pour chaque palier, et ce que l'audit a
-    vu (`available`, `probed_at`, `models_seen`, `probe_note`), et les
-    capacités de chaque fournisseur et modèle avec leur provenance
-    (`capabilities`, #1281 L3) — la même charge que `grimoire providers
-    status --json`, pour un client MCP qui n'a pas de terminal.
+    """Which LLM providers are available: their models per tier (cheap, mid, strong), the one that would be picked now, what the last audit saw, and their capabilities. Same as `grimoire providers status --json`.
 
     Args:
         project_path: Path to project root (default: current directory).
@@ -1353,6 +1308,10 @@ def grimoire_command(slug: str, project_path: str = ".") -> str:
                 ensure_ascii=False,
             )
     return _tool_error({"error": f"Unknown command: {slug}", "available": [c.slug for c in commands]})
+
+
+# Tous les outils sont enregistrés : ce que leur schéma dit déjà ne part pas dans chaque conversation.
+lean_tools(mcp)
 
 
 # ── Prompts and resources ─────────────────────────────────────────────────────

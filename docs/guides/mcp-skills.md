@@ -36,6 +36,8 @@ Un skill servi par le serveur nommé `grimoire` dans votre configuration MCP s'i
 /grimoire:grimoire-memory
 ```
 
+Un skill que le projet donne déjà à Claude Code en fichier n'est pas annoncé une seconde fois : il s'invoque sans préfixe, `/grimoire-memory`. Sans cela, chaque conversation porterait deux fois sa description. La forme `/grimoire:…` sert donc dans un projet qui n'a pas ces fichiers.
+
 `/skills` les liste aussi. Le préfixe est le nom que vous avez donné au serveur dans votre configuration, pas un nom fixé par le kit. Selon votre mode de permission, Claude Code peut demander une approbation au premier chargement et à chaque changement du contenu du skill.
 
 ## Ce qui est servi, ce qui est écarté

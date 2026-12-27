@@ -27,15 +27,12 @@ def _error(message: str) -> Any:
 
 
 def idea_add(text: str, project_path: str = ".", ledger_root: str = "_grimoire-runtime-output/ledger") -> Any:
-    """Park an out-of-scope idea in the project's idea box instead of losing it (I13).
+    """Park an idea that does not belong to your task, so that it is not lost. A human decides later; no task is created.
 
-    Use it when you cross an idea that does not belong to your task: it is appended to
-    `ideas.jsonl` (source `agent`) and a human decides later with `grimoire idea promote|drop`
-    or from the cockpit. Nothing is triaged and no task is created. Bounded: 500 characters
-    per idea, 20 ideas per session; a refused call says why.
+    At most 20 ideas per session; a refused call says why.
 
     Args:
-        text: The idea, one or two sentences, at most 500 characters.
+        text: The idea, one or two sentences, 500 characters at most.
         project_path: Path to project root (default: current directory).
         ledger_root: Mission Ledger directory, relative to the project root.
     """

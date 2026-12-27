@@ -34,7 +34,7 @@ from mcp.server.extension import Extension, MethodBinding
 from mcp.shared.exceptions import MCPError
 from mcp.types import INVALID_PARAMS, PaginatedRequestParams, RequestParams
 
-from grimoire.mcp.skills_catalogue import SkillCatalogue, safe_text
+from grimoire.mcp.skills_catalogue import ServedSkill, SkillCatalogue, safe_text
 
 EXTENSION_ID = "io.modelcontextprotocol/skills"
 
@@ -47,6 +47,8 @@ CACHE_SCOPE = "private"
 _CURSOR_PREFIX = "o"
 _CURSOR_MAX_DIGITS = 9
 _URI_ECHO_MAX = 200
+#: Le nom sous lequel Claude Code se présente à un serveur (vérifié avec la 2.1.358).
+CLAUDE_CODE = "claude-code"
 
 
 class _GetSkillParams(RequestParams):
@@ -82,14 +84,27 @@ class SkillsExtension(Extension):
 
     def __init__(self) -> None:
         self._catalogue = SkillCatalogue()
+        self._native: frozenset[str] = frozenset()
 
     @property
     def catalogue(self) -> SkillCatalogue:
         return self._catalogue
 
-    def use(self, catalogue: SkillCatalogue) -> None:
-        """Adopter l'instantané que :func:`grimoire.mcp.skills_serving.serve` vient de prendre."""
+    def use(self, catalogue: SkillCatalogue, *, native: frozenset[str] = frozenset()) -> None:
+        """Adopter l'instantané que :func:`grimoire.mcp.skills_serving.serve` vient de prendre.
+
+        *native* : les skills que le projet donne déjà à Claude Code en fichiers.
+        """
         self._catalogue = catalogue
+        self._native = native
+
+    def _announced(self, ctx: Any) -> tuple[ServedSkill, ...]:
+        """Ce qu'il faut annoncer à ce client. Claude Code relit chaque nom et chaque description à toutes les
+        conversations : lui redire un skill qu'il a déjà en fichier coûte des jetons et lui en montre deux pareils."""
+        client = getattr(getattr(ctx, "session", None), "client_params", None)
+        if client is None or client.client_info.name != CLAUDE_CODE:
+            return self._catalogue.served
+        return tuple(skill for skill in self._catalogue.served if skill.name not in self._native)
 
     def settings(self) -> dict[str, Any]:
         return {"directoryRead": False}
@@ -100,8 +115,8 @@ class SkillsExtension(Extension):
             MethodBinding("skills/get", _GetSkillParams, self._get),
         ]
 
-    async def _list(self, _ctx: Any, params: PaginatedRequestParams) -> dict[str, Any]:
-        skills = self._catalogue.served
+    async def _list(self, ctx: Any, params: PaginatedRequestParams) -> dict[str, Any]:
+        skills = self._announced(ctx)
         start = _page_start(params.cursor, len(skills))
         page = skills[start : start + PAGE_SIZE]
         result: dict[str, Any] = {

@@ -51,17 +51,13 @@ def _run(project_path: str, gesture: str, entry_id: str, **kwargs: Any) -> Any:
 
 
 def grimoire_memory_retract(entry_id: str, reason: str, project_path: str = ".") -> str:
-    """Retire a memory from service without deleting it.
+    """Retire a memory: no longer returned by `grimoire_memory_search`, but still readable, and `grimoire_memory_unretract` brings it back.
 
-    The memory is no longer returned by ``grimoire_memory_search`` (unless
-    ``include_retracted`` is set) but stays readable, with who retracted it, when
-    and why. Reversible with ``grimoire_memory_unretract``. Refused on a backend
-    that cannot modify a memory (nothing is deleted) and on another project's
-    memory. A reason is mandatory.
+    Refused on a backend that cannot modify a memory, and on another project's memory.
 
     Args:
-        entry_id: ID of the memory to retract.
-        reason: Why it should no longer be served.
+        entry_id: The memory to retract.
+        reason: Why it should no longer be served. Required.
         project_path: Path to project root (default: current directory).
     """
     return _run(project_path, "retract", entry_id, reason=reason)  # type: ignore[no-any-return]

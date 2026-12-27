@@ -100,6 +100,12 @@ Dans `claude_desktop_config.json` :
 | `task_context` | Sur quelle tâche la session est, et son context bundle | écriture : produit `context-bundle.yaml` et journalise |
 | `task_recall` | Ce que la mémoire du projet sait de cette tâche et de ses voisines — borné en tokens | lecture |
 
+### Ce qu'ils pèsent dans une conversation
+
+Claude Code ne charge que les noms des outils, et leur définition quand il s'en sert : environ 700 jetons par
+conversation. Un assistant qui charge tout dès le début en reçoit environ 10 000. Si c'est trop pour le vôtre, retirez le
+serveur `grimoire` de sa configuration : les agents et les commandes du projet marchent sans lui.
+
 ### Les tâches : un outil, pas du texte dans un prompt
 
 Les sept outils `task_*` appellent le même service que `grimoire task`
