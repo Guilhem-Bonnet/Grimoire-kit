@@ -1,1 +1,0 @@
-- refactor(core): le module Rust qui doublait la lecture des réglages est retiré. Il n'était livré à personne et allait moins vite que le Python qu'il copiait (#1228).
