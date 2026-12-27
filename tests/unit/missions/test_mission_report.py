@@ -359,7 +359,9 @@ def test_two_runs_are_identical_byte_for_byte(tmp_path: Path) -> None:
     assert cli[0].exit_code == 0 and cli[0].stdout == cli[1].stdout == render_markdown(first)
 
 
-def test_report_creates_nothing_on_disk(tmp_path: Path) -> None:
+def test_report_creates_nothing_on_disk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Une lecture lente écrit le cache du registre : l'essai ne doit pas dépendre de la vitesse de la machine.
+    monkeypatch.setattr("grimoire.missions.ledger_snapshot.SNAPSHOT_AFTER_MS", float("inf"))
     ledger, mission_id, _ = _mission(tmp_path)
     before = sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*"))
 

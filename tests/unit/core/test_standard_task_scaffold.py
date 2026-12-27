@@ -133,7 +133,9 @@ def test_scaffold_is_idempotent_and_never_rewrites_a_file(starter: Path) -> None
     assert third.written == () and len(third.skipped) == 6
 
 
-def test_dry_run_plans_everything_and_writes_nothing(starter: Path) -> None:
+def test_dry_run_plans_everything_and_writes_nothing(starter: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Une lecture lente écrit le cache du registre : l'essai ne doit pas dépendre de la vitesse de la machine.
+    monkeypatch.setattr("grimoire.missions.ledger_snapshot.SNAPSHOT_AFTER_MS", float("inf"))
     task_id = _open_task(starter)
     before = sorted(str(p.relative_to(starter)) for p in starter.rglob("*") if p.is_file())
 
