@@ -53,12 +53,15 @@ Corrige ce qu'elle indique et relance `grimoire update` : elle reprend où elle 
 ## Si ton assistant dit que Grimoire est trop ancien
 
 Les protections qui surveillent la session viennent alors d'une version bien plus ancienne que celle du projet : un
-collègue l'a mis à jour, ou ton ordinateur a plusieurs Grimoire. Le message donne la version et le dossier de celui qui
-sert.
+collègue l'a mis à jour, ou ton ordinateur a plusieurs Grimoire. Lance la commande que donne le message, elle vise celui
+qui sert, puis rouvre la session.
 
-Lance `grimoire update`, puis rouvre la session. Si le message revient, ton éditeur active un autre environnement Python.
-Dans VS Code, ouvre la palette de commandes, choisis « Python: Select Interpreter », prends l'environnement du projet et
-rouvre la session.
+Si le message revient :
+
+- ton éditeur active peut-être un vieil environnement Python. Dans VS Code, ouvre la palette de commandes, choisis
+  « Python: Select Interpreter », prends l'environnement du projet et rouvre la session ;
+- si la commande répond que le projet vient d'une version plus récente, cette version n'est pas encore publiée pour toi :
+  tu peux continuer, tes protections marchent.
 
 ## Pour aller plus loin
 

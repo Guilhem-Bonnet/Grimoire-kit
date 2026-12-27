@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -293,26 +294,32 @@ def _outdated_line(project_root: Path) -> str:
     """Ce Grimoire est bien plus ancien que celui qui a préparé le projet : le dire, au lieu de garder en silence.
 
     Un éditeur qui active un vieil environnement, un coéquipier qui n'a pas mis son outil à jour : les protections
-    tournent, sans les corrections faites depuis. Le fichier lu vient du projet : on n'en répète que le numéro.
+    tournent, sans les corrections faites depuis. Le fichier lu vient du projet : on n'en croit qu'un numéro de version
+    finale, écrit seul dans un vrai fichier (un lien vers ``/dev/zero`` ne se lit pas).
     """
     from grimoire import __version__
+    from grimoire.core.command_line import join_command
     from grimoire.core.layout import kit_up_version_marker
+    from grimoire.core.regular_file import open_regular
 
     try:
-        prepared_by = kit_up_version_marker(project_root).read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+        with open_regular(kit_up_version_marker(project_root)) as handle:
+            prepared_by = handle.read(32).decode("ascii").strip()
+    except (OSError, ValueError):
         return ""
     mine, theirs = (re.match(r"([0-9]{1,4})\.([0-9]{1,4})\.[0-9]{1,4}", text) for text in (__version__, prepared_by))
-    if mine is None or theirs is None:
+    if mine is None or theirs is None or theirs[0] != prepared_by:
         return ""
     major, minor = int(theirs[1]) - int(mine[1]), int(theirs[2]) - int(mine[2])
     if major < 0 or (major == 0 and minor < OUTDATED_AFTER):
         return ""
+    # Un autre Grimoire peut répondre à ce nom dans le terminal de la personne : on nomme celui qui sert ici.
+    this_one = shutil.which("grimoire", path=str(Path(sys.executable).parent)) or "grimoire"
     return (
-        f"[Grimoire] Les protections de cette session viennent de Grimoire {mine[0]} ({sys.prefix}), bien plus ancien que "
-        f"celui qui a préparé ce projet ({theirs[0]}) : il leur manque les corrections faites depuis. Leurs refus restent "
-        "valables. Dis-le à la personne dans ta première réponse, avec le remède : lancer `grimoire update` dans un "
-        "terminal du projet, ou choisir dans son éditeur l'environnement Python du projet, puis rouvrir la session."
+        f"[Grimoire] Les protections de cette session viennent de Grimoire {mine[0]}, bien plus ancien que celui qui a "
+        f"préparé ce projet ({theirs[0]}) : il leur manque les corrections faites depuis. Leurs refus restent valables. "
+        "Dis-le à la personne dans ta première réponse, sans rien lancer toi-même. Le remède, dans un terminal du projet, "
+        f"puis en rouvrant la session : {join_command(this_one, 'update')}"
     )
 
 
@@ -535,7 +542,7 @@ def decide_activation(hook: HookInput) -> Decision:
             decisions_line,
             pause_line,
             instructions_line,
-            _outdated_line(hook.project_root),
+            "" if resumed else _outdated_line(hook.project_root),
         )
         if part
     )
