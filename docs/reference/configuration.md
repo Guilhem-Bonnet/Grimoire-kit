@@ -43,7 +43,7 @@ installed_archetypes: []
 |---|---|---|---|
 | `name` | `string` | — | **Requis.** Nom du projet. |
 | `description` | `string` | `""` | Description courte du projet. |
-| `type` | `string` | `"webapp"` | Type de projet. Voir [valeurs valides](#projecttype). |
+| `type` | `string` | `"generic"` | Type de projet. Voir [valeurs valides](#projecttype). |
 | `metaphor` | `string` | `""` | Métaphore pour les agents (optionnel). |
 | `stack` | `list[string]` | `[]` | Technologies utilisées (ex: `[python, docker, react]`). |
 | `repos` | `list[RepoConfig]` | `[]` | Dépôts liés au projet. |

@@ -111,7 +111,8 @@ def test_new_folder_with_yes_installs_starts_and_opens(machine: Machine, project
     assert machine.opened == [_url()]
     lines = result.output.strip().splitlines()
     assert len(lines) <= 8, result.output
-    assert f"Grimoire est installé dans {project}" in result.output
+    placed = sum(1 for path in project.rglob("*") if path.is_file())
+    assert f"Grimoire est installé dans {project} : {placed} fichiers ajoutés. Tout retirer : grimoire uninstall" in lines
     assert lines[-2:] == [f"Cockpit : {_url()}", "Pour l'arrêter : grimoire cockpit stop"]
     assert not docker_calls.exists(), docker_calls.read_text(encoding="utf-8")
 
@@ -206,6 +207,7 @@ def test_question_accepted(
 
     assert result.exit_code == 0, result.output
     assert "Installer Grimoire ici ? [O/n]" in result.output
+    assert f"grimoire init {join_command(str(project))} --dry-run" in result.output
     assert (project / "project-context.yaml").is_file()
 
 

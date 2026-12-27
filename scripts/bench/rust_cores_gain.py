@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gain mesuré des sept cœurs Rust optionnels, crate par crate (issue #354).
+"""Gain mesuré des cœurs Rust optionnels, crate par crate (issue #354).
 
 Chaque crate de ``rust/`` double un module Python qui reste la référence. Ce
 script mesure ce que la doublure rapporte et ce qu'elle coûte, sans rien
@@ -29,7 +29,7 @@ Quatre familles de mesures :
 
 Usage ::
 
-    # les sept extensions installées dans l'interprète courant
+    # les extensions installées dans l'interprète courant
     # (maturin build --release … puis pip install, voir CONTRIBUTING.md)
     python scripts/bench/rust_cores_gain.py --json-out gain.json
 

@@ -327,7 +327,7 @@ def backup_project(target: Path, paths: tuple[str, ...] = BACKUP_PATHS) -> Backu
     manifest = root / f"memory-manifest-sha256{suffix}.txt"
     # La copie prend aussi ce que le .gitignore du projet écarte (jetons compris) : Git ne doit pas la voir.
     if not os.path.lexists(root / ".gitignore"):
-        (root / ".gitignore").write_text("grimoire-state*\n", encoding="utf-8")
+        (root / ".gitignore").write_text("grimoire-state*\nmemory-manifest-sha256*\n.gitignore\n", encoding="utf-8")
 
     with tarfile.open(tarball, "w:gz") as tar:
         for rel in paths:

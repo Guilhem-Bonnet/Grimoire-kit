@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 from typer.testing import CliRunner
 
-from grimoire.cli import cmd_task, cmd_uninstall, updater
+from grimoire.cli import cmd_task, cmd_uninstall, uninstall_plan, updater
 from grimoire.cli.app import app
 from grimoire.hosts.sync import sync_host_surfaces
 from grimoire.missions.schemas import ORIGIN_HUMAN, ORIGIN_UNVERIFIED
@@ -137,6 +137,7 @@ def test_data_stays_without_with_data(project: Path, host: str) -> None:
     before = _tree(project)
     _install(project, host)
     memory = project / "_grimoire/_memory/decisions-log.md"
+    memory.write_text(memory.read_text(encoding="utf-8") + "\n- Les prix sont en euros.\n", encoding="utf-8")
     kept = memory.read_bytes()
 
     result = runner.invoke(app, ["uninstall", str(project), "--yes"])
@@ -147,6 +148,119 @@ def test_data_stays_without_with_data(project: Path, host: str) -> None:
     assert memory.read_bytes() == kept
     assert (project / "project-context.yaml").is_file()
     assert not (project / "_grimoire/kit").exists()
+
+
+def test_forms_nobody_filled_are_not_data(project: Path) -> None:
+    """Les modèles que le kit pose (journal des décisions, gabarits) partent tant que personne n'y a écrit."""
+    before = _tree(project)
+    _install(project, "claude")
+    museum = project / "_grimoire/_memory/failure-museum.md"
+    text = museum.read_text(encoding="utf-8")
+    old = re.sub(r"(Initialisé le : )[0-9-]{10}", r"\g<1>2026-01-02", text)
+    assert old != text
+    museum.write_text(old, encoding="utf-8")  # installé il y a longtemps
+
+    _uninstall(project)
+
+    after = _without_guards(_tree(project), before)
+    assert set(after) - set(before) == {"project-context.yaml"}, "seuls les réglages du projet restent"
+
+
+def test_the_settings_stay_even_written_the_way_the_kit_writes_them(tmp_path: Path) -> None:
+    """``up`` rend ce fichier depuis lui-même : il lui ressemble toujours, y compris avec les choix de la personne."""
+    result = runner.invoke(app, ["init", str(tmp_path), "--name", "p", "--backend", "local", "--no-cockpit"])
+    assert result.exit_code == 0, result.output
+    context = tmp_path / "project-context.yaml"
+    text = context.read_text(encoding="utf-8")
+    context.write_text(re.sub(r"(?m)^  stack: .*$", '  stack: ["godot"]', text), encoding="utf-8")
+    context.write_bytes(uninstall_plan._kit_writes(tmp_path)[0]["project-context.yaml"])
+    chosen = context.read_text(encoding="utf-8")
+    assert "godot" in chosen
+
+    _, staying = _sides(runner.invoke(app, ["uninstall", str(tmp_path)]).output)
+    _uninstall(tmp_path)
+
+    assert "les réglages du projet : project-context.yaml" in staying
+    assert context.read_text(encoding="utf-8") == chosen
+
+
+def test_what_the_sessions_wrote_is_data(project: Path) -> None:
+    """Les journaux de preuve et les livrables de session vivent à côté du cache : seul le cache part."""
+    _install(project, "claude")
+    runs = "_grimoire-output/.runs"
+    written = {f"{runs}/evidence/GAO-1/evidence-log.jsonl": "{}\n", f"{runs}/essai/notes.md": "Mes notes.\n"}
+    _write(project, {**written, f"{runs}/standard-state-cache.json": "{}"})
+
+    _, staying = _sides(runner.invoke(app, ["uninstall", str(project)]).output)
+    _uninstall(project)
+
+    assert f"les preuves : {runs}/evidence/ (1 fichier)" in staying
+    assert f"l'historique des sessions : {runs}/ (1 fichier)" in staying
+    left = {rel for rel, content in _tree(project).items() if rel.startswith(runs) and content is not None}
+    assert left == set(written)
+
+
+def _sides(output: str) -> tuple[str, str]:
+    """« Ce qui part » et « Ce qui reste », tels que l'aperçu les montre."""
+    leaving, _, staying = output.partition("Ce qui reste")
+    return leaving, staying
+
+
+def test_the_preview_counts_what_leaves_and_names_what_stays(project: Path) -> None:
+    _install(project, "claude")
+    note = "_grimoire/_memory/decisions-log.md"
+    (project / note).write_text("- Les prix sont en euros.\n", encoding="utf-8")
+
+    leaving, staying = _sides(runner.invoke(app, ["uninstall", str(project)]).output)
+
+    count, among = map(int, re.search(r"_grimoire/ \((\d+) fichiers sur (\d+)\)", leaving).groups())  # type: ignore[union-attr]
+    assert among == count + 1, "le dossier dit combien de ses fichiers partent"
+    assert "la mémoire : _grimoire/_memory/ (1 fichier)" in staying
+    assert "les réglages du projet : project-context.yaml" in staying
+    assert "_grimoire-output/" not in staying, "rien n'y est à la personne"
+    assert re.search(r"\b1 fichiers", leaving + staying) is None
+
+
+def test_the_preview_counts_the_files_the_kit_does_not_know(project: Path) -> None:
+    _install(project, "claude")
+    _write(project, {".claude/a-moi.md": "x\n", ".claude/commands/a-moi.md": "x\n"})
+
+    leaving, _ = _sides(runner.invoke(app, ["uninstall", str(project)]).output)
+
+    count, among = map(int, re.search(r"\.claude/ \((\d+) fichiers sur (\d+)\)", leaving).groups())  # type: ignore[union-attr]
+    assert among == sum(path.is_file() for path in (project / ".claude").rglob("*"))
+    assert among == count + 3, "les deux miens, et settings.json qui ne perd que la part de Grimoire"
+
+
+def test_the_preview_with_data_says_whose_files_leave(project: Path) -> None:
+    _install(project, "claude")
+    (project / "_grimoire/_memory/decisions-log.md").write_text("- Les prix sont en euros.\n", encoding="utf-8")
+
+    leaving, staying = _sides(runner.invoke(app, ["uninstall", str(project), "--with-data"]).output)
+
+    assert re.search(r"_grimoire/ \(\d+ fichiers\)", leaving), "tout le dossier part, tes données sont comptées à part"
+    assert "et tes données (--with-data)" in leaving
+    assert "la mémoire : _grimoire/_memory/ (1 fichier)" in leaving
+    assert "mémoire" not in staying
+
+
+def test_git_sees_the_repository_as_it_was(tmp_path: Path) -> None:
+    _write(tmp_path, {".gitignore": "node_modules/\n", "README.md": "# Mon appli\n", "CLAUDE.md": "Mes consignes.\n"})
+
+    def git(*args: str) -> str:
+        identity = ("-c", "user.name=a", "-c", "user.email=a@exemple.test")
+        return subprocess.run(["git", "-C", str(tmp_path), *identity, *args], capture_output=True, text=True, check=True).stdout
+
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "départ")
+    _install(tmp_path, "claude")
+    assert git("status", "--porcelain")
+
+    output = _uninstall(tmp_path, "--with-data")
+
+    assert git("status", "--porcelain") == "", "ni reste, ni archive à enregistrer par mégarde"
+    assert "gitignore n'écarte plus" not in output, "rien ne reste : rien à surveiller"
 
 
 def test_preview_alone_touches_nothing_without_a_terminal(project: Path) -> None:
@@ -527,6 +641,7 @@ def test_a_second_run_says_what_is_left(project: Path) -> None:
     output = _uninstall(project)
 
     assert "Rien à retirer" in output
+    assert "les réglages du projet : project-context.yaml" in output
     assert "--with-data" in output
     assert skill.relative_to(project).as_posix() in output
 

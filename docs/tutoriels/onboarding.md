@@ -77,8 +77,8 @@ Le tableau de bord les affiche ensuite ensemble, dans « Tous les projets ».
 
 ## Travailler à plusieurs
 
-Enregistre `project-context.yaml` et le dossier `_grimoire/` dans git, avec ton code : les réglages, les consignes et tes
-agents y sont. Chaque personne installe ensuite Grimoire et lance `grimoire start`.
+Enregistre dans git, avec ton code, les fichiers que Grimoire a posés : les réglages, les consignes et tes agents y sont.
+Chaque personne installe ensuite Grimoire et lance `grimoire start`.
 
 La liste des tâches est faite pour une seule machine. Pour vous répartir le travail, voir
 [Travailler en équipe](../guides/travail-en-equipe.md).
