@@ -116,6 +116,42 @@ fichiers (W1-07), questions, pauses, traces, preuves de tâche : tout ce que por
 le Mission Ledger. Une unité partagée et les tâches locales qui la réalisent ne
 sont pas encore liées (voir les tranches suivantes).
 
+### Le tableau des tâches, dans git
+
+`_grimoire/standard/task-board.yaml` est versionné : il montre à tous où en est
+chaque tâche. Chaque poste le récrit depuis son propre registre, sans effacer ce que
+les autres ont fait :
+
+- **L'avancée la plus récente gagne.** Une tâche qui change d'état (prise, bloquée,
+  finie) date sa carte (`updated_at`). Si un collègue fait avancer une tâche que vous
+  avez créée, sa version reste au tableau. Évitez de faire avancer la même tâche des
+  deux côtés : seul le dernier changement d'état reste.
+- **Commenter une tâche ou changer sa priorité ne la fait pas avancer.** Sur la tâche
+  d'un collègue, cela reste sur votre poste : le tableau montrera votre priorité quand
+  vous ferez avancer la tâche à votre tour.
+- **Les ordinateurs doivent être à l'heure**, puisque ce sont des dates qui sont
+  comparées. Une date en avance de plus de cinq secondes est ignorée.
+- **Votre registre ne suit pas tout seul.** `grimoire up` y ajoute les tâches des
+  autres postes, mais pas ce qu'elles deviennent ensuite. Avant de prendre une tâche
+  que quelqu'un d'autre a touchée, regardez où elle en est dans le tableau.
+- **Un conflit git** dans ce fichier se règle à la prochaine commande qui change une
+  tâche : elle garde les tâches des deux côtés et récrit un fichier propre.
+- **Un fichier illisible** qui porte des tâches d'un autre poste n'est pas récrit, et
+  la ligne de commande le dit. Votre changement est enregistré dans votre registre ; une
+  fois le fichier corrigé, `grimoire task board export` remet le tableau à jour.
+- **Le numéro d'une nouvelle tâche** est tiré au sort dès que le projet a un dépôt
+  distant (`GAO-exporter-en-482913`), pour que deux postes ne donnent pas le même.
+
+Le journal du registre n'a pas besoin d'être partagé, mais rien ne l'exclut de git :
+`git add -A` le prend. Pour le garder sur chaque poste, ajoutez
+`_grimoire-runtime-output/ledger/` au fichier `.gitignore`. Si votre équipe préfère le
+versionner, ajoutez plutôt cette ligne au fichier `.gitattributes` : git garde alors
+les lignes des deux postes au lieu d'ouvrir un conflit.
+
+```text
+_grimoire-runtime-output/ledger/*.jsonl merge=union
+```
+
 ### Cockpit et kanban
 
 Pas de vue d'équipe dans cette tranche. `grimoire -o json team unit list` donne

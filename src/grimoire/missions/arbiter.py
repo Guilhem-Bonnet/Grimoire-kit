@@ -800,6 +800,7 @@ def _effects(
     service: TaskService, task: MissionTask, request: ArbitrationRequest, decision: ArbiterDecision, *,
     policy: OrchestratorPolicy, exec_: Exec | None, claude_bin: str,
 ) -> str:
+    from grimoire.missions.board import has_remote, ids_on_board
     from grimoire.missions.ledger_rules import CRITERION_AMENDED_EVENT, CRITERION_REMOVED_EVENT
 
     tid = task.id
@@ -840,6 +841,7 @@ def _effects(
                 description=(f"Critère détaché de {tid} par arbitrage ({request.cause}) : {criterion}\n\n"
                              f"Justification : {decision.justification}"),
                 owner=task.owner, data_class=task.data_class,
+                taken=ids_on_board(service.home_root), shared=has_remote(service.home_root),
             )
             ledger.append_event(
                 CRITERION_REMOVED_EVENT, tid, "task", ARBITER_ACTOR,

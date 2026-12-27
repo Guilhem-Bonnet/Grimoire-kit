@@ -36,6 +36,7 @@ from grimoire.missions.arbiter import (
     parse_decision,
     record_decision,
 )
+from grimoire.missions.ledger_files import new_task_id
 from grimoire.missions.ledger_rules import CRITERION_AMENDED_EVENT, CRITERION_REMOVED_EVENT
 from grimoire.missions.mandate import MandateRequest, MandateStore
 from grimoire.missions.orchestrator_policy import load_orchestrator_policy
@@ -272,6 +273,18 @@ def test_split_followup_detache_le_critere_dans_une_tache_proposee(tmp_path: Pat
     assert removed["criterion"] == CRITERIA[0] and followup is not None
     assert followup.status is TaskState.PROPOSED and followup.acceptance == (CRITERIA[0],)
     assert followup.title == "Suite : route inconnue"
+
+
+def test_la_suite_ne_prend_pas_l_identifiant_d_une_tache_d_un_autre_poste(tmp_path: Path) -> None:
+    root, service, task, policy = scene(tmp_path, acceptance=(*CRITERIA, "relu par un autre agent"))
+    decision = decide("split_followup", criteria=[CRITERIA[0]], followup_title="Suite : route inconnue")
+    taken = new_task_id("Suite : route inconnue", {t.id for t in service.list_tasks()})
+    board = root / "_grimoire" / "standard" / "task-board.yaml"
+    board.parent.mkdir(parents=True, exist_ok=True)
+    board.write_text(f"tasks:\n- task_id: {taken}\n  title: Celle d'un autre\n  status: accepted\n", encoding="utf-8")
+    apply(root, service, ask(root, service, task), decision, policy)
+    [removed] = events(service, task.id, CRITERION_REMOVED_EVENT)
+    assert removed["followup"] != taken and "Celle d'un autre" in board.read_text(encoding="utf-8")
 
 
 def test_abandon_annule_la_tache_avec_sa_raison(tmp_path: Path) -> None:

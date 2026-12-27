@@ -10,36 +10,57 @@ La projection est délibérément à sens unique. La fonction inverse
 ledger — une migration ponctuelle — et elle est lossy par construction : neuf
 états ledger se projettent sur huit états board, donc l'aller-retour ne restitue
 pas l'état de départ, seulement une classe d'équivalence.
+
+Le tableau voyage avec git, le ledger non : il porte donc aussi ce que d'autres postes
+ont fait. Chaque carte dit quand sa tâche a changé pour la dernière fois, et
+:func:`write_projection` garde toujours la version la plus récente.
 """
 
 from __future__ import annotations
 
+import logging
+import re
+import subprocess
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from grimoire.core.exceptions import GrimoireError, GrimoireMissionError
 from grimoire.core.fsio import atomic_write, locked
+from grimoire.core.safe_git import git_env
+from grimoire.core.standard_state import TASK_BOARD_RELPATH
+from grimoire.missions.lease import CLOCK_TOLERANCE_SECONDS
 from grimoire.missions.schemas import DependencyKind, RiskProfile, TaskState
 from grimoire.missions.verifiability import as_dict as verifiability_as_dict
 from grimoire.missions.waiting import attention_rank
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping
+
     from grimoire.missions.ledger import MissionLedger
     from grimoire.missions.schemas import MissionTask
 
 __all__ = [
     "BOARD_LIFECYCLE",
     "BOARD_WORDS",
+    "IMPORT_ACTOR",
     "PRIORITIES",
     "blockers_of",
     "board_status_of",
     "build_board",
+    "has_remote",
+    "ids_on_board",
     "priority_of",
     "priority_rank",
+    "refresh_board",
     "state_word",
     "task_state_of",
     "write_board",
     "write_board_bytes",
+    "write_projection",
 ]
+
+_log = logging.getLogger(__name__)
 
 # Ordre normatif du cycle de vie, tel que le vérificateur du standard l'attend.
 BOARD_LIFECYCLE: tuple[str, ...] = (
@@ -193,13 +214,14 @@ def blockers_of(task: MissionTask, closed: frozenset[str] = frozenset()) -> list
     return _blockers(task, closed)
 
 
-def _task_entry(task: MissionTask, closed: frozenset[str] = frozenset()) -> dict[str, Any]:
+def _task_entry(task: MissionTask, closed: frozenset[str] = frozenset(), moved_at: str | None = None) -> dict[str, Any]:
     status = board_status_of(task.status)
     owner = task.owner or (task.claim.actor_id if task.claim else "")
     entry: dict[str, Any] = {
         "task_id": task.id,
         "title": task.title,
         "status": status,
+        **({"updated_at": moved_at} if moved_at else {}),
         # `task.priority` porte une priorité de board importée telle quelle
         # (ADR-007) ; une tâche créée directement dans le ledger n'en a pas et
         # retombe sur la dérivation historique depuis `risk_profile`.
@@ -233,6 +255,8 @@ def _task_entry(task: MissionTask, closed: frozenset[str] = frozenset()) -> dict
     if task.directives:
         entry["directives_pending"] = len(task.pending_directives)
         entry["directives_unacknowledged"] = len(task.unacknowledged_directives)
+    if attention_rank(task) == 0:
+        entry["waiting_for"] = "human"
     # Une référence de remédiation explicite (ADR-007) prime toujours ; à
     # défaut, une carte bloquée en reçoit une par convention.
     if task.remediation_ref:
@@ -251,23 +275,22 @@ def build_board(
     *,
     project: str = "",
     mission_id: str | None = None,
+    onto: Path | None = None,
 ) -> dict[str, Any]:
     """Construit la projection board complète depuis le ledger.
 
     Le résultat est destiné à ``_grimoire/standard/task-board.yaml`` et satisfait
     le vérificateur du standard : cycle de vie normatif, clés requises sur chaque
-    carte, motif de blocage sur toute carte bloquée.
+    carte, motif de blocage sur toute carte bloquée. *onto* : le tableau que celui-ci
+    va remplacer ; les cartes qu'un autre poste y a mises ou fait avancer depuis
+    (:func:`_newer_cards`) y restent telles quelles.
     """
-    # Ce qui attend la décision d'un humain passe en tête (K6) ; puis, dans chaque colonne, la plus
-    # pressante d'abord (issue #638) ; à priorité égale, l'identifiant garde l'ordre stable qu'un diff attend.
     all_tasks = ledger.list_tasks()
     closed = frozenset(t.id for t in all_tasks if t.status is TaskState.CLOSED)
-    tasks = sorted(
-        (t for t in all_tasks if mission_id is None or t.mission_id == mission_id),
-        key=lambda t: (
-            attention_rank(t), BOARD_LIFECYCLE.index(board_status_of(t.status)), -priority_rank(priority_of(t)), t.id
-        ),
-    )
+    moves = _last_moves(ledger)
+    cards = {t.id: _task_entry(t, closed, moves[t.id]) for t in all_tasks if mission_id is None or t.mission_id == mission_id}
+    if onto is not None:
+        cards.update(_newer_cards(onto, moves))
     return {
         "$schema": "grimoire-agentic-standard-task-board/v1",
         "metadata": {
@@ -278,8 +301,16 @@ def build_board(
         },
         "states": list(BOARD_LIFECYCLE),
         "transitions": _TRANSITIONS,
-        "tasks": [_task_entry(task, closed) for task in tasks],
+        "tasks": sorted(cards.values(), key=_card_order),
     }
+
+
+def _card_order(card: dict[str, Any]) -> tuple[bool, int, int, str]:
+    """La place d'une carte : ce qui attend la décision d'un humain en tête (K6), puis sa colonne, la plus pressante
+    d'abord (issue #638), et l'identifiant. Tout se lit sur la carte : chaque poste les range dans le même ordre."""
+    status = str(card.get("status", ""))
+    column = BOARD_LIFECYCLE.index(status) if status in BOARD_LIFECYCLE else len(BOARD_LIFECYCLE)
+    return card.get("waiting_for") != "human", column, -priority_rank(str(card.get("priority", ""))), str(card["task_id"])
 
 
 # Portes du cycle de vie — inchangées : c'est la promesse du standard, pas une
@@ -302,21 +333,19 @@ def write_board_bytes(dest: Path, payload: str | bytes) -> None:
     tronqué — c'était le défaut : ``Path.write_text`` tronque avant d'écrire, et
     sur un board de plus de treize mille lignes la fenêtre dure.
 
-    Le verrou sérialise deux écrivains ; il ne les fait pas converger, et c'est
-    voulu : le board est une projection idempotente du ledger, la prochaine
-    écriture le recompose en entier depuis la source. Le verrou du ledger, lui,
-    reste ce qui empêche deux gestes de se perdre une mise à jour.
+    Ce verrou sérialise deux écrivains. Pour qu'ils convergent, il faut lire le
+    ledger sous le même verrou : :func:`write_projection`.
     """
     with locked(dest):
         atomic_write(dest, payload)
 
 
 def write_board(dest: Path, board: dict[str, Any]) -> None:
-    """Écrit une projection là où on la demande, en YAML lisible.
+    """Écrit une projection là où on la demande, en YAML lisible."""
+    write_board_bytes(dest, _as_yaml(board))
 
-    Seul point d'écriture du board : ``task board export`` et chaque transition
-    du :class:`~grimoire.missions.service.TaskService` passent par ici.
-    """
+
+def _as_yaml(board: dict[str, Any]) -> str:
     import io
 
     from ruamel.yaml import YAML
@@ -326,4 +355,147 @@ def write_board(dest: Path, board: dict[str, Any]) -> None:
     yaml.width = 120
     stream = io.StringIO()
     yaml.dump(board, stream)
-    write_board_bytes(dest, stream.getvalue())
+    return stream.getvalue()
+
+
+# ── Un tableau que plusieurs postes écrivent ─────────────────────────────────
+
+#: L'acteur des gestes de la reprise (``task_unification``) : elle recopie ce que dit une carte, elle ne change rien.
+IMPORT_ACTOR = "task-unification"
+
+#: Un identifiant de carte, où qu'il soit écrit et sous n'importe quelle forme de YAML.
+_ANY_ID = re.compile(r"""task_id["']?\s*:\s*["']?([^"'\s,}]+)""")
+#: Une carte telle que :func:`write_board` l'écrit : sa première ligne, puis tout ce qui est en retrait ou vide.
+_CARD = re.compile(r"^- task_id: \S+\n(?:(?: .*)?\n)*", re.MULTILINE)
+#: Ce qui suffit à comparer une carte à ce que ce poste sait (:func:`_is_newer`), sans analyser son YAML.
+_HEAD = re.compile(r"^[- ] (task_id|updated_at|verifiability):(?: ['\"]?([^'\"\n]+))?", re.MULTILINE)
+#: Un passage en conflit git : le premier côté, l'ancêtre commun s'il est montré, le second.
+_CONFLICT = re.compile(
+    r"^<{7}[^\n]*\n(.*?)(?:^\|{7}[^\n]*\n.*?)?^={7}\n(.*?)^>{7}[^\n]*(?:\n|\Z)", re.MULTILINE | re.DOTALL
+)
+
+
+def _read(dest: Path) -> str:
+    """Le texte du tableau, vide s'il n'existe pas ; :class:`GrimoireMissionError` s'il existe et ne se lit pas."""
+    try:
+        return dest.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return ""
+    except UnicodeDecodeError as exc:
+        raise GrimoireMissionError(f"{dest} n'est pas de l'UTF-8.") from exc
+    except OSError as exc:
+        raise GrimoireMissionError(f"{dest} ne se lit pas : {exc.strerror}.") from exc
+
+
+def ids_on_board(root: Path) -> list[str]:
+    """Les tâches du tableau du projet *root* ; aucune s'il est illisible : il n'est pas récrit, rien n'y est en jeu."""
+    try:
+        return _ANY_ID.findall(_read(root / TASK_BOARD_RELPATH))
+    except GrimoireMissionError:
+        return []
+
+
+def has_remote(root: Path) -> bool:
+    """Ce projet a un dépôt git distant : des tâches peuvent y être ajoutées ailleurs, sans que ce poste le sache."""
+    try:
+        done = subprocess.run(  # arguments fixes, sans shell
+            ["git", "-C", str(root), "remote"], capture_output=True, text=True, timeout=10, check=False, env=git_env()
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return bool(done.stdout.strip())
+
+
+def _last_moves(ledger: MissionLedger) -> dict[str, str | None]:
+    """Quand chaque tâche a changé d'état ici pour la dernière fois : "" si elle est restée telle que créée, ``None`` si
+    elle est restée telle que reprise du tableau.
+
+    Le reste ne date rien : une tâche commentée n'a pas avancé, et un bail que le tick rend a pu être repris ailleurs.
+    """
+    # Seule la reprise pose des rôles : ils viennent de la carte.
+    moves: dict[str, str | None] = {task.id: None if task.agent_roles else "" for task in ledger.list_tasks()}
+    for event in ledger.list_events():
+        if event.event_type != "task.transitioned" or event.entity_id not in moves or event.actor_id == IMPORT_ACTOR:
+            continue
+        given_back = event.actor_id == "tick" and event.payload.get("to_state") in (TaskState.READY, TaskState.WAITING)
+        if not given_back and (stamp := _not_ahead(event.created_at)):
+            moves[event.entity_id] = max(moves[event.entity_id] or "", stamp)
+    return moves
+
+
+def _not_ahead(stamp: object) -> str:
+    """Cette date, ou "" si elle est en avance sur l'horloge : elle ferait taire tout le monde jusque-là."""
+    now = datetime.now(UTC) + timedelta(seconds=CLOCK_TOLERANCE_SECONDS)
+    return text if (text := str(stamp or "")) <= now.isoformat() else ""
+
+
+def _moved_at(card: Mapping[str, Any]) -> str:
+    """La date du dernier changement d'état que porte *card*, "" si elle n'en a pas."""
+    return _not_ahead(card.get("updated_at"))
+
+
+def _is_newer(card: Mapping[str, Any], moves: Mapping[str, str | None]) -> bool:
+    """Cette carte du tableau dit quelque chose que ce poste ne sait pas."""
+    task_id = str(card["task_id"])
+    if task_id not in moves:
+        return True
+    if "verifiability" not in card:  # écrite à la main : c'est au registre qui l'a reprise de la compléter
+        return False
+    here = moves[task_id]
+    return here is None or _moved_at(card) > here
+
+
+def _newer_in(text: str, moves: Mapping[str, str | None]) -> Iterator[dict[str, Any]]:
+    """Les cartes de *text* à garder. Seules celles-là sont analysées, quand le kit a écrit le tableau."""
+    from ruamel.yaml import YAML
+
+    text += "\n"
+    if "task_id" not in (rest := _CARD.sub("", text)) and not re.search(r"^[<|=>]{7}", rest, re.MULTILINE):
+        text = "tasks:\n" + "".join(card[0] for card in _CARD.finditer(text) if _is_newer(dict(_HEAD.findall(card[0])), moves))
+    board = YAML(typ="safe").load(text)
+    tasks = board.get("tasks") if isinstance(board, dict) else None
+    for card in tasks or ():
+        if isinstance(card, dict) and card.get("task_id") and _is_newer(card, moves):
+            yield card
+
+
+def _newer_cards(dest: Path, moves: Mapping[str, str | None]) -> dict[str, dict[str, Any]]:
+    """Les cartes du tableau *dest* qu'un autre poste a mises ou fait avancer depuis le dernier geste d'ici.
+
+    D'un tableau en conflit git, la version la plus récente de chacune. Lève :class:`GrimoireMissionError` quand un
+    tableau qui en porte ne se lit pas : le récrire les effacerait.
+    """
+    from ruamel.yaml.error import YAMLError
+
+    text = _read(dest)
+    newer: dict[str, dict[str, Any]] = {}
+    try:
+        for side in dict.fromkeys((_CONFLICT.sub(r"\1", text), _CONFLICT.sub(r"\2", text))):
+            for card in _newer_in(side, moves):
+                other = newer.setdefault(str(card["task_id"]), card)
+                newer[str(card["task_id"])] = max(card, other, key=_moved_at)
+    except (YAMLError, ValueError) as exc:
+        heads = (dict(_HEAD.findall(card[0])) for card in _CARD.finditer(text))
+        if set(_ANY_ID.findall(text)) <= set(moves) and not any(_is_newer(head, moves) for head in heads):
+            return {}  # rien d'inconnu à perdre : le registre remet le tableau en état
+        raise GrimoireMissionError(
+            f"{dest} ne se lit pas et porte des tâches d'un autre poste. "
+            "Corrige-le (un conflit git resté ouvert ?), puis lance : grimoire task board export"
+        ) from exc
+    return newer
+
+
+def write_projection(ledger: MissionLedger, dest: Path, *, project: str) -> None:
+    """Récrit le tableau *dest* depuis *ledger*, sans perdre ce qu'un autre poste y a mis."""
+    with locked(dest):  # lire et écrire d'un seul geste : le dernier de deux gestes simultanés les voit tous les deux
+        atomic_write(dest, _as_yaml(build_board(ledger, project=project, onto=dest)))
+
+
+def refresh_board(ledger: MissionLedger, dest: Path, *, project: str) -> bool:
+    """:func:`write_projection` après un geste déjà enregistré : un échec se dit, et n'annule rien."""
+    try:
+        write_projection(ledger, dest, project=project)
+    except (OSError, GrimoireError) as exc:
+        _log.warning("Ton changement est enregistré, mais le tableau partagé n'a pas suivi. %s", exc)
+        return False
+    return True

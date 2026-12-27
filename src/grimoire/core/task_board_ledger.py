@@ -36,7 +36,7 @@ def ensure_task_board_via_ledger(root: Path, dest: Path, *, project_name: str) -
     Remplace la copie du template YAML statique : ``standard init`` écrit
     désormais la tâche ``bootstrap`` via ``ledger.create_mission`` +
     ``ledger.create_task``, puis régénère ``task-board.yaml`` depuis le ledger
-    (``build_board``/``write_board``), exactement comme le fait déjà
+    (``write_projection``), exactement comme le fait déjà
     ``TaskService.project_board()`` pour chaque transition. Idempotent :
     rejouer sur un projet déjà initialisé ne recrée ni mission ni tâche —
     seule la projection est réécrite.
@@ -48,7 +48,7 @@ def ensure_task_board_via_ledger(root: Path, dest: Path, *, project_name: str) -
     par ce garde-fou (CodeQL ``py/path-injection`` sur la PR #587).
     """
     from grimoire.core.standard_state import invalidate_cache
-    from grimoire.missions.board import build_board, write_board
+    from grimoire.missions.board import write_projection
     from grimoire.missions.ledger import MissionLedger
     from grimoire.missions.schemas import MissionState
     from grimoire.missions.service import DEFAULT_LEDGER_RELPATH
@@ -71,5 +71,5 @@ def ensure_task_board_via_ledger(root: Path, dest: Path, *, project_name: str) -
             owner=_OWNER,
             task_id=_TASK_ID,
         )
-    write_board(dest, build_board(ledger, project=project_name))
+    write_projection(ledger, dest, project=project_name)
     invalidate_cache(root)

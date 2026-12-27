@@ -55,8 +55,10 @@ calcul.
 
 Le task board gouverné est une **projection** du Mission Ledger, pas une source
 (voir [ADR-005](../../explications/decisions/adr-005-mission-ledger-source-of-truth.md)). Éditer
-`_grimoire/standard/task-board.yaml` à la main ne change rien au ledger, et le
-prochain export l'écrase.
+`_grimoire/standard/task-board.yaml` à la main ne change rien au ledger : la
+prochaine écriture remet chaque carte à ce que dit le ledger. Ce qu'un autre poste a
+fait depuis y reste (voir
+[Travail en équipe](../../guides/travail-en-equipe.md#le-tableau-des-taches-dans-git)).
 
 | Commande | Description |
 | --- | --- |

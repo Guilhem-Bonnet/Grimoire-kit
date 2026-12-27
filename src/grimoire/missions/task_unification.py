@@ -20,7 +20,7 @@ import logging
 import shutil
 import tempfile
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +28,7 @@ from grimoire.core.exceptions import GrimoireMissionError
 from grimoire.core.standard_generation import STANDARD_DIR
 from grimoire.core.standard_state import invalidate_cache, is_standard_enrolled
 from grimoire.core.yaml_io import load_yaml_mapping_or_empty
-from grimoire.missions.board import build_board, task_state_of, write_board, write_board_bytes
+from grimoire.missions.board import IMPORT_ACTOR, task_state_of, write_board_bytes, write_projection
 from grimoire.missions.ledger import MissionLedger
 from grimoire.missions.schemas import MissionState, TaskState
 from grimoire.missions.service import DEFAULT_LEDGER_RELPATH
@@ -57,9 +57,7 @@ TASK_UNIFICATION_MISSION_TITLE = "Standard task-board import"
 #: signal, pas un bug de ce module.
 SNAPSHOT_ROOT = "_grimoire-output/.migrations"
 
-#: Nom d'acteur/hôte pour les transitions écrites par la migration — jamais un
-#: humain, jamais confondu avec un claim réel.
-_ACTOR = "task-unification"
+#: L'hôte des claims écrits par la migration (leur acteur : ``IMPORT_ACTOR``), jamais confondu avec un claim réel.
 _HOST = "host-task-unification"
 
 #: Chemin explicite, dans ``_TASK_TRANSITIONS`` (ledger.py), de PROPOSED vers
@@ -157,10 +155,10 @@ def _ensure_mission(ledger: MissionLedger) -> bool:
         TASK_UNIFICATION_MISSION_TITLE,
         origin="standard-task-board",
         description="Tâches importées depuis _grimoire/standard/task-board.yaml (ADR-007).",
-        created_by=_ACTOR,
+        created_by=IMPORT_ACTOR,
         mission_id=TASK_UNIFICATION_MISSION_ID,
     )
-    ledger.transition_mission(mission.id, MissionState.OPEN, actor_id=_ACTOR, reason="import task-board.yaml")
+    ledger.transition_mission(mission.id, MissionState.OPEN, actor_id=IMPORT_ACTOR, reason="import task-board.yaml")
     return True
 
 
@@ -172,9 +170,9 @@ def _walk_to_state(ledger: MissionLedger, task_id: str, target: TaskState) -> No
     for step in path:
         try:
             if step is TaskState.CLAIMED:
-                ledger.claim_task(task_id, actor_id=_ACTOR, host_id=_HOST)
+                ledger.claim_task(task_id, actor_id=IMPORT_ACTOR, host_id=_HOST)
             else:
-                ledger.transition_task(task_id, step, actor_id=_ACTOR, reason="import depuis task-board.yaml")
+                ledger.transition_task(task_id, step, actor_id=IMPORT_ACTOR, reason="import depuis task-board.yaml")
         except GrimoireMissionError:
             _log.warning(
                 "task_unification: transition vers %s impossible pour %s — laissé à l'état atteint",
@@ -203,16 +201,22 @@ _KNOWN_BOARD_KEYS = frozenset(
         "agent_roles",
         "remediation_ref",
         # Recalculées par `board.py::_task_entry` à chaque projection.
+        "updated_at",
         "context_bundle_ref",
         "decision_trace_ref",
         "evidence_pack_ref",
         "verifiability",
         "blockers",
+        "directives_pending",
+        "directives_unacknowledged",
+        "waiting_for",
     }
 )
 
 
 def _import_one_task(ledger: MissionLedger, entry: dict[str, Any]) -> None:
+    # YAML lit une date sans guillemets comme un objet ; le registre, en JSON, en garde le texte.
+    entry = json.loads(json.dumps(entry, default=lambda value: value.isoformat() if isinstance(value, date) else str(value)))
     task_id = str(entry["task_id"])
     acceptance = tuple(entry.get("acceptance_criteria") or ["Migré depuis task-board.yaml — critère à préciser"])
     extra = {k: v for k, v in entry.items() if k not in _KNOWN_BOARD_KEYS}
@@ -249,7 +253,13 @@ def _import_tasks(ledger: MissionLedger, tasks: list[dict[str, Any]]) -> tuple[i
         if ledger.get_task(task_id) is not None:
             skipped += 1
             continue
-        _import_one_task(ledger, entry)
+        try:
+            _import_one_task(ledger, entry)
+        except GrimoireMissionError:
+            if ledger.get_task(task_id) is None:
+                raise
+            skipped += 1  # reprise entre-temps par un autre `grimoire up`
+            continue
         imported += 1
     return imported, skipped
 
@@ -400,7 +410,7 @@ def migrate_standard_tasks(
     imported, skipped = _import_tasks(ledger, tasks)
 
     if imported > 0:
-        write_board(board_path, build_board(ledger, project=root.name, mission_id=TASK_UNIFICATION_MISSION_ID))
+        write_projection(ledger, board_path, project=root.name)
         invalidate_cache(root)
 
     snapshot_path = str(snapshot.relative_to(root)) if snapshot.is_relative_to(root) else str(snapshot)

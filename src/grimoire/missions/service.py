@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from grimoire.core.exceptions import GrimoireError, GrimoireMissionError
+from grimoire.core.exceptions import GrimoireMissionError
 from grimoire.core.standard_generation import STANDARD_DIR
 from grimoire.core.standard_state import current_session, invalidate_cache
 from grimoire.missions import question_gestures, requirement_gate
@@ -41,7 +41,7 @@ from grimoire.missions.admission import (
     release_capacity,
     wip_claim_guard,
 )
-from grimoire.missions.board import PRIORITIES, board_status_of, build_board, priority_of, write_board
+from grimoire.missions.board import PRIORITIES, board_status_of, has_remote, ids_on_board, priority_of, refresh_board
 from grimoire.missions.gates import GateRefusal, GateVerdict, check_transition
 from grimoire.missions.intake import IntakeRequest, MissionIntakeService
 from grimoire.missions.ledger import MissionLedger, ReapReport
@@ -515,6 +515,7 @@ class TaskService:
             mission_id, title, acceptance=acceptance, owner=owner, expected_evidence=expected_evidence,
             risk_profile=risk, checks=checks, test_depth=test_depth, description=description,
             priority=priority, extra=fields or None, finition=finition, data_class=data_class.strip(),
+            taken=ids_on_board(self.home_root), shared=has_remote(self.home_root),
         )
         if checks:
             self._seal_checks(task.id, checks, actor)
@@ -1460,14 +1461,12 @@ class TaskService:
         Un projet sans ``_grimoire/standard/`` n'a pas de board à tenir à jour ;
         on n'en crée pas un pour lui. L'échec d'écriture n'annule pas la
         transition — elle est déjà au ledger, qui est la source — mais il ne
-        doit pas non plus passer pour un succès : on rend ``None``.
+        doit pas non plus passer pour un succès : il se dit, et on rend ``None``.
         """
         if not self.writes_projections or not (self.home_root / STANDARD_DIR).is_dir():
             return None
         dest = self.home_root / BOARD_RELPATH
-        try:
-            write_board(dest, build_board(self.ledger, project=self.home_root.name))
-        except (OSError, GrimoireError):
+        if not refresh_board(self.ledger, dest, project=self.home_root.name):
             return None
         # Le hook lit la tâche ``in_progress`` du board via un cache dérivé,
         # invalidé par empreinte fichier (grimoire.core.standard_state) ; sans
