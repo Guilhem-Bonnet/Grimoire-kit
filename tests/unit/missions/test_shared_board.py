@@ -10,7 +10,7 @@ import logging
 import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -21,7 +21,9 @@ from grimoire.cli.app import app
 from grimoire.core.exceptions import GrimoireMissionError
 from grimoire.core.standard_state import resolve_active_task
 from grimoire.core.task_board_ledger import ensure_task_board_via_ledger
+from grimoire.missions import task_unification
 from grimoire.missions.board import write_board
+from grimoire.missions.ledger import MissionLedger
 from grimoire.missions.schemas import TaskState
 from grimoire.missions.service import DEFAULT_LEDGER_RELPATH, TaskService
 from grimoire.missions.task_unification import migrate_standard_tasks
@@ -235,6 +237,70 @@ def test_le_tick_ne_parle_pas_pour_l_autre_poste(postes: tuple[Path, Path]) -> N
     assert cards(bob)[working]["status"] == "in_progress"
 
 
+def test_un_bail_oublie_ne_defait_pas_la_prise_d_un_autre(postes: tuple[Path, Path]) -> None:
+    """Alice prend la tâche puis l'oublie, Bob la reprend. Un mois plus tard, le tick d'Alice rend son bail."""
+    alice, bob = postes
+    [shared] = cards(alice)
+    TaskService(alice).transition(shared, TaskState.READY, "alice")
+    share(alice, "prête")
+    receive(bob)
+    migrate_standard_tasks(bob)
+    TaskService(alice).claim(shared, "alice", "poste-d-alice")
+    TaskService(bob).claim(shared, "bob", "poste-de-bob")
+    received = (bob / BOARD).read_text(encoding="utf-8")
+    (alice / BOARD).write_text(received, encoding="utf-8")
+
+    ledger = TaskService(alice).ledger
+    assert ledger.reap(is_fenced=lambda _: True, now=datetime.now(UTC) + timedelta(days=30)).decisions
+    TaskService(alice).add("Autre chose", ("ok",))
+    assert (cards(alice)[shared]["status"], cards(alice)[shared]["owner"]) == ("in_progress", "bob")
+
+
+@pytest.mark.parametrize("gesture", ["comment", "prioritize"])
+def test_un_geste_qui_n_avance_pas_une_tache_n_efface_pas_son_avancee(postes: tuple[Path, Path], gesture: str) -> None:
+    """Alice la prend. Bob, dont le registre la croit encore à prendre, la commente ou change sa priorité."""
+    alice, bob = postes
+    [shared] = cards(alice)
+    TaskService(alice).transition(shared, TaskState.READY, "alice")
+    share(alice, "prête")
+    receive(bob)
+    migrate_standard_tasks(bob)
+    TaskService(alice).claim(shared, "alice", "poste-d-alice")
+    share(alice, "alice la prend")
+    receive(bob)
+
+    getattr(TaskService(bob), gesture)(shared, "high", "bob")
+    assert cards(bob)[shared]["status"] == "in_progress"
+    (alice / BOARD).write_text((bob / BOARD).read_text(encoding="utf-8"), encoding="utf-8")
+    TaskService(alice).add("Autre chose", ("ok",))
+    assert cards(alice)[shared]["status"] == "in_progress"
+
+
+def test_une_priorite_posee_sur_la_tache_d_un_autre_attend_qu_on_la_fasse_avancer(postes: tuple[Path, Path]) -> None:
+    """L'écrire tout de suite ferait osciller la carte : chaque poste y remettrait sa priorité à chaque geste."""
+    _alice, bob = postes
+    [shared] = cards(bob)
+    migrate_standard_tasks(bob)
+    received = cards(bob)[shared]
+    TaskService(bob).prioritize(shared, "critical", "bob")
+    assert cards(bob)[shared] == received
+    TaskService(bob).transition(shared, TaskState.READY, "bob")
+    assert cards(bob)[shared]["priority"] == "critical"
+
+
+def test_une_horloge_en_avance_ne_fige_pas_la_tache_une_fois_remise(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / BOARD).parent.mkdir(parents=True)
+    service = TaskService(tmp_path)
+    mine = service.add("La mienne", ("ok",)).task.id
+    with monkeypatch.context() as ahead:
+        ahead.setattr("grimoire.missions.ledger._now_iso", lambda: (datetime.now(UTC) + timedelta(hours=2)).isoformat())
+        service.transition(mine, TaskState.READY, "moi")
+    taken = cards(tmp_path)[mine] | {"status": "in_progress", "updated_at": datetime.now(UTC).isoformat()}
+    write_board(tmp_path / BOARD, {"tasks": [taken]})
+    TaskService(tmp_path).add("Une autre", ("ok",))
+    assert cards(tmp_path)[mine]["status"] == "in_progress"
+
+
 def test_une_date_du_futur_ne_fige_pas_une_carte(tmp_path: Path) -> None:
     (tmp_path / BOARD).parent.mkdir(parents=True)
     service = TaskService(tmp_path)
@@ -379,6 +445,32 @@ def test_la_reprise_garde_les_taches_deja_au_registre(clone: Path) -> None:
     mine = TaskService(clone).add("La mienne", ("ok",)).task.id
     assert migrate_standard_tasks(clone).tasks_imported == 3
     assert set(cards(clone)) == {"a-1", "a-2", "a-3", mine}
+
+
+def test_deux_reprises_en_meme_temps_se_partagent_le_travail(clone: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Deux sessions qui s'ouvrent : la seconde échouait sur la première tâche que l'autre venait de reprendre."""
+    alone, waiting = task_unification._import_one_task, ["l'autre session"]
+
+    def as_the_other_does(ledger: MissionLedger, entry: dict[str, object]) -> None:
+        if waiting:
+            waiting.clear()
+            assert migrate_standard_tasks(clone).tasks_imported == 3
+        alone(ledger, entry)
+
+    monkeypatch.setattr(task_unification, "_import_one_task", as_the_other_does)
+    result = migrate_standard_tasks(clone)
+    assert (result.tasks_imported, result.tasks_skipped) == (0, 3)
+    assert {task.id: task.status for task in TaskService(clone).list_tasks()} == {
+        "a-1": TaskState.RUNNING, "a-2": TaskState.CLOSED, "a-3": TaskState.CLOSED,
+    }
+
+
+def test_une_date_ecrite_sans_guillemets_n_arrete_pas_la_reprise(tmp_path: Path) -> None:
+    write_board(tmp_path / BOARD, {"tasks": [
+        card("a-1", "ready", due=date(2027, 1, 31), updated_at=datetime(2026, 12, 20, 10, tzinfo=UTC)),
+    ]})
+    assert migrate_standard_tasks(tmp_path).tasks_imported == 1
+    assert TaskService(tmp_path).require("a-1").extra == {"due": "2027-01-31"}
 
 
 def test_la_reprise_ne_fige_pas_le_compte_des_consignes(tmp_path: Path) -> None:

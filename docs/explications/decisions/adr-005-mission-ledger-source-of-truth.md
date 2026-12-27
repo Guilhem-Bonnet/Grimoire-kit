@@ -56,15 +56,21 @@ Quatre conséquences opposables :
 4. **La projection ne remonte jamais vers la source.** Éditer le YAML ne change
    pas le ledger. Si la projection diverge, c'est la projection qui a tort.
 
-**Précision du 2026-12-26.** Le tableau voyage avec git, le ledger reste sur chaque
-poste : une carte absente du ledger, ou plus récente que lui, n'est donc pas une
-divergence, c'est le travail d'un autre poste. Chaque carte porte la date du dernier
-geste sur sa tâche (`updated_at`), et la projection garde la version la plus récente
-au lieu de l'effacer. Le point 4 tient : ces cartes n'entrent pas dans le ledger et
-leur état n'y est pas cru. L'import reste un geste explicite, ou celui de
-`grimoire up` (ADR-007), et ne compte pas comme un geste sur la tâche. Deux limites :
-la comparaison suppose des ordinateurs à l'heure, et quand deux postes font avancer
-la même tâche, seul le dernier geste reste au tableau.
+**Précision du 2026-12-26.** Le tableau voyage avec git, chaque poste a son ledger :
+une carte absente du ledger, ou plus récente que lui, n'est donc pas une divergence,
+c'est le travail d'un autre poste. Une tâche qui change d'état date sa carte
+(`updated_at`), et la projection garde la version la plus récente au lieu de
+l'effacer. Le reste ne date rien : un commentaire, une priorité ou un lien n'apprennent
+pas où en est la tâche, et un bail que le tick rend a pu être repris ailleurs. Le
+point 4 tient : ces cartes n'entrent pas dans le ledger et leur état n'y est pas cru.
+L'import reste un geste explicite, ou celui de `grimoire up` (ADR-007), et ne date rien
+non plus : une carte reprise reste telle quelle tant que sa tâche n'a pas changé d'état
+ici.
+
+Trois limites. La comparaison suppose des ordinateurs à l'heure. Quand deux postes font
+avancer la même tâche, seul le dernier changement d'état reste au tableau. Une priorité
+posée sur la tâche d'un autre poste n'y arrive qu'au prochain changement d'état fait
+ici : l'écrire tout de suite ferait osciller la carte entre les deux postes.
 
 ## Alternatives écartées
 

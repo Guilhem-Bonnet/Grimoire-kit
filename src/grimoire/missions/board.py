@@ -407,26 +407,31 @@ def has_remote(root: Path) -> bool:
 
 
 def _last_moves(ledger: MissionLedger) -> dict[str, str | None]:
-    """Quand chaque tâche a changé ici pour la dernière fois : "" si elle est restée telle que créée, ``None`` si elle
-    est restée telle que reprise du tableau."""
+    """Quand chaque tâche a changé d'état ici pour la dernière fois : "" si elle est restée telle que créée, ``None`` si
+    elle est restée telle que reprise du tableau.
+
+    Le reste ne date rien : une tâche commentée n'a pas avancé, et un bail que le tick rend a pu être repris ailleurs.
+    """
     # Seule la reprise pose des rôles : ils viennent de la carte.
     moves: dict[str, str | None] = {task.id: None if task.agent_roles else "" for task in ledger.list_tasks()}
-    lent: set[str] = set()  # en cours sur un autre poste : la reprise a pris un bail, que le tick rendra tôt ou tard
     for event in ledger.list_events():
-        task_id = event.entity_id
-        if event.actor_id == IMPORT_ACTOR:
-            if event.payload.get("to_state") == TaskState.CLAIMED.value:
-                lent.add(task_id)
-        elif task_id in moves and event.event_type != "task.created" and (task_id not in lent or event.actor_id != "tick"):
-            moves[task_id] = event.created_at
-            lent.discard(task_id)
+        if event.event_type != "task.transitioned" or event.entity_id not in moves or event.actor_id == IMPORT_ACTOR:
+            continue
+        given_back = event.actor_id == "tick" and event.payload.get("to_state") in (TaskState.READY, TaskState.WAITING)
+        if not given_back and (stamp := _not_ahead(event.created_at)):
+            moves[event.entity_id] = max(moves[event.entity_id] or "", stamp)
     return moves
 
 
+def _not_ahead(stamp: object) -> str:
+    """Cette date, ou "" si elle est en avance sur l'horloge : elle ferait taire tout le monde jusque-là."""
+    now = datetime.now(UTC) + timedelta(seconds=CLOCK_TOLERANCE_SECONDS)
+    return text if (text := str(stamp or "")) <= now.isoformat() else ""
+
+
 def _moved_at(card: Mapping[str, Any]) -> str:
-    """La date du dernier geste que porte *card* ; "" si elle n'en a pas, ou si elle vient du futur : elle figerait la carte."""
-    stamp = str(card.get("updated_at", ""))
-    return stamp if stamp <= (datetime.now(UTC) + timedelta(seconds=CLOCK_TOLERANCE_SECONDS)).isoformat() else ""
+    """La date du dernier changement d'état que porte *card*, "" si elle n'en a pas."""
+    return _not_ahead(card.get("updated_at"))
 
 
 def _is_newer(card: Mapping[str, Any], moves: Mapping[str, str | None]) -> bool:

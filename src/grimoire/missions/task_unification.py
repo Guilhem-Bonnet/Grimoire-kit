@@ -20,7 +20,7 @@ import logging
 import shutil
 import tempfile
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -215,6 +215,8 @@ _KNOWN_BOARD_KEYS = frozenset(
 
 
 def _import_one_task(ledger: MissionLedger, entry: dict[str, Any]) -> None:
+    # YAML lit une date sans guillemets comme un objet ; le registre, en JSON, en garde le texte.
+    entry = json.loads(json.dumps(entry, default=lambda value: value.isoformat() if isinstance(value, date) else str(value)))
     task_id = str(entry["task_id"])
     acceptance = tuple(entry.get("acceptance_criteria") or ["Migré depuis task-board.yaml — critère à préciser"])
     extra = {k: v for k, v in entry.items() if k not in _KNOWN_BOARD_KEYS}
@@ -251,7 +253,13 @@ def _import_tasks(ledger: MissionLedger, tasks: list[dict[str, Any]]) -> tuple[i
         if ledger.get_task(task_id) is not None:
             skipped += 1
             continue
-        _import_one_task(ledger, entry)
+        try:
+            _import_one_task(ledger, entry)
+        except GrimoireMissionError:
+            if ledger.get_task(task_id) is None:
+                raise
+            skipped += 1  # reprise entre-temps par un autre `grimoire up`
+            continue
         imported += 1
     return imported, skipped
 
