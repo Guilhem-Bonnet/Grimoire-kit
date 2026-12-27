@@ -107,4 +107,4 @@ La migration est additive — pour revenir en v2, supprimez simplement la sectio
 ## Voir aussi
 
 - [Getting Started](../tutoriels/premier-projet.md) — guide v3 complet
-- [Référence YAML](../reference/grimoire-yaml.md) — schéma v3
+- [Les réglages du projet](../reference/configuration.md)

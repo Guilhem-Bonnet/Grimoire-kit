@@ -387,11 +387,17 @@ class TestValidate:
         assert result.exit_code == 0
         assert "project-context.yaml est bien écrit." in result.output
 
+    def test_a_field_of_one_s_own_is_fine_and_said(self, tmp_path: Path) -> None:
+        (tmp_path / "project-context.yaml").write_text("project:\n  name: test\n  lieu: Montréal\n", encoding="utf-8")
+        result = runner.invoke(app, ["validate", str(tmp_path)])
+        assert result.exit_code == 0
+        assert "1 champ à toi (project.lieu). Grimoire ne s'en sert pas, mais tes agents y ont accès." in result.output
+
     def test_invalid(self, tmp_path: Path) -> None:
         (tmp_path / "project-context.yaml").write_text("user:\n  skill_level: 'god'\n", encoding="utf-8")
         result = runner.invoke(app, ["validate", str(tmp_path)])
         assert result.exit_code == 1
-        assert "2 choses à corriger" in result.output and "[user.skill_level]" in result.output
+        assert "2 choses à corriger" in result.output and "user.skill_level : " in result.output
 
     def test_no_config(self, tmp_path: Path) -> None:
         result = runner.invoke(app, ["validate", str(tmp_path)])
@@ -969,13 +975,13 @@ class TestLint:
     def test_lint_no_config(self, tmp_path: Path) -> None:
         result = runner.invoke(app, ["lint", str(tmp_path)])
         assert result.exit_code == 1
-        assert "not found" in result.output.lower() or "no" in result.output.lower()
+        assert "project-context.yaml est absent." in result.output
 
     def test_lint_valid_project(self, tmp_path: Path) -> None:
         runner.invoke(app, ["init", str(tmp_path), "--name", "lint-ok"])
         result = runner.invoke(app, ["lint", str(tmp_path)])
         assert result.exit_code == 0
-        assert "no issues" in result.output.lower() or "[OK]" in result.output
+        assert "project-context.yaml est bien écrit." in result.output
 
     def test_lint_json_output_valid(self, tmp_path: Path) -> None:
         runner.invoke(app, ["init", str(tmp_path), "--name", "lint-json"])
@@ -1001,10 +1007,10 @@ class TestLint:
 
     def test_lint_invalid_config(self, tmp_path: Path) -> None:
         cfg = tmp_path / "project-context.yaml"
-        cfg.write_text("project:\n  name: test\n  type: unknown_type\n", encoding="utf-8")
+        cfg.write_text("project:\n  name: test\nuser:\n  skill_level: dieu\n", encoding="utf-8")
         result = runner.invoke(app, ["lint", str(tmp_path)])
         assert result.exit_code == 1
-        assert "issue" in result.output.lower()
+        assert "user.skill_level" in result.output and "n'est pas un choix possible" in result.output
 
     def test_lint_help(self) -> None:
         result = runner.invoke(app, ["lint", "--help"])
@@ -2618,40 +2624,30 @@ class TestConfigEdit:
 
 
 class TestConfigValidate:
-    """Tests for 'grimoire config validate' command."""
+    """``grimoire config validate`` : l'ancien nom de ``grimoire validate``."""
 
-    def test_config_validate_valid(self, cli_project: Path) -> None:
-        """config validate should succeed on a valid project."""
-        with patch("grimoire.cli.app._find_config", return_value=cli_project / "project-context.yaml"):
-            result = runner.invoke(app, ["config", "validate"])
+    def test_same_answer_as_validate(self, cli_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.chdir(cli_project)
+
+        assert runner.invoke(app, ["config", "validate"]).output == runner.invoke(app, ["validate"]).output
+        said = runner.invoke(app, ["-o", "json", "config", "validate"])
+        assert said.exit_code == 0
+        assert json.loads(said.output)["valid"] is True
+
+    def test_from_a_folder_inside_the_project(self, cli_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        (cli_project / "src").mkdir()
+        monkeypatch.chdir(cli_project / "src")
+
+        assert runner.invoke(app, ["validate"]).exit_code == 0
+
+    def test_settings_that_do_not_fit_together_are_a_warning(self, tmp_path: Path) -> None:
+        (tmp_path / "project-context.yaml").write_text(
+            "project:\n  name: demo\nmemory:\n  backend: weaviate-server\n", encoding="utf-8",
+        )
+        result = runner.invoke(app, ["validate", str(tmp_path)])
+
         assert result.exit_code == 0
-
-    def test_config_validate_json(self, cli_project: Path) -> None:
-        """config validate JSON output should include 'valid' key."""
-        with patch("grimoire.cli.app._find_config", return_value=cli_project / "project-context.yaml"):
-            result = runner.invoke(app, ["-o", "json", "config", "validate"])
-        assert result.exit_code == 0
-        data = json.loads(result.output)
-        assert data["valid"] is True
-        assert "warnings" in data
-
-    def test_config_validate_invalid(self, tmp_path: Path) -> None:
-        """config validate should fail on invalid YAML."""
-        bad = tmp_path / "project-context.yaml"
-        bad.write_text("not: a: valid: grimoire config\n", encoding="utf-8")
-        with patch("grimoire.cli.app._find_config", return_value=bad):
-            result = runner.invoke(app, ["config", "validate"])
-        assert result.exit_code == 1
-
-    def test_config_validate_invalid_json(self, tmp_path: Path) -> None:
-        """config validate JSON on invalid config."""
-        bad = tmp_path / "project-context.yaml"
-        bad.write_text("not: a: valid: grimoire config\n", encoding="utf-8")
-        with patch("grimoire.cli.app._find_config", return_value=bad):
-            result = runner.invoke(app, ["-o", "json", "config", "validate"])
-        assert result.exit_code == 1
-        data = json.loads(result.output)
-        assert data["valid"] is False
+        assert "À savoir : La mémoire est réglée sur Weaviate sans adresse" in result.output
 
 
 # ── R29: Review Fixes ────────────────────────────────────────────────────────
