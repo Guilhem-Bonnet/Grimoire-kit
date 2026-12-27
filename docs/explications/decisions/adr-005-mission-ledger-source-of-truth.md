@@ -57,12 +57,14 @@ Quatre conséquences opposables :
    pas le ledger. Si la projection diverge, c'est la projection qui a tort.
 
 **Précision du 2026-12-26.** Le tableau voyage avec git, le ledger reste sur chaque
-poste : une carte absente du ledger n'est donc pas une divergence, c'est la carte
-d'un autre poste. La projection la rend telle quelle au lieu de l'effacer. Le
-point 4 tient : cette carte n'entre pas dans le ledger et son état n'y est pas cru.
-L'import reste un geste explicite, ou celui de `grimoire up` (ADR-007) ; même
-importée, elle garde l'état que git apporte tant qu'aucun geste local ne la touche :
-sa source est le ledger qui l'a créée.
+poste : une carte absente du ledger, ou plus récente que lui, n'est donc pas une
+divergence, c'est le travail d'un autre poste. Chaque carte porte la date du dernier
+geste sur sa tâche (`updated_at`), et la projection garde la version la plus récente
+au lieu de l'effacer. Le point 4 tient : ces cartes n'entrent pas dans le ledger et
+leur état n'y est pas cru. L'import reste un geste explicite, ou celui de
+`grimoire up` (ADR-007), et ne compte pas comme un geste sur la tâche. Deux limites :
+la comparaison suppose des ordinateurs à l'heure, et quand deux postes font avancer
+la même tâche, seul le dernier geste reste au tableau.
 
 ## Alternatives écartées
 

@@ -119,15 +119,18 @@ sont pas encore liées (voir les tranches suivantes).
 ### Le tableau des tâches, dans git
 
 `_grimoire/standard/task-board.yaml` est versionné : il montre à tous où en est
-chaque tâche. Chaque poste le récrit depuis son propre registre, sans effacer les
-tâches des autres :
+chaque tâche. Chaque poste le récrit depuis son propre registre, sans effacer ce que
+les autres ont fait :
 
-- **Une tâche d'un autre poste** reste telle que git l'a apportée. `grimoire up` la
-  reprend dans votre registre, pour que vous puissiez la voir et vous en charger.
-  Dès que vous la faites avancer, votre version fait foi : évitez de faire avancer
-  la même tâche des deux côtés.
+- **La version la plus récente gagne.** Chaque carte porte la date du dernier geste
+  sur sa tâche (`updated_at`). Si un collègue fait avancer une tâche que vous avez
+  créée, sa version reste au tableau. Évitez de faire avancer la même tâche des deux
+  côtés : seul le dernier geste reste.
+- **Votre registre ne suit pas tout seul.** `grimoire up` y ajoute les tâches des
+  autres postes, mais pas ce qu'elles deviennent ensuite. Avant de prendre une tâche
+  que quelqu'un d'autre a touchée, regardez où elle en est dans le tableau.
 - **Un conflit git** dans ce fichier se règle à la prochaine commande qui change une
-  tâche : elle garde celles des deux côtés et récrit un fichier propre.
+  tâche : elle garde les tâches des deux côtés et récrit un fichier propre.
 - **Un fichier illisible** qui porte des tâches d'un autre poste n'est pas récrit, et
   Grimoire le dit. Votre changement est enregistré dans votre registre ; une fois le
   fichier corrigé, `grimoire task board export` remet le tableau à jour.

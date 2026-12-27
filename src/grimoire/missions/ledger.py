@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from contextlib import suppress
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -50,9 +50,7 @@ from grimoire.missions.ledger_files import (
 from grimoire.missions.ledger_files import (
     new_id as _new_id,
 )
-from grimoire.missions.ledger_files import (
-    new_task_id as _new_task_id,
-)
+from grimoire.missions.ledger_files import new_task_id
 from grimoire.missions.ledger_files import (
     now_iso as _now_iso,
 )
@@ -481,10 +479,6 @@ class MissionLedger:
         # et une fin tronquée sans saut de ligne ne colle pas l'événement suivant à sa ligne illisible.
         return append_bytes(path, line.encode("utf-8"))
 
-    def _next_seq(self, prefix: str, id_map: dict[str, Any]) -> str:
-        existing = [k for k in id_map if k.startswith(prefix)]
-        return f"{prefix}-{len(existing) + 1:03d}"
-
     # ── Public write API ───────────────────────────────────────────────────
 
     def create_mission(
@@ -564,39 +558,45 @@ class MissionLedger:
         test_depth: str = "",
         finition: str = "",
         data_class: str = "",
+        taken: Collection[str] = (),
+        shared: bool = False,
     ) -> MissionTask:
+        """Crée une tâche. Sans *task_id*, elle reçoit un numéro absent d'ici et de *taken* (:func:`new_task_id`)."""
         self._load()
         if mission_id not in self._missions:
             raise GrimoireMissionError(f"Mission not found: {mission_id}")
         if not acceptance:
             raise GrimoireMissionError("At least one acceptance criterion is required")
-        if task_id is None:
-            task_id = _new_task_id(title, self._tasks)
-        task = MissionTask(
-            id=task_id,
-            mission_id=mission_id,
-            title=title,
-            status=TaskState.PROPOSED,
-            type=type,
-            risk_profile=risk_profile,
-            acceptance=acceptance,
-            created_at=_now_iso(),
-            description=description,
-            surface=surface,
-            owner=owner,
-            expected_evidence=expected_evidence,
-            guardrails=guardrails,
-            dependencies=dependencies,
-            priority=priority,
-            agent_roles=agent_roles,
-            remediation_ref=remediation_ref,
-            extra=extra or {},
-            checks=checks,
-            test_depth=test_depth,
-            finition=finition,
-            data_class=data_class,
-        )
-        self._append_event("task.created", task.id, "task", owner or "system", task.to_dict())
+        with _ledger_file_lock(self._events_path):  # choisir puis écrire l'identifiant : un seul geste
+            self._refresh()
+            self._load()
+            if task_id in self._tasks:
+                raise GrimoireMissionError(f"La tâche {task_id} existe déjà : rien n'a été écrit.")
+            task = MissionTask(
+                id=task_id or new_task_id(title, {*self._tasks, *taken}, shared=shared),
+                mission_id=mission_id,
+                title=title,
+                status=TaskState.PROPOSED,
+                type=type,
+                risk_profile=risk_profile,
+                acceptance=acceptance,
+                created_at=_now_iso(),
+                description=description,
+                surface=surface,
+                owner=owner,
+                expected_evidence=expected_evidence,
+                guardrails=guardrails,
+                dependencies=dependencies,
+                priority=priority,
+                agent_roles=agent_roles,
+                remediation_ref=remediation_ref,
+                extra=extra or {},
+                checks=checks,
+                test_depth=test_depth,
+                finition=finition,
+                data_class=data_class,
+            )
+            self._append_event("task.created", task.id, "task", owner or "system", task.to_dict(), lock_held=True)
         return task
 
     def transition_task(

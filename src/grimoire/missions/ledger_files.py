@@ -20,7 +20,6 @@ from grimoire.core.exceptions import GrimoireMissionError
 from grimoire.core.fsio import locked
 
 __all__ = [
-    "SHARED_MISSION_ID",
     "confined_ledger_file",
     "ledger_file_lock",
     "new_id",
@@ -46,10 +45,6 @@ def slug(title: str, limit: int) -> str:
 
 def new_id(prefix: str) -> str:
     return f"{prefix}-{uuid.uuid4().hex[:12]}"
-
-
-#: La mission des tâches qu'un autre poste a mises au tableau et que ``grimoire up`` a reprises ici.
-SHARED_MISSION_ID = "MIS-shared-board-001"
 
 
 def new_task_id(title: str, known: Collection[str], *, shared: bool = False) -> str:

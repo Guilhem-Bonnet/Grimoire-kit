@@ -282,7 +282,7 @@ def test_task_list_shows_the_original_status_after_migration(tmp_path: Path) -> 
 # ── Réparation d'un projet déjà migré à perte (issue Forge du 2026-09-17) ───
 
 
-def _old_lossy_import_one_task(ledger: MissionLedger, entry: dict[str, object], mission_id: str) -> None:
+def _old_lossy_import_one_task(ledger: MissionLedger, entry: dict[str, object]) -> None:
     """Copie figée du comportement *avant* correctif — pour prouver la réparation.
 
     Cette fonction ne doit plus jamais tourner en dehors d'un test : elle
@@ -296,7 +296,7 @@ def _old_lossy_import_one_task(ledger: MissionLedger, entry: dict[str, object], 
     task_id = str(entry["task_id"])
     acceptance = tuple(entry.get("acceptance_criteria") or ["Migré depuis task-board.yaml — critère à préciser"])
     task = ledger.create_task(
-        mission_id,
+        TASK_UNIFICATION_MISSION_ID,
         str(entry.get("title") or task_id),
         acceptance=acceptance,
         owner=str(entry.get("owner") or ""),

@@ -41,11 +41,10 @@ from grimoire.missions.admission import (
     release_capacity,
     wip_claim_guard,
 )
-from grimoire.missions.board import PRIORITIES, board_status_of, fresh_task_id, priority_of, refresh_board
+from grimoire.missions.board import PRIORITIES, board_status_of, has_remote, ids_on_board, priority_of, refresh_board
 from grimoire.missions.gates import GateRefusal, GateVerdict, check_transition
 from grimoire.missions.intake import IntakeRequest, MissionIntakeService
 from grimoire.missions.ledger import MissionLedger, ReapReport
-from grimoire.missions.ledger_files import SHARED_MISSION_ID
 from grimoire.missions.mandate import ANSWER_CHANNEL, require_authority
 from grimoire.missions.pause import PAUSE_LIFTED_CAUSE, PauseState, pause_claim_guard, read_pause
 from grimoire.missions.question_gestures import BatchOutcome
@@ -497,7 +496,7 @@ class TaskService:
         ledger = self.ledger
         created_mission = False
         if not mission_id:
-            missions = [m for m in ledger.list_missions() if m.id != SHARED_MISSION_ID]
+            missions = ledger.list_missions()
             if missions:
                 mission_id = missions[0].id
             else:
@@ -516,7 +515,7 @@ class TaskService:
             mission_id, title, acceptance=acceptance, owner=owner, expected_evidence=expected_evidence,
             risk_profile=risk, checks=checks, test_depth=test_depth, description=description,
             priority=priority, extra=fields or None, finition=finition, data_class=data_class.strip(),
-            task_id=fresh_task_id(title, ledger, self.home_root),
+            taken=ids_on_board(self.home_root), shared=has_remote(self.home_root),
         )
         if checks:
             self._seal_checks(task.id, checks, actor)
