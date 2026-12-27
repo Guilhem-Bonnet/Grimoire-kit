@@ -1,7 +1,7 @@
 """Espace Exécuter — pilotage humain depuis l'inspecteur (issue #638, lot B).
 
 Sélecteur de priorité, zone de consigne, bouton « Annuler » avec raison
-exigée, badge « Ton message attend d’être lu » sur la carte. Chaque geste part en
+exigée, badge « Ton message sera lu au départ » sur la carte. Chaque geste part en
 ``api.taskAction`` vers ``TaskService`` — la webview ne touche jamais le
 ledger (ADR-007) ; ce que la page affiche ensuite est relu du serveur.
 """
@@ -124,8 +124,8 @@ def test_executer_priorite_consigne_et_annulation_depuis_l_inspecteur(workspace:
         inspector.locator(".ex-directive.unread").filter(has_text="lis d'abord le test de fait").first.wait_for()
         card = workspace.locator(".ex-card").filter(has_text=TITRE).first
         card.locator("[data-role='directive-badge']").wait_for()
-        # P74 : fin du jargon « consigne non lue » — le badge dit ce qui se passe.
-        assert "Ton message attend d’être lu" in card.inner_text()
+        # P74 : fin du jargon « consigne non lue » — le badge dit ce qui se passe : personne n'a encore pris la tâche.
+        assert "Ton message sera lu au départ" in card.inner_text()
         assert [d.text for d in TaskService(real_project).require(task_id).directives] == ["lis d'abord le test de fait"]
 
         # Annuler : inerte sans raison, refusé par le serveur jamais contourné.
