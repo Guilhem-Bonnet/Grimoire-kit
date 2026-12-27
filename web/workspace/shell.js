@@ -1169,6 +1169,7 @@ function renderEvidencePanel(body, payload, all = false) {
   }
   const terminal = payload.terminal || {};
   const terminalCount = Object.values(terminal).reduce((n, v) => n + v, 0);
+  const many = (n) => (n > 1 ? 's' : '');
   if ((!payload.tasks || !payload.tasks.length) && !terminalCount) {
     body.append(empty(
       'Preuves',
@@ -1181,7 +1182,7 @@ function renderEvidencePanel(body, payload, all = false) {
     const cls = task.gates.ok ? 'ok' : (task.gates.missing.length ? 'bad' : 'warn');
     const text = task.gates.ok
       ? 'validé'
-      : (task.gates.missing.length ? `${task.gates.missing.length} manquant(s)` : 'avertissement');
+      : (task.gates.missing.length ? `${task.gates.missing.length} manquant${many(task.gates.missing.length)}` : 'avertissement');
     const row = mk(
       'button',
       { type: 'button', class: 'ev-row' },
@@ -1199,14 +1200,15 @@ function renderEvidencePanel(body, payload, all = false) {
   }
   if (payload.truncated) {
     body.append(mk('p', {
-      class: 'ev-note', role: 'status',
-      text: 'Réponse partielle : le calcul des contrôles a dépassé sa borne de temps.',
+      class: 'ev-msg', role: 'status',
+      text: 'Il manque des tâches ici : ce projet en a trop pour toutes les contrôler d’un coup. La page Travail les montre toutes.',
     }));
   }
   if (terminalCount && !all) {
-    const detail = Object.entries(terminal).map(([k, v]) => `${v} ${k}`).join(', ');
+    const done = { accepted: 'acceptée', released: 'publiée', archived: 'archivée' };
+    const detail = Object.entries(terminal).map(([k, v]) => (done[k] ? `${v} ${done[k]}${many(v)}` : `${v} ${k}`)).join(', ');
     const more = mk('button', { type: 'button', class: 'ev-row ev-terminal' },
-      mk('span', { class: 'ev-title', text: `${terminalCount} terminées (${detail})` }),
+      mk('span', { class: 'ev-title', text: `${terminalCount} terminée${many(terminalCount)} (${detail})` }),
       mk('span', { class: 'grow' }),
       mk('span', { class: 'chip pill', text: 'Tout voir' }));
     more.addEventListener('click', () => loadEvidencePanel(true));

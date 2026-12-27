@@ -23,6 +23,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from grimoire.core.request_memo import memoized
+
 __all__ = [
     "TRANSIENT_READ_ATTEMPTS",
     "TRANSIENT_READ_DELAY_S",
@@ -38,8 +40,14 @@ TRANSIENT_READ_ATTEMPTS = 4
 TRANSIENT_READ_DELAY_S = 0.02
 
 
+@memoized
 def _parse(path: Path) -> Any:
-    """Le document YAML de *path* (``ruamel`` importé ici, pas au chargement du module)."""
+    """Le document YAML de *path* (``ruamel`` importé ici, pas au chargement du module).
+
+    Un même fichier n'est analysé qu'une fois pendant un :func:`~grimoire.core.request_memo.request_memo`, quel que soit le
+    lecteur : un tableau de 500 tâches coûte 1,5 s, et le panneau « Preuves » le redemande pour chaque tâche. Hors de ce
+    bloc — hooks, contrôles, commandes —, chaque appel relit le disque.
+    """
     from ruamel.yaml import YAML
 
     return YAML(typ="safe").load(path)

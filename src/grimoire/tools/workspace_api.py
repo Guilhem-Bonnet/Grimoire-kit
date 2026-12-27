@@ -501,6 +501,7 @@ def evidence_view(
     """
     import time
 
+    from grimoire.core import file_memo
     from grimoire.core.agentic_standard import check_evidence_gates, list_board_tasks
     from grimoire.core.request_memo import request_memo as yaml_read_memo
     from grimoire.core.standard_generation import EVIDENCE_DIR, normalize_task_id
@@ -518,7 +519,7 @@ def evidence_view(
     terminal: dict[str, int] = {}
     deadline = time.monotonic() + budget
     truncated = False
-    with yaml_read_memo():
+    with yaml_read_memo(), file_memo.view_scope():  # affichage seul : tableau et dossier du projet lus une fois pour toutes
         board = list_board_tasks(root)
         for task in board:
             task_id = str(task.get("task_id") or "").strip()

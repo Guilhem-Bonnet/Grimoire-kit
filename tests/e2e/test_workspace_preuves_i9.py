@@ -115,7 +115,8 @@ def test_touche_3_peint_vite_et_replie(browser: Browser, url: str, name: str, wi
         assert elapsed < 3.0, f"{elapsed:.2f} s"
         rows = page.locator("#evidence-body .ev-row")
         assert rows.count() <= 8
-        expect(page.locator("#evidence-body .ev-terminal")).to_contain_text("200 terminées")
+        expect(page.locator("#evidence-body .ev-terminal")).to_contain_text("200 terminées (")
+        expect(page.locator("#evidence-body .ev-terminal")).to_contain_text("archivées")
         shots = os.environ.get("GRIMOIRE_I9_SHOTS")
         if shots:
             Path(shots).mkdir(parents=True, exist_ok=True)

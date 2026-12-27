@@ -997,18 +997,20 @@ def _verify_acceptance_test_execution(
         return
     run = _load_recorded_test_run(root, task_id)
     if run is not None and run.get("ok") is True:
-        from grimoire.core.standard_checks.tree_fingerprint import compute_tree_fingerprint
+        from grimoire.core.standard_checks.tree_fingerprint import same_tree
 
-        stored_fingerprint = run.get("tree_fingerprint")
-        if stored_fingerprint and stored_fingerprint == compute_tree_fingerprint(root):
-            return
-        _add_check(
-            result,
-            "acceptance.test_run_stale",
-            "warning",
-            "run antérieur aux dernières modifications, relance `gate run-tests`",
-            path=rel_path,
-        )
+        same = same_tree(root, run.get("tree_fingerprint"))
+        if same is None:  # à l'écran seulement, voir same_tree
+            unchecked = "projet trop gros pour vérifier ici que les tests datent des derniers fichiers : `gate check` le fait"
+            _add_check(result, "acceptance.test_run_unchecked", "warning", unchecked, path=rel_path)
+        elif not same:
+            _add_check(
+                result,
+                "acceptance.test_run_stale",
+                "warning",
+                "run antérieur aux dernières modifications, relance `gate run-tests`",
+                path=rel_path,
+            )
         return
     ids = ", ".join(passed_ids)
     _add_check(

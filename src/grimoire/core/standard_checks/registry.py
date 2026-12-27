@@ -92,6 +92,7 @@ CHECK_DIMENSIONS: dict[str, str] = {
     "acceptance.row_invalid": "evidence_gates",
     "acceptance.uncovered": "evidence_gates",
     "acceptance.test_run_stale": "evidence_gates",
+    "acceptance.test_run_unchecked": "evidence_gates",
     "acceptance.test_run_failed": "evidence_gates",
     "incidents.containment_action_unknown": "evidence_gates",
     "incidents.containment_escalation_missing": "evidence_gates",

@@ -518,7 +518,10 @@ Le reçu de relecture est lié au projet par la même empreinte, sans la partie
 git. Le contrôle qui ferme une tâche la recalcule toujours sur tout le projet.
 Les pages du cockpit, elles, ne relisent pas un projet de plus de
 10 000 fichiers ou de 100 Mo : elles s'ouvrent, et disent « Relue. Ce projet est
-trop gros pour vérifier ici que rien n'a changé depuis ».
+trop gros pour vérifier ici que rien n'a changé depuis ». Le panneau « Preuves »
+dit de même qu'il n'a pas daté les derniers essais
+(`acceptance.test_run_unchecked`), et des essais rouges y restent un
+avertissement, jamais un « validé ».
 
 **Transition WARN → FAIL.** Cette release (celle qui introduit ce mécanisme)
 répond aux trois cas ci-dessus par un avertissement, quel que soit le profil —

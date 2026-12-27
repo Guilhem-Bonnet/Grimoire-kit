@@ -54,7 +54,7 @@ from pathlib import Path
 
 from grimoire.core import file_memo
 
-__all__ = ["VIEW_MAX_BYTES", "VIEW_MAX_FILES", "TreeTooLargeForViewError", "compute_tree_fingerprint"]
+__all__ = ["VIEW_MAX_BYTES", "VIEW_MAX_FILES", "TreeTooLargeForViewError", "compute_tree_fingerprint", "same_tree"]
 
 #: Dossiers jamais comptés dans l'empreinte, quel que soit le mode de calcul —
 #: `_grimoire-output` parce que le mécanisme lui-même y écrit (auto-
@@ -391,3 +391,16 @@ def compute_tree_fingerprint(
     if known is None:
         raise TreeTooLargeForViewError(_TOO_LARGE)
     return known
+
+
+def same_tree(root: Path, stored: object) -> bool | None:
+    """*stored* est-elle l'empreinte de l'arbre courant ? ``None`` : pas comparé, une page n'attend pas un tel dossier.
+
+    ``None`` n'arrive que dans un affichage ; l'appelant le dit, et ne le prend jamais pour un « oui ».
+    """
+    if not stored:
+        return False
+    try:
+        return bool(stored == compute_tree_fingerprint(root))
+    except TreeTooLargeForViewError:  # silent-ok — « pas comparé » : à l'appelant de le dire
+        return None
