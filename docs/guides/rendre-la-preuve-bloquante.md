@@ -519,10 +519,13 @@ git. Le contrôle qui ferme une tâche la recalcule toujours sur tout le projet.
 Les pages du cockpit, elles, ne relisent pas un projet de plus de
 10 000 fichiers ou de 100 Mo : elles s'ouvrent, le tableau et la fiche de la
 tâche disent « Relue. Ce projet est trop gros pour vérifier ici que rien n'a
-changé depuis », et ce qui manque par ailleurs s'affiche comme d'habitude. Le
-panneau « Preuves » dit de même qu'il n'a pas daté les derniers essais
-(`acceptance.test_run_unchecked`), et des essais rouges y restent un
-avertissement, jamais un « validé ».
+changé depuis », et ce qui manque par ailleurs s'affiche comme d'habitude.
+« À traiter » n'en fait pas une ligne : si la relecture est périmée, c'est la
+fermeture qui la refuse. Le panneau « Preuves » marque « tests non datés » au
+lieu de « validé » (`acceptance.test_run_unchecked`), et des tests rouges y
+restent un avertissement. Dans un projet de taille courante, il marque « tests à
+relancer » quand le code a changé depuis des tests verts
+(`acceptance.test_run_stale`).
 
 **Transition WARN → FAIL.** Cette release (celle qui introduit ce mécanisme)
 répond aux trois cas ci-dessus par un avertissement, quel que soit le profil —

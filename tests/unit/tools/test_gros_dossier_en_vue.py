@@ -78,7 +78,7 @@ def test_un_gros_dossier_n_est_relu_par_aucune_page(projet: Path, monkeypatch: p
     monkeypatch.setattr(tf, "VIEW_MAX_FILES", 3)
     read = _reading(monkeypatch)
 
-    assert _to_verify(projet) == [], "personne n'a rien à y faire : la fermeture relit tout"
+    assert _to_verify(projet) == [], "le tableau dit qu'on ne sait pas, la fermeture relit tout"
     card = next(c for c in tasks_view(projet)["tasks"] if c["id"] == tid)
     sheet = task_view(projet, tid)
 

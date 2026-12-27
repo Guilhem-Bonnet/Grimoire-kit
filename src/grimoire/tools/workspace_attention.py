@@ -540,8 +540,8 @@ def _review_item(read: _ProjectRead, service: Any, task: Any, since: str) -> Non
     try:
         verdict = service.gate(task, TaskState.CLOSED)
         if verdict.refusals and verdict.refusals[0].evidence == UNCHECKED:
-            # Relue, dans un dossier trop gros pour le comparer ici : personne n'a rien à y faire, la fermeture relit
-            # tout. Seul ce qui manque par ailleurs attend quelqu'un.
+            # Relue, dans un dossier trop gros pour le comparer ici. Dire « à vérifier » pour chacune crierait au loup ; le
+            # tableau dit qu'on ne sait pas, et la fermeture relit tout : une relecture périmée n'est refusée que là.
             verdict = check_transition(service.project_root, task, "review", "accepted", declarations_root=service.home_root)
     except Exception as exc:  # un gate illisible ne laisse pas passer la revue en silence
         _item(read, REVIEW_BLOCKED, task.id, task.title, f"verdict du contrôle illisible : {exc}",

@@ -112,7 +112,7 @@ def test_un_controle_hors_du_panneau_relit_toujours_le_disque(tmp_path: Path, mo
     assert reads.count(BOARD.name) >= 2, "une décision ne reprend rien de ce qu'une page a lu"
 
 
-def _run_recorded(root: Path, *, ok: bool, task_id: str = "T-000") -> None:
+def _run_recorded(root: Path, *, ok: bool | None, task_id: str = "T-000") -> None:
     path = root / f"_grimoire-output/evidence/{task_id}/test-run.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({
@@ -173,6 +173,28 @@ def test_un_projet_trop_gros_ne_passe_pas_pour_vert(tmp_path: Path, monkeypatch:
     assert entry["gates"]["ok"] is False
     gate = check_evidence_gates(root, task_id="T-000", record=False)
     assert _ids([{"id": c.id} for c in gate.checks]) == ["acceptance.test_run_failed"]
+
+
+@pytest.mark.parametrize("state", ["in_progress", "review"])
+@pytest.mark.parametrize("justified", [True, False])
+def test_rien_a_tester_la_page_n_est_pas_plus_severe_que_le_controle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, justified: bool, state: str,
+) -> None:
+    """« sans test : » écrit au dossier : rien à dire, comme au contrôle. Sinon, la même gravité que lui."""
+    root = _project(tmp_path, [state])
+    _run_recorded(root, ok=None)
+    if justified:
+        record = root / "_grimoire-output/evidence/T-000/acceptance-record.md"
+        record.write_text("sans test : seule la documentation change\n", encoding="utf-8")
+    gate = check_evidence_gates(root, task_id="T-000", record=False)
+    decided = [c.severity for c in gate.checks if c.id == "acceptance.no_tests_collected"]
+    monkeypatch.setattr(tree_fingerprint, "VIEW_MAX_FILES", 1)
+
+    (entry,) = wa.evidence_view(root)["tasks"]
+
+    shown = [c["severity"] for c in entry["gates"]["checks"] if c["id"] == "acceptance.test_run_unchecked"]
+    assert shown == decided
+    assert len(shown) == (0 if justified else 1)
 
 
 def test_un_critere_passe_dans_un_projet_trop_gros_le_dit_sans_casser_la_page(

@@ -54,6 +54,7 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 
 from grimoire.core import file_memo
+from grimoire.core.regular_file import open_regular
 
 __all__ = ["VIEW_MAX_BYTES", "VIEW_MAX_FILES", "TreeTooLargeForViewError", "compute_tree_fingerprint", "same_tree"]
 
@@ -108,6 +109,9 @@ _EXCLUDE_PATHSPECS: tuple[str, ...] = tuple(
 #: Court : une empreinte doit être quasi instantanée, jamais un budget de
 #: temps notable dans un `gate check` par ailleurs volontairement sûr.
 _GIT_TIMEOUT_S = 15.0
+
+#: Un fichier par lequel git désigne un dossier ne tient qu'un chemin.
+_POINTER_MAX_BYTES = 8192
 
 
 class TreeTooLargeForViewError(Exception):
@@ -175,15 +179,32 @@ def _in_git_repo(root: Path) -> bool:
     return any((folder / ".git").exists() for folder in (real, *real.parents))
 
 
-def _worktrees(root: Path) -> frozenset[str]:
-    """Les copies de travail de CE dépôt, que git nomme lui-même (``git worktree list``).
+def _pointed(pointer: Path, prefix: str = "") -> Path | None:
+    """Le chemin écrit dans un fichier par lequel git désigne un dossier ; ``None`` si ce n'en est pas un."""
+    try:
+        with open_regular(pointer) as handle:
+            text = os.fsdecode(handle.read(_POINTER_MAX_BYTES))
+        if not text.startswith(prefix):
+            return None
+        return Path(os.path.realpath(pointer.parent / text.removeprefix(prefix).rstrip("\r\n")))
+    except (OSError, ValueError):  # silent-ok — illisible : le dossier n'est pas une copie connue, donc il compte
+        return None
 
-    Un fichier ``.git`` ne prouve rien : il peut désigner un autre dépôt — une bibliothèque du projet —, ou avoir été
-    recopié. Si git ne répond pas (``-z`` date de la 2.36), aucune copie n'est connue et tout compte.
+
+def _worktree_records(root: Path) -> Path | None:
+    """Le dossier où ce dépôt tient une fiche par copie de travail ; ``None`` si git ne répond pas : tout compte alors."""
+    common = _run_git(root, "rev-parse", "--git-common-dir")
+    return Path(os.path.realpath(root / common.rstrip("\r\n") / "worktrees")) if common else None
+
+
+def _is_own_worktree(folder: Path, records: Path | None) -> bool:
+    """*folder* est-il une copie de travail de CE dépôt : son ``.git`` et sa fiche se désignent-ils l'un l'autre ?
+
+    L'un sans l'autre ne prouve rien. Un fichier ``.git`` peut mener à un autre dépôt — une bibliothèque du projet —, ou
+    avoir été recopié ; et le dépôt garde la fiche d'une copie effacée à la main, dont le dossier a pu être repris.
     """
-    listing = _run_git(root, "worktree", "list", "--porcelain", "-z") or ""
-    paths = (line.removeprefix("worktree ") for line in listing.split("\0") if line.startswith("worktree "))
-    return frozenset(os.path.normcase(os.path.realpath(path)) for path in paths)
+    record = _pointed(folder / ".git", "gitdir: ") if records else None
+    return record is not None and record.parent == records and _pointed(record / "gitdir") == folder / ".git"
 
 
 def _walk(
@@ -191,20 +212,20 @@ def _walk(
     start: Path,
     extra: Sequence[str],
     names: frozenset[str] = _EXCLUDED_DIRS,
-    worktrees: Callable[[], frozenset[str]] = frozenset,
+    records: Callable[[], Path | None] = lambda: None,
 ) -> Iterator[Path]:
     """Les fichiers sous *start*, hors exclusions. Un dossier exclu n'est jamais ouvert : il pèse souvent plus que le reste.
 
-    *worktrees* : les copies de travail du dépôt, demandées à git au premier dossier qui en a l'air. Elles sont sautées :
-    c'est là que Claude Code range celles de ses agents (``.claude/worktrees/``). Les compter relisait autant de fois le
-    projet, et le travail d'un autre agent périmait les tests de celui-ci. Seule la racine est mise au clair : un lien
-    vers une copie n'est pas la copie, et compte.
+    *records* : où le dépôt tient la fiche de ses copies de travail, demandé à git au premier dossier qui en a l'air. Ces
+    copies sont sautées : c'est là que Claude Code range celles de ses agents (``.claude/worktrees/``). Les compter
+    relisait autant de fois le projet, et le travail d'un autre agent périmait les tests de celui-ci. Seule la racine est
+    mise au clair : un lien vers une copie n'est pas la copie, et compte.
     """
     real_root = Path(os.path.realpath(root))
     for base, dirs, files in os.walk(start):
         here = Path(base)
         parent = here.relative_to(root).as_posix()
-        if ".git" in files and os.path.normcase(real_root / parent) in worktrees():
+        if ".git" in files and _is_own_worktree(real_root / parent, records()):
             dirs.clear()
             continue
         prefix = "" if parent == "." else f"{parent}/"
@@ -244,7 +265,7 @@ def _digest_lines(root: Path, files: Iterable[Path]) -> list[str]:
 
 
 def _content_entries(
-    root: Path, rel_path: str, extra: Sequence[str] = (), worktrees: Callable[[], frozenset[str]] = frozenset
+    root: Path, rel_path: str, extra: Sequence[str] = (), records: Callable[[], Path | None] = lambda: None
 ) -> list[str]:
     """``(chemin, sha256 du contenu)`` pour *rel_path* — un fichier, ou récursivement un dossier.
 
@@ -255,7 +276,7 @@ def _content_entries(
     """
     target = root / rel_path
     if target.is_dir():
-        return _digest_lines(root, sorted(_readable(_walk(root, target, extra, worktrees=worktrees))))
+        return _digest_lines(root, sorted(_readable(_walk(root, target, extra, records=records))))
     rel = target.relative_to(root)
     return [] if _excluded(rel.as_posix(), rel.parts, extra) else _digest_lines(root, _readable([target]))
 
@@ -293,9 +314,9 @@ def _git_fingerprint(root: Path, extra: Sequence[str] = (), *, include_toolchain
     if status is None or diff is None:
         return None
     untracked_entries: list[str] = []
-    worktrees = functools.cache(functools.partial(_worktrees, root))
+    records = functools.cache(functools.partial(_worktree_records, root))
     for rel_path in _untracked_paths(status):
-        untracked_entries.extend(_content_entries(root, rel_path, extra, worktrees))
+        untracked_entries.extend(_content_entries(root, rel_path, extra, records))
     digest = hashlib.sha256()
     digest.update(head.encode("utf-8"))
     digest.update(status.encode("utf-8"))

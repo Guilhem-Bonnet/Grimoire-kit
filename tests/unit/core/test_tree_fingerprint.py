@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -193,6 +194,30 @@ def test_la_copie_de_travail_d_une_autre_bibliotheque_compte(tmp_path: Path) -> 
     assert compute_tree_fingerprint(root) != before
 
 
+@pytest.mark.parametrize("taken_by", ["copie-d-un-autre-depot", "clone-a-part", "copie-recopiee"])
+def test_le_dossier_repris_d_une_copie_effacee_compte(tmp_path: Path, taken_by: str) -> None:
+    """Effacée à la main, la copie reste dans la liste de git ; ce qui a pris sa place n'est pas elle."""
+    root = tmp_path / "projet"
+    library = root / "vendor" / "lib"
+    library.parent.mkdir(parents=True)
+    _project_with_a_copy(root, library)
+    library.rename(tmp_path / "effacee")
+    if taken_by == "copie-d-un-autre-depot":
+        _project_with_a_copy(tmp_path / "bibliotheque", library)
+    elif taken_by == "clone-a-part":
+        _project_with_a_copy(tmp_path / "bibliotheque", tmp_path / "ailleurs")
+        subprocess.run(
+            ["git", "clone", "-q", f"--separate-git-dir={tmp_path / 'lib.git'}", str(tmp_path / "bibliotheque"), str(library)],
+            check=True,
+        )
+    else:
+        subprocess.run(["git", "-C", str(root), "worktree", "add", "-q", "-b", "autre", str(tmp_path / "autre")], check=True)
+        shutil.copytree(tmp_path / "autre", library)
+    before = compute_tree_fingerprint(root)
+    (library / "app.py").write_text("print('cassé')\n", encoding="utf-8")
+    assert compute_tree_fingerprint(root) != before
+
+
 def test_un_lien_vers_une_copie_de_travail_compte(tmp_path: Path) -> None:
     root = tmp_path / "projet"
     _project_with_a_copy(root, tmp_path / "copie")
@@ -205,12 +230,12 @@ def test_un_lien_vers_une_copie_de_travail_compte(tmp_path: Path) -> None:
     assert compute_tree_fingerprint(root) != before
 
 
-def test_si_git_ne_nomme_pas_ses_copies_tout_compte(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Une version de git d'avant 2.36 ne connaît pas l'option : mieux vaut relire trop que passer à côté."""
+def test_si_git_ne_dit_pas_ou_il_range_ses_copies_tout_compte(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Mieux vaut relire trop que passer à côté."""
     copy = tmp_path / ".claude" / "worktrees" / "a"
     _project_with_a_copy(tmp_path, copy)
     run = tf._run_git
-    monkeypatch.setattr(tf, "_run_git", lambda root, *args: None if args[0] == "worktree" else run(root, *args))
+    monkeypatch.setattr(tf, "_run_git", lambda root, *args: None if "--git-common-dir" in args else run(root, *args))
     before = compute_tree_fingerprint(tmp_path)
     (copy / "app.py").write_text("print('un autre agent')\n", encoding="utf-8")
     assert compute_tree_fingerprint(tmp_path) != before

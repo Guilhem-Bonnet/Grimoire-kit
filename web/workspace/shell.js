@@ -62,6 +62,7 @@ import { keysText, translateKeys } from './keys.js';
 import { publish } from './mascotte_bus.js';
 import { advancedOpen, fitLevel, resolveSection as resolveIn, setAdvancedOpen, setTechnical, technicalPref, visibleSections } from './nav_logic.js';
 import { createNotify } from './notify.js';
+import { evidenceState } from './preuves_logic.js';
 import { createAutopilot } from './autopilot.js';
 import { focusForPref, focusStep, readWidthPref, writeWidthPref } from './spaces/atelier-layout-logic.js';
 import { CHANTIER_SECTION, OUTLINE_SECTION, chantierEntries, outlineEntries } from './spaces/atelier-palette-logic.js';
@@ -1179,10 +1180,7 @@ function renderEvidencePanel(body, payload, all = false) {
     return;
   }
   for (const task of payload.tasks) {
-    const cls = task.gates.ok ? 'ok' : (task.gates.missing.length ? 'bad' : 'warn');
-    const text = task.gates.ok
-      ? 'validé'
-      : (task.gates.missing.length ? `${task.gates.missing.length} manquant${many(task.gates.missing.length)}` : 'avertissement');
+    const { cls, text, why } = evidenceState(task);
     const row = mk(
       'button',
       { type: 'button', class: 'ev-row' },
@@ -1192,16 +1190,14 @@ function renderEvidencePanel(body, payload, all = false) {
       mk('span', { class: 'grow' }),
       mk('span', { class: `chip pill ${cls}` }, icon(STATE_ICON[cls] ?? 'info'), text),
     );
-    row.title = task.pack_exists
-      ? task.pack_path
-      : `${task.pack_path} (pas encore écrit)`;
+    row.title = [why, task.pack_exists ? task.pack_path : `${task.pack_path} (pas encore écrit)`].filter(Boolean).join('\n');
     row.addEventListener('click', () => goto('source', { file: task.pack_path }));
     body.append(row);
   }
   if (payload.truncated) {
     body.append(mk('p', {
       class: 'ev-msg', role: 'status',
-      text: 'Il manque des tâches ici : ce projet en a trop pour toutes les contrôler d’un coup. La page Travail les montre toutes.',
+      text: 'Il manque des tâches ici : les contrôler toutes prendrait trop de temps. La page Travail les montre toutes.',
     }));
   }
   if (terminalCount && !all) {

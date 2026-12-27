@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from playwright.sync_api import Browser, Page, expect
+from playwright.sync_api import Browser, Page, Route, expect
 
 from .conftest import throttle_cpu
 
@@ -88,9 +88,21 @@ def url(project: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterator[str
             process.wait(timeout=10)
 
 
-def _open_panel(browser: Browser, url: str, width: int, height: int, scheme: str) -> tuple[object, Page, float]:
+def _tests_not_dated(route: Route) -> None:
+    """La réponse d'un projet trop gros pour dater ses tests, sans en fabriquer un."""
+    payload = route.fetch().json()
+    why = {"id": "acceptance.test_run_unchecked", "severity": "warning", "message": "projet trop gros"}
+    payload["tasks"][0]["gates"] = {"ok": True, "missing": [], "checks": [why]}
+    route.fulfill(json=payload)
+
+
+def _open_panel(
+    browser: Browser, url: str, width: int, height: int, scheme: str, *, undated: bool = False
+) -> tuple[object, Page, float]:
     context = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce", color_scheme=scheme)  # type: ignore[arg-type]
     page = context.new_page()
+    if undated:
+        page.route("**/api/workspace/evidence*", _tests_not_dated)
     throttle_cpu(page)
     page.goto(f"{url}/workspace/index.html#a-traiter", wait_until="domcontentloaded")
     page.wait_for_selector("body[data-ready='1']", timeout=30_000)
@@ -123,5 +135,21 @@ def test_touche_3_peint_vite_et_replie(browser: Browser, url: str, name: str, wi
             page.screenshot(path=str(Path(shots) / f"preuves-{name}.png"))
         page.locator("#evidence-body .ev-terminal").click()
         page.wait_for_function("() => document.querySelectorAll('#evidence-body .ev-row').length > 100")
+    finally:
+        context.close()  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("width", [1440, 390])
+def test_des_tests_pas_dates_ne_passent_pas_pour_valides(browser: Browser, url: str, width: int) -> None:
+    context, page, _ = _open_panel(browser, url, width, 844, "light", undated=True)
+    try:
+        row = page.locator("#evidence-body .ev-row").first
+        expect(row.locator(".chip")).to_have_text("tests non datés")
+        assert "projet trop gros" in (row.get_attribute("title") or "")
+        assert row.evaluate("(el) => el.scrollWidth <= el.clientWidth"), "la ligne tient dans sa largeur"
+        shots = os.environ.get("GRIMOIRE_I9_SHOTS")
+        if shots:
+            Path(shots).mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(Path(shots) / f"preuves-non-dates-{width}.png"))
     finally:
         context.close()  # type: ignore[attr-defined]
