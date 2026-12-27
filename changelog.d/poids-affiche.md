@@ -1,0 +1,1 @@
+- feat(cli): l'installation et `grimoire doctor --all` disent ce que Grimoire ajoute à chaque conversation avec Claude Code (2 % de sa place dans un projet neuf). Un essai refuse désormais que ce poids grossisse.
