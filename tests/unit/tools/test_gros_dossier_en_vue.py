@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from grimoire.core.standard_checks import tree_fingerprint as tf
-from grimoire.missions.review_receipt import write_receipt
+from grimoire.missions.review_receipt import ReviewFinding, write_receipt
 from grimoire.missions.schemas import TaskState
 from grimoire.missions.service import TaskRefusedError, TaskService
 from grimoire.tools import workspace_attention as wa
@@ -46,13 +46,14 @@ def projet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
-def _relue(root: Path, title: str = "Refaire la vitrine") -> str:
+def _relue(root: Path, title: str = "Refaire la vitrine", verdict: str = "READY") -> str:
     service = TaskService(root)
     tid = service.add(title, ("revue par un pair validée",), actor="t", owner="guilhem", ready=True).task.id
     service.claim(tid, "agent-a", host="host-claude-code-cli")
     service.transition(tid, TaskState.RUNNING, "agent-a")
     service.transition(tid, TaskState.NEEDS_VERIFICATION, "agent-a")
-    write_receipt(root, tid, "READY", reviewer_id="relecteur")
+    findings = [] if verdict == "READY" else [ReviewFinding("le bouton ne marche pas", "pytest tests/test_bouton.py")]
+    write_receipt(root, tid, verdict, reviewer_id="relecteur", findings=findings)
     return tid
 
 
@@ -77,17 +78,34 @@ def test_un_gros_dossier_n_est_relu_par_aucune_page(projet: Path, monkeypatch: p
     monkeypatch.setattr(tf, "VIEW_MAX_FILES", 3)
     read = _reading(monkeypatch)
 
-    (item,) = _to_verify(projet)
+    assert _to_verify(projet) == [], "personne n'a rien à y faire : la fermeture relit tout"
     card = next(c for c in tasks_view(projet)["tasks"] if c["id"] == tid)
     sheet = task_view(projet, tid)
 
     assert read == []
-    (refusal,) = item["ref"]["refusals"]
-    assert refusal["evidence"] == UNCHECKED
-    assert "trop gros" in refusal["reason"]
     assert _condition(card) == [UNCHECKED]
     assert _condition(sheet) == [UNCHECKED]
-    assert [c["gate"] for c in sheet["gate_checks"]["accepted"]["conditions"] if not c["ok"]] == [UNCHECKED]
+    (unchecked,) = [c for c in sheet["gate_checks"]["accepted"]["conditions"] if not c["ok"]]
+    assert unchecked["gate"] == UNCHECKED
+    assert "trop gros" in unchecked["reason"]
+
+
+def test_ce_qui_retient_la_tache_se_dit_meme_dans_un_gros_dossier(projet: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """« Relue, rien à faire » cachait une relecture défavorable et une preuve manquante."""
+    refused = _relue(projet, "Relue, à corriger", "NOT-READY")
+    ready = _relue(projet, "Relue, sans preuve")
+    monkeypatch.setattr(tf, "VIEW_MAX_FILES", 3)
+    read = _reading(monkeypatch)
+
+    (item,) = _to_verify(projet)
+    assert (item["ref"]["task_id"], [r["evidence"] for r in item["ref"]["refusals"]]) == (refused, ["review.not_ready"])
+    assert _condition(next(c for c in tasks_view(projet)["tasks"] if c["id"] == refused)) == ["review.not_ready"]
+
+    gates = projet / "_grimoire" / "standard" / "evidence-gates.yaml"
+    gates.write_text(GATES.replace("required_evidence: []", "required_evidence: [evidence_pack]"), encoding="utf-8")
+    missing = {i["ref"]["task_id"]: [r["evidence"] for r in i["ref"]["refusals"]] for i in _to_verify(projet)}
+    assert missing == {refused: ["review.not_ready", "evidence_pack"], ready: ["evidence_pack"]}
+    assert read == []
 
 
 def test_fermer_la_tache_relit_tout_meme_un_gros_dossier(projet: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -27,20 +27,7 @@ from grimoire.core import file_memo
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from grimoire.missions.gates import GateRefusal
-
-__all__ = ["gate_checks", "gate_entry", "last_gate_refusal", "refused_target", "routing_fields", "unchecked_review"]
-
-
-def unchecked_review() -> GateRefusal:
-    """La tâche est relue, mais la page n'a pas comparé le dossier à la relecture : le relire la ferait attendre."""
-    from grimoire.missions.gates import GateRefusal
-
-    return GateRefusal(
-        "review.receipt_unchecked",
-        "relue ; ce projet est trop gros pour vérifier à chaque affichage que rien n'a changé depuis",
-        "rien à faire : le contrôle relit tout au moment de fermer la tâche",
-    )
+__all__ = ["gate_checks", "gate_entry", "last_gate_refusal", "refused_target", "routing_fields"]
 
 
 def routing_fields(task: Any) -> dict[str, Any]:
@@ -72,7 +59,6 @@ def gate_entry(
     clôture refusait ensuite.
     """
     from grimoire.core.exceptions import GrimoireError
-    from grimoire.core.standard_checks.tree_fingerprint import TreeTooLargeForViewError
     from grimoire.missions.gates import GateVerdict, check_transition
 
     try:
@@ -81,10 +67,7 @@ def gate_entry(
             if (here, target) == ("review", "accepted"):
                 from grimoire.missions.review_receipt import check_receipt
 
-                try:
-                    receipt = check_receipt(project_root, task)
-                except TreeTooLargeForViewError:
-                    receipt = unchecked_review()
+                receipt = check_receipt(project_root, task)
                 if receipt is not None:
                     verdict = GateVerdict("review_receipt", "hard_fail", (receipt, *verdict.refusals))
     except (GrimoireError, OSError, ValueError):

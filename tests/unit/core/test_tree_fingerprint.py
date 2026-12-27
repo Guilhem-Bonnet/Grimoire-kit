@@ -150,18 +150,91 @@ def test_la_copie_de_travail_d_un_autre_agent_ne_perime_pas_mes_tests(tmp_path: 
     assert compute_tree_fingerprint(tmp_path) != after
 
 
-@pytest.mark.parametrize("pointer", ["", "gitdir: ailleurs\n", "gitdir: /introuvable/.git/worktrees/a\n"])
+def _project_with_a_copy(root: Path, copy: Path) -> None:
+    """Un dépôt *root*, et sa copie de travail *copy*."""
+    root.mkdir(exist_ok=True)
+    (root / "app.py").write_text("print('v1')\n", encoding="utf-8")
+    _git_repo(root)
+    _commit(root, "init")
+    subprocess.run(["git", "-C", str(root), "worktree", "add", "-q", "-b", "copie", str(copy)], check=True)
+
+
+@pytest.mark.parametrize(
+    "pointer",
+    ["", "gitdir: ailleurs\n", "gitdir: /introuvable/.git/worktrees/a\n", "gitdir: worktrees/a\n", "copie du vrai"],
+)
 def test_un_fichier_git_pose_a_la_main_ne_cache_pas_un_dossier(tmp_path: Path, pointer: str) -> None:
-    (tmp_path / "app.py").write_text("print('v1')\n", encoding="utf-8")
-    _git_repo(tmp_path)
-    _commit(tmp_path, "init")
-    new = tmp_path / "neuf"
-    new.mkdir()
+    """Même quand il désigne un dossier qui existe, ou qu'on l'a recopié d'une vraie copie de travail."""
+    root = tmp_path / "projet"
+    _project_with_a_copy(root, tmp_path / "copie")
+    new = root / "neuf"
+    (new / "worktrees" / "a").mkdir(parents=True)
+    if pointer == "copie du vrai":
+        pointer = (tmp_path / "copie" / ".git").read_text(encoding="utf-8")
     (new / ".git").write_text(pointer, encoding="utf-8")
     (new / "code.py").write_text("x = 1\n", encoding="utf-8")
-    before = compute_tree_fingerprint(tmp_path)
+    before = compute_tree_fingerprint(root)
     (new / "code.py").write_text("x = 2\n", encoding="utf-8")
+    assert compute_tree_fingerprint(root) != before
+
+
+def test_la_copie_de_travail_d_une_autre_bibliotheque_compte(tmp_path: Path) -> None:
+    """Le projet s'en sert : la casser doit périmer ses essais, et personne d'autre ne la contrôle pour lui."""
+    root = tmp_path / "projet"
+    root.mkdir()
+    (root / "app.py").write_text("import regle\n", encoding="utf-8")
+    _git_repo(root)
+    _commit(root, "init")
+    library = root / "vendor" / "lib"
+    library.parent.mkdir()
+    _project_with_a_copy(tmp_path / "bibliotheque", library)
+    before = compute_tree_fingerprint(root)
+    (library / "app.py").write_text("print('cassé')\n", encoding="utf-8")
+    assert compute_tree_fingerprint(root) != before
+
+
+def test_un_lien_vers_une_copie_de_travail_compte(tmp_path: Path) -> None:
+    root = tmp_path / "projet"
+    _project_with_a_copy(root, tmp_path / "copie")
+    try:
+        (root / "lib").symlink_to(tmp_path / "copie", target_is_directory=True)
+    except OSError:
+        pytest.skip("ce poste interdit de créer un lien")
+    before = compute_tree_fingerprint(root)
+    (tmp_path / "copie" / "app.py").write_text("print('cassé')\n", encoding="utf-8")
+    assert compute_tree_fingerprint(root) != before
+
+
+def test_si_git_ne_nomme_pas_ses_copies_tout_compte(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Une version de git d'avant 2.36 ne connaît pas l'option : mieux vaut relire trop que passer à côté."""
+    copy = tmp_path / ".claude" / "worktrees" / "a"
+    _project_with_a_copy(tmp_path, copy)
+    run = tf._run_git
+    monkeypatch.setattr(tf, "_run_git", lambda root, *args: None if args[0] == "worktree" else run(root, *args))
+    before = compute_tree_fingerprint(tmp_path)
+    (copy / "app.py").write_text("print('un autre agent')\n", encoding="utf-8")
     assert compute_tree_fingerprint(tmp_path) != before
+
+
+@pytest.mark.parametrize("name", _CACHES)
+@pytest.mark.parametrize("content_only", [False, True])
+@pytest.mark.parametrize("why", ["sous-dossier", "git-refuse", "sans-commit"])
+def test_dans_un_depot_un_nom_de_cache_compte_meme_sans_l_aide_de_git(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, why: str, content_only: bool, name: str
+) -> None:
+    """Le projet est dans un dépôt, mais l'empreinte se calcule sans git : un fichier suivi peut porter l'un de ces noms."""
+    root = tmp_path / "app" if why == "sous-dossier" else tmp_path
+    tracked = root / name / "regles.py"
+    tracked.parent.mkdir(parents=True)
+    tracked.write_text("x = 1\n", encoding="utf-8")
+    _git_repo(tmp_path)
+    if why != "sans-commit":
+        _commit(tmp_path, "init")
+    if why == "git-refuse":
+        monkeypatch.setattr(tf, "_run_git", lambda *_args: None)
+    before = compute_tree_fingerprint(root, content_only=content_only)
+    tracked.write_text("x = 2\n", encoding="utf-8")
+    assert compute_tree_fingerprint(root, content_only=content_only) != before
 
 
 def _old_reading(root: Path) -> str:

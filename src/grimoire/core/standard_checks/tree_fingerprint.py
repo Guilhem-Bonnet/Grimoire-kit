@@ -43,13 +43,14 @@ ce qui décide (enregistrer un run, fermer une tâche) relit toujours tout.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import os
 import shlex
 import shutil
 import stat
 import subprocess
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 
 from grimoire.core import file_memo
@@ -77,9 +78,10 @@ _EXCLUDED_DIRS = frozenset({
     ".coverage",
 })
 
-#: Sans git, rien ne dit au kit ce qui n'est pas le projet : ces dossiers en plus, que leur outil télécharge ou
-#: reconstruit (sur un vrai projet Terraform, 16 Go d'extensions relus à chaque contrôle). Dans un dépôt, c'est
-#: ``.gitignore`` qui le dit, et un fichier suivi sous l'un de ces noms compte toujours.
+#: Hors de tout dépôt git, rien ne dit au kit ce qui n'est pas le projet : ces dossiers en plus, que leur outil
+#: télécharge ou reconstruit (sur un vrai projet Terraform, 16 Go d'extensions relus à chaque contrôle). Dans un dépôt,
+#: c'est ``.gitignore`` qui le dit, et un fichier suivi sous l'un de ces noms compte toujours — y compris quand
+#: l'empreinte se passe de git : projet dans un sous-dossier du dépôt, dépôt que git refuse de lire.
 _FS_EXCLUDED_DIRS = _EXCLUDED_DIRS | {".cache", ".gradle", ".next", ".nox", ".terraform", ".terragrunt-cache", ".tox"}
 
 #: Le plus gros dossier qu'une page relit avant de s'ouvrir : quelques dixièmes de seconde. Le dépôt du kit en est loin.
@@ -167,31 +169,44 @@ def _extra_pathspecs(extra: Sequence[str]) -> tuple[str, ...]:
     return tuple(spec for prefix in extra for spec in (f":(exclude,glob){prefix}", f":(exclude,glob){prefix}/**"))
 
 
-def _is_worktree(folder: Path) -> bool:
-    """*folder* est-il une copie de travail que git connaît (``git worktree add``) ? Un fichier ``.git`` seul ne suffit pas."""
-    try:
-        with (folder / ".git").open("rb") as handle:
-            pointer = handle.read(4096).decode("utf-8", errors="replace")
-    except OSError:  # silent-ok — pas de fichier `.git` lisible : un dossier comme un autre, compté
-        return False
-    key, _, target = pointer.strip().partition(": ")
-    return key == "gitdir" and Path(target).parent.name == "worktrees" and (folder / target).is_dir()
+def _in_git_repo(root: Path) -> bool:
+    """*root* est-il dans un dépôt git, lisible ou non : le sien, ou celui d'un dossier au-dessus ?"""
+    real = Path(os.path.realpath(root))
+    return any(os.path.exists(folder / ".git") for folder in (real, *real.parents))
 
 
-def _walk(root: Path, start: Path, extra: Sequence[str], *, git: bool) -> Iterator[Path]:
+def _worktrees(root: Path) -> frozenset[str]:
+    """Les copies de travail de CE dépôt, que git nomme lui-même (``git worktree list``).
+
+    Un fichier ``.git`` ne prouve rien : il peut désigner un autre dépôt — une bibliothèque du projet —, ou avoir été
+    recopié. Si git ne répond pas (``-z`` date de la 2.36), aucune copie n'est connue et tout compte.
+    """
+    listing = _run_git(root, "worktree", "list", "--porcelain", "-z") or ""
+    paths = (line.removeprefix("worktree ") for line in listing.split("\0") if line.startswith("worktree "))
+    return frozenset(os.path.normcase(os.path.realpath(path)) for path in paths)
+
+
+def _walk(
+    root: Path,
+    start: Path,
+    extra: Sequence[str],
+    names: frozenset[str] = _EXCLUDED_DIRS,
+    worktrees: Callable[[], frozenset[str]] = frozenset,
+) -> Iterator[Path]:
     """Les fichiers sous *start*, hors exclusions. Un dossier exclu n'est jamais ouvert : il pèse souvent plus que le reste.
 
-    *git* : *start* est un dossier non suivi d'un dépôt. Une copie de travail (``git worktree``) qui s'y trouve est
-    sautée : c'est là que Claude Code range celles de ses agents (``.claude/worktrees/``). Les compter relisait autant de
-    fois le projet, et le travail d'un autre agent périmait les tests de celui-ci.
+    *worktrees* : les copies de travail du dépôt, demandées à git au premier dossier qui en a l'air. Elles sont sautées :
+    c'est là que Claude Code range celles de ses agents (``.claude/worktrees/``). Les compter relisait autant de fois le
+    projet, et le travail d'un autre agent périmait les tests de celui-ci. Seule la racine est mise au clair : un lien
+    vers une copie n'est pas la copie, et compte.
     """
-    names = _EXCLUDED_DIRS if git else _FS_EXCLUDED_DIRS
+    real_root = os.path.realpath(root)
     for base, dirs, files in os.walk(start):
         here = Path(base)
-        if git and ".git" in files and _is_worktree(here):
+        parent = here.relative_to(root).as_posix()
+        if ".git" in files and os.path.normcase(os.path.normpath(os.path.join(real_root, parent))) in worktrees():
             dirs.clear()
             continue
-        parent = here.relative_to(root).as_posix()
         prefix = "" if parent == "." else f"{parent}/"
         dirs[:] = [name for name in dirs if not _excluded(prefix + name, (name,), extra, names)]
         yield from (here / name for name in files if not _excluded(prefix + name, (name,), extra, names))
@@ -228,7 +243,9 @@ def _digest_lines(root: Path, files: Iterable[Path]) -> list[str]:
     return [f"{path.relative_to(root).as_posix()}\t{digest}" for path, digest in digests if digest is not None]
 
 
-def _content_entries(root: Path, rel_path: str, extra: Sequence[str] = ()) -> list[str]:
+def _content_entries(
+    root: Path, rel_path: str, extra: Sequence[str] = (), worktrees: Callable[[], frozenset[str]] = frozenset
+) -> list[str]:
     """``(chemin, sha256 du contenu)`` pour *rel_path* — un fichier, ou récursivement un dossier.
 
     Les caches d'outillage restent exclus même s'ils apparaissent à
@@ -238,7 +255,7 @@ def _content_entries(root: Path, rel_path: str, extra: Sequence[str] = ()) -> li
     """
     target = root / rel_path
     if target.is_dir():
-        return _digest_lines(root, sorted(_readable(_walk(root, target, extra, git=True))))
+        return _digest_lines(root, sorted(_readable(_walk(root, target, extra, worktrees=worktrees))))
     rel = target.relative_to(root)
     return [] if _excluded(rel.as_posix(), rel.parts, extra) else _digest_lines(root, _readable([target]))
 
@@ -276,8 +293,9 @@ def _git_fingerprint(root: Path, extra: Sequence[str] = (), *, include_toolchain
     if status is None or diff is None:
         return None
     untracked_entries: list[str] = []
+    worktrees = functools.cache(functools.partial(_worktrees, root))
     for rel_path in _untracked_paths(status):
-        untracked_entries.extend(_content_entries(root, rel_path, extra))
+        untracked_entries.extend(_content_entries(root, rel_path, extra, worktrees))
     digest = hashlib.sha256()
     digest.update(head.encode("utf-8"))
     digest.update(status.encode("utf-8"))
@@ -308,7 +326,8 @@ def _git_content_fingerprint(root: Path, extra: Sequence[str] = ()) -> str | Non
 
 
 def _fs_fingerprint(root: Path, extra: Sequence[str] = (), *, include_toolchain: bool = True) -> str:
-    entries = _digest_lines(root, sorted(_readable(_walk(root, root, extra, git=False))))
+    names = _EXCLUDED_DIRS if _in_git_repo(root) else _FS_EXCLUDED_DIRS
+    entries = _digest_lines(root, sorted(_readable(_walk(root, root, extra, names))))
     fingerprint = hashlib.sha256()
     fingerprint.update("\n".join(entries).encode("utf-8"))
     if include_toolchain:

@@ -504,22 +504,23 @@ mécanisme lui-même — l'inclure invaliderait chaque run dès son écriture),
 déterministes qu'une commande de test régénère à chaque run sans que le code
 change (`.pytest_cache/`, `__pycache__/`, `.ruff_cache/`, `.mypy_cache/`,
 `.hypothesis/`, `.coverage`) — sans quoi, sur un projet sans `.gitignore`
-adapté, un run se périmerait dès son propre enregistrement. Sans git, rien ne
-dit au kit ce qui n'est pas votre projet : il ignore en plus les dossiers que
-leur outil télécharge ou reconstruit (`.terraform/`, `.terragrunt-cache/`,
-`.tox/`, `.nox/`, `.next/`, `.gradle/`, `.cache/`). Dans un dépôt, c'est votre
-`.gitignore` qui le dit, et les copies de travail rangées dans le projet
-(`git worktree`, comme celles des agents de Claude Code) ne comptent pas : elles
-ont leur propre contrôle. Une empreinte
+adapté, un run se périmerait dès son propre enregistrement. Hors de tout dépôt
+git, rien ne dit au kit ce qui n'est pas votre projet : il ignore en plus les
+dossiers que leur outil télécharge ou reconstruit (`.terraform/`,
+`.terragrunt-cache/`, `.tox/`, `.nox/`, `.next/`, `.gradle/`, `.cache/`). Dans un
+dépôt, c'est votre `.gitignore` qui le dit, et les copies de travail de ce même
+dépôt rangées dans le projet (`git worktree list`, comme celles des agents de
+Claude Code) ne comptent pas : elles ont leur propre contrôle. Une empreinte
 absente (ancien format, fichier altéré à la main) compte comme périmée —
 garde fermée, jamais l'inverse.
 
 Le reçu de relecture est lié au projet par la même empreinte, sans la partie
 git. Le contrôle qui ferme une tâche la recalcule toujours sur tout le projet.
 Les pages du cockpit, elles, ne relisent pas un projet de plus de
-10 000 fichiers ou de 100 Mo : elles s'ouvrent, et disent « Relue. Ce projet est
-trop gros pour vérifier ici que rien n'a changé depuis ». Le panneau « Preuves »
-dit de même qu'il n'a pas daté les derniers essais
+10 000 fichiers ou de 100 Mo : elles s'ouvrent, le tableau et la fiche de la
+tâche disent « Relue. Ce projet est trop gros pour vérifier ici que rien n'a
+changé depuis », et ce qui manque par ailleurs s'affiche comme d'habitude. Le
+panneau « Preuves » dit de même qu'il n'a pas daté les derniers essais
 (`acceptance.test_run_unchecked`), et des essais rouges y restent un
 avertissement, jamais un « validé ».
 

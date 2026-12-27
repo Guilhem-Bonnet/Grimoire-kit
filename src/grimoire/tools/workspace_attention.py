@@ -533,15 +533,16 @@ def _recette_item(read: _ProjectRead, service: Any, tasks: list[Any]) -> None:
 
 def _review_item(read: _ProjectRead, service: Any, task: Any, since: str) -> None:
     """La tâche finie que le contrôle de clôture retient, avec ce qui manque ; rien si elle peut être fermée."""
-    from grimoire.core.standard_checks.tree_fingerprint import TreeTooLargeForViewError
-    from grimoire.missions.gates import GateVerdict
+    from grimoire.missions.gates import check_transition
+    from grimoire.missions.review_receipt import UNCHECKED
     from grimoire.missions.schemas import TaskState
-    from grimoire.tools.workspace_task_gates import unchecked_review
 
     try:
         verdict = service.gate(task, TaskState.CLOSED)
-    except TreeTooLargeForViewError:  # relue, mais comparer tout le dossier ferait attendre la page : on le dit
-        verdict = GateVerdict("review_receipt", "hard_fail", (unchecked_review(),))
+        if verdict.refusals and verdict.refusals[0].evidence == UNCHECKED:
+            # Relue, dans un dossier trop gros pour le comparer ici : personne n'a rien à y faire, la fermeture relit
+            # tout. Seul ce qui manque par ailleurs attend quelqu'un.
+            verdict = check_transition(service.project_root, task, "review", "accepted", declarations_root=service.home_root)
     except Exception as exc:  # un gate illisible ne laisse pas passer la revue en silence
         _item(read, REVIEW_BLOCKED, task.id, task.title, f"verdict du contrôle illisible : {exc}",
               since=since, task_id=task.id)
