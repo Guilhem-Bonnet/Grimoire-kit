@@ -7,6 +7,32 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [3.144.0] - 2026-12-27
+
+- fix(cli): `grimoire init`, `grimoire up` et la page « Nouveau projet » refusent le dossier personnel et disent quoi faire. Un terminal s'y ouvre : Grimoire s'y installait en répondant « est prêt », et ses protections s'appliquaient à tous les projets. (#1580)
+- fix(cli): `grimoire uninstall` peut retirer Grimoire du dossier personnel, et `grimoire doctor` prévient quand il y est. (#1580)
+- fix(cli): `grimoire uninstall` donne le nombre de règles qui restent, au lieu de les réciter toutes. (#1580)
+- perf(mcp): le serveur d'outils pèse un tiers de moins dans une conversation : ses 35 outils passent d'environ 15 700 à 9 900 jetons, sans en perdre un. Cela compte pour les assistants qui les chargent en entier ; Claude Code n'en charge que les noms. (#1577)
+- fix(mcp): dans Claude Code, le serveur n'annonce plus une seconde fois les savoir-faire que le projet lui donne déjà en fichiers. Environ 1 200 jetons de moins par conversation dans un projet neuf ; `/grimoire-memory` remplace `/grimoire:grimoire-memory`. (#1577)
+- fix(cockpit): le panneau « Preuves » montre toutes les tâches et s'ouvre en une à deux secondes, même dans un très gros projet ; il s'arrêtait au bout de cinq secondes, liste incomplète, parce qu'il relisait tout le tableau des tâches pour chacune. Il marque « tests à relancer » au lieu de « validé » quand le code a changé depuis des tests verts. (#1585)
+- perf(standard): quand les essais d'une tâche sont verts, son contrôle (`gate check`) relit tous les fichiers du projet une fois de moins ; la réponse n'en dépendait pas. (#1585)
+- feat(cli): l'installation et `grimoire doctor --all` disent ce que Grimoire ajoute à chaque conversation avec Claude Code (2 % de sa place dans un projet neuf). Un essai refuse désormais que ce poids grossisse. (#1582)
+- feat(hosts): à l'ouverture d'une session, des protections bien plus anciennes que le projet le disent, avec le remède. Avant, un vieux Grimoire resté sur le poste gardait le projet en silence, sans les corrections faites depuis. (#1579)
+- fix(memory): la page Mémoire montre ce que tu as demandé à l'assistant de retenir ; ces notes restaient cachées derrière un filtre que tu n'avais pas posé (#1584)
+- fix(memory): « masqués par les filtres » ne s'affiche plus tant que tu n'as pas filtré, et le souvenir d'une tâche au long nom commence par ce nom, pas par un code (#1584)
+- fix(tasks): dans un projet partagé par git, ajouter ou faire avancer une tâche n'efface plus du tableau ce qu'un autre poste y a fait. Avant, la première tâche ajoutée dans un clone faisait disparaître toutes les autres, sans rien dire. Une tâche qui change d'état date maintenant sa carte, et la plus récente gagne. (#1578)
+- fix(tasks): deux tâches ajoutées au même moment ne reçoivent plus le même identifiant, qui en faisait disparaître une. Dans un projet qui a un dépôt distant, le numéro est tiré au sort : deux postes ne donnent plus le même. (#1578)
+- fix(tasks): un conflit git dans le tableau des tâches se règle au geste suivant, en gardant les tâches des deux côtés. (#1578)
+- fix(tasks): quand le tableau partagé ne peut pas être mis à jour, la ligne de commande le dit au lieu de se taire. (#1578)
+- fix(tasks): une date écrite sans guillemets dans le tableau n'empêche plus `grimoire up` d'en reprendre les tâches. (#1578)
+- fix(cockpit): « À traiter », le tableau des tâches et la fiche d'une tâche s'ouvrent même si un projet pèse des dizaines de Go ; le tableau et la fiche disent alors qu'ils n'ont pas vérifié que rien n'a changé depuis la relecture, et le contrôle qui ferme la tâche, lui, relit toujours tout (#1585)
+- perf(cockpit): « À traiter » lit le dossier et le profil d'un projet une seule fois, au lieu d'une fois par tâche à vérifier (#1585)
+- fix(standard): les copies de travail que Claude Code range dans le projet (`.claude/worktrees/`) ne sont plus relues à chaque fin de tâche, et ce qu'un autre agent écrit dans la sienne ne périme plus les tests du projet ; créer la première copie, ou retirer la dernière, les périme encore (#1585)
+- perf(standard): hors de tout dépôt git, l'empreinte d'un projet n'ouvre plus les dossiers qu'elle ignore, ni ceux qu'un outil télécharge (`.terraform`, `.tox`, `.next`…) ; une relecture faite sur un tel projet est à refaire une fois (#1585)
+- fix(cockpit): dans « À traiter », une tâche n'a plus qu'une ligne : son message non lu ne la fait plus apparaître deux fois (#1583)
+- fix(cockpit): une tâche finie ne dit plus « Ton message attend d'être lu », et une tâche pas encore commencée dit qu'il sera lu au départ (#1583)
+- fix(cockpit): « Il manque une relecture » ne s'écrit plus deux fois de suite, et les longs titres des tâches bloquées sont raccourcis (#1583)
+
 ## [3.143.0] - 2026-12-26
 
 - refactor(core): le module Rust qui doublait la lecture des réglages est retiré. Il n'était livré à personne et allait moins vite que le Python qu'il copiait (#1228). (#1570)

@@ -1,4 +1,0 @@
-- fix(cockpit): « À traiter », le tableau des tâches et la fiche d'une tâche s'ouvrent même si un projet pèse des dizaines de Go ; le tableau et la fiche disent alors qu'ils n'ont pas vérifié que rien n'a changé depuis la relecture, et le contrôle qui ferme la tâche, lui, relit toujours tout
-- perf(cockpit): « À traiter » lit le dossier et le profil d'un projet une seule fois, au lieu d'une fois par tâche à vérifier
-- fix(standard): les copies de travail que Claude Code range dans le projet (`.claude/worktrees/`) ne sont plus relues à chaque fin de tâche, et ce qu'un autre agent écrit dans la sienne ne périme plus les tests du projet ; créer la première copie, ou retirer la dernière, les périme encore
-- perf(standard): hors de tout dépôt git, l'empreinte d'un projet n'ouvre plus les dossiers qu'elle ignore, ni ceux qu'un outil télécharge (`.terraform`, `.tox`, `.next`…) ; une relecture faite sur un tel projet est à refaire une fois

@@ -1,1 +1,0 @@
-- feat(hosts): à l'ouverture d'une session, des protections bien plus anciennes que le projet le disent, avec le remède. Avant, un vieux Grimoire resté sur le poste gardait le projet en silence, sans les corrections faites depuis.
