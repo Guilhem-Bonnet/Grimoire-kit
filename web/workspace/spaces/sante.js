@@ -95,7 +95,7 @@ const HALLS = [
 
 const TYPE_WORDS = {
   decision: ['décision', 'décisions'], convention: ['convention', 'conventions'],
-  untyped: ['fait non typé', 'faits non typés'], incident: ['incident', 'incidents'],
+  untyped: ['note', 'notes'], incident: ['incident', 'incidents'],
   story: ['récit', 'récits'], learning: ['apprentissage', 'apprentissages'],
   code: ['code', 'code'], docs: ['doc', 'docs'], task: ['tâche', 'tâches'],
   projection: ['autre projection', 'autres projections'],
