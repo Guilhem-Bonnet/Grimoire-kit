@@ -86,6 +86,18 @@ def _register_legacy(server: Any, catalogue: SkillCatalogue) -> None:
     setattr(server, _HOLDER_ATTR, holder)
 
 
+def native_to_claude_code(project_root: Path) -> frozenset[str]:
+    """Les skills que Claude Code lit déjà dans le projet : son dossier, ou la fiche de l'agent qui les porte."""
+    from grimoire.hosts.collect import collect_agents
+
+    claude = project_root / ".claude"
+    names = {path.parent.name for path in claude.glob("skills/*/SKILL.md")}
+    for agent in collect_agents(project_root):
+        if agent.skills and (claude / "agents" / f"{agent.name}.md").is_file():
+            names.update(agent.skills)
+    return frozenset(names)
+
+
 def serve(server: Any, project_root: Path, extension: Any = None) -> int:
     """Prendre l'instantané des skills du projet, enregistrer ses ressources ; rend le nombre servi.
 
@@ -118,7 +130,12 @@ def serve(server: Any, project_root: Path, extension: Any = None) -> int:
     except Exception:  # l'ancienne forme est un confort de compatibilité
         _LOG.warning("ressources grimoire://skill/ non servies", exc_info=True)
     if extension is not None:
-        extension.use(final)
+        try:
+            native = native_to_claude_code(project_root)
+        except Exception:  # annoncer un skill de trop vaut mieux que ne pas démarrer
+            _LOG.warning("skills déjà en fichiers illisibles : tous sont annoncés", exc_info=True)
+            native = frozenset()
+        extension.use(final, native=native)
     return len(served)
 
 

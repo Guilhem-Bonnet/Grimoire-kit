@@ -78,7 +78,7 @@ def _lowlevel(server: MCPServer) -> Any:
 
 
 @asynccontextmanager
-async def _session(server: MCPServer) -> AsyncIterator[ClientSession]:
+async def _session(server: MCPServer, client: str = "mcp") -> AsyncIterator[ClientSession]:
     lowlevel = _lowlevel(server)
     async with create_client_server_memory_streams() as (client_streams, server_streams):
         client_read, client_write = client_streams
@@ -93,7 +93,8 @@ async def _session(server: MCPServer) -> AsyncIterator[ClientSession]:
 
         async with anyio.create_task_group() as tg:
             tg.start_soon(_run)
-            async with ClientSession(client_read, client_write) as session:
+            info = types.Implementation(name=client, version="1.0")
+            async with ClientSession(client_read, client_write, client_info=info) as session:
                 await session.discover()
                 yield session
             await client_write.aclose()
@@ -203,6 +204,58 @@ class TestListEtLecture:
             text = await _read(session, "skill://triage/SKILL.md")
         blob = json.dumps([listing, got, text])
         assert str(project) not in blob and str(project.parent) not in blob
+
+
+async def _names(server: MCPServer, client: str) -> list[str]:
+    async with _session(server, client) as session:
+        return [skill["frontmatter"]["name"] for skill in (await _rpc(session, "skills/list"))["skills"]]
+
+
+class TestDejaEnFichiers:
+    """Claude Code relit chaque description à toutes les conversations : un skill qu'il a déjà n'est pas redit."""
+
+    @pytest.fixture
+    def servi(self, project: Path) -> MCPServer:
+        for slug in ("en-fichier", "porte-par-un-agent", "seulement-servi"):
+            _skill(_skills_dir(project), slug)
+        native = project / ".claude" / "skills" / "en-fichier" / "SKILL.md"
+        native.parent.mkdir(parents=True)
+        native.write_text("---\nname: en-fichier\ndescription: Le fichier du projet.\n---\n", encoding="utf-8")
+        agents = project / "_grimoire" / "overrides" / "agents"
+        agents.mkdir(parents=True)
+        (agents / "relecteur.md").write_text(
+            '---\nname: "relecteur"\ndescription: "Relit"\nskills: ["porte-par-un-agent"]\n---\n\n# Relecteur\n', encoding="utf-8"
+        )
+        fiche = project / ".claude" / "agents" / "relecteur.md"
+        fiche.parent.mkdir(parents=True)
+        fiche.write_text("---\nname: relecteur\n---\n", encoding="utf-8")
+        return _served(project)[0]
+
+    async def test_claude_code_ne_voit_que_ce_qu_il_n_a_pas(self, servi: MCPServer) -> None:
+        assert await _names(servi, "claude-code") == ["seulement-servi"]
+
+    async def test_un_autre_client_voit_tout(self, servi: MCPServer) -> None:
+        assert await _names(servi, "un-autre-client") == ["en-fichier", "porte-par-un-agent", "seulement-servi"]
+
+    async def test_un_skill_non_annonce_reste_lisible(self, servi: MCPServer) -> None:
+        async with _session(servi, "claude-code") as session:
+            got = await _rpc(session, "skills/get", uri="skill://en-fichier/SKILL.md")
+            assert got["skill"]["frontmatter"]["name"] == "en-fichier"
+            assert "# Corps" in await _read(session, "skill://en-fichier/SKILL.md")
+
+    async def test_sans_les_fichiers_du_projet_claude_code_recoit_tout(self, project: Path) -> None:
+        _skill(_skills_dir(project), "triage")
+        assert await _names(_served(project)[0], "claude-code") == ["triage"]
+
+    async def test_des_agents_illisibles_n_empechent_pas_d_annoncer(
+        self, project: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def casse(_root: Path) -> None:
+            raise OSError("illisible")
+
+        _skill(_skills_dir(project), "triage")
+        monkeypatch.setattr("grimoire.hosts.collect.collect_agents", casse)
+        assert await _names(_served(project)[0], "claude-code") == ["triage"]
 
 
 class TestRefus:

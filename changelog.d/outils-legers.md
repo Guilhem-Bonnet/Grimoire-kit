@@ -1,1 +1,2 @@
 - perf(mcp): le serveur d'outils pèse un tiers de moins dans une conversation : ses 35 outils passent d'environ 15 700 à 9 900 jetons, sans en perdre un. Cela compte pour les assistants qui les chargent en entier ; Claude Code n'en charge que les noms.
+- fix(mcp): dans Claude Code, le serveur n'annonce plus une seconde fois les savoir-faire que le projet lui donne déjà en fichiers. Environ 1 200 jetons de moins par conversation dans un projet neuf ; `/grimoire-memory` remplace `/grimoire:grimoire-memory`.
