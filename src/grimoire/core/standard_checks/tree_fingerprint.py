@@ -172,7 +172,7 @@ def _extra_pathspecs(extra: Sequence[str]) -> tuple[str, ...]:
 def _in_git_repo(root: Path) -> bool:
     """*root* est-il dans un dépôt git, lisible ou non : le sien, ou celui d'un dossier au-dessus ?"""
     real = Path(os.path.realpath(root))
-    return any(os.path.exists(folder / ".git") for folder in (real, *real.parents))
+    return any((folder / ".git").exists() for folder in (real, *real.parents))
 
 
 def _worktrees(root: Path) -> frozenset[str]:
@@ -200,11 +200,11 @@ def _walk(
     projet, et le travail d'un autre agent périmait les tests de celui-ci. Seule la racine est mise au clair : un lien
     vers une copie n'est pas la copie, et compte.
     """
-    real_root = os.path.realpath(root)
+    real_root = Path(os.path.realpath(root))
     for base, dirs, files in os.walk(start):
         here = Path(base)
         parent = here.relative_to(root).as_posix()
-        if ".git" in files and os.path.normcase(os.path.normpath(os.path.join(real_root, parent))) in worktrees():
+        if ".git" in files and os.path.normcase(real_root / parent) in worktrees():
             dirs.clear()
             continue
         prefix = "" if parent == "." else f"{parent}/"
