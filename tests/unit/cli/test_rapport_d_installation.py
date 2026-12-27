@@ -248,7 +248,7 @@ def test_les_rapports_reels_ne_parlent_ni_anglais_ni_jargon(project: Path) -> No
         # Les noms de fichiers et les options s'écrivent comme ils s'appellent.
         prose = re.sub(r"--\S+|\S*[/.]\S+", "", report).lower()
         assert [word for word in _OLD_WORDS if word in prose] == [], report
-        assert len(report.splitlines()) < 25 or "fichiers :" in report, report
+        assert len(report.splitlines()) < 25 or "fichiers ajoutés :" in report, report
 
     assert "demo est prêt." in reports[2] and "Python" in reports[2]
     assert "contrôle des preuves" in reports[3]

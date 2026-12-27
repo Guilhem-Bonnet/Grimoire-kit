@@ -31,7 +31,9 @@ Va dans le dossier de ton projet, puis :
 grimoire start
 ```
 
-La première fois, Grimoire dit ce qu'il va ajouter et te demande ton accord : un dossier `_grimoire/` et quelques fichiers de réglages. Il ne supprime rien. Ensuite ton navigateur s'ouvre sur le tableau de bord.
+La première fois, Grimoire dit ce qu'il va ajouter et te demande ton accord : quelques dizaines de petits fichiers, surtout dans un dossier `_grimoire/`. Il ne supprime rien. Ensuite ton navigateur s'ouvre sur le tableau de bord.
+
+Pour voir la liste avant de décider : `grimoire init --dry-run`. Rien n'est écrit.
 
 La même commande sert tous les jours : si Grimoire est déjà là, elle ouvre seulement le tableau de bord.
 

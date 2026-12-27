@@ -27,11 +27,11 @@ from grimoire.hosts.emitters import base
 from grimoire.hosts.emitters.claude_code import _permission_rules
 from grimoire.hosts.emitters.zed import _tasks_removal
 
-__all__ = ["UninstallPlan", "plan_uninstall"]
+__all__ = ["HOST_DIRS", "UninstallPlan", "files_in_reach", "plan_uninstall"]
 
 #: Là où vivent les données de la personne : mémoire, preuves, tâches, contexte. Seul ``--with-data`` les retire.
 _DATA_ROOTS = ("_grimoire", "_grimoire-output", "_grimoire-runtime-output", "project-context.yaml")
-_HOST_DIRS = (
+HOST_DIRS = (
     ".agents", ".claude", ".codex", ".cursor", ".gemini", ".github", ".kimi-code", ".opencode", ".vscode", ".zed",
 )
 _ROOT_FILES = (
@@ -85,12 +85,12 @@ class UninstallPlan:
         return not self.remove and not self.edit
 
 
-def _walk(root: Path) -> Iterator[str]:
+def files_in_reach(root: Path) -> Iterator[str]:
     """Les fichiers des dossiers où le kit écrit ; un lien est rendu tel quel, jamais suivi."""
     for name in _ROOT_FILES:
         if os.path.lexists(root / name):
             yield name
-    for top in (*_HOST_DIRS, *_DATA_ROOTS):
+    for top in (*HOST_DIRS, *_DATA_ROOTS):
         start = root / top
         if start.is_symlink() or start.is_file():
             yield top
@@ -377,12 +377,12 @@ def plan_uninstall(root: Path, *, with_data: bool = False) -> UninstallPlan:
     except (OSError, ValueError):
         pass
     kit_found = False
-    seen = sorted(set(_walk(root)))
+    seen = sorted(set(files_in_reach(root)))
     for rel in seen:
         path = root / rel
         ours = rel.startswith("_grimoire/kit/") or rel in expected
         if path.is_symlink() or not path.is_file():
-            if ours or rel in (*_ROOT_FILES, *_HOST_DIRS, *_DATA_ROOTS):
+            if ours or rel in (*_ROOT_FILES, *HOST_DIRS, *_DATA_ROOTS):
                 plan.keep[rel] = "lien symbolique, non suivi"
             continue
         if _is_leftover(rel):
