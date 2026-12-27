@@ -76,6 +76,14 @@ def check_mcp_http_entry(server_name: str, url: str) -> EnvCheck:
     )
 
 
+def check_session_weight(target: Path) -> list[EnvCheck]:
+    """Ce que Grimoire ajoute à chaque conversation : une information, jamais un reproche."""
+    from grimoire.hosts.session_weight import added_tokens_text
+
+    weight = added_tokens_text(target)
+    return [EnvCheck("session_weight", passed=True, level="info", detail=f"Poids de Grimoire : {weight}")] if weight else []
+
+
 def check_mcp_skills(target: Path) -> EnvCheck:
     """Combien de skills le serveur MCP sert par l'extension officielle, et lesquels il écarte.
 

@@ -17,6 +17,7 @@ from rich.markup import escape
 from grimoire.cli.install_choices import purpose_of
 from grimoire.cli.install_files import Seen, by_place, placed_since
 from grimoire.core.onboarding_panel import next_steps
+from grimoire.hosts.session_weight import added_tokens_text
 from grimoire.memory import profiles as memory_profiles
 
 if TYPE_CHECKING:
@@ -139,6 +140,8 @@ def render_install(
         ("Mémoire", _memory_lines(facts)),
         *([("Fichiers", _file_lines(facts.root, facts.before))] if facts.root else []),
     ]
+    if facts.root and (weight := added_tokens_text(facts.root)):
+        rows.append(("Poids", [weight]))
     if control:
         rows.append(("Contrôle", [
             f"une tâche ne se ferme qu'avec une preuve (niveau {escape(control)})", *([f"vérifié : il {proved}"] if proved else []),

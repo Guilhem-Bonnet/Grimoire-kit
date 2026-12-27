@@ -67,6 +67,15 @@ Oui. La CLI fonctionne seule. Le serveur MCP est livré avec `grimoire-kit` : ri
 
 Sur Mac Intel, le serveur MCP n'est pas compris : ajoute-le avec `pip install "grimoire-kit[mcp]"` (il faut Rust et OpenSSL sur la machine). Sur Windows, prends un Python 64 bits : en 32 bits, l'installation demande ces mêmes outils.
 
+### Combien de jetons Grimoire ajoute-t-il ?
+
+Avec Claude Code, environ 4 000 par conversation, soit 2 % de ce qu'elle peut contenir : ses consignes, la liste des
+agents et des commandes, et les noms de ses outils. L'installation et `grimoire doctor --all` donnent le chiffre de ton
+projet, à la ligne « Poids ». C'est une estimation : elle se calcule sur ton ordinateur, sans appeler de modèle.
+
+Un assistant qui charge d'avance la définition de chaque outil en reçoit environ 10 000 de plus. Si c'est trop, retire le
+serveur `grimoire` de sa configuration : les agents et les commandes marchent sans lui.
+
 ---
 
 ## Plugins & Extensions
