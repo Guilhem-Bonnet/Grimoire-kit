@@ -57,7 +57,7 @@ from grimoire.cli.install_report import (
 from grimoire.cli.prompts import Confirm, Prompt
 from grimoire.core.archetype_resolver import ArchetypeResolver, ResolvedArchetype
 from grimoire.core.expertises import detect_expertises
-from grimoire.core.layout import INSTALLING
+from grimoire.core.layout import INSTALLING, NOT_A_PROJECT, holds_every_project
 from grimoire.core.scaffold import ProjectScaffolder, ScaffoldResult
 from grimoire.core.scanner import ScanResult, StackScanner
 from grimoire.hosts.sync import sync_host_surfaces
@@ -844,6 +844,12 @@ def run_init(
     # Check existing project
     config_file = target / "project-context.yaml"
     installing = target / INSTALLING
+    if holds_every_project(target) and not config_file.exists():
+        if fmt == "json":
+            typer.echo(json.dumps({"ok": False, "error": NOT_A_PROJECT}, indent=2, ensure_ascii=False))
+        else:
+            say(console, f"[yellow]{NOT_A_PROJECT}[/yellow]")
+        raise typer.Exit(1)
     if config_file.exists() and not force and not installing.exists():
         if fmt == "json":
             typer.echo(json.dumps({"ok": False, "error": "project-context.yaml already exists"}, indent=2))

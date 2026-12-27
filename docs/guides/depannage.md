@@ -39,6 +39,17 @@ uv tool install grimoire-kit   # ou : pipx install grimoire-kit
 uv tool install --python 3.12 grimoire-kit
 ```
 
+### « Ce dossier contient tous tes projets »
+
+Le terminal s'ouvre dans ton dossier personnel, et Grimoire s'installe dans un seul projet. Tape `cd`, une espace, fais glisser le dossier de ton projet dans la fenêtre du terminal, valide, puis relance la commande.
+
+Pas encore de projet ? Crée son dossier :
+
+```bash
+mkdir mon-projet
+cd mon-projet
+```
+
 ### La page ne s'ouvre pas
 
 1. Relance `grimoire start` dans le dossier du projet. La commande affiche une adresse : copie-la dans ton navigateur.

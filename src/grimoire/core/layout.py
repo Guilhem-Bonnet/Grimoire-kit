@@ -90,6 +90,22 @@ LEGACY_AGENT_DIRS: tuple[str, ...] = (
 KIT_UP_VERSION_MARKER = f"{KIT_DIR}/.up-version"
 
 
+#: La réponse à qui installe Grimoire là où sont rangés ses projets.
+NOT_A_PROJECT = (
+    "Ce dossier contient tous tes projets : Grimoire y changerait ce que fait ton assistant partout. "
+    "Place-toi dans le dossier de ton projet, puis relance. Pour en créer un : mkdir mon-projet, puis cd mon-projet."
+)
+
+
+def holds_every_project(folder: Path) -> bool:
+    """Le dossier personnel, un de ses parents ou la racine du disque : jamais un projet.
+
+    Un assistant y lit ses réglages et ses consignes pour tous les projets de la personne.
+    """
+    home = Path.home().resolve()
+    return folder == home or folder in home.parents or folder.parent == folder
+
+
 def kit_up_version_marker(project_root: Path) -> Path:
     """Absolute path of the last-``up`` tool version marker for *project_root*."""
     return project_root / KIT_UP_VERSION_MARKER

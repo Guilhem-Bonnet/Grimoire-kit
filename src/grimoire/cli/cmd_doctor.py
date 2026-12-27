@@ -27,6 +27,7 @@ from grimoire.cli._shared import _log_operation, _timed_phase, output_format
 from grimoire.cli.app import _MEMORY_DIR, _REQUIRED_DIRS, console
 from grimoire.cli.doctor_summary import conclusion, severity, short_report, tally
 from grimoire.core import layout
+from grimoire.core.command_line import join_command
 from grimoire.core.config import GrimoireConfig, badly_written_line
 from grimoire.core.exceptions import GrimoireConfigError
 
@@ -158,6 +159,17 @@ def _kit_integrity(ctx: Context) -> Iterable[Result]:
         if not passed:
             entry["remedy"] = "grimoire up"
         yield entry
+
+
+def _in_a_project(ctx: Context) -> Iterable[Result]:
+    """Installé dans le dossier personnel, Grimoire change ce que fait l'assistant dans tous les projets."""
+    if layout.holds_every_project(ctx.target.resolve()):
+        yield _result(
+            "in_a_project",
+            "Grimoire est installé dans le dossier qui contient tous tes projets : il change ce que fait ton assistant partout.",
+            level="warn",
+            remedy=f"grimoire uninstall {join_command(str(ctx.target.resolve()))}",
+        )
 
 
 def _tool_version(ctx: Context) -> Iterable[Result]:
@@ -406,6 +418,7 @@ CHECKS: tuple[Check, ...] = (
     Check("artifact_fix", _artifact_fix, "artifact_fix", needs="fix"),
     Check("agents_discoverable", _agents_discoverable, "agents_discoverable"),
     Check("kit_integrity", _kit_integrity, "kit_integrity"),
+    Check("in_a_project", _in_a_project, "in_a_project"),
     Check("tool_version", _tool_version, "tool_version"),
     Check("trust_level", _trust_level, "trust_level"),
     Check("host_brake", _host_brake, "host_brake"),

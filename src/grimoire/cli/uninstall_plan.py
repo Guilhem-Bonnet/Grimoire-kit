@@ -425,7 +425,10 @@ def plan_uninstall(root: Path, *, with_data: bool = False) -> UninstallPlan:
                     plan.keep[rel] = "illisible (commentaires ?), retire l'entrée Grimoire à la main"
                 continue
             if rel == ".claude/settings.json" and new and (guards := _guards(new, rules)):
-                plan.keep[rel] = f"les règles qui te protègent restent : {', '.join(guards)}"
+                plan.keep[rel] = (
+                    f"{len(guards)} règle{'s restent' if len(guards) > 1 else ' reste'}, pour que ton assistant ne lise pas "
+                    "tes mots de passe et demande avant d'effacer. Ôte-les de ce fichier si tu n'en veux plus"
+                )
             if new is None:
                 plan.remove.append(rel)
             else:
