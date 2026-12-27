@@ -16,6 +16,7 @@ from typer.testing import CliRunner
 
 from grimoire.cli.app import _ALIASES, _expand_aliases, app, history_cmd, main
 from grimoire.cli.cmd_doctor import doctor
+from grimoire.core.ansi import strip_ansi
 from grimoire.traces.ledger import DELEGATION_BURST_WINDOW_S
 
 from ._fake_release import FakeRelease
@@ -397,7 +398,8 @@ class TestValidate:
         (tmp_path / "project-context.yaml").write_text("user:\n  skill_level: 'god'\n", encoding="utf-8")
         result = runner.invoke(app, ["validate", str(tmp_path)])
         assert result.exit_code == 1
-        assert "2 choses à corriger" in result.output and "user.skill_level : " in result.output
+        shown = strip_ansi(result.output)
+        assert "2 choses à corriger" in shown and "user.skill_level : " in shown
 
     def test_no_config(self, tmp_path: Path) -> None:
         result = runner.invoke(app, ["validate", str(tmp_path)])
@@ -2647,7 +2649,7 @@ class TestConfigValidate:
         result = runner.invoke(app, ["validate", str(tmp_path)])
 
         assert result.exit_code == 0
-        assert "À savoir : La mémoire est réglée sur Weaviate sans adresse" in result.output
+        assert "À savoir : La mémoire est réglée sur Weaviate sans adresse" in strip_ansi(result.output)
 
 
 # ── R29: Review Fixes ────────────────────────────────────────────────────────
