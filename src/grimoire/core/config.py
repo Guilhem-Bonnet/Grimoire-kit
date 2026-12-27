@@ -88,7 +88,9 @@ class ProjectConfig:
         )
 
 
-_VALID_SKILL_LEVELS = frozenset({"beginner", "intermediate", "expert"})
+SKILL_LEVELS = ("beginner", "intermediate", "expert")
+#: Les phases d'un projet : les clés de :data:`grimoire.missions.finition.PHASE_FINITION`.
+PROJECT_PHASES = ("exploration", "construction", "exploitation")
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,9 +105,9 @@ class UserConfig:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> UserConfig:
         skill = str(data.get("skill_level", "intermediate"))
-        if skill not in _VALID_SKILL_LEVELS:
+        if skill not in SKILL_LEVELS:
             raise GrimoireConfigError(
-                f"Invalid skill_level '{skill}', expected one of: {sorted(_VALID_SKILL_LEVELS)}",
+                f"Invalid skill_level '{skill}', expected one of: {sorted(SKILL_LEVELS)}",
                 error_code=CONFIG_PARSE_ERROR.code,
             )
         return cls(
@@ -116,13 +118,11 @@ class UserConfig:
         )
 
 
-_VALID_BACKENDS = frozenset({
+MEMORY_BACKENDS = frozenset({
     "auto", "local", "lexical", "tantivy-local", "qdrant-local", "qdrant-server", "weaviate-server", "mempalace", "ollama",
 })
-_VALID_SHORT_TERM_BACKENDS = frozenset({"sqlite", "redis", "none"})
-_VALID_LAYER_MODES = frozenset({
-    "disabled", "planned", "sqlite-sidecar", "qdrant", "weaviate", "neo4j", "runtime-dashboard",
-})
+SHORT_TERM_BACKENDS = ("sqlite", "redis", "none")
+LAYER_MODES = ("disabled", "planned", "sqlite-sidecar", "qdrant", "weaviate", "neo4j", "runtime-dashboard")
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,15 +166,15 @@ class MemoryConfig:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> MemoryConfig:
         backend = str(data.get("backend", "auto"))
-        if backend not in _VALID_BACKENDS:
+        if backend not in MEMORY_BACKENDS:
             raise GrimoireConfigError(
-                f"Invalid memory backend '{backend}', expected one of: {sorted(_VALID_BACKENDS)}",
+                f"Invalid memory backend '{backend}', expected one of: {sorted(MEMORY_BACKENDS)}",
                 error_code=CONFIG_PARSE_ERROR.code,
             )
         short_term_backend = str(data.get("short_term_backend", "sqlite"))
-        if short_term_backend not in _VALID_SHORT_TERM_BACKENDS:
+        if short_term_backend not in SHORT_TERM_BACKENDS:
             raise GrimoireConfigError(
-                f"Invalid short_term_backend '{short_term_backend}', expected one of: {sorted(_VALID_SHORT_TERM_BACKENDS)}",
+                f"Invalid short_term_backend '{short_term_backend}', expected one of: {sorted(SHORT_TERM_BACKENDS)}",
                 error_code=CONFIG_PARSE_ERROR.code,
             )
         return cls(
@@ -294,7 +294,7 @@ class SourceConfig:
         return cls(assist=SourceAssistConfig.from_dict(data.get("assist") or {}))
 
 
-_VALID_HOST_ALIASES = frozenset({"claude", "copilot", "codex", "cursor", "gemini", "opencode", "kimi", "zed"})
+KNOWN_HOSTS = frozenset({"claude", "copilot", "codex", "cursor", "gemini", "opencode", "kimi", "zed"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -351,14 +351,21 @@ class HostsConfig:
                 error_code=CONFIG_PARSE_ERROR.code,
             )
         values = tuple(str(h) for h in raw)
-        unknown = sorted(set(values) - _VALID_HOST_ALIASES)
+        unknown = sorted(set(values) - KNOWN_HOSTS)
         if unknown:
             raise GrimoireConfigError(
                 f"Unknown host id(s) in 'hosts.enabled': {unknown}, "
-                f"expected a subset of {sorted(_VALID_HOST_ALIASES)}",
+                f"expected a subset of {sorted(KNOWN_HOSTS)}",
                 error_code=CONFIG_PARSE_ERROR.code,
             )
         return cls(enabled=values, preserve=preserve, inline_persona=inline_persona, copilot_session_logs=logs)
+
+
+def project_relative(raw: str) -> str:
+    """Un chemin écrit depuis le dossier du projet, sous sa forme unique ; ``""`` s'il en sort ou ne désigne rien."""
+    text = raw.strip().replace("\\", "/").removeprefix("./")
+    outside = text.startswith("/") or ".." in text.split("/") or text[1:2] == ":"
+    return "" if outside else text
 
 
 def _parse_preserve(raw: Any) -> tuple[str, ...]:
@@ -369,8 +376,8 @@ def _parse_preserve(raw: Any) -> tuple[str, ...]:
         raise GrimoireConfigError("'hosts.preserve' must be a list of relative file paths", error_code=CONFIG_PARSE_ERROR.code)
     out: list[str] = []
     for item in raw:
-        text = str(item).strip().replace("\\", "/").removeprefix("./")
-        if not text or text.startswith("/") or ".." in text.split("/") or (len(text) > 1 and text[1] == ":"):
+        text = project_relative(str(item))
+        if not text:
             raise GrimoireConfigError(
                 f"Invalid path in 'hosts.preserve': {item!r}, expected a path relative to the project root",
                 error_code=CONFIG_PARSE_ERROR.code,
@@ -447,10 +454,10 @@ def moa_name_problem(name: str) -> str:
     par défaut — l'orchestrateur ne valide pas ses propres exigences.
     """
     if "\n" in name or "\r" in name:
-        return "must be a single line (one human's name)"
+        return "doit tenir sur une ligne : le nom d'une seule personne"
     folded = name.strip().casefold()
     if folded.endswith("[bot]") or folded in _BOT_NAMES or folded.startswith("github-actions"):
-        return f"must name a human, not a bot or service account ({name.strip()!r})"
+        return f"doit nommer une personne, pas un robot ni un compte de service ({name.strip()})"
     return ""
 
 
@@ -473,9 +480,7 @@ def _role_name(raw: Any, role: str, *, required: bool) -> str:
     return raw.strip()
 
 
-_VALID_EXECUTION_NEED_IDS = frozenset({
-    "test-runner", "lint", "typecheck", "build", "migration-tool", "format",
-})
+EXECUTION_NEEDS = ("test-runner", "lint", "typecheck", "build", "migration-tool", "format")
 
 
 @dataclass(frozen=True, slots=True)
@@ -504,11 +509,11 @@ class NeedsConfig:
                 "'needs.commands' must be a mapping of need id to command",
                 error_code=CONFIG_PARSE_ERROR.code,
             )
-        unknown = sorted(set(raw) - _VALID_EXECUTION_NEED_IDS)
+        unknown = sorted(set(raw) - set(EXECUTION_NEEDS))
         if unknown:
             raise GrimoireConfigError(
                 f"Unknown need id(s) in 'needs.commands': {unknown}, "
-                f"expected a subset of {sorted(_VALID_EXECUTION_NEED_IDS)}",
+                f"expected a subset of {sorted(EXECUTION_NEEDS)}",
                 error_code=CONFIG_PARSE_ERROR.code,
             )
         commands: dict[str, str] = {}

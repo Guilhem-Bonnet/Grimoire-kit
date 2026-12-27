@@ -295,7 +295,7 @@ available commands.
 
 ## Next steps
 
-- [YAML reference](../reference/grimoire-yaml.md) — full schema of `project-context.yaml`
+- [YAML reference](../reference/configuration.md) — full schema of `project-context.yaml`
 - [SDK guide](../guides/sdk-python.md) — using the Python SDK
 - [MCP integration](../guides/mcp.md) — MCP server for Copilot
 - [Migration v2 to v3](../guides/migration-v2-v3.md) — migrate an existing project

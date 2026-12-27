@@ -168,37 +168,17 @@ grimoire status [PATH]
 
 ### `grimoire validate`
 
-Vérifie les réglages du projet dans `project-context.yaml` : une valeur que Grimoire ne comprend pas, ou un fichier mal
-écrit, avec sa ligne. Le code de sortie est 1 dès qu'il y a quelque chose à corriger.
+Vérifie les [réglages du projet](../configuration.md), dans `project-context.yaml` : un réglage mal nommé, une valeur que
+Grimoire ne comprend pas, un fichier mal écrit. Chaque ligne dit quoi écrire à la place. Le code de sortie est 1 dès
+qu'il y a quelque chose à corriger.
 
 ```bash
-grimoire validate [PATH]
+grimoire validate                  # le projet du dossier courant, même depuis un sous-dossier
+grimoire validate autre/fichier.yaml
+grimoire -o json validate          # {file, valid, count, errors: [{path, message, suggestion}], warnings}
 ```
 
-### `grimoire lint`
-
-Lint avancé : valide structure, types, contraintes et références dans le YAML config.
-
-```bash
-grimoire lint [PATH] [OPTIONS]
-```
-
-| Option | Description | Défaut |
-|--------|-------------|--------|
-| `--format, -f` | Format de sortie : `text` ou `json` | `text` |
-
-Accepte un chemin vers un fichier `.yaml`/`.yml` ou un répertoire (cherche `project-context.yaml`).
-
-```bash
-# Lint du projet courant
-grimoire lint .
-
-# Lint d'un fichier spécifique
-grimoire lint configs/project-context.yaml
-
-# Sortie JSON (pour CI)
-grimoire lint . --format json
-```
+`grimoire lint` est son ancien nom et répond la même chose.
 
 ### `grimoire up`
 

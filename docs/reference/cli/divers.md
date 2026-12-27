@@ -86,18 +86,7 @@ Utilise `$VISUAL`, puis `$EDITOR`, puis `vi` par défaut.
 
 ### `grimoire config validate`
 
-Valide le fichier `project-context.yaml` contre le schéma Grimoire.
-
-```bash
-grimoire config validate
-grimoire -o json config validate
-```
-
-| Option | Description |
-|--------|-------------|
-| `--output, -o` | Format de sortie : `text` ou `json` (`{valid, warnings}`) |
-
-Code de sortie 1 si la configuration est invalide.
+Ancien nom de [`grimoire validate`](projet.md#grimoire-validate).
 
 ### `grimoire self version`
 
@@ -271,7 +260,6 @@ La plupart des commandes supportent `--output json` (ou `-o json`) pour une sort
 | `doctor` | ✓ | `grimoire -o json doctor . \| jq .failed` |
 | `validate` | ✓ | `grimoire -o json validate . \| jq .valid` |
 | `check` | ✓ | `grimoire -o json check . \| jq .all_ok` |
-| `lint` | ✓ | `grimoire lint . --format json \| jq .count` |
 | `diff` | ✓ | `grimoire -o json diff .` |
 | `env` | ✓ | `grimoire -o json env` |
 | `version` | ✓ | `grimoire -o json version` |
@@ -279,7 +267,6 @@ La plupart des commandes supportent `--output json` (ou `-o json`) pour une sort
 | `config get` | ✓ | `grimoire -o json config get project.name` |
 | `config set` | ✓ | `grimoire -o json config set project.name "new"` |
 | `config list` | ✓ | `grimoire -o json config list` |
-| `config validate` | ✓ | `grimoire -o json config validate` |
 | `add` | ✓ | `grimoire -o json add my-agent .` |
 | `remove` | ✓ | `grimoire -o json remove my-agent .` |
 | `self version` | ✓ | `grimoire -o json self version` |
@@ -317,7 +304,7 @@ Les commandes sont regroupées par catégorie dans `grimoire --help` :
 |---------|-----------|
 | **Project** | `init`, `doctor`, `status`, `up` |
 | **Agents** | `add`, `remove`, `agent-miss`, `registry` |
-| **Validation** | `validate`, `lint`, `check`, `schema` |
+| **Validation** | `validate`, `check`, `schema` |
 | **Configuration** | `config`, `diff` |
 | **Utilities** | `upgrade`, `merge`, `setup`, `repair`, `completion`, `plugins` |
 | **Info** | `version`, `env`, `self`, `history` |
